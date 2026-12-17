@@ -53,6 +53,17 @@ local function build(widget, button)
         mask:SetTexture(ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
         button.icon:AddMaskTexture(mask)
     end
+    -- A plate can first appear mid-fight. Give its slot a usable layout inside initializeFrame, before
+    -- the client locks the button. Theme.Track will apply the full skin when the gate opens.
+    if widget.liveSlot and not Gate.Allows("auraFrames") then
+        button.icon:SetAllPoints(button)
+        button.cooldown:SetAllPoints(button)
+        button.cooldown:SetHideCountdownNumbers(true)
+        button.border:SetAllPoints(button)
+        button.text:SetFontObject("NumberFontNormalLarge")
+        button.text:SetPoint("CENTER", button, "CENTER")
+        button.bar:SetAlpha(0)
+    end
     button:SetIcon(button.icon)
     button:SetDurationCooldown(button.cooldown)
     button:SetDurationBar(button.bar, { direction = Enum.StatusBarTimerDirection.RemainingTime })
@@ -134,6 +145,7 @@ local AuraIcon = {}
 -- After every skin, a round widget's buttons: the icon, cropped as the theme crops it, fills the circle the button
 -- holds; the swipe sweeps round over it; no square border and no bar under it; the time on the middle.
 local function shape(widget)
+    if widget.liveSlot then widget.buttons[1].bar:SetAlpha(1) end
     if widget.shape ~= "round" then return end
     for _, button in ipairs(widget.buttons) do
         button.icon:ClearAllPoints()
@@ -191,7 +203,12 @@ function ns.ui.AuraIcon(parent, opts)
         container:SetFlowLayoutAnchorPoint(grow.point)
         container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection[grow.h], AnchorUtil.FlowDirection[grow.v])
     end
-    Gate.When("auraFrames", function() addAuras(widget, opts.filter) end)
+    widget.liveSlot = opts.liveSlot and widget.max == 1
+    if widget.liveSlot then
+        addAuras(widget, opts.filter)
+    else
+        Gate.When("auraFrames", function() addAuras(widget, opts.filter) end)
+    end
     ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames", shape)
     return widget
 end
