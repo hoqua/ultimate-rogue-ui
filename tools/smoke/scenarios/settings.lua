@@ -547,7 +547,7 @@ scenario("settings_preview_follows_offsets", function()
 end)
 
 -- The CC icon's offset arrows move the icon on the target's body a pixel a click, ten with Shift, and the picture with
--- it; "0" and the tab's reset put it back, and the reset turns both places back on.
+-- it; "0" and the tab's reset put it back, and the reset turns the body back on.
 scenario("settings_cc_offset_arrows_move_the_icon", function()
     local ns = boot(nil)
     local plate = wow.platerPlate()
@@ -592,28 +592,27 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     check(textIn(row, "9, 19"), "the row shows the offset")
     buttonIn(row, "0"):Click()
     check(select(2, at()) == -100 and RogueUIDB.features["cc-portrait"].offset.y == 0, "0: back on the body")
-    -- The tab's reset turns both places back on, with no offset.
+    -- The tab's reset turns the body back on, with no offset.
     checkboxIn(page, "On the enemy's body"):Click()
-    checkboxIn(page, "On the target's portrait"):Click()
     arrows[UP].scripts.OnClick(arrows[UP], "LeftButton")
     check(not icon.shown, "body off: hidden")
     buttonIn(page, "Reset to defaults"):Click()
     local db = RogueUIDB.features["cc-portrait"]
-    check(db.body and db.portrait and db.offset.x == 0 and db.offset.y == 0, "reset: both places, no offset")
+    check(db.body and db.offset.x == 0 and db.offset.y == 0, "reset: on the body, no offset")
     check(icon.parent == plate and select(2, at()) == -100 and icon.shown, "reset: the icon back on the body")
     noErrors("moving the CC icon")
 end)
 
 -- The CC picture: an enemy's model in the world with its nameplate over its head and the icon big on the middle of
--- its body, with its time; the target frame with the icon on its portrait while that toggle is on, with a real
--- portrait. A place turned off dims its icon or hides the target frame. Everything stays inside the picture, and the
--- picture knows every combination.
+-- its body, with its time. No target frame and no portrait: the icon shows only on bodies. The body turned off dims
+-- its icon. Everything stays inside the picture, and the picture knows every combination.
 scenario("settings_cc_picture", function()
     boot(nil)
     open()
     local page = choose("CC on Target")
     local scene = sceneOf(page)
-    local body, portrait = checkboxIn(page, "On the enemy's body"), checkboxIn(page, "On the target's portrait")
+    local body = checkboxIn(page, "On the enemy's body")
+    check(not checkboxIn(page, "On the target's portrait"), "no portrait toggle")
     local function box(obj)
         local l, b, w, hgt = wow.rect(obj)
         return { left = l, bottom = b, right = l + w, top = b + hgt, x = l + w / 2, y = b + hgt / 2 }
@@ -625,14 +624,11 @@ scenario("settings_cc_picture", function()
     check(cc.right - cc.left == 56, "big, as in the game")
     local time = findIn(scene.cc, function(o) return o.objType == "FontString" and o.text == "3.2" end)
     check(time and time.shown, "with its time")
-    local face = scene.target.portrait.face
-    check(face.texture == "portrait:player", "a real portrait, not the question mark: " .. tostring(face.texture))
     for _, o in ipairs(descendants(page.picture)) do
-        check(not (type(o.texture) == "string" and o.texture:find("TempPortrait", 1, true)), "no question mark")
+        local art = type(o.texture) == "string" and o.texture or ""
+        check(not art:find("portrait:", 1, true) and not art:find("TargetFrame", 1, true)
+            and not art:find("CircleMask", 1, true), "no target frame, portrait or round icon: " .. art)
     end
-    local mask = next(scene.portraitCc.icon.masks or {})
-    check(mask and mask.texture == "atlas:CircleMask" and scene.portraitCc._points[1][2] == scene.target.portrait,
-        "round icon fills the target portrait")
     check(scene.otherModel.shown and scene.otherCc.shown and scene.otherCc.caster.text == "Vale", "a second enemy")
     local every = checkboxIn(page, "On every enemy nameplate")
     every:Click()
@@ -640,34 +636,28 @@ scenario("settings_cc_picture", function()
     every:Click()
     local caster = checkboxIn(page, "Show caster name")
     caster:Click()
-    check(not scene.cc.caster.shown and not scene.otherCc.caster.shown and not scene.portraitCc.caster.shown, "no names")
+    check(not scene.cc.caster.shown and not scene.otherCc.caster.shown, "no names")
     caster:Click()
     local size = sliderIn(rowIn(page, "Icon size"))
     size:SetValue(96)
-    check(select(3, wow.rect(scene.cc)) == 96 and select(3, wow.rect(scene.otherCc)) == 96
-        and select(3, wow.rect(scene.portraitCc)) == 58, "only the two body icons grow")
+    check(select(3, wow.rect(scene.cc)) == 96 and select(3, wow.rect(scene.otherCc)) == 96, "both body icons grow")
     size:SetValue(56)
     local frame = box(page.picture)
-    for name, part in pairs({ model = scene.model, plate = scene.plate, cc = scene.cc, target = scene.target }) do
+    for name, part in pairs({ model = scene.model, plate = scene.plate, cc = scene.cc }) do
         local p = box(part)
         check(p.left >= frame.left and p.right <= frame.right and p.bottom >= frame.bottom and p.top <= frame.top,
             name .. " inside the picture")
     end
-    local function shows(bodyOn, portraitOn)
-        local what = ("body %s, portrait %s"):format(tostring(bodyOn), tostring(portraitOn))
+    local function shows(bodyOn)
+        local what = "body " .. tostring(bodyOn)
         check(scene.missing.text == "", what .. ": no missing-picture note: " .. tostring(scene.missing.text))
         check((scene.cc.alpha == 1) == bodyOn, what .. ": the body icon full or dimmed")
-        check(scene.target.shown == portraitOn, what .. ": the target frame shown or not")
     end
-    shows(true, true)
+    shows(true)
     body:Click()
-    shows(false, true)
-    portrait:Click()
-    shows(false, false)
+    shows(false)
     body:Click()
-    shows(true, false)
-    portrait:Click()
-    shows(true, true)
+    shows(true)
     noErrors("the CC picture")
 end)
 
@@ -846,6 +836,12 @@ scenario("settings_dr_used_categories", function()
         end
     end
     check(icons == 3, "no icon for unused Blind")
+    -- The tones say what the next control does: 50% still holds, 25% is risky, immune fails.
+    local tones = {}
+    for _, child in ipairs(scene.cells.children) do
+        if rawget(child, "tone") then tones[#tones + 1] = child.text.text .. "=" .. child.tone end
+    end
+    check(table.concat(tones, ",") == "50%=normal,25%=warn,immune=bad", "the theme's tones: " .. table.concat(tones, ","))
     controlIn(rowIn(page, "Position"), "DropdownButton"):Pick("On target nameplate")
     check(scene.cells._points[1][2] == scene.plate, "cells move to the plate")
     noErrors("DR preview")
@@ -1143,14 +1139,10 @@ scenario("settings_pictures_stay_inside_and_apart", function()
 
     local helper = choose("Sap Helper")
     local side = controlIn(rowIn(helper, "Nameplate side"), "DropdownButton")
-    local combat = controlIn(rowIn(helper, "Combat icon"), "DropdownButton")
     sliderIn(rowIn(helper, "Icon size")):SetValue(40)
-    for _, mark in ipairs(combat:Choices()) do
-        combat:Pick(mark)
-        for _, edge in ipairs(side:Choices()) do
-            side:Pick(edge)
-            fits(sceneOf(helper), "Sap Helper at 40, " .. mark .. ", " .. edge)
-        end
+    for _, edge in ipairs(side:Choices()) do
+        side:Pick(edge)
+        fits(sceneOf(helper), "Sap Helper at 40, " .. edge)
     end
 
     local page = choose("Resources")

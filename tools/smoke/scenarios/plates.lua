@@ -272,12 +272,11 @@ for _, kind in ipairs(KINDS) do
         p.SetOption("resources", "energy", "plate")
         holder = widgets()
         p.SetOption("dr", "anchor", "nameplate")
-        p.SetOption("combat-indicator", "mark", "swords")
         local row = h.screenFrame("Diminishing Returns")
         check(row.shown and row.parent == plate, "the DR row on the plate")
         local indicator
         for _, f in ipairs(wow.all()) do
-            if rawget(f, "icon") and f.icon.texture == 132147 and f.parent == plate then indicator = f end
+            if f.parent == plate and rawget(f, "cross") and f.cross.shown then indicator = f end
         end
         check(indicator and indicator.shown, "the combat indicator on the plate")
         local bar, cast = kind.bar(plate), kind.cast(plate)

@@ -1,9 +1,9 @@
--- Sap Helper: independent combat and Sap warnings, immunity, secrets, themes and the settings picture.
+-- Sap Helper: the two marks, combat and never, apart; secrets, themes, the settings picture and the old settings.
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
 
-local SWORDS, HUMANOID, BEAST = 132147, 7, 1
-local SKULL, WATCH = 237274, 134376
+local HUMANOID, BEAST = 7, 1
+local SKULL = 237274
 local SAP, GOUGE = 6770, 1776
 
 local function sapIcon() return C_Spell.GetSpellTexture(SAP) end
@@ -24,7 +24,15 @@ local function lit(token, texture)
     return mark ~= nil and mark.shown and mark.alphaFrom[1] == true
 end
 local function clear(token)
-    return not lit(token) and not lit(token, SKULL) and not lit(token, WATCH)
+    return not lit(token) and not lit(token, SKULL)
+end
+-- Every mark the addon made on the token's plate, shown or not.
+local function marksOn(token)
+    local found = {}
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "slash") and f.parent == wow.plates[token] then found[#found + 1] = f end
+    end
+    return found
 end
 local function plate(token, unit)
     wow.units[token] = unit
@@ -49,22 +57,16 @@ scenario("cant_sap_each_reason", function()
     check(bandit.shown and bandit.alphaFrom[1] == false, "a Humanoid out of combat: Sap works, no mark")
     check(lit("nameplate2", SKULL) and not lit("nameplate2"), "a Beast: Sap works on Humanoids alone")
     check(lit("nameplate3"), "in combat")
-    -- Sap, Gouge, Sap on one player: the next Sap finds it immune. The other player and the mob stay Sappable.
+    -- Immunity from your own Saps and Gouges is the Diminishing Returns tab's to show: Sap, Gouge, Sap on one player
+    -- adds no mark here, and the player keeps its one combat mark, unlit.
     castOn("nameplate4", SAP)
     wow.advance(1)
     castOn("nameplate4", GOUGE)
-    check(clear("nameplate4"), "after a Sap and a Gouge the next Sap still lands, a quarter long")
     wow.advance(1)
     castOn("nameplate4", SAP)
-    check(lit("nameplate4", WATCH), "immune after three of the category")
-    check(clear("nameplate5"), "another player is not immune")
-    for _ = 1, 4 do castOn("nameplate1", SAP) end
-    check(clear("nameplate1"), "a mob has no DR")
-    -- The window closes 18 s after the last Sap, a quarter of 25 s long: 24.25 s from now.
-    wow.advance(23)
-    check(lit("nameplate4", WATCH), "still immune while the window is open")
-    wow.advance(2)
-    check(clear("nameplate4"), "the window closed: Sappable again")
+    check(clear("nameplate4") and #marksOn("nameplate4") == 1, "three of the category: still no mark")
+    check(clear("nameplate5") and #marksOn("nameplate5") == 1, "the other player: no mark")
+    check(wow.liveTimers("combat-indicator") == 0, "nothing ticks")
     noErrors("each reason")
 end)
 
@@ -86,13 +88,6 @@ scenario("cant_sap_secrets_never_error", function()
     wow.inCombat.nameplate7 = "throw"
     plate("nameplate7", { guid = "Creature-7", name = "Guard", creature = HUMANOID })
     check(markOn("nameplate7").shown and clear("nameplate7"), "a refused combat flag says nothing")
-    -- In a battleground the client hides a player's GUID but not the name: DR goes by the name, plate and target alike.
-    plate("nameplate5", { guid = wow.secret("guid"), name = "Mage", realm = "Realm", player = true, creature = HUMANOID })
-    for _ = 1, 3 do castOn("nameplate5", SAP) end
-    check(lit("nameplate5", WATCH), "immune, known by name")
-    plate("nameplate6", { guid = wow.secret("guid"), name = wow.secret("name"), player = true, creature = HUMANOID })
-    for _ = 1, 3 do castOn("nameplate6", SAP) end
-    check(clear("nameplate6"), "neither GUID nor name: not counted")
     castOn("nameplate1", wow.secret("spellID"))
     noErrors("with secrets")
 end)
@@ -120,15 +115,10 @@ scenario("cant_sap_form_and_combat_change_independently", function()
                 side .. ": separate marks at " .. size)
         end
     end
-    p.SetOption("combat-indicator", "mark", "swords")
-    check(lit(token, SWORDS) and not combat.cross.shown and lit(token, SKULL), "swords keep the type warning")
-    p.SetOption("combat-indicator", "mark", "sap")
-    check(markOn(token) == combat and combat.cross.shown, "reused the combat mark")
     druid.creature = HUMANOID
     wow.fire("UNIT_MODEL_CHANGED", token)
     check(not skull.shown and lit(token), "leaving form keeps combat")
-    for _ = 1, 3 do castOn(token, GOUGE) end
-    check(lit(token, WATCH) and lit(token), "DR and combat together")
+    check(markOn(token) == combat and combat.cross.shown and #marksOn(token) == 2, "the same two marks, reused")
     wow.fire("NAME_PLATE_UNIT_REMOVED", token)
     check(not skull.shown and not combat.shown, "both marks released")
     plate(token, { creature = HUMANOID })
@@ -159,7 +149,7 @@ scenario("cant_sap_slash_in_every_theme", function()
     noErrors("the slash in every theme")
 end)
 
-scenario("cant_sap_picture_follows_the_mark", function()
+scenario("cant_sap_picture_shows_two_marks", function()
     local ns = boot(nil)
     local p = ns.platform
     SlashCmdList.ROGUEUI("")
@@ -184,9 +174,32 @@ scenario("cant_sap_picture_follows_the_mark", function()
     check(wolf.mark.icon.texture == "Interface\\Icons\\INV_Misc_Bone_Skull_02" and not wolf.mark.cross.shown,
         "wrong type: skull")
     check(scene.legend.text:find("Distract") and scene.legend.text:find("in combat"), "Distract legend")
-    p.SetOption("combat-indicator", "mark", "swords")
-    check(fighter.mark.icon.texture == "Interface\\Icons\\Ability_DualWield" and not fighter.mark.cross.shown,
-        "the swords, no slash")
-    check(wolf.mark.shown and wolf.mark.icon.texture ~= fighter.mark.icon.texture, "type still distinct")
+    local function says(obj, text)
+        if obj.objType == "FontString" and obj.text == text then return true end
+        for _, child in ipairs(obj.children or {}) do
+            if says(child, text) then return true end
+        end
+        return false
+    end
+    check(not says(page, "Combat icon") and says(page, "Nameplate side"), "no choice of combat icon")
+    p.SetOption("combat-indicator", "size", 40)
+    check(fighter.mark.width == 40 and wolf.mark.width == 40 and fighter.mark.cross.shown, "both marks grow, Sap crossed")
     noErrors("the picture")
 end)
+
+-- Version 9 drops the choice of combat icon: crossed swords, or the crossed-out Sap. Every saved choice ends with the
+-- crossed-out Sap, and the rest of the settings stay.
+for _, mark in ipairs({ "swords", "sap" }) do
+    scenario("cant_sap_migrates_the_" .. mark .. "_mark", function()
+        boot({ version = 8, theme = "blizzard", locked = true, features = { ["combat-indicator"] = { enabled = true,
+            mark = mark, side = "TOP", size = 24 } } })
+        local db = RogueUIDB.features["combat-indicator"]
+        check(RogueUIDB.version >= 9 and db.mark == nil, "the choice of icon gone")
+        check(db.side == "TOP" and db.size == 24, "the rest kept")
+        wow.inCombat.nameplate1 = true
+        plate("nameplate1", { guid = "Creature-1", name = "Bandit", creature = HUMANOID })
+        local combat = markOn("nameplate1")
+        check(lit("nameplate1") and combat.cross.shown and combat.width == 24, "the crossed-out Sap, at the saved size")
+        noErrors("migrating the mark")
+    end)
+end

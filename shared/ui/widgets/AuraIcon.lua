@@ -1,9 +1,8 @@
 -- AuraIcon and EnchantIcon: auras and weapon enchantments shown by the client's own AuraContainer.
 -- The container reads the aura, secret or not, and fills the parts this file gives each of its buttons: icon,
 -- cooldown swipe, duration bar, countdown text and stack count. No aura value ever reaches Lua.
--- Parts for skins: size ("normal" or "big"), shape ("square" or "round"), buttons; each button has icon, cooldown,
--- bar, barBackground, border, text and count. A round widget is shaped by the widget itself after every skin, the same
--- in every theme: a skin draws no square frame or glow around a round one.
+-- Parts for skins: size ("normal" or "big"), buttons; each button has icon, cooldown, bar, barBackground, border, text
+-- and count.
 -- The client locks an aura button against the addon while auras are secret: in combat, encounters, keys and PvP
 -- matches (DenyTaintedAccessWhenAurasAreSecret, Blizzard_AuraContainerShared.lua:107). So the widget frame and its
 -- container are made at once. Normally buttons wait for "auraFrames". A live single slot can instead finish
@@ -13,25 +12,23 @@ local _, ns = ...
 local Gate = ns.platform.Gate
 
 local SIZES = { normal = 32, big = 56 }
-local SHAPES = { square = true, round = true }
--- A white disc on black in a square; as a mask it leaves the circle the square holds, as a swipe it sweeps round.
-local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local GAP = 2
 -- The container builds aura buttons ten at a time. Up to ten, every button exists before the first fight.
 local MAX = 10
 local KEY = "RogueUI"
 local OWN = "RogueUIPlayerCaster"
+-- Between the icon and the caster's name under it.
+local CASTER_GAP = 10
 
 -- DefaultAuraCompare puts the player's auras first. A second, text-only slot for the player's
 -- spells can therefore replace the native caster name with "You" exactly while that CC is present.
 -- Neither label is ever read by Lua. No cast estimate survives a miss, break or change of unit.
 local function casterLabel(widget, button, own)
     local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    local gap = widget.shape == "round" and 4 or 10
     label:SetWordWrap(false)
     if own then
         button:SetSize(88, 16)
-        button:SetPoint("TOP", widget, "BOTTOM", 0, -gap)
+        button:SetPoint("TOP", widget, "BOTTOM", 0, -CASTER_GAP)
         label:SetAllPoints(button)
         button:SetFrameLevel(widget.container:GetFrameLevel() + 2)
         local back = button:CreateTexture(nil, "BACKGROUND")
@@ -40,7 +37,7 @@ local function casterLabel(widget, button, own)
         label:SetText("You")
     else
         label:SetSize(88, 16)
-        label:SetPoint("TOP", widget, "BOTTOM", 0, -gap)
+        label:SetPoint("TOP", widget, "BOTTOM", 0, -CASTER_GAP)
         label:SetAlpha(widget.showCaster and 1 or 0)
         button:SetCasterName(label, { showRealmName = false })
         widget.caster = label
@@ -71,14 +68,6 @@ local function build(widget, button)
     button.border:SetFrameLevel(button:GetFrameLevel() + 3)
     button.text = button.border:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     button.count = button.border:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    -- The icon has no secret aspect but its file (Blizzard_CustomAuraButton.lua:243-249), so a mask added before the
-    -- client locks the button stays.
-    if widget.shape == "round" then
-        local mask = button:CreateMaskTexture()
-        mask:SetAllPoints()
-        mask:SetTexture(ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        button.icon:AddMaskTexture(mask)
-    end
     -- A plate can first appear mid-fight. Give its slot a usable layout inside initializeFrame, before
     -- the client locks the button. Theme.Track will apply the full skin when the gate opens.
     if widget.liveSlot and not Gate.Allows("auraFrames") then
@@ -176,29 +165,12 @@ end
 
 local AuraIcon = {}
 
--- After every skin, a round widget's buttons: the icon, cropped as the theme crops it, fills the circle the button
--- holds; the swipe sweeps round over it; no square border and no bar under it; the time on the middle.
-local function shape(widget)
+-- After every skin: a live slot shows the bar its early layout hid, and a slot with a caster label keeps the time on
+-- the middle, clear of the name under it.
+local function finish(widget)
     if widget.liveSlot then widget.buttons[1].bar:SetAlpha(1) end
-    if widget.playerSpells and widget.shape ~= "round" then
+    if widget.playerSpells then
         local button = widget.buttons[1]
-        button.text:ClearAllPoints()
-        button.text:SetPoint("CENTER", button, "CENTER")
-    end
-    if widget.shape ~= "round" then return end
-    for _, button in ipairs(widget.buttons) do
-        button.icon:ClearAllPoints()
-        button.icon:SetAllPoints(button)
-        button.cooldown:ClearAllPoints()
-        button.cooldown:SetAllPoints(button)
-        button.cooldown:SetSwipeTexture(ROUND)
-        button.cooldown:SetUseCircularEdge(true)
-        button.cooldown:SetDrawSwipe(true)
-        button.cooldown:SetDrawEdge(false)
-        ns.ui.Theme.Backdrop(button.border, nil)
-        button.border:ClearAllPoints()
-        button.border:SetAllPoints(button)
-        button.bar:SetAlpha(0)
         button.text:ClearAllPoints()
         button.text:SetPoint("CENTER", button, "CENTER")
     end
@@ -228,8 +200,7 @@ function AuraIcon:SetCandidate(candidate)
 end
 
 -- opts: unit, filter (such as "HARMFUL|PLAYER"), spellIDs (list or nil), candidate (candidateFilters or nil),
--- size ("normal" or "big"), shape ("square", the default, or "round", for one aura over a round portrait), max (1
--- for one aura, up to 10 for a row), grow (RIGHT, LEFT, UP or DOWN for a row).
+-- size ("normal" or "big"), max (1 for one aura, up to 10 for a row), grow (RIGHT, LEFT, UP or DOWN for a row).
 -- Single slots: liveSlot for nameplates first seen while locked, playerSpells (set) and showCaster (boolean)
 -- for a native caster label with "You" on the player's spells. Anchor the widget, never its buttons.
 function ns.ui.AuraIcon(parent, opts)
@@ -238,8 +209,6 @@ function ns.ui.AuraIcon(parent, opts)
     widget.max = opts.max or 1
     assert(widget.max >= 1 and widget.max <= MAX, "max must be 1 to " .. MAX)
     widget.unit, widget.spellIDs, widget.candidate = opts.unit, opts.spellIDs, opts.candidate
-    widget.shape = opts.shape or "square"
-    assert(SHAPES[widget.shape], "shape must be square or round")
     local container = widget.container
     if widget.max == 1 then
         widget:SetSize(px, px)
@@ -260,7 +229,7 @@ function ns.ui.AuraIcon(parent, opts)
     else
         Gate.When("auraFrames", function() addAuras(widget, opts.filter) end)
     end
-    ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames", shape)
+    ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames", finish)
     return widget
 end
 

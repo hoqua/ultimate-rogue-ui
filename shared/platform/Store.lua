@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 8
+local LATEST = 9
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -83,6 +83,13 @@ local MIGRATIONS = {
     [8] = function(db)
         local lockpick = featureIn(db, "lockpick")
         if lockpick then lockpick.tradeSound = nil end
+    end,
+    -- 9: Sap Helper's combat mark is always the crossed-out Sap, so the choice of crossed swords goes; crowd control
+    -- shows only on the enemy's body, so the portrait toggle goes.
+    [9] = function(db)
+        local helper, cc = featureIn(db, "combat-indicator"), featureIn(db, "cc-portrait")
+        if helper then helper.mark = nil end
+        if cc then cc.portrait = nil end
     end,
 }
 

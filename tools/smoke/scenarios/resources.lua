@@ -1,5 +1,5 @@
--- Scenarios for features/resources and features/combat-indicator with its crossed swords; the crossed-out Sap has
--- its own in cant-sap.lua.
+-- Scenarios for features/resources and the combat mark of features/combat-indicator; the rest of Sap Helper has its
+-- own in cant-sap.lua.
 local h = ...
 local wow, scenario, check, throws, noErrors, boot = h.wow, h.scenario, h.check, h.throws, h.noErrors, h.boot
 local overlayOf = h.overlayOf
@@ -741,7 +741,10 @@ scenario("resources_in_combat", function()
 end)
 
 local function indicatorsOf()
-    return findAll(function(f) return rawget(f, "icon") and f.icon.texture == 132147 end)
+    -- The crossed-out Sap. The timer list's Sap rows wear Sap's icon too, never crossed.
+    return findAll(function(f)
+        return rawget(f, "cross") and f.cross.shown and f.icon.texture == C_Spell.GetSpellTexture(6770)
+    end)
 end
 local function indicatorOn(token)
     for _, ind in ipairs(indicatorsOf()) do
@@ -752,7 +755,6 @@ end
 scenario("combat_indicator", function()
     local ns = boot(nil)
     local p = ns.platform
-    p.SetOption("combat-indicator", "mark", "swords")
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.plates.nameplate2 = wow.platerPlate()
     wow.inCombat.nameplate1 = true
@@ -793,7 +795,6 @@ end)
 scenario("combat_indicator_secret_and_lifecycle", function()
     local ns = boot(nil)
     local p = ns.platform
-    p.SetOption("combat-indicator", "mark", "swords")
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.plates.nameplate2 = wow.blizzardPlate()
     wow.plates.nameplate3 = wow.forbiddenPlate()
