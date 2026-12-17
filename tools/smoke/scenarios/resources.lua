@@ -268,10 +268,26 @@ local function comboChoices(ns)
         end
     end
 end
-local function keys(set)
-    local list = {}
-    for k in pairs(set or {}) do list[#list + 1] = k end
-    return list
+-- What a set of animation groups does, as text: each animation's kind and the calls that set it up, a target by its
+-- type. Two effects that move the same way read the same, whichever objects they play on.
+local function motion(groups)
+    local lines = {}
+    for group in pairs(groups or {}) do
+        for _, anim in ipairs(group.children) do
+            local parts = { anim.animType }
+            for _, call in ipairs(anim.calls) do
+                local args = {}
+                for i = 2, #call do
+                    local v = call[i]
+                    args[#args + 1] = type(v) == "table" and tostring(v.objType) or tostring(v)
+                end
+                parts[#parts + 1] = call[1] .. "(" .. table.concat(args, ",") .. ")"
+            end
+            lines[#lines + 1] = table.concat(parts, " ")
+        end
+    end
+    table.sort(lines)
+    return table.concat(lines, "; ")
 end
 for _, theme in ipairs(THEMES) do
     scenario("resources_combo_animation_" .. theme, function()
@@ -281,7 +297,7 @@ for _, theme in ipairs(THEMES) do
         local choices = comboChoices(ns)
         check(choices and choices[1] == "theme" and RogueUIDB.features.resources.comboEffect == "theme",
             "the theme's own animation comes first and by default")
-        local owner = {}
+        local seen = {}
         for _, choice in ipairs(choices) do
             p.SetOption("resources", "comboEffect", choice)
             wow.combo = 0
@@ -296,12 +312,11 @@ for _, theme in ipairs(THEMES) do
                 check(which(gained) == "" and which(spent) == "", theme .. ": None plays nothing")
             else
                 check(which(gained) == "1" and which(spent) == "1", theme .. " " .. choice .. ": plays on gain and spend")
-                for _, group in ipairs(keys(gained[1])) do
-                    check(not spent[1][group], theme .. " " .. choice .. ": spending plays an effect of its own")
-                end
-                for _, group in ipairs(keys(gained[1])) do
-                    check(owner[group] == nil, theme .. " " .. choice .. ": draws the same as " .. tostring(owner[group]))
-                    owner[group] = choice
+                local gain, spend = motion(gained[1]), motion(spent[1])
+                check(gain ~= spend, theme .. " " .. choice .. ": spending plays an effect of its own")
+                for _, move in ipairs({ gain, spend }) do
+                    check(seen[move] == nil, theme .. " " .. choice .. ": moves the same as " .. tostring(seen[move]))
+                    seen[move] = choice
                 end
             end
         end

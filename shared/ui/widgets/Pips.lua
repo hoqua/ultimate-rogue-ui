@@ -269,19 +269,19 @@ EFFECTS.shine = {
         local part = layer(pip, pip.bar)
         part.mask = part:CreateMaskTexture()
         part.mask:SetAllPoints()
-        part.rise = part:CreateTexture(nil, "ARTWORK")
-        part.fall = part:CreateTexture(nil, "ARTWORK")
-        part.moves = {}
-        for _, which in ipairs({ "gain", "spend" }) do
-            part[which] = newGroup(part)
-            part.moves[which] = {}
-            for i, band in ipairs({ part.rise, part.fall }) do
-                band:SetTexture(FLAT)
-                band:SetBlendMode("ADD")
-                band:AddMaskTexture(part.mask)
-                part.moves[which][i] = animation(part[which], "Translation", band, which == "gain" and 0.4 or 0.35, 0,
-                    "IN_OUT")
-            end
+        local bands = {}
+        for i = 1, 2 do
+            bands[i] = part:CreateTexture(nil, "ARTWORK")
+            bands[i]:SetTexture(FLAT)
+            bands[i]:SetBlendMode("ADD")
+            bands[i]:AddMaskTexture(part.mask)
+        end
+        part.rise, part.fall = bands[1], bands[2]
+        part.gain, part.spend = newGroup(part), newGroup(part)
+        part.moves = { gain = {}, spend = {} }
+        for i, band in ipairs(bands) do
+            part.moves.gain[i] = animation(part.gain, "Translation", band, 0.4, 0, "IN_OUT")
+            part.moves.spend[i] = animation(part.spend, "Translation", band, 0.35, 0, "IN_OUT")
         end
         fade(part.gain, nil, 0, 1, 0.05)
         fade(part.gain, nil, 1, 0, 0.1, 0.3)
