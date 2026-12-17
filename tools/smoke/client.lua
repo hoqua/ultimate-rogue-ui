@@ -1019,6 +1019,24 @@ C_Spell = {
     GetSpellTexture = function(id) return wow.spellTextures[id] or 100000 + id end,
 }
 C_SpellBook = { IsSpellKnown = function(id) return wow.known[id] == true end }
+-- wow.cooldowns[spellID] = { start, duration, gcd, onHold }: a cooldown that runs from start for duration seconds,
+-- the global cooldown if gcd, held and not started yet if onHold. startTime and duration read secret while cooldowns
+-- are restricted (SecretWhenCooldownsRestricted: combat, an encounter, a key, a PvP match) or with
+-- wow.cooldownsSecret; isEnabled, isActive and isOnGCD never do (SpellSharedDocumentation.lua).
+wow.cooldowns = {}
+C_Spell.GetSpellCooldown = function(id)
+    assert(type(id) == "number", "GetSpellCooldown: a spell ID")
+    local cd = wow.cooldowns[id]
+    local active = cd ~= nil and not cd.onHold and wow.now < cd.start + cd.duration
+    local start, duration = active and cd.start or 0, active and cd.duration or 0
+    if wow.combat or wow.restricted or wow.cooldownsSecret then
+        start, duration = wow.secret("startTime"), wow.secret("duration")
+    end
+    return { startTime = start, duration = duration, isEnabled = not (cd and cd.onHold), isActive = active,
+        modRate = 1, isOnGCD = active and cd.gcd == true }
+end
+wow.stealthed = false
+IsStealthed = function() return wow.stealthed end
 local function itemTooltip(itemID)
     local lines = { { leftText = wow.itemNames[itemID] or "Item", leftColor = { r = 1, g = 1, b = 1 } } }
     for _, line in ipairs(wow.lines[itemID] or {}) do lines[#lines + 1] = line end

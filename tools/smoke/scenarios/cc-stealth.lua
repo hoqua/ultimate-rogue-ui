@@ -370,7 +370,8 @@ scenario("stealth_guard_classify", function()
             check(g.label.text.text == said, s.name .. ": " .. said .. ", got " .. tostring(g.label.text.text))
             check(shownButtons(g.list) == 1, s.name .. ": one icon")
         else
-            check(not g.label.shown and shownButtons(g.list) == 0, s.name .. ": ignored")
+            -- The problem before it just ended, so the label may still say Stealth is back.
+            check((not g.label.shown or g.label.text.text == "Stealth ready") and shownButtons(g.list) == 0, s.name .. ": ignored")
         end
     end
     -- Mixed: only the two problems show; something blocks, so the tone is bad; stealth waits for the last of them.
@@ -403,10 +404,12 @@ scenario("stealth_guard_countdown_and_sound", function()
     check(g.label.text.text == "Damage breaks stealth" and g.label.tone == "warn" and #wow.sounds == 0, "back to the bleed, no sound yet")
     wow.removeAura("player", rend)
     wow.fire("UNIT_AURA", "player")
-    check(not g.label.shown and wow.liveTickers("stealth-guard") == 0, "clear: label hidden, ticker stopped")
+    check(g.label.shown and g.label.text.text == "Stealth ready" and g.label.tone == "good", "clear: Stealth ready")
     check(#wow.sounds == 1 and wow.sounds[1].file == BELL, "the sound plays once")
     wow.fire("UNIT_AURA", "player")
     check(#wow.sounds == 1, "no repeat while still clear")
+    wow.advance(3)
+    check(not g.label.shown and wow.liveTickers("stealth-guard") == 0, "3 s later: label hidden, ticker stopped")
 
     local ff2 = debuff("Faerie Fire", nil)
     wow.fire("UNIT_AURA", "player")
@@ -435,19 +438,23 @@ scenario("stealth_guard_combat", function()
     check(g.label.shown, "problem shown out of combat")
     wow.fire("PLAYER_REGEN_DISABLED")
     wow.combat = true
-    check(not g.label.shown and g.row.shown and not g.list.shown, "in combat: container row, no label, no list")
+    check(g.row.shown and not g.list.shown, "in combat: container row, no list")
+    check(g.label.shown and g.label.text.text == "No stealth: in combat" and g.label.tone == "bad", "in combat: says so")
     check(wow.liveTickers("stealth-guard") == 0, "ticker stopped in combat")
     local reads = wow.auraReads
     wow.fire("UNIT_AURA", "player")
     wow.advance(1)
     check(wow.auraReads == reads, "nothing read in combat")
-    check(g.row.shown and not g.list.shown and not g.label.shown, "an aura change in combat keeps the container row")
+    check(g.row.shown and not g.list.shown and g.label.text.text == "No stealth: in combat",
+        "an aura change in combat keeps the container row and the label")
     wow.removeAura("player", rend)
     wow.fire("UNIT_AURA", "player")
+    check(#wow.sounds == 0, "no sound in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
-    check(not g.label.shown and #wow.sounds == 0, "fell off in combat: no sound after it")
+    check(g.label.text.text == "Stealth ready" and #wow.sounds == 1, "combat over, nothing in the way: rings once")
     check(g.list.shown and not g.row.shown, "out of combat: Lua list again")
+    wow.advance(3)
     debuff("Deadly Poison IV", 12)
     wow.fire("PLAYER_REGEN_DISABLED")
     wow.combat = true
@@ -455,6 +462,11 @@ scenario("stealth_guard_combat", function()
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(g.label.shown and g.label.text.text == "Damage breaks stealth", "still on after combat: label back, got " .. tostring(g.label.shown) .. " " .. tostring(g.label.text.text))
+    check(#wow.sounds == 1, "no sound while the poison is on")
+    wow.advance(10)
+    wow.auras.player = {}
+    wow.fire("UNIT_AURA", "player")
+    check(#wow.sounds == 2 and g.label.text.text == "Stealth ready", "poison over: rings")
     noErrors("combat")
 end)
 
@@ -495,7 +507,7 @@ scenario("stealth_guard_settings", function()
     p.SetOption("stealth-guard", "onlyProblems", false)
     check(g.row.shown and not g.list.shown and g.label.shown, "all debuffs: container row out of combat too")
     p.SetOption("stealth-guard", "label", false)
-    check(not g.label.shown and wow.liveTickers("stealth-guard") == 0, "no label, no ticker")
+    check(not g.label.shown, "no label")
     p.SetOption("stealth-guard", "label", true)
     check(g.label.shown and wow.liveTickers("stealth-guard") == 1, "label back")
     p.SetOption("stealth-guard", "sound", false)
@@ -529,4 +541,184 @@ scenario("stealth_guard_settings", function()
     wow.fire("PLAYER_REGEN_ENABLED")
     check(g.list.shown and not g.row.shown and shownButtons(g.list) == 1, "applied after combat")
     noErrors("settings")
+end)
+
+-- Stealth's cooldown, on the rank the player knows; all ranks share it.
+local STEALTH = 1784
+local function cooldown(seconds, extra)
+    local cd = { start = wow.now, duration = seconds }
+    for k, v in pairs(extra or {}) do cd[k] = v end
+    wow.cooldowns[STEALTH] = cd
+    wow.fire("SPELL_UPDATE_COOLDOWN")
+    return cd
+end
+local function fight(on)
+    wow.combat = on
+    wow.fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+end
+local function said(g) return g.label.shown and g.label.text.text or nil end
+
+scenario("stealth_guard_after_combat", function()
+    boot(nil)
+    local g = guard()
+    fight(true)
+    check(said(g) == "No stealth: in combat" and g.label.tone == "bad", "in combat: no stealth")
+    check(wow.liveTickers("stealth-guard") == 0 and #wow.sounds == 0, "no ticker, no sound in combat")
+    -- Stealth broke at the opener: its cooldown runs through a short fight.
+    cooldown(10)
+    check(said(g) == "No stealth: in combat", "combat outranks the cooldown, which reads secret now")
+    wow.advance(6)
+    fight(false)
+    check(said(g) == "Stealth in 4s" and g.label.tone == "bad" and #wow.sounds == 0, "combat over, cooldown left: "
+        .. tostring(said(g)))
+    check(wow.liveTickers("stealth-guard") == 1, "ticks while the cooldown runs")
+    wow.advance(2)
+    check(said(g) == "Stealth in 2s", "counts down: " .. tostring(said(g)))
+    -- The cooldown ends with no event: the ticker notices.
+    wow.advance(2.1)
+    check(said(g) == "Stealth ready" and g.label.tone == "good", "cooldown over: Stealth ready")
+    check(#wow.sounds == 1 and wow.sounds[1].file == BELL, "rings once")
+    wow.advance(3)
+    check(not g.label.shown and wow.liveTickers("stealth-guard") == 0 and #wow.sounds == 1, "then quiet")
+
+    -- A fight that outlasts the cooldown: Stealth is back the moment combat ends.
+    fight(true)
+    fight(false)
+    check(said(g) == "Stealth ready" and #wow.sounds == 2, "combat over, cooldown done: rings at once")
+    wow.advance(3)
+
+    -- A debuff and the cooldown after combat: the longest wait; the debuff outlasts it.
+    fight(true)
+    cooldown(10)
+    debuff("Faerie Fire", 20)
+    wow.advance(5)
+    fight(false)
+    check(said(g) == "Stealth in 15s" and g.label.tone == "bad", "debuff and cooldown: " .. tostring(said(g)))
+    wow.advance(5.1)
+    check(said(g) == "No stealth" and #wow.sounds == 2, "cooldown over, Faerie Fire left: its icon has the time")
+    wow.auras.player = {}
+    wow.fire("UNIT_AURA", "player")
+    check(said(g) == "Stealth ready" and #wow.sounds == 3, "Faerie Fire gone: rings")
+    noErrors("after combat")
+end)
+
+scenario("stealth_guard_cooldown_alone", function()
+    boot(nil)
+    local g = guard()
+    -- The global cooldown is not Stealth's own.
+    cooldown(1.5, { gcd = true })
+    check(not g.label.shown and wow.liveTickers("stealth-guard") == 0, "global cooldown: nothing to say")
+    wow.advance(2)
+    -- Out of combat, the player leaves stealth; its cooldown starts. Nothing kept Stealth from them, so no sound.
+    wow.stealthed = true
+    wow.fire("UPDATE_STEALTH")
+    check(not g.label.shown, "stealthed: nothing to say")
+    cooldown(10, { onHold = true })
+    check(not g.label.shown, "a held cooldown is not running")
+    wow.stealthed = false
+    wow.fire("UPDATE_STEALTH")
+    cooldown(10)
+    check(said(g) == "Stealth in 10s" and g.label.tone == "bad", "left stealth: " .. tostring(said(g)))
+    wow.advance(10.1)
+    check(not g.label.shown and #wow.sounds == 0 and wow.liveTickers("stealth-guard") == 0, "back quietly")
+
+    -- The known rank is the one asked.
+    wow.known[1787] = true
+    wow.cooldowns[STEALTH] = nil
+    wow.cooldowns[1787] = { start = wow.now, duration = 10 }
+    wow.fire("SPELL_UPDATE_COOLDOWN")
+    check(said(g) == "Stealth in 10s", "rank 4 asked: " .. tostring(said(g)))
+    noErrors("cooldown alone")
+end)
+
+scenario("stealth_guard_secret_cooldown", function()
+    boot(nil)
+    local g = guard()
+    -- Right after combat the cooldown may still read secret: no number, no error, and the ticker reads it again.
+    fight(true)
+    cooldown(10)
+    wow.advance(4)
+    wow.cooldownsSecret = true
+    fight(false)
+    check(said(g) == "Stealth on cooldown" and g.label.tone == "bad", "secret cooldown: " .. tostring(said(g)))
+    debuff("Rend", 20)
+    wow.fire("UNIT_AURA", "player")
+    check(said(g) == "No stealth", "secret cooldown and a bleed: no wait to give")
+    wow.auras.player = {}
+    wow.fire("UNIT_AURA", "player")
+    wow.cooldownsSecret = false
+    wow.advance(0.3)
+    check(said(g) == "Stealth in 6s", "readable again: " .. tostring(said(g)))
+    wow.advance(6)
+    check(said(g) == "Stealth ready" and #wow.sounds == 1, "rings after the combat")
+    wow.advance(3)
+
+    -- A PvP match: auras and cooldowns secret out of combat. The cooldown is known to run, the debuffs are not
+    -- known, so Stealth is never called ready there.
+    wow.restrict("PvPMatch", true)
+    wow.advance(0.1)
+    fight(true)
+    cooldown(10)
+    wow.advance(3)
+    fight(false)
+    check(said(g) == "Stealth on cooldown" and g.row.shown, "in the match after combat: cooldown, no time")
+    wow.advance(8)
+    check(not g.label.shown and #wow.sounds == 1, "cooldown over in the match: debuffs unknown, no claim, no sound")
+    check(wow.liveTickers("stealth-guard") == 0, "no ticker while nothing is known")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.1)
+    check(not g.label.shown and #wow.sounds == 1, "match over: readable and clear, but no alarm was raised")
+    noErrors("secret cooldown")
+end)
+
+scenario("stealth_guard_stealthed", function()
+    boot(nil)
+    local g = guard()
+    debuff("Faerie Fire", 30)
+    wow.fire("UNIT_AURA", "player")
+    fight(true)
+    check(said(g) == "No stealth: in combat", "in combat")
+    -- Vanish: stealthed, and out of combat with it.
+    wow.stealthed = true
+    wow.fire("UPDATE_STEALTH")
+    check(not g.label.shown, "stealthed in combat: nothing to say")
+    fight(false)
+    check(not g.label.shown and #wow.sounds == 0, "Vanish dropped combat: still stealthed, no sound")
+    wow.stealthed = false
+    wow.fire("UPDATE_STEALTH")
+    cooldown(10)
+    check(said(g) == "Stealth in 30s", "out of stealth: Faerie Fire outlasts the cooldown, got " .. tostring(said(g)))
+    wow.advance(10.1)
+    check(said(g) == "No stealth" and #wow.sounds == 0, "Faerie Fire still on")
+    wow.auras.player = {}
+    wow.fire("UNIT_AURA", "player")
+    check(said(g) == "Stealth ready" and #wow.sounds == 1, "Faerie Fire gone: rings")
+    noErrors("stealthed")
+end)
+
+scenario("stealth_guard_combat_option", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local g = guard()
+    p.SetOption("stealth-guard", "combat", false)
+    fight(true)
+    check(not g.label.shown, "combat text off: nothing in combat")
+    fight(false)
+    check(said(g) == "Stealth ready" and #wow.sounds == 1, "still rings after combat")
+    wow.advance(3)
+    p.SetOption("stealth-guard", "combat", true)
+    fight(true)
+    check(said(g) == "No stealth: in combat", "combat text on again")
+    noErrors("combat option")
+end)
+
+-- Features that load in combat start after it, so the guard starts out of combat and has nothing to ring for.
+scenario("stealth_guard_reload_in_combat", function()
+    wow.combat = true
+    boot(nil)
+    check(select(2, auraWidget("player", "HARMFUL")) == 0, "not built in combat")
+    fight(false)
+    local g = guard()
+    check(g.frame.shown and not g.label.shown and #wow.sounds == 0, "after combat: on, quiet")
+    noErrors("reload in combat")
 end)
