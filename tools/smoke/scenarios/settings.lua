@@ -1067,7 +1067,7 @@ local OVERLAPS = {
 }
 -- Tabs whose picture still breaks these rules and is being redrawn. Whoever redraws a picture takes its tab out of
 -- here; the list ends empty and then goes.
-local PENDING = { resources = true, ["combat-indicator"] = true, dr = true, lockpick = true }
+local PENDING = { resources = true, ["combat-indicator"] = true, dr = true }
 
 -- Plays the points of an animated picture through a full row and back, so every effect the chosen animation draws is
 -- built and sized by the points it plays on.

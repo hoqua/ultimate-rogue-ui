@@ -368,7 +368,7 @@ for _, from in ipairs({ { 2, "portrait" }, { 2, "screen" }, { 4, "plate" }, { 4,
             place = from[2], onlyMine = true, offset = { x = 3, y = -9 },
             layout = { point = { "CENTER", "UIParent", "CENTER", 40, 200 } } } } })
         local db = RogueUIDB.features["cc-portrait"]
-        check(RogueUIDB.version == 5, "the version moved on")
+        check(RogueUIDB.version >= 5, "the version moved on")
         check(db.body == true and db.portrait == true, "both toggles on")
         check(db.place == nil and db.layout == nil, "the old place and the screen's point gone")
         check(db.onlyMine == true and db.offset.x == 3 and db.offset.y == -9, "the rest kept")

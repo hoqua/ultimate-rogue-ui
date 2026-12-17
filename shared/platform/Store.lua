@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 5
+local LATEST = 6
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -61,6 +61,11 @@ local MIGRATIONS = {
         if not cc then return end
         cc.place, cc.layout = nil, nil
         cc.body, cc.portrait = true, true
+    end,
+    -- 6: trade is silent. Never reuse a trade preference for destructive actions.
+    [6] = function(db)
+        local lockpick = featureIn(db, "lockpick")
+        if lockpick then lockpick.tradeSound = nil end
     end,
 }
 

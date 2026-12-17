@@ -322,24 +322,26 @@ scenario("lockpick_trade", function()
     check(not t.shown, "no lock in slot 7: hidden")
     wow.trade[7] = BOX
     wow.fire("TRADE_TARGET_ITEM_CHANGED", 7)
-    check(t.shown and t:IsVisible() and #wow.sounds == 1 and wow.sounds[1].file == 566558, "box in slot 7: shown, bell once")
+    check(t.shown and t:IsVisible() and #wow.sounds == 0, "box in slot 7: shown silently")
     wow.fire("TRADE_TARGET_ITEM_CHANGED", 2)
-    check(t.shown and #wow.sounds == 1, "same box: no second sound")
+    check(t.shown and #wow.sounds == 0, "same box: silent")
     wow.trade[7] = HARD_BOX
     wow.fire("TRADE_TARGET_ITEM_CHANGED", 7)
     check(not t.shown, "a box above the skill: hidden")
     wow.trade[7] = BOX
     wow.fire("TRADE_TARGET_ITEM_CHANGED", 7)
-    check(t.shown and #wow.sounds == 2, "a new box: sound again")
+    check(t.shown and #wow.sounds == 0, "a new box: still silent")
     wow.fire("TRADE_CLOSED")
     TradeFrame:Hide()
     check(not t.shown, "closed: hidden")
     noErrors("trade")
 end)
 
-scenario("lockpick_trade_sound_off", function()
-    local ns = lockpickWorld()
-    ns.platform.SetOption("lockpick", "tradeSound", false)
+scenario("lockpick_trade_sound_removed", function()
+    local old = { enabled = false, tradeSound = "bell" }
+    local ns = lockpickWorld({ saved = { version = 5, features = { lockpick = old } } })
+    check(old.tradeSound == nil and not old.enabled, "old key removed even when disabled")
+    ns.platform.SetEnabled("lockpick", true)
     wow.trade[7] = BOX
     wow.fire("TRADE_SHOW")
     check(RogueUILockpickTrade.shown and #wow.sounds == 0, "shown, silent")
