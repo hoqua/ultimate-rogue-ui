@@ -10,6 +10,11 @@
 -- and the next row moves up into its place. Aura buttons forbid untrusted layout scripts
 -- (UntrustedLayoutScriptExecution, Blizzard_AuraButton.xml), and the client lets only frames with that aspect anchor to
 -- them, so the feet and the Lua rows inherit DisableUntrustedLayoutScriptsTemplate.
+-- The access an aura button denies the addon while auras are secret travels down its anchor family: a Lua row that
+-- hung below an aura button turned forbidden in combat, so its timer stopped and it could not hide, and its target's
+-- Sap showed twice. So the Lua rows lead the list, whatever their order: they and their feet hang only from the list's
+-- top and from each other, and the aura rows hang below them. An aura button may hang from the addon's frame; no frame
+-- the addon touches hangs from an aura button.
 -- The rows hang in the list's content, which carries the scale of the list's row height: icon, text and bar grow
 -- together and the width with them, in every skin. The list on the screen stays at scale 1 and takes the scaled size,
 -- so its mover covers the rows and a drag ignores the height. The height is the list's own, saved in
@@ -74,31 +79,32 @@ local function addParts(row, kind)
     row.time:SetJustifyH("RIGHT")
 end
 
--- A list's rows in order: the smaller order first, then by key. Rows without a frame yet stay out of the chain.
+-- A list's rows in order: every Lua row before every aura row, and within each the smaller order first, then by key.
+-- Rows without a frame yet stay out of the chain.
 local function sorted(list)
     table.sort(list.rows, function(a, b)
+        if a.rowKind ~= b.rowKind then return a.rowKind == "Lua" end
         if a.order ~= b.order then return a.order < b.order end
         return a.key < b.key
     end)
 end
 
--- Hangs every built row's foot from the row before it, the first from the list's top edge. Anchoring to an aura
--- button touches it, which the client refuses while auras are secret, so the rest move now and a foot that must hang
--- from one waits for the gate below the list's bottom edge, where it covers no row. That happens only to a Lua row
--- added while a match or a key locks the aura rows already built.
+-- Hangs every built row's foot from the row before it, the first from the list's top edge. A foot that hangs from an
+-- aura button, or must, is the button's to the client while auras are secret, so it moves only once the gate allows
+-- auraFrames; feet that hang from the list's top or a Lua row move at once. With the Lua rows first, only an aura
+-- row's foot ever waits, and aura rows are built only when the gate allows it anyway.
 local function relink(list)
     local top = list.content
+    local function own(frame) return frame == top or list.lua[frame] == true end
     local above, blocked = top, false
     local open = Gate.Allows("auraFrames")
     for _, row in ipairs(list.rows) do
         if row.frame and row.hangsFrom ~= above then
-            row.foot:ClearAllPoints()
-            if open or above == top or list.lua[above] then
+            if open or (own(above) and (row.hangsFrom == nil or own(row.hangsFrom))) then
+                row.foot:ClearAllPoints()
                 row.foot:SetPoint("TOPLEFT", above, above == top and "TOPLEFT" or "BOTTOMLEFT")
                 row.hangsFrom = above
             else
-                row.foot:SetPoint("TOPLEFT", top, "BOTTOMLEFT")
-                row.hangsFrom = nil
                 blocked = true
             end
         end
@@ -189,26 +195,41 @@ local function build(row)
             row.frame = button
         end,
     })
-    if not row.enabled then container:SetAuraSlotEnabled(row.key, false) end
-    row.slotOn = row.enabled
+    local on = row.enabled and not row.suppressed
+    if not on then container:SetAuraSlotEnabled(row.key, false) end
+    row.slotOn = on
     Theme.Track(row.frame, "TimerBar", "auraFrames")
+end
+
+-- The client's slot is on while the row is enabled and not suppressed; it follows now, or after combat.
+local function sync(row)
+    Gate.When("protected", function()
+        if row.frame then
+            local on = row.enabled and not row.suppressed
+            row.container:SetAuraSlotEnabled(row.key, on)
+            row.slotOn = on
+        end
+    end)
 end
 
 -- Shows or hides the row in the list; the client's slot follows now, or after combat.
 function AuraRow:SetEnabled(on)
     self.enabled = on and true or false
     resize(self.list)
-    Gate.When("protected", function()
-        if self.frame then
-            self.container:SetAuraSlotEnabled(self.key, self.enabled)
-            self.slotOn = self.enabled
-        end
-    end)
+    sync(self)
+end
+
+-- Keeps the row in the list, but with suppressed true the client shows nothing in it: for a row that would repeat
+-- another row's timer, such as the focus's aura when the focus is the target. The list keeps its size, so no row moves
+-- when it changes. The client's slot follows now, or after combat.
+function AuraRow:SetSuppressed(suppressed)
+    self.suppressed = suppressed and true or false
+    sync(self)
 end
 
 -- True while the client's slot is built and on: from then on the client shows the row whenever its aura is up, in
 -- combat too, and a Lua row timing the same aura would show it twice. False before the slot is built, which waits
--- for auraFrames, and while the slot is off.
+-- for auraFrames, and while the slot is off: disabled or suppressed.
 function AuraRow:Live()
     return self.frame ~= nil and self.slotOn == true
 end
@@ -295,6 +316,11 @@ function List:Row(key, opts)
     relink(self)
     Theme.Track(row, "TimerBar")
     return row
+end
+
+-- The row with that key, of either kind, or nil: for checks and the probe. Features keep the rows they made.
+function List:Get(key)
+    return self.byKey[key]
 end
 
 -- The height of the list's rows in pixels.

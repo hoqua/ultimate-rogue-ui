@@ -48,7 +48,7 @@ end
 local function outline(frame, owner)
     frame:ClearAllPoints()
     frame:SetAllPoints(owner)
-    frame:SetBackdrop({ edgeFile = FLAT, edgeSize = 1 })
+    Theme.Backdrop(frame, { edgeFile = FLAT, edgeSize = 1 })
     frame:SetBackdropBorderColor(CYAN[1], CYAN[2], CYAN[3], 0.7)
 end
 
@@ -69,13 +69,17 @@ local function corners(owner, length)
     return frame
 end
 
--- A faint cyan line 2px outside the box, read by the eye as glow.
-local function glow(owner, spread)
-    local frame = CreateFrame("Frame", nil, owner, "BackdropTemplate")
-    frame:SetPoint("TOPLEFT", -spread, spread)
-    frame:SetPoint("BOTTOMRIGHT", spread, -spread)
-    frame:SetFrameLevel(math.max(owner:GetFrameLevel() - 1, 0))
-    frame:SetBackdrop({ edgeFile = FLAT, edgeSize = 2 })
+-- A faint cyan line 2px outside the box, read by the eye as glow: a theme extra, whose backdrop every skin sets again,
+-- since Theme.Backdrop may leave it for a later restyle while the box's size reads secret.
+local function glow(widget, name, owner, spread)
+    local frame = Theme.Extra(widget, name, function()
+        local made = CreateFrame("Frame", nil, owner, "BackdropTemplate")
+        made:SetPoint("TOPLEFT", -spread, spread)
+        made:SetPoint("BOTTOMRIGHT", spread, -spread)
+        made:SetFrameLevel(math.max(owner:GetFrameLevel() - 1, 0))
+        return made
+    end)
+    Theme.Backdrop(frame, { edgeFile = FLAT, edgeSize = 2 })
     frame:SetBackdropBorderColor(CYAN[1], CYAN[2], CYAN[3], 0.25)
     return frame
 end
@@ -84,7 +88,7 @@ end
 local function chrome(widget, name, owner, border, length)
     outline(border, owner)
     Theme.Extra(widget, name .. "Corners", function() return corners(owner, length) end)
-    Theme.Extra(widget, name .. "Glow", function() return glow(owner, 2) end)
+    glow(widget, name .. "Glow", owner, 2)
 end
 
 local function iconButton(widget, name, button, big)
@@ -224,7 +228,7 @@ local MOVER_LIT = { shade = { CYAN[1], CYAN[2], CYAN[3], 0.12 }, edge = { CYAN[1
 local function mover(m)
     outline(m.border, m)
     Theme.Extra(m, "moverCorners", function() return corners(m, 8) end)
-    m.glow = Theme.Extra(m, "moverGlow", function() return glow(m, 2) end)
+    m.glow = glow(m, "moverGlow", m, 2)
     m.idle, m.lit, m.lift = MOVER_IDLE, MOVER_LIT, 3
     font(m.title, 12)
     m.tab:SetColorTexture(PANEL[1], PANEL[2], PANEL[3], 0.85)
@@ -258,7 +262,7 @@ Theme.Register("tech", {
             pip.bar:SetStatusBarTexture(FLAT)
             pip.bar:SetStatusBarColor(unpack(COLORS.combo))
             outline(pip.border, pip)
-            Theme.Extra(pips, "pipGlow" .. i, function() return glow(pip, 1) end)
+            glow(pips, "pipGlow" .. i, pip, 1)
             scans[pip] = Theme.Extra(pips, "scan" .. i, function() return newScan(pip) end)
         end
     end,

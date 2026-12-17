@@ -39,7 +39,7 @@ local function tooltipBorder(frame, outset, edgeSize)
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", -outset, outset)
     frame:SetPoint("BOTTOMRIGHT", outset, -outset)
-    frame:SetBackdrop({ edgeFile = BORDER, edgeSize = edgeSize })
+    Theme.Backdrop(frame, { edgeFile = BORDER, edgeSize = edgeSize })
     frame:SetBackdropBorderColor(1, 1, 1, 1)
 end
 
@@ -204,7 +204,7 @@ local function editModeBox(mover, kit)
 end
 
 local function mover(m)
-    m.border:SetBackdrop(nil)
+    Theme.Backdrop(m.border, nil)
     m.idle, m.lit, m.lift = CLEAR, CLEAR, 2
     Theme.Extra(m, "editModeHighlight", function() return editModeBox(m, "editmode-actionbar-highlight") end)
     m.glow = Theme.Extra(m, "editModeSelected", function() return editModeBox(m, "editmode-actionbar-selected") end)
@@ -249,7 +249,7 @@ ns.ui.Theme.Register("blizzard", {
             pip.bar:SetStatusBarColor(unpack(COLORS.combo))
             pip.border:ClearAllPoints()
             pip.border:SetAllPoints(pip)
-            pip.border:SetBackdrop(nil)
+            Theme.Backdrop(pip.border, nil)
             pip.border:SetBackdropBorderColor(0, 0, 0, 0)
             arts[pip] = Theme.Extra(pips, "rogue" .. i, function() return rogueArt(pip) end)
         end

@@ -121,12 +121,39 @@ local PROTECTED_IN_COMBAT = { SetPoint = true, ClearAllPoints = true, SetAllPoin
     SetHeight = true, Show = true, Hide = true, SetShown = true, SetParent = true, SetAttribute = true, EnableMouse = true,
     SetMovable = true, RegisterForClicks = true, SetScale = true, SetCollapsesLayout = true }
 
-local function restricted(obj)
-    while obj do
-        if obj.auraRestricted then return true end
-        obj = obj.parent
+-- Whether the client denies Lua an object while auras are secret: an aura button, anything inside one, and anything
+-- anchored to one of those, directly or through other frames. In the game an addon's own frame hanging below an aura
+-- button turned forbidden in combat ("calling 'SetValue' on bad self (Attempt to access forbidden object from code
+-- tainted by an AddOn)"), so the access restriction travels down the anchor family as well as to children.
+local function restricted(obj, seen)
+    seen = seen or {}
+    while obj and not seen[obj] do
+        seen[obj] = true
+        if rawget(obj, "auraRestricted") then return true end
+        for _, p in ipairs(rawget(obj, "_points") or {}) do
+            if type(p[2]) == "table" and restricted(p[2], seen) then return true end
+        end
+        obj = rawget(obj, "parent")
     end
+    return false
 end
+-- Whether a region's geometry reads secret (SecretWhenAnchoringSecret on GetWidth, GetHeight, GetSize and the rest):
+-- a plate with secret geometry, an aura button while auras are secret, and every region anchored to one of them,
+-- a region placed relative to its parent included. A region placed by its size alone keeps it readable.
+local function anchoringSecret(obj, seen)
+    seen = seen or {}
+    if type(obj) ~= "table" or seen[obj] then return false end
+    seen[obj] = true
+    if rawget(obj, "secretGeometry") then return true end
+    if rawget(obj, "auraButton") and aurasSecret() then return true end
+    for _, p in ipairs(rawget(obj, "_points") or {}) do
+        if anchoringSecret(p[2] or rawget(obj, "parent"), seen) then return true end
+    end
+    return false
+end
+wow.anchoringSecret = anchoringSecret
+-- Whether the client denies Lua the object right now.
+function wow.denied(obj) return aurasSecret() and restricted(obj) end
 -- UntrustedLayoutScriptExecution: on the frame, or on a parent it inherits it from.
 local function layoutForbidden(obj)
     while obj do
@@ -138,7 +165,7 @@ end
 -- What the client checks when self anchors to rel.
 local function anchorable(self, rel)
     if not rel or type(rel) ~= "table" then return end
-    if restricted(rel) and aurasSecret() then error("access denied: anchoring to an aura frame while auras are secret", 3) end
+    if aurasSecret() and restricted(rel) then error("access denied: anchoring to an aura frame while auras are secret", 3) end
     if KINDS[self.objType].Frame and layoutForbidden(rel) and not layoutForbidden(self) then
         error("a frame without UntrustedLayoutScriptExecution anchored to one with it; inherit "
             .. "DisableUntrustedLayoutScriptsTemplate", 3)
@@ -149,7 +176,7 @@ local meta = {}
 meta.__index = function(self, key)
     local method = Object[key]
     if type(key) ~= "string" or not key:match("^%u") then return method end
-    if restricted(self) and aurasSecret() then
+    if aurasSecret() and restricted(self) then
         return function() error("access denied: aura frame '" .. key .. "' while auras are secret", 2) end
     end
     if wow.combat and rawget(self, "protected") and PROTECTED_IN_COMBAT[key] then
@@ -240,9 +267,12 @@ function Object:fireSize()
     local onSize = self.scripts.OnSizeChanged
     if onSize and self.width and self.height then onSize(self, self.width, self.height) end
 end
-function Object:GetSize() return self.width or 0, self.height or 0 end
-function Object:GetWidth() return self.width or 0 end
-function Object:GetHeight() return self.height or 0 end
+function Object:GetSize()
+    if anchoringSecret(self) then return wow.secret("width"), wow.secret("height") end
+    return self.width or 0, self.height or 0
+end
+function Object:GetWidth() return (self:GetSize()) end
+function Object:GetHeight() return select(2, self:GetSize()) end
 -- Geometry: wow.rect resolves a frame's points into left, bottom, width and height in UIParent units, through the
 -- frames it is anchored to. Scale is 1 everywhere. Returns nil for a frame with no points or one it cannot resolve.
 local FRACTIONS = { TOPLEFT = { 0, 1 }, TOP = { 0.5, 1 }, TOPRIGHT = { 1, 1 }, LEFT = { 0, 0.5 }, CENTER = { 0.5, 0.5 },
@@ -274,11 +304,34 @@ function wow.rect(obj)
     return left, bottom, width, height
 end
 function Object:GetCenter()
+    if anchoringSecret(self) then return wow.secret("x"), wow.secret("y") end
     local l, b, w, h = wow.rect(self)
     if l then return l + w / 2, b + h / 2 end
 end
-function Object:GetLeft() return (wow.rect(self)) end
-function Object:GetBottom() return select(2, wow.rect(self)) end
+function Object:GetLeft()
+    if anchoringSecret(self) then return wow.secret("left") end
+    return (wow.rect(self))
+end
+function Object:GetBottom()
+    if anchoringSecret(self) then return wow.secret("bottom") end
+    return select(2, wow.rect(self))
+end
+-- BackdropTemplateMixin (Blizzard_SharedXML/Backdrop.lua): SetBackdrop with an edge or a background lays the pieces
+-- out from the frame's width and height, arithmetic on them at Backdrop.lua:226, so a frame whose size reads secret
+-- throws there. nil clears the backdrop without reading the size.
+function Object:SetBackdrop(info)
+    assert(type(rawget(self, "template")) == "string" and self.template:find("BackdropTemplate", 1, true),
+        "SetBackdrop on a frame without BackdropTemplate")
+    self.calls[#self.calls + 1] = { "SetBackdrop", info }
+    -- The same table again changes nothing and reads nothing (BackdropTemplateMixin:SetBackdrop).
+    if info and info == rawget(self, "backdrop") then return end
+    if info and (info.edgeFile or info.bgFile) then
+        local width, height = self:GetWidth(), self:GetHeight()
+        local edgeSize = info.edgeSize or 39
+        local _ = math.max(0, width / edgeSize - 2) + math.max(0, height / edgeSize - 2)
+    end
+    self.backdrop = info
+end
 function Object:GetEffectiveScale() return 1 end
 function Object:Show() self.shown = true end
 function Object:Hide() self.shown = false end
@@ -440,6 +493,7 @@ local function makeButton(container, options)
     local b = new("Button", container)
     b.template = "CustomAuraButtonTemplate"
     b.layoutForbidden = true
+    b.auraButton = true
     b.parts = {}
     for k, v in pairs(Button) do rawset(b, k, v) end
     -- The callback runs before the restriction (Blizzard_AuraContainerFrameProviders.lua:76-86).
@@ -609,7 +663,8 @@ end }
 -- wow.units[token] = { guid, name, realm, player, auras = { [spellID] = aura } }; any field may be a wow.secret. An
 -- aura is true, the player's own with no end the stub knows, or { expirationTime, duration, mine }, mine true unless
 -- it is false.
--- wow.combo is the combo points (plain or secret); wow.inCombat and wow.attackable are by token, and
+-- wow.combo is the combo points (plain or secret); wow.inCombat (a flag, plain or secret, or "throw" to make
+-- UnitAffectingCombat refuse) and wow.attackable are by token, and
 -- wow.attackable[token] = "throw" makes UnitCanAttack refuse.
 wow.units, wow.combo, wow.inCombat, wow.attackable = {}, 0, {}, {}
 UnitGUID = function(unit) local u = wow.units[unit]; return u and u.guid end
@@ -623,8 +678,17 @@ end
 UnitAffectingCombat = function(unit)
     assert(type(unit) == "string", "UnitAffectingCombat: unit")
     local v = wow.inCombat[unit]
+    if v == "throw" then error("UnitAffectingCombat: restricted", 2) end
     if v == nil then return false end
     return v
+end
+-- Two tokens name one unit when they point at the same wow.units table; wow.unitComparisonSecret makes the answer
+-- secret, as SecretWhenUnitComparisonRestricted does on restricted maps.
+UnitIsUnit = function(a, b)
+    assert(type(a) == "string" and type(b) == "string", "UnitIsUnit: units")
+    if wow.unitComparisonSecret then return wow.secret("UnitIsUnit") end
+    local u = wow.units[a]
+    return u ~= nil and u == wow.units[b]
 end
 UnitCanAttack = function(a, b)
     assert(type(a) == "string" and type(b) == "string", "UnitCanAttack: units")
@@ -797,6 +861,14 @@ local function fireDue()
     end
 end
 local function ms(t) return math.floor(t * 1000 + 0.5) / 1000 end
+-- The client's own look at a frame: shown with every parent, read past any access restriction.
+local function visible(f)
+    while f do
+        if not rawget(f, "shown") then return false end
+        f = rawget(f, "parent")
+    end
+    return true
+end
 function wow.advance(seconds)
     local stop = ms(wow.now + seconds)
     while wow.now < stop - 1e-9 do
@@ -805,7 +877,7 @@ function wow.advance(seconds)
         fireDue()
         for _, f in ipairs(wow.everything) do
             local onUpdate = f.scripts.OnUpdate
-            if onUpdate and f:IsVisible() then onUpdate(f, wow.now - before) end
+            if onUpdate and visible(f) then onUpdate(f, wow.now - before) end
         end
     end
 end

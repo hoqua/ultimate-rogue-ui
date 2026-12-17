@@ -76,33 +76,33 @@ scenario("timers_rows_stack_in_order_without_gaps", function()
     wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
     cast(6770)
     wow.showAura("target", 6770, "HARMFUL")
-    -- The client's row for the target's Sap stands in for the slot's own.
-    expect({ "sliceAndDice", "rupture", "exposeArmor", "adrenalineRush", "bladeFlurry", "sapTarget" }, "Sap last")
+    -- The client's row for the target's Sap stands in for the slot's own, at the top: Sap leads the list.
+    expect({ "sapTarget", "sliceAndDice", "rupture", "exposeArmor", "adrenalineRush", "bladeFlurry" }, "Sap first")
     wow.showAura("player", 6774, nil)
     wow.showAura("target", 11198, nil)
-    expect({ "rupture", "adrenalineRush", "bladeFlurry", "sapTarget" }, "fallen off: the rest close the gaps")
+    expect({ "sapTarget", "rupture", "adrenalineRush", "bladeFlurry" }, "fallen off: the rest close the gaps")
     wow.showAura("player", 1784, "HELPFUL")
     wow.showAura("target", 8647, "HELPFUL")
-    expect({ "rupture", "adrenalineRush", "bladeFlurry", "sapTarget" }, "an untracked aura, or a buff on the target: nothing")
+    expect({ "sapTarget", "rupture", "adrenalineRush", "bladeFlurry" }, "an untracked aura, or a buff on the target: nothing")
     -- In combat the client keeps showing and hiding; Lua touches no aura button.
     wow.fire("PLAYER_REGEN_DISABLED")
     wow.combat = true
     wow.showAura("target", 11290, "HARMFUL")
     wow.showAura("target", 11275, nil)
     wow.showAura("player", 13750, nil)
-    expect({ "garrote", "bladeFlurry", "sapTarget" }, "in combat")
+    expect({ "sapTarget", "garrote", "bladeFlurry" }, "in combat")
     wow.units.target = { guid = "Creature-2", name = "Маг" }
     wow.showAura("target", 6770, nil)
     wow.fire("PLAYER_TARGET_CHANGED")
-    expect({ "garrote", "bladeFlurry", "sap1" }, "another target: the first Sap's own row")
+    expect({ "sap1", "garrote", "bladeFlurry" }, "another target: the first Sap's own row, in combat too")
     cast(2070)
     wow.showAura("target", 2070, "HARMFUL")
-    expect({ "garrote", "bladeFlurry", "sapTarget", "sap1" }, "a second Sap in combat: the client's row for it")
+    expect({ "sap1", "sapTarget", "garrote", "bladeFlurry" }, "a second Sap in combat: the client's row for it")
     noErrors("in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     ns.platform.SetOption("trackers", "garrote", false)
-    expect({ "bladeFlurry", "sapTarget", "sap1" }, "Garrote turned off while up: out of the list")
+    expect({ "sap1", "sapTarget", "bladeFlurry" }, "Garrote turned off while up: out of the list")
     noErrors("with rows coming and going")
 end)
 
@@ -263,6 +263,56 @@ scenario("timers_theme_switch_waits_for_aura_rows", function()
     noErrors("after the switches")
 end)
 
+-- An aura button denies the addon access while auras are secret, and the denial travels down its anchor family: in
+-- the game a Sap row hanging below the client's row for the target turned forbidden in combat ("calling 'SetValue' on
+-- bad self"), kept its stale timer and showed the target's Sap a second time. The Lua rows lead the list instead, so
+-- they and their feet never hang from an aura button, whatever their order, and they count down, change and hide in
+-- combat and in a match. A feature's own Lua row with a large order still goes above every aura row.
+scenario("timers_lua_rows_never_hang_from_aura_buttons", function()
+    local ns = boot(nil)
+    local list = timers(ns)
+    local late = list:Row("smokeLate", { order = 99, kind = "sap", icon = 136175 })
+    late:SetEnabled(true)
+    local function clean(what)
+        for _, row in ipairs(list.rows) do
+            if row.rowKind == "Lua" then
+                check(not wow.denied(row) and not wow.denied(row.foot), what .. ": " .. row.key .. " open to the addon")
+            end
+        end
+    end
+    local keys = {}
+    for _, row in ipairs(list.rows) do keys[#keys + 1] = row.key end
+    check(table.concat(keys, ","):find("^sap1,sap2,smokeLate,sapTarget,"), "every Lua row first: " .. table.concat(keys, ","))
+    wow.showAura("player", 6774, "HELPFUL")
+    wow.showAura("target", 11275, "HARMFUL")
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    clean("in combat")
+    late:SetTimer("Late", wow.now + 8, 10)
+    wow.units.target = { guid = "Creature-1", name = "Стражник" }
+    cast(6770)
+    wow.units.target = { guid = "Creature-2", name = "Маг" }
+    wow.fire("PLAYER_TARGET_CHANGED")
+    local ok, got = packed(ns, { "sap1", "smokeLate", "sliceAndDice", "rupture" })
+    check(ok, "the Lua rows at the top in combat, the aura rows below: " .. got)
+    wow.advance(2)
+    check(late.time.text == "6" and list.byKey.sap1.time.text == "23", "they count down in combat: " .. late.time.text)
+    ns.ui.Theme.Set("minimal")
+    check(ns.ui.Theme.Applied(late) == "minimal", "and restyle in combat")
+    late:Clear()
+    ok, got = packed(ns, { "sap1", "sliceAndDice", "rupture" })
+    check(ok, "a Lua row hides in combat, the rows below close the gap: " .. got)
+    noErrors("in combat")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    wow.restrict("PvPMatch", true)
+    clean("in a match")
+    late:SetTimer("Late", wow.now + 3, 10)
+    ok, got = packed(ns, { "sap1", "smokeLate", "sliceAndDice", "rupture" })
+    check(ok, "and in a match: " .. got)
+    noErrors("in a match")
+end)
+
 -- Aura rows waiting -----------------------------------------------------------------------------------------------
 scenario("timers_reload_in_combat", function()
     wow.combat = true
@@ -282,8 +332,9 @@ scenario("timers_reload_in_combat", function()
     wow.restrict("Encounter", false)
     wow.advance(0.05)
     noErrors("after the encounter")
-    check(list.byKey.sapTarget.foot._points[1][2] == list.byKey.bladeFlurry.frame
-        and list.byKey.sap1.foot._points[1][2] == list.byKey.sapTarget.frame, "Sap below the aura rows now")
+    check(list.byKey.sap1.foot._points[1][2] == list.content and list.byKey.sapTarget.foot._points[1][2] == list.byKey.sap2
+        and list.byKey.sliceAndDice.foot._points[1][2] == list.byKey.sapFocus.frame,
+        "the aura rows hang below the Sap slots now, the slots still from the top")
     wow.showAura("player", 1784, nil)
     wow.showAura("target", 6770, "HARMFUL")
     local ok, got = packed(ns, { "sapTarget" })
@@ -294,8 +345,8 @@ scenario("timers_reload_in_combat", function()
     ok, got = packed(ns, { "sap1" })
     check(ok, "no aura up: Sap at the top still: " .. got)
     wow.showAura("player", 6774, "HELPFUL")
-    ok, got = packed(ns, { "sliceAndDice", "sap1" })
-    check(ok, "Slice and Dice above it: " .. got)
+    ok, got = packed(ns, { "sap1", "sliceAndDice" })
+    check(ok, "Slice and Dice below it: " .. got)
 end)
 
 -- Place --------------------------------------------------------------------------------------------------------
@@ -305,7 +356,7 @@ scenario("timers_list_place", function()
     check(root == timers(ns).root and root.parent == UIParent, "one list on the screen, titled Timers")
     local p = root._points[1]
     check(p[1] == "TOPRIGHT" and p[3] == "CENTER" and p[4] == -110 and p[5] == -40, "left of the character, a little below")
-    check(root.width == 210 and root.height == 9 * ROW, "as big as its rows")
+    check(root.width == 210 and root.height == 10 * ROW, "as big as its rows")
     ns.ui.anchors.SetLocked(false)
     local overlay = h.overlayOf(root)
     check(overlay.shown, "unlocked: the overlay")
@@ -398,7 +449,7 @@ scenario("timers_row_height_scales_every_row", function()
     local scale = 34 / 22
     check(list:RowHeight() == 34 and RogueUIDB.rowHeights.timers == 34, "on the step, saved")
     check(near(scaleOf(list), scale), "the rows scale: icon, text and bar together")
-    check(near(list.root.width, 210 * scale) and near(list.root.height, 9 * ROW * scale) and list.content.height == 9 * ROW,
+    check(near(list.root.width, 210 * scale) and near(list.root.height, 10 * ROW * scale) and list.content.height == 10 * ROW,
         "the list on the screen as big as its scaled rows")
     check(h.overlayOf(list.root)._points[1][1] == "ALL", "the mover covers the list")
     list:SetRowHeight(100)

@@ -329,3 +329,50 @@ scenario("probe_reads_auras_only_when_readable", function()
     check(wow.auraReads == reads and probed("combat", "player debuffs"):find("^skipped"), "the armed snapshot reads nothing")
     noErrors("probing")
 end)
+
+-- In a battleground the probe tells what the Sap feature can lean on: its client rows, how it knows the target and the
+-- focus, and whether the nameplates' combat flags read; in the chat too, as no /reload is wanted there.
+scenario("probe_reports_what_sap_leans_on", function()
+    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { sap = { enabled = false } } })
+    SlashCmdList.ROGUEUI("probe")
+    check(probed("rest", "Sap row on focus") == "none: Sap has not been on", "Sap off: no row")
+    wow.restrict("PvPMatch", true)
+    ns.platform.SetEnabled("sap", true)
+    local enemy = { guid = wow.secret("guid"), name = "Враг", realm = "Forever", player = true }
+    wow.units.target = enemy
+    wow.units.focus = enemy
+    wow.fire("PLAYER_TARGET_CHANGED")
+    wow.fire("PLAYER_FOCUS_CHANGED")
+    wow.units.nameplate1 = enemy
+    wow.units.nameplate2 = { guid = "Player-1-00000002", name = "Другой", player = true }
+    wow.units.nameplate3 = { guid = "Creature-0-1-1-1-1-1", name = "Страж" }
+    wow.inCombat.nameplate1 = wow.secret("combat")
+    wow.inCombat.nameplate2 = false
+    wow.inCombat.nameplate3 = "throw"
+    local printed = #wow.printed
+    SlashCmdList.ROGUEUI("probe")
+    local built = probed("rest", "Sap focus aura row could be built now")
+    check(built == "false (gate auraFrames)", "the gate's answer: " .. tostring(built))
+    check(probed("rest", "Sap row on focus") == "waiting: built once the gate allows auraFrames", "the focus's row waits: "
+        .. tostring(probed("rest", "Sap row on focus")))
+    check(probed("rest", "Sap knows target by") == "name" and probed("rest", "focus GUID") == "secret",
+        "a player with a secret GUID: known by name")
+    check(probed("rest", "nameplates UnitAffectingCombat")
+        == "players 1 readable, 1 secret, 0 refused; others 0 readable, 0 secret, 1 refused",
+        "the combat flags counted: " .. tostring(probed("rest", "nameplates UnitAffectingCombat")))
+    check(probed("rest", "nameplates GUID") == "players 1 readable, 1 secret, 0 refused; others 1 readable, 0 secret, 0 refused",
+        "the GUIDs counted: " .. tostring(probed("rest", "nameplates GUID")))
+    local chat = table.concat(wow.printed, "\n", printed + 1)
+    check(chat:find("nameplates UnitAffectingCombat: players 1 readable", 1, true)
+        and chat:find("Sap row on target: waiting", 1, true), "in the chat as well")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    SlashCmdList.ROGUEUI("probe")
+    check(probed("rest", "Sap row on target") == "live" and probed("rest", "Sap row on focus")
+        == "suppressed: the focus is the target", "out of the match: the target's row live, the focus's suppressed: "
+        .. tostring(probed("rest", "Sap row on focus")))
+    ns.platform.SetOption("sap", "exactTarget", false)
+    SlashCmdList.ROGUEUI("probe")
+    check(probed("rest", "Sap row on target") == "off: Sap or its exact timer option is off", "the option off: said so")
+    noErrors("probing Sap")
+end)

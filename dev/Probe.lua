@@ -227,12 +227,83 @@ local function auraSounds()
     return found
 end
 
+-- What the Sap feature leans on in a battleground: the combat flag of the nameplates, which ends a slot whose target
+-- turned to combat, and how the client lets a unit be known, by GUID or, where that is secret, by a player's name.
+-- One count per kind of plate: players and the rest, with how many read, how many are secret, how many the client refused.
+local function onPlates(read)
+    local counts = {}
+    for i = 1, 40 do
+        local unit = "nameplate" .. i
+        local ok, exists = pcall(UnitExists, unit)
+        if ok and not isSecret(exists) and exists then
+            local okPlayer, player = pcall(UnitIsPlayer, unit)
+            local kind = "unknown"
+            if okPlayer and not isSecret(player) then kind = player and "players" or "others" end
+            local count = counts[kind] or { readable = 0, secret = 0, refused = 0 }
+            counts[kind] = count
+            local okRead, v = pcall(read, unit)
+            if not okRead then count.refused = count.refused + 1
+            elseif isSecret(v) then count.secret = count.secret + 1
+            else count.readable = count.readable + 1 end
+        end
+    end
+    local parts = {}
+    for _, kind in ipairs({ "players", "others", "unknown" }) do
+        local count = counts[kind]
+        if count then
+            parts[#parts + 1] = kind .. " " .. count.readable .. " readable, " .. count.secret .. " secret, "
+                .. count.refused .. " refused"
+        end
+    end
+    return #parts > 0 and table.concat(parts, "; ") or "no plate"
+end
+
+-- How the Sap feature knows the unit: by its GUID, by a player's name where the GUID is secret, or not at all.
+local function knownBy(unit)
+    local ok, key = pcall(ns.platform.Diminish.Key, unit, true)
+    if not ok then return "error: " .. tostring(key) end
+    if not key then return "unknown: no timer can start or match" end
+    return key:find("^name:") and "name" or "GUID"
+end
+
+-- The state of the client's Sap row for a unit: live, or why not.
+local function sapRow(key)
+    local row = ns.ui.TimerList("timers"):Get(key)
+    if not row then return "none: Sap has not been on" end
+    if row:Live() then return "live" end
+    if not row.enabled then return "off: Sap or its exact timer option is off" end
+    if not row.frame then return "waiting: built once the gate allows auraFrames" end
+    if row.suppressed then return "suppressed: the focus is the target" end
+    return "built: turns on once the gate allows protected"
+end
+
+local function sapChecks()
+    return {
+        { "Sap focus aura row could be built now", tostring(Gate.Allows("auraFrames")) .. " (gate auraFrames)" },
+        { "Sap row on target", sapRow("sapTarget") },
+        { "Sap row on focus", sapRow("sapFocus") },
+        { "focus exists", try(function() return UnitExists("focus") end) },
+        { "focus GUID", try(function() return UnitGUID("focus") end) },
+        { "focus name", try(function() return UnitName("focus") end) },
+        { "focus UnitAffectingCombat", try(function() return UnitAffectingCombat("focus") end) },
+        { "focus is target (UnitIsUnit)", try(function() return UnitIsUnit("focus", "target") end) },
+        { "target name", try(function() return UnitName("target") end) },
+        { "target UnitAffectingCombat", try(function() return UnitAffectingCombat("target") end) },
+        { "Sap knows target by", knownBy("target") },
+        { "Sap knows focus by", knownBy("focus") },
+        { "nameplates UnitAffectingCombat", onPlates(UnitAffectingCombat) },
+        { "nameplates GUID", onPlates(UnitGUID) },
+        { "nameplates name", onPlates(UnitName) },
+    }
+end
+
 -- Saves every check under "rest" or "combat", whichever the player is in now.
 local function snapshot()
     local phase = InCombatLockdown() and "combat" or "rest"
     local lines = {}
     local all = checks()
     for _, check in ipairs(restrictions()) do all[#all + 1] = check end
+    for _, check in ipairs(sapChecks()) do all[#all + 1] = check end
     local ok, items = pcall(bagItems)
     if ok then
         for _, item in ipairs(items) do all[#all + 1] = item end
@@ -300,11 +371,14 @@ armed:SetScript("OnEvent", function(self)
 end)
 
 -- /rui probe: one command for everything. Saves the client's API documentation and the checks out of combat
--- now, then saves the checks again on its own two seconds into the next fight. ns is sealed, so app/Slash.lua
+-- now, then saves the checks again on its own two seconds into the next fight. Run in combat, it saves the combat
+-- checks at once. ns is sealed, so app/Slash.lua
 -- reaches it through EventRegistry.
 EventRegistry:RegisterCallback("RogueUI.Probe", function()
     local apiCount = saveApi()
     local phase, count = snapshot()
+    -- The Sap checks go to the chat as well: in a battleground they answer the open questions without a /reload.
+    for _, check in ipairs(sapChecks()) do say(check[1] .. ": " .. check[2]) end
     if phase == "combat" then
         say("in combat: " .. count .. " checks recorded. Run /rui probe again out of combat")
         return
