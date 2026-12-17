@@ -2,12 +2,18 @@
 -- tools/smoke/smoke.lua loads it once per scenario process. It enforces the client rules the addon must respect:
 --   * secret values throw on arithmetic, comparison, concatenation, length, indexing and tostring;
 --   * protected frames (secure templates) refuse layout, attributes and visibility changes in combat;
---   * aura buttons and their regions deny access in combat once created (DenyTaintedAccessWhenAurasAreSecret);
+--   * auras are secret in combat, and out of combat with wow.restricted (an encounter, a key, a PvP match);
+--   * aura buttons and their regions deny access whenever auras are secret (DenyTaintedAccessWhenAurasAreSecret),
+--     from their creation once PLAYER_LOGIN began, and from PLAYER_ENTERING_WORLD for buttons made before it;
 --   * AuraContainer and AuraButton calls validate their arguments the way Blizzard_CustomAuraContainer.lua does;
 --   * C_UnitAuras.AddAuraSound refuses calls in combat and checks the UnitAuraSoundInfo shape;
---   * aura reads from Lua throw while auras are secret: in combat, or with wow.restricted (an encounter or a match).
+--   * aura reads from Lua throw while auras are secret.
 -- Stub state lives in fields the scenarios read: shown, text, value, width, height, _points, attributes, calls.
-local wow = { everything = {}, combat = false, errors = {}, printed = {}, sounds = {}, auraSounds = {}, menus = {}, plates = {}, bags = {} }
+local wow = { everything = {}, combat = false, restricted = false, loggedIn = false, errors = {}, printed = {},
+    sounds = {}, auraSounds = {}, menus = {}, plates = {}, bags = {} }
+
+-- C_Secrets.ShouldAurasBeSecret: in combat, and out of combat while an encounter, a key or a match restricts addons.
+local function aurasSecret() return wow.combat or wow.restricted end
 
 -- Secret values ------------------------------------------------------------------------------------------
 -- Lua 5.2+ never calls __eq between a table and a number or string, so `secret == 5` is false here instead of an
@@ -105,7 +111,7 @@ local meta = {}
 meta.__index = function(self, key)
     local method = Object[key]
     if type(key) ~= "string" or not key:match("^%u") then return method end
-    if wow.combat and restricted(self) then
+    if restricted(self) and aurasSecret() then
         return function() error("access denied: aura frame '" .. key .. "' while auras are secret", 2) end
     end
     if wow.combat and rawget(self, "protected") and PROTECTED_IN_COMBAT[key] then
@@ -272,13 +278,24 @@ local function validFilter(f)
     end
 end
 
+-- Blizzard_AuraContainerUtil.lua:403-419: the restriction lands on a button at once if PLAYER_LOGIN began, else at
+-- PLAYER_ENTERING_WORLD. The client does not order that against the addon's own PLAYER_ENTERING_WORLD handlers;
+-- the stub locks first, the stricter order.
+local unlocked = {}
+IsLoggedIn = function() return wow.loggedIn end
+local function lockDeferred()
+    for _, b in ipairs(unlocked) do b.auraRestricted = true end
+    unlocked = {}
+end
+
 local function makeButton(container, options)
     local b = new("Button", container)
     b.template = "CustomAuraButtonTemplate"
     b.parts = {}
     for k, v in pairs(Button) do rawset(b, k, v) end
+    -- The callback runs before the restriction (Blizzard_AuraContainerFrameProviders.lua:76-86).
     if options.initializeFrame then options.initializeFrame(b) end
-    b.auraRestricted = true
+    if wow.loggedIn then b.auraRestricted = true else unlocked[#unlocked + 1] = b end
     container.buttons[#container.buttons + 1] = b
     return b
 end
@@ -397,15 +414,13 @@ UnitCanAttack = function(a, b)
 end
 
 -- Aura reads ---------------------------------------------------------------------------------------------------
--- Auras are secret in combat and with wow.restricted (an encounter or a PvP match). Any Lua read then throws, as
--- the client does for a tainted caller. wow.auraReads counts every read the addon attempts.
+-- While auras are secret any Lua read throws, as the client does for a tainted caller. wow.auraReads counts every
+-- read the addon attempts.
 -- Two shapes of aura state, one per API: wow.units[token].auras answers GetUnitAuraBySpellID, and wow.auras[unit],
 -- a list of { spellId, name, icon, duration, expirationTime, applications, tooltip, alwaysSecret }, answers the
 -- index and tooltip reads.
 wow.auras = { player = {} }
-wow.restricted = false
 wow.auraReads = 0
-local function aurasSecret() return wow.combat or wow.restricted end
 local function denyAura() error("Auras cannot be accessed when secret while tainted by 'RogueUI'", 3) end
 
 local nextInstance = 0
@@ -437,10 +452,11 @@ C_UnitAuras.GetUnitAuraBySpellID = function(unit, spellID)
     local u = wow.units[unit]
     if u and u.auras and u.auras[spellID] then return { spellID = spellID } end
 end
+-- The stub keeps only harmful auras, so any HARMFUL filter reads them all.
 C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
-    assert(filter == "HARMFUL", "stub serves only HARMFUL, got " .. wow.describe(filter))
     wow.auraReads = wow.auraReads + 1
     if aurasSecret() then denyAura() end
+    assert(type(filter) == "string" and filter:find("^HARMFUL"), "stub serves only HARMFUL, got " .. wow.describe(filter))
     local aura = (wow.auras[unit] or {})[index]
     if not aura then return nil end
     if aura.alwaysSecret then denyAura() end
@@ -449,6 +465,49 @@ C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
         duration = aura.duration, expirationTime = aura.expirationTime, applications = aura.applications,
         isHarmful = true, isHelpful = false,
     }
+end
+
+-- Returns the continuation token and the slots; the stub has no slots to list.
+C_UnitAuras.GetAuraSlots = function(unit, filter)
+    wow.auraReads = wow.auraReads + 1
+    if aurasSecret() then denyAura() end
+    assert(type(unit) == "string" and type(filter) == "string", "GetAuraSlots(unit, filter)")
+    return nil
+end
+
+-- Restrictions -------------------------------------------------------------------------------------------------
+-- RestrictedActionsConstantsDocumentation.lua and RestrictedActionsDocumentation.lua.
+Enum.AddOnRestrictionType = { Combat = 0, Encounter = 1, ChallengeMode = 2, PvPMatch = 3, Map = 4, Chat = 5 }
+Enum.AddOnRestrictionState = { Inactive = 0, Activating = 1, Active = 2 }
+wow.restrictions = {}
+local announcing = false
+C_RestrictedActions = {
+    GetAddOnRestrictionState = function(kind) return wow.restrictions[kind] or 0 end,
+    IsAddOnRestrictionActive = function(kind) return not announcing and wow.restrictions[kind] == 2 end,
+}
+-- Starts or ends a restriction by its Enum.AddOnRestrictionType name, such as "PvPMatch", in the documented order:
+-- ADDON_RESTRICTION_STATE_CHANGED comes with Activating before the restriction holds, and with Inactive after it
+-- ended. wow.restricted follows the restrictions that make auras secret out of combat.
+function wow.restrict(kind, on)
+    local id = assert(Enum.AddOnRestrictionType[kind], "no restriction kind " .. tostring(kind))
+    local function settle()
+        wow.restricted = false
+        for k = 1, 4 do wow.restricted = wow.restricted or wow.restrictions[k] == 2 end
+    end
+    if on then
+        wow.restrictions[id] = 1
+        announcing = true
+        wow.fire("ADDON_RESTRICTION_STATE_CHANGED", id, 1)
+        announcing = false
+        wow.restrictions[id] = 2
+        settle()
+    else
+        wow.restrictions[id] = 0
+        settle()
+        announcing = true
+        wow.fire("ADDON_RESTRICTION_STATE_CHANGED", id, 0)
+        announcing = false
+    end
 end
 
 -- Time and timers ----------------------------------------------------------------------------------------------
@@ -861,14 +920,26 @@ CreateFrame = function(kind, name, parent, template)
     return frame
 end
 
+C_AddOns = { LoadAddOn = function(name)
+    assert(type(name) == "string", "LoadAddOn(name)")
+    return false, "MISSING"
+end }
+
 -- Driving the stub ------------------------------------------------------------------------------------------
 function wow.fire(event, ...)
+    if event == "PLAYER_LOGIN" then wow.loggedIn = true end
+    if event == "PLAYER_ENTERING_WORLD" then lockDeferred() end
     for _, f in ipairs(wow.all()) do
         local reg = f.events[event]
         if reg and (reg == true or reg == (...)) and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
     end
 end
 function wow.all() return wow.everything end
+-- What follows ADDON_LOADED on a login or a /reload.
+function wow.login()
+    wow.fire("PLAYER_LOGIN")
+    wow.fire("PLAYER_ENTERING_WORLD", false, true)
+end
 
 function wow.load(repo)
     local ns = {}
