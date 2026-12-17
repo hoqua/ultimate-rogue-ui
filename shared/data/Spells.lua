@@ -1,4 +1,4 @@
--- Spell IDs by rank, Sap durations and the diminishing-returns categories of the rogue's own control.
+-- Spell IDs by rank, Sap durations, the rogue's control lengths and the diminishing-returns rules for them.
 -- Ranks come from the Forever trainer catalogue in GnomeLevelUp/Data/ForeverTraining.lua unless a line names another source.
 local _, ns = ...
 ns.data = ns.data or {}
@@ -52,6 +52,28 @@ data.drCategories = {
     incapacitate = concat(spells.sap, spells.gouge),
     disorient = spells.blind,
 }
+
+-- Diminishing returns: the share of its full length a control gets as the first, second and third of its category on
+-- one target; the fourth finds the target immune. The count starts over drReset seconds after the last control of the
+-- category ends (DESIGN.md, «Диминишинг»).
+data.drShares = { 1, 0.5, 0.25 }
+data.drReset = 18
+
+-- The full length of each control in seconds, by spell ID: the longest that talents and combo points allow, so a DR
+-- window never closes early. Classic values: no Forever source lists them, and Drpulse assumes 6 s for any control it
+-- has not seen land (Drpulse/Runtime/Tracker.lua:16). A rank past its list takes the list's last value.
+local LONGEST_BY_RANK = {
+    cheapShot = { 4 },
+    kidneyShot = { 5, 6 }, -- 5 combo points
+    gouge = { 5.5 }, -- 4 s and 1.5 s from Improved Gouge
+    blind = { 10 },
+}
+local controlDurations = {}
+for name, ranks in pairs(LONGEST_BY_RANK) do
+    for rank, id in ipairs(spells[name]) do controlDurations[id] = ranks[math.min(rank, #ranks)] end
+end
+for id, seconds in pairs(data.sapDurations) do controlDurations[id] = seconds end
+data.controlDurations = controlDurations
 
 -- Set(list, ...) returns { [id] = true } for every ID in the given lists, the shape AuraContainer filters take.
 function data.Set(...)

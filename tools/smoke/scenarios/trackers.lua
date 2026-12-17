@@ -62,8 +62,8 @@ scenario("trackers_build", function()
     local list = timers(ns)
     local keys = {}
     for _, row in ipairs(list.rows) do keys[#keys + 1] = row.key end
-    check(table.concat(keys, ",") == AURA_ROWS .. ",sap1,sap2", "Slice and Dice, the debuffs, the cooldowns, then Sap: "
-        .. table.concat(keys, ","))
+    check(table.concat(keys, ",") == AURA_ROWS .. ",sapTarget,sap1,sap2",
+        "Slice and Dice, the debuffs, the cooldowns, then Sap: " .. table.concat(keys, ","))
     for key, want in pairs(ROWS) do
         local row = list.byKey[key]
         local slot = row.container.slots[key]
@@ -71,8 +71,8 @@ scenario("trackers_build", function()
         check(slot.candidate.includeSpellIDs[want[3]] and row.kind == key, key .. ": every rank, its own color")
         check(row.enabled and slot.enabled and row.frame.parent == row.container, key .. " enabled, in its slot")
     end
-    check(#list.containers.player.buttons == 3 and #list.containers.target.buttons == 3,
-        "one container per unit, one button per row")
+    check(#list.containers.player.buttons == 3 and #list.containers.target.buttons == 4,
+        "one container per unit, one button per row, Sap's on the target among them")
     local frame, icon = deathMark()
     check(frame and icon and icon.parent == frame.content and icon.size == "big", "Death Mark: one big icon in a frame of its own")
     check(icon.container.slots.RogueUI.filter == "HARMFUL|PLAYER" and not list.byKey.deathMark, "on the target, not in the list")
@@ -89,10 +89,10 @@ scenario("trackers_settings", function()
     local p = ns.platform
     local list = timers(ns)
     local root = list.root
-    check(root.height == 8 * 24 and root.shown, "the list as tall as its eight rows")
+    check(root.height == 9 * 24 and root.shown, "the list as tall as its nine rows")
     p.SetOption("trackers", "rupture", false)
     check(not rowOf(ns, "rupture").enabled and not list.containers.target.slots.rupture.enabled, "Rupture's slot off")
-    check(root.height == 7 * 24, "the list one row shorter")
+    check(root.height == 8 * 24, "the list one row shorter")
     p.SetOption("trackers", "sliceAndDice", false)
     check(#auraSounds("player") == 2, "SnD sound gone with its row, got " .. #auraSounds("player"))
     p.SetOption("trackers", "sound", "bell")
@@ -105,11 +105,11 @@ scenario("trackers_settings", function()
     check(lastCall(frame.content, "SetScale")[2] == 1.5 and frame.width == 84 and frame.height == 84, "Death Mark scaled")
     check(frame._points[1][5] == -70, "scaling keeps the saved point")
     p.SetOption("trackers", "deathMark", false)
-    check(not frame.shown and root.height == 6 * 24, "Death Mark hidden, the list untouched")
+    check(not frame.shown and root.height == 7 * 24, "Death Mark hidden, the list untouched")
     p.SetOption("trackers", "rupture", true)
     p.SetOption("trackers", "sliceAndDice", true)
-    check(enabledRows(ns) == AURA_ROWS .. ",sap1,sap2", "back in their places: " .. enabledRows(ns))
-    check(#list.rows == 8 and #containers() == 7, "nothing built twice")
+    check(enabledRows(ns) == AURA_ROWS .. ",sapTarget,sap1,sap2", "back in their places: " .. enabledRows(ns))
+    check(#list.rows == 9 and #containers() == 7, "nothing built twice")
     noErrors("changing settings")
 end)
 
@@ -117,19 +117,19 @@ scenario("trackers_lifecycle_and_combat", function()
     local ns = boot({ version = 1, theme = "tech", locked = true, features = { trackers = { rupture = false } } })
     local p = ns.platform
     local list = timers(ns)
-    check(enabledRows(ns) == "sliceAndDice,garrote,exposeArmor,adrenalineRush,bladeFlurry,sap1,sap2",
+    check(enabledRows(ns) == "sliceAndDice,garrote,exposeArmor,adrenalineRush,bladeFlurry,sapTarget,sap1,sap2",
         "a hidden entry keeps its row out: " .. enabledRows(ns))
     check(not list.containers.target.slots.rupture.enabled, "its slot built disabled")
     local frame = deathMark()
     p.SetEnabled("trackers", false)
-    check(enabledRows(ns) == "sap1,sap2" and list.root.shown and not frame.shown and #auraSounds() == 0,
+    check(enabledRows(ns) == "sapTarget,sap1,sap2" and list.root.shown and not frame.shown and #auraSounds() == 0,
         "disabled: rows out, Death Mark hidden, silent; Sap keeps the list")
     p.SetEnabled("sap", false)
     check(not list.root.shown, "nothing left: the list hides")
     p.SetEnabled("sap", true)
     p.SetEnabled("trackers", false)
     p.SetEnabled("trackers", true)
-    check(enabledRows(ns) == "sliceAndDice,garrote,exposeArmor,adrenalineRush,bladeFlurry,sap1,sap2" and frame.shown
+    check(enabledRows(ns) == "sliceAndDice,garrote,exposeArmor,adrenalineRush,bladeFlurry,sapTarget,sap1,sap2" and frame.shown
         and #auraSounds("player") == 4, "re-enabled: same rows, sounds back")
     wow.combat = true
     p.SetOption("trackers", "rupture", true)
@@ -141,16 +141,16 @@ scenario("trackers_lifecycle_and_combat", function()
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     noErrors("after combat")
-    check(not frame.shown and #auraSounds() == 0 and enabledRows(ns) == "sap1,sap2", "the last wish wins: disabled")
+    check(not frame.shown and #auraSounds() == 0 and enabledRows(ns) == "sapTarget,sap1,sap2", "the last wish wins: disabled")
     for key in pairs(ROWS) do check(not list.containers[ROWS[key][1]].slots[key].enabled, key .. " slot off") end
     p.SetEnabled("trackers", true)
-    check(enabledRows(ns) == AURA_ROWS .. ",sap1,sap2" and list.containers.target.slots.rupture.enabled,
+    check(enabledRows(ns) == AURA_ROWS .. ",sapTarget,sap1,sap2" and list.containers.target.slots.rupture.enabled,
         "the rupture wished in combat is on")
     check(lastCall(frame.content, "SetScale")[2] == 40 / 56, "size set in combat applied")
     check(ns.ui.Theme.Applied(rowOf(ns, "rupture").frame) == "minimal", "rows in the theme set in combat")
 end)
 
--- Enabled inside a key: the rows wait for the key to end to be built, Death Mark too; Sap's rows show at once.
+-- Enabled inside a key: the rows wait for the key to end to be built, Death Mark too; Sap's rows, built at login, stay.
 scenario("trackers_enabled_in_key", function()
     local ns = boot({ version = 1, theme = "tech", locked = true, features = { trackers = { enabled = false } } })
     local list = timers(ns)
@@ -158,16 +158,18 @@ scenario("trackers_enabled_in_key", function()
     wow.restrict("ChallengeMode", true)
     ns.platform.SetEnabled("trackers", true)
     noErrors("enabling trackers inside a key")
-    check(list.byKey.rupture and next(list.containers.target.slots) == nil and next(list.containers.player.slots) == nil,
+    check(list.byKey.rupture and not list.containers.target.slots.rupture and next(list.containers.player.slots) == nil,
         "the rows are in the list, their slots wait")
-    check(list.byKey.sap1.foot._points[1][2] == list.root, "Sap's rows still hang from the top of the list")
+    check(list.byKey.sapTarget.foot._points[1][2] == list.content and list.byKey.sap1.foot._points[1][2]
+        == list.byKey.sapTarget.frame, "Sap's rows still hang from the top of the list")
     local _, icon = deathMark()
     check(icon == nil, "Death Mark's slot waits")
     wow.restrict("ChallengeMode", false)
     wow.advance(0.05)
     noErrors("after the key")
-    check(#list.containers.target.buttons == 3 and #list.containers.player.buttons == 3, "key over: the slots are built")
-    check(list.byKey.sap1.foot._points[1][2] == list.byKey.bladeFlurry.frame, "Sap hangs below Blade Flurry now")
+    check(#list.containers.target.buttons == 4 and #list.containers.player.buttons == 3, "key over: the slots are built")
+    check(list.byKey.sapTarget.foot._points[1][2] == list.byKey.bladeFlurry.frame
+        and list.byKey.sap1.foot._points[1][2] == list.byKey.sapTarget.frame, "Sap hangs below Blade Flurry now")
     _, icon = deathMark()
     check(icon and #icon.buttons == 1, "and Death Mark's")
     local crop = lastCall(list.byKey.rupture.frame.icon, "SetTexCoord")
@@ -337,9 +339,29 @@ end)
 local function sapRows(ns) return { rowOf(ns, "sap1"), rowOf(ns, "sap2") } end
 local function textOf(row) return tostring(row.name.text) .. " " .. tostring(row.time.text) end
 local function cast(id) wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-" .. tostring(id), id) end
+-- Without the client's row for the target, so every slot shows its own row, the target's too: these scenarios watch
+-- the slots alone. The client's row has scenarios of its own below.
+local function bootSlots()
+    return boot({ version = 2, theme = "blizzard", locked = true, features = { sap = { exactTarget = false } } })
+end
+-- The Sap rows on the screen, top down by order: the client's row for the target, then the slots' rows.
+local function sapShown(ns)
+    local keys = {}
+    for _, key in ipairs({ "sapTarget", "sap1", "sap2" }) do
+        local row = rowOf(ns, key)
+        if row and row.frame and row.frame.shown then keys[#keys + 1] = key end
+    end
+    return table.concat(keys, ",")
+end
+-- A new target, with your Sap on it in the client's eyes or not, as the client shows it on the target's aura row.
+local function sapTarget(unit, sapped)
+    wow.units.target = unit
+    wow.showAura("target", 11297, sapped and "HARMFUL" or nil)
+    wow.fire("PLAYER_TARGET_CHANGED")
+end
 
 scenario("sap_slots", function()
-    local ns = boot(nil)
+    local ns = bootSlots()
     local rows = sapRows(ns)
     check(rows[1] and rows[2] and rows[1].rowKind == "Lua" and rows[1].kind == "sap", "two Lua rows in the list")
     check(rows[1].order == 41 and rows[2].order == 42 and rows[1].icon.texture == 100000 + 6770, "after the trackers, Sap's icon")
@@ -374,7 +396,7 @@ scenario("sap_slots", function()
 end)
 
 scenario("sap_expiry", function()
-    local ns = boot(nil)
+    local ns = bootSlots()
     local rows = sapRows(ns)
     wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
     cast(6770)
@@ -389,7 +411,7 @@ scenario("sap_expiry", function()
 end)
 
 scenario("sap_breaks_early", function()
-    local ns = boot(nil)
+    local ns = bootSlots()
     local rows = sapRows(ns)
     wow.units.target = { guid = "Creature-1", name = "Стражник" }
     cast(11297)
@@ -431,7 +453,7 @@ scenario("sap_breaks_early", function()
 end)
 
 scenario("sap_secret", function()
-    local ns = boot(nil)
+    local ns = bootSlots()
     local rows = sapRows(ns)
     wow.units.target = { guid = wow.secret("guid"), name = "Х" }
     cast(11297)
@@ -455,7 +477,7 @@ scenario("sap_secret", function()
 end)
 
 scenario("sap_settings_lifecycle", function()
-    local ns = boot(nil)
+    local ns = bootSlots()
     local p = ns.platform
     local rows = sapRows(ns)
     p.SetOption("sap", "sound", "bell")
@@ -472,19 +494,21 @@ scenario("sap_settings_lifecycle", function()
     check(rows[1].shown, "shown on the next cast")
     wow.advance(26)
     check(wow.sounds[#wow.sounds].file == 566558, "the chosen sound on expiry")
-    check(rowOf(ns, "sap1") == rows[1] and #timers(ns).rows == 8, "rows built once")
+    check(rowOf(ns, "sap1") == rows[1] and #timers(ns).rows == 9, "rows built once")
     noErrors("in the lifecycle")
 end)
 
--- Settings saved before the timer list: Sap's own frame and its target icon are gone.
+-- Settings saved before the timer list: Sap's own frame and its target icon are gone; the client's row for the target
+-- has an option of its own, which the old icon's does not set.
 scenario("sap_old_settings_ignored", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = false, features = { sap = {
-        targetIcon = true, layout = { point = { "CENTER", "UIParent", "CENTER", -220, 40 } } } } })
+        targetIcon = false, layout = { point = { "CENTER", "UIParent", "CENTER", -220, 40 } } } } })
     check(not iconFor(11297, "target") and not h.screenFrame("Sap"), "no target icon, no frame of its own")
     check(rowOf(ns, "sap1").enabled and h.screenFrame("Таймеры") == timers(ns).root, "its rows in the timer list")
     for _, option in ipairs(ns.platform.Features()) do
         if option.id == "sap" then
-            check(#option.options == 1 and option.options[1].key == "sound", "one option left: the sound")
+            check(#option.options == 2 and option.options[1].key == "sound" and option.options[2].key == "exactTarget"
+                and option.db.exactTarget == true, "the sound and the exact target timer, on")
         end
     end
     noErrors("with old settings")
@@ -499,16 +523,197 @@ scenario("sap_enabled_in_pvp_match", function()
     local rows = sapRows(ns)
     check(rows[1] and rows[2] and rows[1].enabled, "rows built at once")
     local foot = rows[1].foot._points[1]
-    check(foot[2] == timers(ns).root and foot[3] == "BOTTOMLEFT", "Blade Flurry's button is locked: below the list for now")
-    wow.units.target = { guid = "Player-1-00000001", name = "Враг", player = true }
+    check(foot[2] == timers(ns).content and foot[3] == "BOTTOMLEFT", "Blade Flurry's button is locked: below the list for now")
+    check(not rowOf(ns, "sapTarget"):Live(), "the client's row for the target waits for the match to end")
+    wow.units.target = { guid = "Player-1-00000001", name = "Враг", player = true, auras = { [6770] = true } }
     cast(6770)
-    check(rows[1].shown and textOf(rows[1]) == "Враг 25", "the timer runs in the match")
+    check(rows[1].shown and textOf(rows[1]) == "Враг 25", "the timer runs in the match, on the slot's own row")
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
     noErrors("after the match")
-    foot = rows[1].foot._points[1]
-    check(foot[2] == rowOf(ns, "bladeFlurry").frame and foot[3] == "BOTTOMLEFT", "match over: under Blade Flurry")
+    local target = rowOf(ns, "sapTarget")
+    check(target:Live() and not rows[1].shown, "match over: the client's row for the target, the slot's row hides at once")
+    foot = target.foot._points[1]
+    check(foot[2] == rowOf(ns, "bladeFlurry").frame and foot[3] == "BOTTOMLEFT"
+        and rows[1].foot._points[1][2] == target.frame, "match over: under Blade Flurry")
     check(rows[2].foot._points[1][2] == rows[1], "the second row under the first")
+end)
+
+-- A repeated Sap on one player within the DR window lasts a half, then a quarter, then the player is immune; the window
+-- closes 18 s after the last Sap ends, and the next is full again. A Gouge counts too; mobs have no DR. In a PvP match,
+-- where Lua reads no aura, the timer is all there is.
+scenario("sap_dr_shortens_repeats", function()
+    local ns = bootSlots()
+    local rows = sapRows(ns)
+    wow.restrict("PvPMatch", true)
+    local reads = wow.auraReads
+    wow.units.target = { guid = "Player-1-00000001", name = "Враг", player = true }
+    cast(11297)
+    check(textOf(rows[1]) == "Враг 45" and rows[1].bar.max == 45, "first: full, 45 s: " .. textOf(rows[1]))
+    wow.advance(10)
+    cast(11297)
+    check(textOf(rows[1]) == "Враг 22" and rows[1].bar.max == 22.5 and rows[1].bar.value == 22.5,
+        "second: half, 22.5 s: " .. textOf(rows[1]))
+    wow.advance(10)
+    cast(11297)
+    check(textOf(rows[1]) == "Враг 11" and rows[1].bar.max == 11.25, "third: a quarter, 11.25 s: " .. textOf(rows[1]))
+    wow.advance(5)
+    cast(11297)
+    check(textOf(rows[1]) == "Враг 6" and rows[1].bar.max == 11.25 and not rows[2].shown,
+        "fourth: immune, the third runs on: " .. textOf(rows[1]))
+    wow.advance(6.3)
+    check(not rows[1].shown and #wow.sounds == 1, "the third ended after 11.25 s")
+    wow.advance(17.9)
+    cast(11297)
+    check(not rows[1].shown, "immune still, 17.9 s after the last Sap ended")
+    wow.advance(0.1)
+    cast(11297)
+    check(textOf(rows[1]) == "Враг 45" and rows[1].bar.max == 45, "18 s after it: full again: " .. textOf(rows[1]))
+    -- A Gouge is the same category, so the Sap after it gets half.
+    wow.units.target = { guid = "Player-1-00000002", name = "Другой", player = true }
+    cast(1776)
+    cast(6770)
+    check(textOf(rows[2]) == "Другой 12" and rows[2].bar.max == 12.5, "Sap after Gouge: half of 25 s: " .. textOf(rows[2]))
+    -- Mobs have no DR: a repeated Sap on a mob is full every time.
+    wow.units.target = { guid = "Creature-0-1-2-3-4-5", name = "Волк" }
+    cast(6770)
+    wow.advance(1)
+    cast(6770)
+    check(textOf(rows[1]) == "Волк 25" and rows[1].bar.max == 25, "a mob: full again: " .. textOf(rows[1]))
+    check(wow.auraReads == reads, "no aura read in the match")
+    noErrors("with DR")
+end)
+
+-- Out of combat in the open world the aura reads: the target, or a nameplate with the slot's GUID, gives the Sap's
+-- real end and length, and the slot takes them; so does the DR window, which closes 18 s after that end, or 18 s
+-- after a Sap that broke early. Another rogue's Sap tells nothing.
+scenario("sap_exact_from_readable_aura", function()
+    local ns = bootSlots()
+    local rows = sapRows(ns)
+    wow.showAura("target", 1784, nil)
+    local enemy = { guid = "Player-1-00000001", name = "Враг", player = true, auras = { [11297] = true } }
+    wow.units.target = enemy
+    cast(11297)
+    local first = wow.now
+    check(textOf(rows[1]) == "Враг 45", "the estimate first: " .. textOf(rows[1]))
+    -- The aura ends sooner than the estimate: the server counts DR this client never saw.
+    enemy.auras[11297] = { expirationTime = first + 30, duration = 30 }
+    wow.advance(0.5)
+    check(textOf(rows[1]) == "Враг 44", "a slot younger than a second is not checked yet: " .. textOf(rows[1]))
+    wow.advance(0.6)
+    check(textOf(rows[1]) == "Враг 28" and rows[1].bar.max == 30, "the aura's end and length: " .. textOf(rows[1]))
+    -- A second Sap, then the target goes; its nameplate stays in sight.
+    local other = { guid = "Player-1-00000002", name = "Другой", player = true, auras = { [2070] = true } }
+    wow.units.target = other
+    cast(2070)
+    local second = wow.now
+    wow.units.target = nil
+    wow.fire("PLAYER_TARGET_CHANGED")
+    wow.units.nameplate4 = other
+    wow.plates.nameplate4 = wow.blizzardPlate()
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate4")
+    other.auras[2070] = { expirationTime = second + 17.5, duration = 17.5 }
+    wow.advance(1.2)
+    check(textOf(rows[2]) == "Другой 16" and rows[2].bar.max == 17.5, "a nameplate with the GUID tells it: " .. textOf(rows[2]))
+    other.auras[2070] = { expirationTime = second + 40, duration = 35, mine = false }
+    wow.advance(1)
+    check(rows[2].shown and textOf(rows[2]) == "Другой 15" and rows[2].bar.max == 17.5,
+        "another rogue's Sap: no end taken, no break: " .. textOf(rows[2]))
+    check(textOf(rows[1]) == "Враг 26", "the first slot out of sight keeps its exact end: " .. textOf(rows[1]))
+    -- The first Sap ended at 30 s by its aura, so its DR window closes at 48 s, not 45 + 18.
+    wow.advance(first + 48.1 - wow.now)
+    check(not rows[1].shown, "the first Sap is over")
+    enemy.auras[11297] = true
+    wow.units.target = enemy
+    cast(11297)
+    check(textOf(rows[1]) == "Враг 45", "18 s after the aura's end: full again: " .. textOf(rows[1]))
+    -- A Sap that breaks early: the window closes 18 s after the break.
+    local third = { guid = "Player-1-00000003", name = "Третий", player = true, auras = { [6770] = true } }
+    wow.units.target = third
+    cast(6770)
+    wow.advance(2)
+    third.auras = {}
+    wow.advance(0.2)
+    local broke = wow.now
+    check(sapShown(ns) == "sap1", "the broken Sap's slot left: " .. sapShown(ns))
+    wow.advance(broke + 18.1 - wow.now)
+    third.auras = { [6770] = true }
+    cast(6770)
+    check(textOf(rows[2]) == "Третий 25", "18 s after the break: full again: " .. textOf(rows[2]))
+    noErrors("with readable auras")
+end)
+
+-- While auras are secret, in a PvP match and in combat, Lua reads no aura; the client's row for the target shows your
+-- Sap's exact time. The target's slot hides behind it and shows again when the target changes: at every moment one
+-- row per sapped player.
+scenario("sap_native_row_for_the_target", function()
+    local ns = boot(nil)
+    local rows, native = sapRows(ns), rowOf(ns, "sapTarget")
+    local slot = native.container.slots.sapTarget
+    check(native.rowKind == "aura" and native.container.unit == "target" and slot.filter == "HARMFUL|PLAYER"
+        and native.kind == "sap" and native.order == 40, "an aura row on the target, above the slots")
+    check(slot.candidate.includeSpellIDs[6770] and slot.candidate.includeSpellIDs[11297] and native:Live(),
+        "every Sap rank, live")
+    wow.showAura("target", 1784, nil)
+    wow.restrict("PvPMatch", true)
+    local reads = wow.auraReads
+    local first = { guid = "Player-1-00000001", name = "Первый", player = true }
+    local second = { guid = "Player-1-00000002", name = "Второй", player = true }
+    sapTarget(first, false)
+    cast(11297)
+    check(sapShown(ns) == "", "the aura has not landed yet: no row twice, the slot's hides already")
+    wow.showAura("target", 11297, "HARMFUL")
+    check(sapShown(ns) == "sapTarget", "the target's Sap: the client's row alone: " .. sapShown(ns))
+    wow.advance(5)
+    check(sapShown(ns) == "sapTarget", "and so it stays while the slot counts: " .. sapShown(ns))
+    sapTarget(second, false)
+    check(sapShown(ns) == "sap1" and textOf(rows[1]) == "Первый 40", "another target: the first Sap's own row: "
+        .. sapShown(ns) .. " " .. textOf(rows[1]))
+    cast(11297)
+    wow.showAura("target", 11297, "HARMFUL")
+    check(sapShown(ns) == "sapTarget,sap1", "two Saps: the client's row for the target, the other's slot: " .. sapShown(ns))
+    sapTarget(first, true)
+    check(sapShown(ns) == "sapTarget,sap2" and textOf(rows[2]) == "Второй 45",
+        "back to the first: its slot hides, the second's shows: " .. sapShown(ns))
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    sapTarget(nil, false)
+    check(sapShown(ns) == "sap1,sap2", "in combat, no target: both slots: " .. sapShown(ns))
+    sapTarget(second, true)
+    check(sapShown(ns) == "sapTarget,sap1", "in combat, the second: " .. sapShown(ns))
+    wow.advance(1)
+    check(sapShown(ns) == "sapTarget,sap1", "the ticker keeps it so: " .. sapShown(ns))
+    sapTarget({ guid = wow.secret("guid"), name = "Х", player = true }, false)
+    check(sapShown(ns) == "sap1,sap2", "a target with a secret GUID hides no slot: " .. sapShown(ns))
+    check(wow.auraReads == reads, "no aura read while auras are secret")
+    noErrors("with the client's row")
+end)
+
+-- The option turns the client's row for the target off and on; the slot's own row takes over and steps back. A change
+-- in combat waits for its end.
+scenario("sap_exact_target_option", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local rows, native = sapRows(ns), rowOf(ns, "sapTarget")
+    wow.showAura("target", 1784, nil)
+    sapTarget({ guid = "Player-1-00000001", name = "Враг", player = true, auras = { [11297] = true } }, true)
+    cast(11297)
+    check(sapShown(ns) == "sapTarget", "on by default: the client's row: " .. sapShown(ns))
+    p.SetOption("sap", "exactTarget", false)
+    check(not native:Live() and not native.container.slots.sapTarget.enabled and not native.enabled,
+        "off: the client's slot off")
+    check(sapShown(ns) == "sap1" and textOf(rows[1]) == "Враг 45", "the slot's own row instead: " .. sapShown(ns))
+    check(timers(ns).root.height == 8 * 24, "and one row less in the list")
+    p.SetOption("sap", "exactTarget", true)
+    check(native:Live() and sapShown(ns) == "sapTarget", "on again: " .. sapShown(ns))
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    p.SetOption("sap", "exactTarget", false)
+    check(native:Live() and sapShown(ns) == "sapTarget", "in combat nothing changes: " .. sapShown(ns))
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(not native:Live() and sapShown(ns) == "sap1", "after combat: off: " .. sapShown(ns))
+    noErrors("toggling the client's row")
 end)
 
 -- DR -----------------------------------------------------------------------------------------------------------
@@ -552,11 +757,12 @@ scenario("dr_levels", function()
     cast(8643)
     check(said(stun) == "иммун", "a cast on an immune target changes nothing")
     check(kidney.shown and said(kidney) == "50%" and kidney._points[1][4] == 26, "Kidney Shot apart from Cheap Shot, packed")
-    wow.advance(16.9)
-    check(stun.shown, "the window holds until 4 s + 18 s after the third Cheap Shot")
+    -- The third Cheap Shot lasts a quarter of 4 s, so the window closes 1 s + 18 s after it.
+    wow.advance(13.9)
+    check(stun.shown, "the window holds until 1 s + 18 s after the third Cheap Shot")
     wow.advance(0.6)
     check(not stun.shown and kidney.shown and kidney._points[1][4] == 0, "stun reset; Kidney Shot moves left")
-    wow.advance(7)
+    wow.advance(9.6)
     check(not kidney.shown and wow.liveTimers("dr") == 0, "Kidney Shot reset 6 s + 18 s after its cast; ticker stops")
     noErrors("counting levels")
 end)

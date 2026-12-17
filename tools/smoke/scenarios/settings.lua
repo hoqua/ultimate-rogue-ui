@@ -230,6 +230,36 @@ scenario("settings_reopen_no_duplicates", function()
     check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
 end)
 
+-- The timer list's row height is the list's own, above the features: the slider shows it, sets it, and rereads it.
+scenario("settings_timer_list_row_height", function()
+    local ns = boot(nil)
+    SlashCmdList.ROGUEUI("")
+    local w = RogueUISettingsFrame
+    check(findIn(w, function(o) return o.objType == "FontString" and o.text == "Список таймеров" end), "a block for the list")
+    local row = rowFor("Высота строки")
+    local height = sliderIn(row)
+    local list = ns.ui.TimerList("timers")
+    check(height.Slider.min == 16 and height.Slider.max == 44 and height.Slider.step == 2 and height.Labels[2].text == "22",
+        "16 to 44 by 2, at 22")
+    local block = row.parent
+    check(block._points[1][5] == 0 and checkboxFor("Ресурсы").parent._points[1][5] == -block.height,
+        "the block on top, the features below it")
+    height:SetValue(29)
+    check(list:RowHeight() == 30 and RogueUIDB.rowHeights.timers == 30, "a move sets the list's height on the step")
+    height:SetValue(30)
+    check(height.Labels[2].text == "30" and list:RowHeight() == 30, "the value text follows")
+    check(math.abs(list.root.width - 210 * 30 / 22) < 1e-9, "the list takes it")
+    list:SetRowHeight(24)
+    w:Hide()
+    SlashCmdList.ROGUEUI("")
+    check(sliderIn(rowFor("Высота строки")).Labels[2].text == "24", "reopening rereads the list")
+    local content = block.parent
+    local total = 0
+    for _, section in ipairs(content.children) do total = total + section.height end
+    check(content.height == total, "the scroll child covers the block and the sections")
+    noErrors("setting the row height in the window")
+end)
+
 scenario("settings_entries_and_slash", function()
     local ns = boot(nil)
     local category = wow.addonCategories and wow.addonCategories[1]

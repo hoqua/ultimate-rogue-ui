@@ -20,6 +20,12 @@ scenario("data", function()
     local cats = d.drCategories
     check(#cats.incapacitate == #d.spells.sap + #d.spells.gouge, "incapacitate is Sap plus Gouge")
     check(cats.kidneyShot[2] == 8643 and cats.stun[1] == 1833 and cats.disorient[1] == 2094, "dr categories")
+    check(#d.drShares == 3 and d.drShares[1] == 1 and d.drShares[3] == 0.25 and d.drReset == 18, "DR shares and reset")
+    for category, ids in pairs(cats) do
+        for _, id in ipairs(ids) do check(d.controlDurations[id], category .. " " .. id .. " has a length") end
+    end
+    check(d.controlDurations[11297] == 45 and d.controlDurations[8643] == 6 and d.controlDurations[1777] == 5.5,
+        "lengths by rank, Sap's from its durations")
     local set = d.Set(d.spells.sap, d.spells.blind)
     check(set[6770] and set[2094] and not set[408], "Set joins lists")
     local kinds = {}
@@ -31,6 +37,49 @@ scenario("data", function()
     for _, s in ipairs(d.stones) do check(s.kind == "sharpening" or s.kind == "weight", "stone kind") end
     check(d.items.thistleTea == 7676 and d.items.flashPowder == 5140, "items")
     check(d.sounds[1].id == "alarm3" and type(d.sounds[1].file) == "number", "sounds")
+end)
+
+-- The shared DR model: the share of each control in the window, the window closing 18 s after the last control ends
+-- or after an early end, and the keys. Each tracker counts on its own.
+scenario("diminish_model", function()
+    local ns = boot(nil)
+    local D = ns.platform.Diminish
+    check(D.Category(6770) == "incapacitate" and D.Category(1776) == "incapacitate" and D.Category(408) == "kidneyShot"
+        and D.Category(1752) == nil, "categories from the data")
+    local t, key = D.Tracker(), "Player-1-00000001"
+    check(t:Share(key, "stun", 0) == 1 and t:Count(key, "stun", 0) == 0, "nothing counted: full")
+    local share, seconds = t:Apply(key, 1833, 100)
+    check(share == 1 and seconds == 4 and t:Count(key, "stun", 100) == 1, "first: full, 4 s")
+    share, seconds = t:Apply(key, 1833, 101)
+    check(share == 0.5 and seconds == 2, "second: half")
+    share, seconds = t:Apply(key, 1833, 102)
+    check(share == 0.25 and seconds == 1, "third: a quarter")
+    share, seconds = t:Apply(key, 1833, 103)
+    check(share == 0 and seconds == 0 and t:Count(key, "stun", 103) == 3, "fourth: immune, lands nothing")
+    check(t:Share(key, "kidneyShot", 103) == 1 and t:Share("Player-1-00000002", "stun", 103) == 1,
+        "other categories and other targets apart")
+    check(t:Share(key, "stun", 120.9) == 0 and t:Share(key, "stun", 121) == 1, "the window closes 18 s after the third ends")
+    check(t:Expire(121) == false and next(t.states) == nil, "nothing left open")
+    local other = D.Tracker()
+    other:Apply(key, 11297, 0)
+    check(t:Share(key, "incapacitate", 1) == 1, "trackers never share")
+    other:Ended(key, "incapacitate", 0, 5)
+    check(other:Share(key, "incapacitate", 22.9) == 0.5 and other:Share(key, "incapacitate", 23) == 1,
+        "a Sap that broke at 5 s closes the window at 23 s, not 63 s")
+    other:Apply(key, 6770, 30)
+    other:Ended(key, "incapacitate", 0, 31)
+    check(other:Share(key, "incapacitate", 72.9) == 0.5 and other:Expire(72.9), "an end for an older control changes nothing")
+    check(not other:Expire(73), "closed at 25 s + 18 s after the Sap at 30 s")
+    wow.units.target = { guid = "Player-1-00000003", name = "Враг", realm = "Forever", player = true }
+    check(D.Key("target") == "Player-1-00000003", "a player by GUID")
+    wow.units.target.guid = wow.secret("guid")
+    check(D.Key("target") == "name:Враг-Forever", "a player whose GUID is hidden, by name")
+    wow.units.target = { guid = "Creature-1", name = "Волк" }
+    check(D.Key("target") == nil and D.Key("target", true) == "Creature-1", "a mob only with npcs")
+    wow.units.target.guid = wow.secret("guid")
+    check(D.Key("target", true) == nil, "a mob's name is no key")
+    wow.units.target = nil
+    check(D.Key("target", true) == nil, "no target, no key")
 end)
 
 scenario("secret", function()
@@ -446,12 +495,16 @@ local function auraCensus(edge)
     return #containers, buttons, dressed
 end
 -- Every feature on by default. Containers: the timer list's 2 (player and target), Death Mark 1, cc-portrait 1,
--- stealth-guard 1, weapons 2. Buttons: 6 timer rows, Death Mark 1, cc-portrait 1, stealth-guard a row of 10, weapons 2.
-local ALL_WIDGETS, ALL_BUTTONS = 7, 20
--- Whether a fresh Sap cast on a fresh target gets a row of the timer list, hanging in its chain.
+-- stealth-guard 1, weapons 2. Buttons: 7 timer rows (6 trackers, Sap on the target), Death Mark 1, cc-portrait 1,
+-- stealth-guard a row of 10, weapons 2.
+local ALL_WIDGETS, ALL_BUTTONS = 7, 21
+-- Whether a fresh Sap cast on a fresh target gets a row of the timer list, hanging in its chain. The slot's own row
+-- shows once the target is another: for the target the client's row stands in.
 local function sapTracks()
     wow.units.target = { guid = "Creature-" .. wow.now, name = "Стражник" }
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-" .. wow.now, 6770)
+    wow.units.target = nil
+    wow.fire("PLAYER_TARGET_CHANGED")
     for _, f in ipairs(wow.all()) do
         if rawget(f, "rowKind") == "Lua" and rawget(f, "kind") == "sap" and f.shown and f.name.text == "Стражник"
             and #f.foot._points == 1 then

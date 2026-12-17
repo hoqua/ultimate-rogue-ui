@@ -75,28 +75,34 @@ scenario("timers_rows_stack_in_order_without_gaps", function()
     wow.showAura("player", 13877, "HELPFUL")
     wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
     cast(6770)
-    expect({ "sliceAndDice", "rupture", "exposeArmor", "adrenalineRush", "bladeFlurry", "sap1" }, "Sap last")
+    wow.showAura("target", 6770, "HARMFUL")
+    -- The client's row for the target's Sap stands in for the slot's own.
+    expect({ "sliceAndDice", "rupture", "exposeArmor", "adrenalineRush", "bladeFlurry", "sapTarget" }, "Sap last")
     wow.showAura("player", 6774, nil)
     wow.showAura("target", 11198, nil)
-    expect({ "rupture", "adrenalineRush", "bladeFlurry", "sap1" }, "fallen off: the rest close the gaps")
+    expect({ "rupture", "adrenalineRush", "bladeFlurry", "sapTarget" }, "fallen off: the rest close the gaps")
     wow.showAura("player", 1784, "HELPFUL")
     wow.showAura("target", 8647, "HELPFUL")
-    expect({ "rupture", "adrenalineRush", "bladeFlurry", "sap1" }, "an untracked aura, or a buff on the target: nothing")
+    expect({ "rupture", "adrenalineRush", "bladeFlurry", "sapTarget" }, "an untracked aura, or a buff on the target: nothing")
     -- In combat the client keeps showing and hiding; Lua touches no aura button.
     wow.fire("PLAYER_REGEN_DISABLED")
     wow.combat = true
     wow.showAura("target", 11290, "HARMFUL")
     wow.showAura("target", 11275, nil)
     wow.showAura("player", 13750, nil)
-    expect({ "garrote", "bladeFlurry", "sap1" }, "in combat")
+    expect({ "garrote", "bladeFlurry", "sapTarget" }, "in combat")
     wow.units.target = { guid = "Creature-2", name = "Маг" }
+    wow.showAura("target", 6770, nil)
+    wow.fire("PLAYER_TARGET_CHANGED")
+    expect({ "garrote", "bladeFlurry", "sap1" }, "another target: the first Sap's own row")
     cast(2070)
-    expect({ "garrote", "bladeFlurry", "sap1", "sap2" }, "a second Sap in combat")
+    wow.showAura("target", 2070, "HARMFUL")
+    expect({ "garrote", "bladeFlurry", "sapTarget", "sap1" }, "a second Sap in combat: the client's row for it")
     noErrors("in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     ns.platform.SetOption("trackers", "garrote", false)
-    expect({ "bladeFlurry", "sap1", "sap2" }, "Garrote turned off while up: out of the list")
+    expect({ "bladeFlurry", "sapTarget", "sap1" }, "Garrote turned off while up: out of the list")
     noErrors("with rows coming and going")
 end)
 
@@ -238,7 +244,7 @@ end
 scenario("timers_theme_switch_waits_for_aura_rows", function()
     local ns = boot(nil)
     local rows = rowsByKind(ns)
-    local aura, lua = rows.rupture, rows.sap
+    local aura, lua = rows.rupture, timers(ns).byKey.sap1
     wow.restrict("PvPMatch", true)
     ns.ui.Theme.Set("tech")
     noErrors("switching themes in a PvP match")
@@ -267,17 +273,25 @@ scenario("timers_reload_in_combat", function()
     noErrors("starting inside an encounter")
     local list = timers(ns)
     check(list.byKey.rupture and next(list.containers.target.slots) == nil, "aura rows listed, their slots wait")
-    check(list.byKey.sap1.foot._points[1][2] == list.root and list.byKey.sap2.foot._points[1][2] == list.byKey.sap1,
+    check(list.byKey.sap1.foot._points[1][2] == list.content and list.byKey.sap2.foot._points[1][2] == list.byKey.sap1,
         "Sap's rows hang from the top meanwhile")
     wow.units.target = { guid = "Creature-1", name = "Стражник" }
     cast(6770)
-    check(list.byKey.sap1.shown and topOf(list.byKey.sap1, list.root) == 0, "a Sap shows at the top")
+    check(list.byKey.sap1.shown and topOf(list.byKey.sap1, list.root) == 0,
+        "a Sap shows at the top: no client row for the target yet")
     wow.restrict("Encounter", false)
     wow.advance(0.05)
     noErrors("after the encounter")
-    check(list.byKey.sap1.foot._points[1][2] == list.byKey.bladeFlurry.frame, "Sap below the aura rows now")
+    check(list.byKey.sapTarget.foot._points[1][2] == list.byKey.bladeFlurry.frame
+        and list.byKey.sap1.foot._points[1][2] == list.byKey.sapTarget.frame, "Sap below the aura rows now")
     wow.showAura("player", 1784, nil)
-    local ok, got = packed(ns, { "sap1" })
+    wow.showAura("target", 6770, "HARMFUL")
+    local ok, got = packed(ns, { "sapTarget" })
+    check(ok, "the client's row for the target's Sap now, in place of its slot's: " .. got)
+    wow.units.target = nil
+    wow.showAura("target", 6770, nil)
+    wow.fire("PLAYER_TARGET_CHANGED")
+    ok, got = packed(ns, { "sap1" })
     check(ok, "no aura up: Sap at the top still: " .. got)
     wow.showAura("player", 6774, "HELPFUL")
     ok, got = packed(ns, { "sliceAndDice", "sap1" })
@@ -291,7 +305,7 @@ scenario("timers_list_place", function()
     check(root == timers(ns).root and root.parent == UIParent, "one list on the screen, titled Таймеры")
     local p = root._points[1]
     check(p[1] == "TOPRIGHT" and p[3] == "CENTER" and p[4] == -110 and p[5] == -40, "left of the character, a little below")
-    check(root.width == 210 and root.height == 8 * ROW, "as big as its rows")
+    check(root.width == 210 and root.height == 9 * ROW, "as big as its rows")
     ns.ui.anchors.SetLocked(false)
     local overlay = h.overlayOf(root)
     check(overlay.shown, "unlocked: the overlay")
@@ -354,4 +368,85 @@ scenario("death_mark_under_the_character", function()
     check(saved[1] == "CENTER" and saved[4] == 32 and saved[5] == -96, "the drop saved in markLayout: "
         .. tostring(saved[4]) .. "," .. tostring(saved[5]))
     noErrors("with Death Mark")
+end)
+
+-- Row height -----------------------------------------------------------------------------------------------------
+-- Whether frame hangs inside top.
+local function inside(frame, top)
+    while frame do
+        if frame == top then return true end
+        frame = frame.parent
+    end
+    return false
+end
+local function near(a, b) return math.abs(a - b) < 1e-9 end
+local function scaleOf(list) return lastCall(list.content, "SetScale")[2] end
+
+-- The list's row height scales every row, the trackers' and Sap's alike, through the list's content; the list on the
+-- screen takes the scaled size, so its mover covers the rows. The height survives theme switches, and a change while
+-- auras are secret waits for the gate: the scale reaches the client's buttons.
+scenario("timers_row_height_scales_every_row", function()
+    local ns = boot(nil)
+    local list = timers(ns)
+    local low, high, step = list:RowHeights()
+    check(list:RowHeight() == 22 and scaleOf(list) == 1 and low == 16 and high == 44 and step == 2,
+        "22 px by default, 16 to 44 by 2")
+    for _, row in ipairs(list.rows) do check(inside(row.frame, list.content), row.key .. " in the list's content") end
+    wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
+    cast(6770)
+    list:SetRowHeight(33)
+    local scale = 34 / 22
+    check(list:RowHeight() == 34 and RogueUIDB.rowHeights.timers == 34, "on the step, saved")
+    check(near(scaleOf(list), scale), "the rows scale: icon, text and bar together")
+    check(near(list.root.width, 210 * scale) and near(list.root.height, 9 * ROW * scale) and list.content.height == 9 * ROW,
+        "the list on the screen as big as its scaled rows")
+    check(h.overlayOf(list.root)._points[1][1] == "ALL", "the mover covers the list")
+    list:SetRowHeight(100)
+    check(list:RowHeight() == 44, "kept under the highest")
+    list:SetRowHeight(3)
+    check(list:RowHeight() == 16, "kept over the lowest")
+    list:SetRowHeight(30)
+    scale = 30 / 22
+    for _, theme in ipairs({ "tech", "minimal", "blizzard" }) do
+        ns.ui.Theme.Set(theme)
+        check(near(scaleOf(list), scale) and near(list.root.width, 210 * scale), theme .. ": the height stays")
+        for _, row in ipairs(list.rows) do
+            check(inside(row.frame, list.content) and ns.ui.Theme.Applied(row.frame) == theme,
+                theme .. ": " .. row.key .. " restyled in the scaled content")
+        end
+    end
+    wow.restrict("PvPMatch", true)
+    list:SetRowHeight(40)
+    check(RogueUIDB.rowHeights.timers == 40 and near(scaleOf(list), scale), "in a match: saved now, applied later")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    check(near(scaleOf(list), 40 / 22) and near(list.root.width, 210 * 40 / 22), "match over: applied")
+    noErrors("changing the row height")
+end)
+
+scenario("timers_row_height_after_reload", function()
+    local ns = boot({ version = 2, theme = "tech", locked = true, features = {}, rowHeights = { timers = 30 } })
+    local list = timers(ns)
+    check(list:RowHeight() == 30 and near(scaleOf(list), 30 / 22) and near(list.root.width, 210 * 30 / 22),
+        "the saved height at once")
+    wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
+    cast(6770)
+    wow.units.target = nil
+    wow.fire("PLAYER_TARGET_CHANGED")
+    local sap = list.byKey.sap1
+    check(sap.shown and inside(sap, list.content) and sap.height == ROW, "a Sap row at that height too")
+    noErrors("after a reload")
+end)
+
+-- The trackers' old "Размер иконок" becomes the list's row height at the same share of its default, on the step.
+scenario("timers_row_height_from_the_old_icon_size", function()
+    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { trackers = { size = 40 } } })
+    check(timers(ns):RowHeight() == 28 and RogueUIDB.rowHeights.timers == 22 * 40 / 32, "40 px icons: 27.5, so 28")
+    check(RogueUIDB.version == 2 and RogueUIDB.features.trackers.size == nil, "the old key is gone")
+    noErrors("migrating the icon size")
+end)
+
+scenario("timers_row_height_from_the_old_default", function()
+    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { trackers = { size = 32 } } })
+    check(timers(ns):RowHeight() == 22 and scaleOf(timers(ns)) == 1, "the old default: the default height")
 end)

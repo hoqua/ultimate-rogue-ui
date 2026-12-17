@@ -5,15 +5,34 @@ ns.platform = ns.platform or {}
 local Store = {}
 ns.platform.Store = Store
 
+-- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
+local LATEST = 2
+local MIGRATIONS = {
+    -- 2: the timer list's row height replaces the trackers' icon size, "Размер иконок": icons of 20 to 64 pixels, 32 by
+    -- default, saved as features.trackers.size. The height keeps the share of its default, 22 for the icons' 32, and
+    -- the list rounds it to its step.
+    [2] = function(db)
+        local trackers = type(db.features) == "table" and db.features.trackers
+        local size = type(trackers) == "table" and trackers.size
+        if type(size) ~= "number" then return end
+        db.rowHeights = db.rowHeights or {}
+        db.rowHeights.timers = db.rowHeights.timers or size * 22 / 32
+        trackers.size = nil
+    end,
+}
+
 -- animations: theme name -> false for a theme whose animations the player turned off; every other theme animates.
 local DEFAULTS = {
-    version = 1,
+    version = LATEST,
     theme = "blizzard",
     locked = true,
     features = {},
     -- Where each shared timer list sits on the screen, by list name: { point = SetPoint arguments }, as a feature's
     -- db.layout. Only the screen anchor writes it.
     lists = {},
+    -- The height of each shared list's rows in pixels, by list name. Only TimerList writes it; a list missing here
+    -- draws its rows at their default height.
+    rowHeights = {},
     animations = {},
 }
 
@@ -47,6 +66,10 @@ function Store.Init()
     RogueUIDB = RogueUIDB or {}
     -- Before version 1 the table held only probe results under "probe"; they stay, the new keys come from fill.
     if RogueUIDB.version == nil then RogueUIDB.version = 1 end
+    for version = RogueUIDB.version + 1, LATEST do
+        MIGRATIONS[version](RogueUIDB)
+        RogueUIDB.version = version
+    end
     fill(RogueUIDB, DEFAULTS)
 end
 
