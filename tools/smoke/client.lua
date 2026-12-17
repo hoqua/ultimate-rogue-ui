@@ -1007,6 +1007,11 @@ Enum.ItemEnchantType = { None = 0, Permanent = 1, Temporary = 2, Imbue = 3 }
 wow.itemNames, wow.itemSpells, wow.known, wow.lines, wow.trade = {}, {}, {}, {}, {}
 -- wow.enchants[16 or 17] = { ms = number, source = "item" or "paperdoll" }; secret in combat or with wow.enchantSecret.
 wow.enchants = {}
+Enum.ItemClass = { Weapon = 2 }
+Enum.ItemWeaponSubclass = { Axe1H = 0, Mace1H = 4, Sword1H = 7, Unarmed = 13, Dagger = 15 }
+wow.weapons = {}
+GetInventoryItemID = function(_, slot) return wow.weapons[slot] and slot end
+GetInventoryItemTexture = function(_, slot) return wow.weapons[slot] and 2000000 + slot end
 local function itemCount(itemID)
     local n = 0
     for bag = 0, NUM_BAG_SLOTS do
@@ -1019,6 +1024,9 @@ local function enchantValue(v)
     return v
 end
 C_Item = {
+    GetItemInfoInstant = function(id)
+        return id, nil, nil, nil, 2000000 + id, Enum.ItemClass.Weapon, wow.weapons[id]
+    end,
     GetItemCount = function(id) assert(type(id) == "number", "GetItemCount: id"); return itemCount(id) end,
     GetItemNameByID = function(id) return wow.itemNames[id] end,
     GetItemIconByID = function(id) return 1000000 + id end,
@@ -1030,8 +1038,13 @@ C_Item = {
         assert(weaponSlot == 0 or weaponSlot == 1 or weaponSlot == 2, "GetWeaponEnchantInfo: weaponSlot")
         local e = wow.enchants[16 + weaponSlot]
         if not e or e.source ~= "item" then return {} end
-        return { { hasEnchant = enchantValue(true), enchantType = enchantValue(2), timeLeft = enchantValue(e.ms),
-            charges = 0, enchantID = 323, enchantIconID = 1 } }
+        local list = {}
+        for _, row in ipairs(e.rows or { e }) do
+            list[#list + 1] = { hasEnchant = enchantValue(true), enchantType = enchantValue(row.kind or 3),
+                timeLeft = enchantValue(row.ms), charges = enchantValue(row.charges or 0),
+                enchantID = enchantValue(row.id or 627), enchantIconID = enchantValue(row.icon or 1) }
+        end
+        return list
     end,
 }
 -- The character window's slots: inventory slot and the empty-slot picture.
@@ -1045,7 +1058,7 @@ C_PaperDollInfo = {
         assert(slot == 16 or slot == 17 or slot == 18, "GetTemporaryEnchantmentInfo: slot")
         local e = wow.enchants[slot]
         if e and e.source == "paperdoll" then
-            return { enchantID = 323, remainingTimeMs = enchantValue(e.ms), chargesRemaining = 0, hasExpirationTime = true }
+            return { enchantID = e.id or 625, remainingTimeMs = enchantValue(e.ms), chargesRemaining = 0, hasExpirationTime = true }
         end
     end,
 }

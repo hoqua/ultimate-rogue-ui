@@ -89,6 +89,7 @@ end)
 
 scenario("trackers_settings", function()
     local ns = boot(nil)
+    local initialContainers = #containers()
     local p = ns.platform
     local list = timers(ns)
     local root = list.root
@@ -112,7 +113,7 @@ scenario("trackers_settings", function()
     p.SetOption("trackers", "rupture", true)
     p.SetOption("trackers", "sliceAndDice", true)
     check(enabledRows(ns) == "sap1,sap2,sapTarget,sapFocus," .. AURA_ROWS, "back in their places: " .. enabledRows(ns))
-    check(#list.rows == 10 and #containers() == 9, "nothing built twice")
+    check(#list.rows == 10 and #containers() == initialContainers, "nothing built twice")
     noErrors("changing settings")
 end)
 

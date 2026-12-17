@@ -647,52 +647,83 @@ pictures["stealth-guard"].draw = function(scene, read)
     scene.examples[3].title:SetShown(read("warnReveal"))
 end
 
+-- Two snapshots of the same four buttons. The strip shows one example of each family, independent of bag contents.
+pictures.weapons = { scale = 1 }
 
--- Poisons & Stones: right of the energy bar, a button per hand between the icons with the time left.
-pictures.weapons = { scale = 0.7 }
+local function weaponRow(world, label, y, textures, times)
+    local row = CreateFrame("Frame", nil, world)
+    row:SetPoint("CENTER", world, "TOP", 0, y)
+    local title = text(world, "GameFontNormal", label)
+    title:SetPoint("CENTER", world, "TOP", 0, y + 61)
+    row.icons = {}
+    for i, texture in ipairs(textures) do
+        local part = icon(row, texture, 32)
+        row.icons[i] = part
+        if times then
+            local left = text(part, "GameFontHighlightSmall", times[i])
+            left:SetPoint("TOP", part, "BOTTOM", 0, -2)
+            if i == 1 or i == 3 then
+                local count = text(part.border, "NumberFontNormalSmall", i == 1 and "96" or "240")
+                count:SetPoint("BOTTOMRIGHT", part, "BOTTOMRIGHT", -2, 2)
+            end
+        elseif i == 2 or i == 4 then
+            part:SetAlpha(0.6)
+        end
+    end
+    return row
+end
 
 function pictures.weapons.build(scene)
     local world = scene.world
-    caption(scene, "Right of your energy bar", -10)
-    scene.you = newCharacter(world)
-    scene.you:SetPoint("CENTER", world, "TOP", -150, -90)
-    scene.energy = ui.Bar(world, { kind = "energy" })
-    scene.energy:SetSize(180, 16)
-    scene.energy:SetPoint("TOP", scene.you, "BOTTOM", 0, -32)
-    scene.energy:SetRange(0, 100)
-    scene.energy:SetValue(65)
-    scene.energy:SetAlpha(CONTEXT)
-    scene.row = CreateFrame("Frame", nil, world)
-    scene.row:SetPoint("LEFT", scene.energy, "RIGHT", 37, 0)
-    local mainHand, offHand = poisonIcon("instant"), poisonIcon("deadly")
-    scene.icons = { icon(scene.row, mainHand, 32), icon(scene.row, mainHand, 32), icon(scene.row, offHand, 32),
-        icon(scene.row, offHand, 32) }
-    local times = { "28m", "", "", "4m" }
-    for i, part in ipairs(scene.icons) do
-        if times[i] ~= "" then
-            local left = text(part, "NumberFontNormalSmall", times[i])
-            left:SetPoint("TOP", part, "BOTTOM", 0, -2)
+    local families, seen = {}, {}
+    for _, group in ipairs({ data.poisons, data.stones, data.oils }) do
+        for _, item in ipairs(group) do
+            if not seen[item.kind] then
+                families[#families + 1] = item.kind
+                seen[item.kind] = true
+            end
+            if not item.manual then
+                seen[item.kind] = C_Item.GetItemIconByID(item.itemID)
+                    or (item.spellID and C_Spell.GetSpellTexture(item.spellID)) or SWORDS
+            end
         end
     end
-    scene.warn = caption(scene, "", -200)
+    local stone, oil = seen.sharpening, seen.frost
+    scene.bare = weaponRow(world, "Bare weapons", -96, {
+        GetInventoryItemTexture("player", 16) or select(2, GetInventorySlotInfo("MAINHANDSLOT")), stone,
+        GetInventoryItemTexture("player", 17) or select(2, GetInventorySlotInfo("SECONDARYHANDSLOT")), oil,
+    })
+    scene.buffed = weaponRow(world, "Poisons, stone and oil", -244,
+        { seen.instant, stone, seen.deadly, oil }, { "28m", "15m", "4m", "9m" })
+    local label = text(world, "GameFontNormal", "What you can pick")
+    label:SetPoint("TOP", world, "TOP", 0, -337)
+    for i, kind in ipairs(families) do
+        local part = icon(world, seen[kind], 28)
+        part:SetPoint("CENTER", world, "TOP", (i - (#families + 1) / 2) * 36, -386)
+    end
+    scene.warn = text(world, "GameFontHighlightSmall", "")
+    scene.warn:SetPoint("TOP", world, "TOP", 0, -418)
+    scene.warn:SetWidth(scene.width - 40)
 end
 
 function pictures.weapons.draw(scene, read)
     local size = read("size") or 36
-    for i, part in ipairs(scene.icons) do
-        part:SetSize(size, size)
-        part:ClearAllPoints()
-        part:SetPoint("LEFT", (i - 1) * (size + 6), 0)
+    local small = math.floor(size * 0.75)
+    for _, row in ipairs({ scene.bare, scene.buffed }) do
+        row:SetSize(2 * (size + small) + 20, size)
+        local x = 0
+        for i, part in ipairs(row.icons) do
+            local side = i % 2 == 1 and size or small
+            part:SetSize(side, side)
+            part:ClearAllPoints()
+            part:SetPoint("LEFT", x, 0)
+            x = x + side + (i == 2 and 12 or 4)
+        end
     end
-    scene.row:SetSize(4 * (size + 6) - 6, size)
     local minutes = read("warnMinutes") or 0
     local sound = soundLabel(read("sound"))
-    if minutes == 0 then
-        scene.warn:SetText("No warning before a poison or stone wears off.")
-    else
-        scene.warn:SetText(("Out of combat, a warning %d min before a poison or stone wears off%s."):format(minutes,
-            sound and ", with the sound " .. sound or ""))
-    end
+    scene.warn:SetText(minutes == 0 and "Warnings off" or
+        ("Warn %d min early%s"):format(minutes, sound and " - " .. sound or ""))
 end
 
 -- Lockpicking: the button over the backpack, and the one beside the trade window's slot for items not traded.
