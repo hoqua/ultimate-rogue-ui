@@ -374,3 +374,151 @@ scenario("lockpick_lifecycle", function()
     check(b.shown, "enabled again")
     noErrors("lifecycle")
 end)
+
+-- Real bag slots can change between BAG_UPDATE_DELAYED and the hardware click. Give even identical boxes
+-- distinct GUIDs and let the client refuse a request or delay its reply.
+local function deletionWorld(saved)
+    local client = { ids = {}, flags = {}, requests = {} }
+    ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+    C_Item.GetItemGUID = function(loc)
+        return client.ids[loc.bag .. ":" .. loc.slot] or ("old:" .. loc.bag .. ":" .. loc.slot)
+    end
+    local function locate(guid)
+        for bag, slots in pairs(wow.bags) do
+            for slot, id in pairs(slots) do
+                if id and C_Item.GetItemGUID(ItemLocation:CreateFromBagAndSlot(bag, slot)) == guid then
+                    return slots, slot
+                end
+            end
+        end
+    end
+    C_Item.IsItemGUIDInInventory = function(guid) return locate(guid) ~= nil end
+    C_Item.DeleteItem = function(guid)
+        check(not wow.combat and not client.cursor, "deletion needs a free cursor outside combat")
+        client.requests[#client.requests + 1] = guid
+        local slots, slot = locate(guid)
+        if not client.refuse then slots[slot] = false end
+    end
+    GetCursorInfo = function() if client.cursor then return "item", client.cursor end end
+    local info = C_Container.GetContainerItemInfo
+    C_Container.GetContainerItemInfo = function(bag, slot)
+        local item = info(bag, slot)
+        if item then
+            item.isLocked, item.hasLoot, item.stackCount = false, false, 1
+            for key, value in pairs(client.flags[slot] or {}) do item[key] = value end
+        end
+        return item
+    end
+    local ns = lockpickWorld({ saved = saved })
+    function client.put(slot, id, guid)
+        wow.bags[0][slot], client.ids["0:" .. slot] = id, guid
+    end
+    function client.set(key, value) ns.platform.SetOption("lockpick", key, value) end
+    return client, RogueUILockpickDelete, ns.platform
+end
+
+scenario("lockpick_delete_arrivals", function()
+    local c, button = deletionWorld()
+    local db = RogueUIDB.features.lockpick
+    check(not db.autoDelete and not db.deleteSound and not db.delete4632, "off, silent and nothing selected")
+    c.set("delete4632", true)
+    c.put(3, BOX, "before")
+    wow.fire("BAG_UPDATE_DELAYED")
+    button:Click()
+    check(not button.shown and #c.requests == 0, "ticked with queue off: nothing happens")
+    c.set("autoDelete", true)
+    c.put(4, BOX, "new")
+    c.put(5, HARD_BOX, "unticked")
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(button.shown and button.text == "Delete 1 box" and #c.requests == 0, "only the new ticked instance waits")
+    c.put(3, BOX, "new")
+    c.put(4, BOX, "before")
+    local lines = #wow.printed
+    button:Click()
+    check(#c.requests == 1 and c.requests[1] == "new" and not button.shown, "followed the GUID across a sort")
+    check(#wow.printed == lines + 1 and wow.printed[lines + 1]:find("item:4632") and #wow.sounds == 0,
+        "one chat line, silent by default")
+    c.set("deleteSound", "bell")
+    c.set("delete16882", true)
+    c.put(6, HARD_BOX, "hard")
+    c.put(7, BOX, "easy")
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(button.text == "Delete 2 boxes", "skill requirement does not protect a still locked box")
+    button:Click()
+    wow.fire("BAG_UPDATE_DELAYED")
+    wow.advance(2.1)
+    check(#c.requests == 3 and #wow.printed == lines + 3 and #wow.sounds == 2 and wow.sounds[1].file == 566558,
+        "one line and one selected sound per box, no repeats")
+    noErrors("delete arrivals")
+end)
+
+scenario("lockpick_delete_safety", function()
+    local c, button, p = deletionWorld({ features = { lockpick = { autoDelete = true, delete4632 = true,
+        delete4633 = true, deleteSound = "bell" } } })
+    check(not button.shown, "login ignores existing boxes")
+    c.put(3, BOX, "replace")
+    c.put(4, OPEN_BOX, "unlocked")
+    c.put(5, BOX, "loot")
+    c.flags[5] = { hasLoot = true }
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(button.text == "Delete 1 box", "unlocked and lootable boxes stay")
+    c.put(3, BOX, "replacement")
+    button:Click()
+    check(#c.requests == 0, "same type in stale slot is not the queued box")
+    c.set("delete4632", false)
+    button:Click()
+    check(not button.shown and #c.requests == 0, "unticking cancels")
+    c.set("delete4632", true)
+    c.put(6, BOX, "busy")
+    wow.fire("BAG_UPDATE_DELAYED")
+    c.cursor = JUNK
+    button:Click()
+    c.cursor = nil
+    c.flags[6] = { isLocked = true }
+    button:Click()
+    check(#c.requests == 0, "occupied cursor and busy slot block deletion")
+    c.put(7, BOX, "picked")
+    wow.fire("BAG_UPDATE_DELAYED")
+    wow.lines[BOX] = {}
+    button:Click()
+    check(#c.requests == 0 and #wow.sounds == 0, "lock must still be present at click")
+    wow.lines[BOX] = { { leftText = "Locked", leftColor = WHITE } }
+    c.put(8, BOX, "disabled")
+    wow.fire("BAG_UPDATE_DELAYED")
+    p.SetEnabled("lockpick", false)
+    button:Click()
+    check(not button.shown and #c.requests == 0, "a key press after disable cannot destroy anything")
+    noErrors("delete safety")
+end)
+
+scenario("lockpick_delete_combat_and_refusal", function()
+    local c, button = deletionWorld()
+    c.set("autoDelete", true)
+    c.set("delete4632", true)
+    c.set("deleteSound", "bell")
+    wow.combat = true
+    c.put(3, BOX, "combat")
+    wow.fire("BAG_UPDATE_DELAYED")
+    button:Click()
+    check(not button.shown and #c.requests == 0, "no queue changes during combat")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(button.shown and #c.requests == 0, "after combat still requires a click")
+    wow.combat = true
+    button:Click()
+    check(#c.requests == 0, "existing queue cannot fire in combat")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    c.refuse = true
+    local lines = #wow.printed
+    button:Click()
+    wow.combat = true
+    wow.advance(2.1)
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(#c.requests == 1 and #wow.printed == lines and #wow.sounds == 0 and button.shown, "refusal: no success feedback")
+    c.refuse = false
+    button:Click()
+    check(#c.requests == 2 and #wow.sounds == 1 and not button.shown, "fresh click retries")
+    noErrors("combat and refusal")
+end)

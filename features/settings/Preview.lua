@@ -718,18 +718,18 @@ function pictures.lockpick.build(scene)
     scene.sample:SetPoint("CENTER", -76, 10)
     lockpickAtlas(queue, "common-icon-forwardarrow", 16, 26, 0, 10)
     lockpickAtlas(queue, "common-icon-delete", 44, 44, 76, 10)
-    text(queue, "GameFontNormal", "Click to delete"):SetPoint("BOTTOM", 76, 0)
+    text(queue, "GameFontNormal", "Delete queue"):SetPoint("BOTTOM", 76, 0)
     local drop = CreateFrame("Button", nil, queue)
     drop:SetSize(120, 90)
     drop:SetPoint("CENTER", -80, 0)
-    text(drop, "GameFontHighlightSmall", "Drop box to tick"):SetPoint("BOTTOM")
+    text(drop, "GameFontHighlightSmall", "Drop box to select"):SetPoint("BOTTOM")
     local function selectBox()
         local kind, id = GetCursorInfo()
         if kind ~= "item" or platform.Secret.Is(id) then return end
         for _, option in ipairs(scene.features.lockpick.options) do
             if option.itemID and option.itemID == id then
                 ClearCursor()
-                platform.SetOption("lockpick", option.key, true)
+                scene:GetParent():SetOption(option.key, true)
                 return
             end
         end

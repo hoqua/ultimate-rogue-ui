@@ -1669,3 +1669,26 @@ scenario("probe_reports_what_sap_leans_on", function()
     check(probed("rest", "Sap row on target") == "off: Sap or its exact timer option is off", "the option off: said so")
     noErrors("probing Sap")
 end)
+
+scenario("settings_lockpick_drop", function()
+    boot(nil)
+    open()
+    local page = choose("Lockpicking")
+    local scene = sceneOf(page)
+    check(not scene.queue.shown, "no bin until queueing is on")
+    checkboxIn(page, "Queue new boxes for deletion"):Click()
+    local drop = findIn(scene.queue, function(o) return o.scripts and o.scripts.OnReceiveDrag end)
+    check(scene.queue.shown and drop, "a box can be dropped on the preview")
+    local cursor = 2589
+    GetCursorInfo = function() return "item", cursor end
+    ClearCursor = function() cursor = nil end
+    drop.scripts.OnReceiveDrag()
+    check(cursor == 2589 and not RogueUIDB.features.lockpick.delete2589, "unlisted item stays on cursor")
+    cursor = 16882
+    drop.scripts.OnReceiveDrag()
+    check(not cursor and checkboxIn(page, "Battered Junkbox"):GetChecked(), "drop ticks a listed type and returns the item")
+    check(scene.sample.icon.texture == C_Item.GetItemIconByID(16882), "the sample follows the selected box")
+    page.reset:Click()
+    check(not scene.queue.shown and not RogueUIDB.features.lockpick.delete16882, "reset clears queueing and selection")
+    noErrors("lockpick preview")
+end)

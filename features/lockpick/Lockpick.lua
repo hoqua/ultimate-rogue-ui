@@ -55,10 +55,10 @@ local function red(color)
     return color ~= nil and color.r > 0.9 and color.g < 0.2 and color.b < 0.2
 end
 
-local function pickable(tooltip)
+local function lockedBox(tooltip, requireSkill)
     local locked = false
     for _, line in ipairs(tooltip and tooltip.lines or {}) do
-        if Secret.Is(line.leftText) or red(line.leftColor) then return false end
+        if Secret.Is(line.leftText) or (requireSkill and red(line.leftColor)) then return false end
         locked = locked or line.leftText == LOCKED_TEXT
     end
     return locked
@@ -90,13 +90,7 @@ local function disposable(item)
     if not info or Secret.Is(info.itemID) or info.itemID ~= item.itemID or Secret.Is(info.stackCount)
         or info.stackCount ~= 1 or Secret.Is(info.hasLoot) or info.hasLoot ~= false
         or Secret.Is(info.isLocked) or info.isLocked ~= false then return false end
-    local tooltip = C_TooltipInfo.GetBagItem(item.bag, item.slot)
-    local locked = false
-    for _, line in ipairs(tooltip and tooltip.lines or {}) do
-        if Secret.Is(line.leftText) then return false end
-        if line.leftText == LOCKED_TEXT then locked = true end
-    end
-    return locked
+    return lockedBox(C_TooltipInfo.GetBagItem(item.bag, item.slot), false)
 end
 
 -- DeleteItem returns nothing. Report only a submitted GUID that actually left inventory. A rejected request
@@ -141,6 +135,25 @@ local function scanBoxes(items)
     deleteButton:SetShown(count > 0)
 end
 
+local function submit(guid, item)
+    pending[guid] = nil
+    local request = { link = item.link or tostring(item.itemID) }
+    submitted[guid] = request
+    C_Timer.After(2, function()
+        if submitted[guid] ~= request then return end
+        confirmDeletes()
+        if submitted[guid] then
+            submitted[guid] = nil
+            if not selected(item.itemID) then return end
+            pending[guid] = item.itemID
+            platform.Gate.When("protected", function()
+                if running then scanBoxes(platform.Bags.Items()) end
+            end)
+        end
+    end)
+    C_Item.DeleteItem(guid)
+end
+
 -- GameDialogDefs.lua uses the restricted GUID form on acceptance. Keep the hardware click and avoid the
 -- cursor altogether. Re-read the slot, selection, lock and GUID now, even if no bag event has arrived yet.
 local function deleteBoxes()
@@ -149,20 +162,7 @@ local function deleteBoxes()
         if selected(item.itemID) then
             local guid = instance(item)
             if guid and pending[guid] == item.itemID and disposable(item) and C_Item.IsItemGUIDInInventory(guid) then
-                pending[guid] = nil
-                local request = { link = item.link or tostring(item.itemID) }
-                submitted[guid] = request
-                C_Timer.After(2, function()
-                    if submitted[guid] == request then
-                        confirmDeletes()
-                        if submitted[guid] then
-                            submitted[guid] = nil
-                            pending[guid] = item.itemID
-                            scanBoxes(platform.Bags.Items())
-                        end
-                    end
-                end)
-                C_Item.DeleteItem(guid)
+                submit(guid, item)
             end
         end
     end
@@ -177,7 +177,7 @@ local function updateBags()
     scanBoxes(items)
     if spell then
         for _, item in ipairs(items) do
-            if pickable(C_TooltipInfo.GetBagItem(item.bag, item.slot)) then
+            if lockedBox(C_TooltipInfo.GetBagItem(item.bag, item.slot), true) then
                 first = first or item
                 count = count + 1
             end
@@ -198,7 +198,7 @@ local function refreshBags()
 end
 
 local function updateTrade(closed)
-    local box = not closed and knownSpell() ~= nil and pickable(C_TooltipInfo.GetTradeTargetItem(TRADE_SLOT))
+    local box = not closed and knownSpell() ~= nil and lockedBox(C_TooltipInfo.GetTradeTargetItem(TRADE_SLOT), true)
     tradeBox = box
     platform.Gate.When("protected", function() tradeButton:SetShown(running and tradeBox) end)
 end

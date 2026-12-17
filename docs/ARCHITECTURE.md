@@ -95,7 +95,7 @@ features/
 	stealth-guard/       можно ли уйти в стелс: бой, перезарядка Stealth и дебаффы-помехи
 	dr/                  диминишинг твоего контроля на цели, только на поле боя
 	weapons/             яды и камни: нанести, выбрать, заряды и предупреждение
-	lockpick/            кнопка у сумки и в окне обмена
+	lockpick/            кнопки у сумки и в окне обмена, очередь новых коробок на удаление
 	settings/            окно настроек: Window.lua (вкладка General и по вкладке на фичу со своей вкладкой, сброс), Preview.lua (картинки вкладок), Entries.lua (страница AddOns и компартмент)
 dev/
 	Probe.lua            /rui probe, слушает RogueUI.Probe в EventRegistry
@@ -409,8 +409,10 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 | stealth-guard | `AuraIcon`, `AuraList`, `Label`, якорь `Screen` | `Events`, `Sound`, `Gate`, `Secret` |
 | dr | `Indicator`, `Label`, якоря `Screen` и `Nameplates` | `Events`, `Secret`, `Diminish` |
 | weapons | `ActionButton`, `EnchantIcon`, `Menu`, якорь `Screen` | `Bags`, `Sound` |
-| lockpick | `ActionButton`, якоря `Bags` и `Trade` | `Bags`, `Gate` |
+| lockpick | `ActionButton`, якоря `Bags` и `Trade`, кнопка удаления | `Bags`, `Gate`, `Sound` |
 | settings | `Theme` (`Set`, `SetAnimated`, `Reset`), якоря `IsLocked`, `SetLocked`, `ResetLock` и `Reset`, `TimerList` (высота строк, звук, `SoundOf` и `Reset`), `Theme.Color`, для картинок `Bar`, `Pips`, `Indicator`, `Label`, `TimerRowSample`. `/rui` открывает окно событием `RogueUI.OpenSettings` в `EventRegistry`, а `Window.lua` просит `Preview.lua` нарисовать картинку событием `RogueUI.SettingsPreview` | `Features`, `SetEnabled`, `SetOption`, `Reset`, `WatchSettings`, `Sound.Play`, `Gate`, `Events` |
+
+У `lockpick` список типов для удаления закрытый. В памяти хранятся GUID коробок при последнем осмотре, очередь новых и отправленные запросы. Перед удалением по щелчку или клавише из `Bindings.xml` фича заново проверяет тип, GUID, строку «Locked», отсутствие добычи и занятости ячейки. Событие сумки само ничего не удаляет. Версия 6 хранилища убирает `tradeSound`.
 
 Картинки вкладок лежат в `features/settings`, а не в фичах. Картинка собирает части нескольких фич и рамки игры в одну сцену: энергию и комбо-точки под полосой заклинаний плашки, контроль на портрете рамки цели. Объявить такую сцену в самой фиче значило бы придумать язык раскладки ради одной вкладки. Поэтому фича объявляет только данные, `icon`, `description` и `options`, а `Preview.lua` знает картинки по `id` фичи и читает настройки только по ключам из её `options`. Связь идёт через публичную схему настроек, как у строк окна. Если фича переименует настройку или добавит значение `select`, картинка покажет «No picture for: …», а сценарий `settings_preview_knows_every_value`, который перебирает каждое значение каждой настройки каждой фичи, упадёт, пока картинка его не узнает.
 
