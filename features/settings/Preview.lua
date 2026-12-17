@@ -568,6 +568,7 @@ pictures["stealth-guard"].build = function(scene)
     scene.label:SetText("Stealth in 35s")
     scene.label:SetTone("bad")
     scene.which = caption(scene, "", -250)
+    scene.combat = caption(scene, "", -290)
 end
 
 pictures["stealth-guard"].draw = function(scene, read)
@@ -577,6 +578,8 @@ pictures["stealth-guard"].draw = function(scene, read)
     scene.which:SetText(onlyProblems and "Faerie Fire keeps you out of stealth, a bleed would break it. Out of combat"
         .. " other debuffs stay hidden." or "Faerie Fire keeps you out of stealth, a bleed would break it, and every"
         .. " other debuff on you shows too, such as a slow.")
+    scene.combat:SetText((read("combat") and "In combat the text says \"No stealth: in combat\". " or "")
+        .. "When Stealth is back after combat or a debuff, it says \"Stealth ready\" and rings.")
 end
 
 -- Poisons & Stones: right of the energy bar, a button per hand between the icons with the time left.

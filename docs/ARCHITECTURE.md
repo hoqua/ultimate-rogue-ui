@@ -92,7 +92,7 @@ features/
 	sap/                 Sap на двух целях: таймер от каста с диминишингом, слоты по GUID или имени игрока, точное время цели и фокуса от клиента, конец по флагу боя
 	combat-indicator/    значок «в бою» у плашки врага
 	cc-portrait/         крупный контроль на цели: на её теле под плашкой, на портрете или на экране
-	stealth-guard/       дебаффы, которые не дают уйти в стелс или выбьют из него
+	stealth-guard/       можно ли уйти в стелс: бой, перезарядка Stealth и дебаффы-помехи
 	dr/                  диминишинг твоего контроля на цели, только на поле боя
 	weapons/             яды и камни: нанести, выбрать, заряды и предупреждение
 	lockpick/            кнопка у сумки и в окне обмена
@@ -401,7 +401,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 | sap | `TimerList`: строки Lua и строки ауры на цели и фокусе, `SetColor`, `SoundOf`; `Nameplates.Watch` | `Events`, `Sound`, `Secret`, `Gate`, `Diminish` |
 | combat-indicator | `Indicator`, якорь `Nameplates` | `Events` |
 | cc-portrait | `AuraIcon`, якоря `Nameplates` (`Attach` с `CENTER`, `Watch`), `Portrait` и `Screen` | `Events` |
-| stealth-guard | `AuraIcon`, `AuraList`, `Label`, якорь `Screen` | `Events`, `Sound`, `Gate` |
+| stealth-guard | `AuraIcon`, `AuraList`, `Label`, якорь `Screen` | `Events`, `Sound`, `Gate`, `Secret` |
 | dr | `Indicator`, `Label`, якоря `Screen` и `Nameplates` | `Events`, `Secret`, `Diminish` |
 | weapons | `ActionButton`, `EnchantIcon`, `Menu`, якорь `Screen` | `Bags`, `Sound` |
 | lockpick | `ActionButton`, якоря `Bags` и `Trade` | `Bags`, `Gate` |
