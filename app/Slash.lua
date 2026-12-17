@@ -2,11 +2,35 @@
 local _, ns = ...
 local ui = ns.ui
 
+local OPEN_SETTINGS = "RogueUI.OpenSettings"
+
 local function say(text)
     print("|cffffd100RogueUI|r " .. text)
 end
 
+local function help()
+    say("команды:")
+    print("  /rui или /rui config: окно настроек")
+    print("  /rui theme <тема>: сменить вид, темы: " .. table.concat(ui.Theme.Names(), ", "))
+    print("  /rui unlock: перетаскивать рамки мышью")
+    print("  /rui lock: закрепить рамки")
+    print("  /rui probe: проверить клиент вне боя и сразу в следующем бою")
+    print("  /rui help: этот список")
+end
+
+-- The window lives in features/settings and listens on EventRegistry; without it /rui lists the commands.
+local function settings()
+    if EventRegistry:HasRegistrantsForEvent(OPEN_SETTINGS) then
+        EventRegistry:TriggerEvent(OPEN_SETTINGS)
+    else
+        help()
+    end
+end
+
 local commands = {
+    [""] = settings,
+    config = settings,
+    help = help,
     theme = function(name)
         if ui.Theme.Set(name) then
             say("тема: " .. name)
@@ -26,14 +50,6 @@ local commands = {
         ns.Probe()
     end,
 }
-
-local function help()
-    say("команды:")
-    print("  /rui theme <тема>: сменить вид, темы: " .. table.concat(ui.Theme.Names(), ", "))
-    print("  /rui unlock: перетаскивать рамки мышью")
-    print("  /rui lock: закрепить рамки")
-    print("  /rui probe: проверить клиент вне боя и сразу в следующем бою")
-end
 
 SLASH_ROGUEUI1 = "/rui"
 SlashCmdList["ROGUEUI"] = function(msg)
