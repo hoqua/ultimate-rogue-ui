@@ -79,11 +79,16 @@ end
 -- The row that holds a feature option's control: its own, captioned with its label, or the row of the toggle it stands
 -- beside, the feature's enabled checkbox among them, captioned with its title on another feature's tab.
 local function optionRow(page, f, option)
+    assert(not option.onPicture, f.id .. "." .. option.key .. " has no row: the picture draws it")
     if not option.beside then return rowIn(page, option.label) end
     if option.beside == "enabled" then return checkboxIn(page, f.title).parent end
     for _, other in ipairs(f.options) do
         if other.key == option.beside then return checkboxIn(page, other.label).parent end
     end
+end
+-- The control the picture draws for an option on the picture.
+local function pictureControl(page, option)
+    return findIn(page.picture, function(o) return rawget(o, "option") == option end)
 end
 -- The title of the tab a feature stands on: its own, or that of the feature whose tab it names.
 local function tabTitleOf(ns, f)
@@ -301,7 +306,10 @@ scenario("settings_every_option_in_exactly_one_tab", function()
                 box.scripts.OnLeave(box)
             end
             for _, option in ipairs(f.options) do
-                if option.beside then
+                if option.onPicture then
+                    check(not textIn(page.rows, option.label) and pictureControl(page, option),
+                        f.id .. "." .. option.key .. ": no row, its control on the picture")
+                elseif option.beside then
                     check(not textIn(page, option.label) and optionRow(page, f, option),
                         f.id .. "." .. option.key .. ": in its toggle's row, without a caption")
                 else
@@ -496,10 +504,11 @@ scenario("settings_preview_follows_options", function()
     noErrors("changing Resources")
 end)
 
--- The offsets move the parts in the Resources picture as in the game: on the screen the points the energy holds go
--- with it, and in the stack under the plate the points take the energy along up or down but not sideways.
+-- The offsets move the parts in the Resources picture as in the game: on the screen, where an offset saved earlier
+-- still counts though its arrows are gone, the points the energy holds go with it, and in the stack under the plate the
+-- points take the energy along up or down but not sideways.
 scenario("settings_preview_follows_offsets", function()
-    boot(nil)
+    local ns = boot(nil)
     open()
     local page = choose("Resources")
     local scene = sceneOf(page)
@@ -525,17 +534,19 @@ scenario("settings_preview_follows_offsets", function()
     end
     local combo, energy = arrows("Combo points offset"), arrows("Energy bar offset")
     local LEFT, RIGHT, UP, DOWN = 1, 2, 3, 4
+    check(not combo[1]:IsVisible() and not energy[1]:IsVisible(), "on the screen: no arrows")
     -- On the screen, the points over the energy: the energy moves both, the points' offset only the points.
     local pips, bar = at(scene.pips), at(scene.bar)
-    click(energy[RIGHT], 2)
+    ns.platform.SetOption("resources", "energyOffset", { x = 20, y = 0 })
     moved(scene.bar, bar, 20, 0, "energy right: the bar")
     moved(scene.pips, pips, 20, 0, "energy right: the points it holds")
-    click(combo[UP], 1)
+    ns.platform.SetOption("resources", "comboOffset", { x = 0, y = 10 })
     moved(scene.bar, bar, 20, 0, "points up: the bar stays")
     moved(scene.pips, pips, 20, 10, "points up: the points")
     -- Both under the plate, the points first: the points' move down takes the energy along, sideways it does not.
     controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Below target nameplate")
     controlIn(rowIn(page, "Energy bar"), "DropdownButton"):Pick("Below target nameplate")
+    check(combo[1]:IsVisible() and energy[1]:IsVisible(), "on the plate: both offsets' arrows")
     click(combo[DOWN], 1)
     click(energy[LEFT], 2)
     pips, bar = at(scene.pips), at(scene.bar)
@@ -786,8 +797,13 @@ local function walkEveryValue(ns, visit)
         seen("turned off")
         enabled:Click()
         for _, option in ipairs(f.options) do
-            local row = optionRow(page, f, option)
-            if option.kind == "select" or option.kind == "sound" or option.kind == "timerSound" then
+            local row = not option.onPicture and optionRow(page, f, option)
+            if option.onPicture then
+                local control = pictureControl(page, option)
+                control.scripts.OnClick(control, "LeftButton")
+                seen(option.key .. " flipped on the picture")
+                control.scripts.OnClick(control, "LeftButton")
+            elseif option.kind == "select" or option.kind == "sound" or option.kind == "timerSound" then
                 local menu = controlIn(row, "DropdownButton")
                 local was = menu.text
                 for _, choice in ipairs(menu:Choices()) do
@@ -1153,6 +1169,14 @@ scenario("settings_pictures_stay_inside_and_apart", function()
         end
     end
 
+    -- Lockpicking's grid, every box queued, one by one.
+    local lockpick = choose("Lockpicking")
+    checkboxIn(lockpick, "Queue new boxes for deletion"):Click()
+    for key, cell in pairs(sceneOf(lockpick).boxes.cells) do
+        cell.scripts.OnClick(cell, "LeftButton")
+        fits(sceneOf(lockpick), "lockpick, queued up to " .. key)
+    end
+
     local page = choose("Resources")
     local scene = sceneOf(page)
     local energy = controlIn(rowIn(page, "Energy bar"), "DropdownButton")
@@ -1500,9 +1524,11 @@ scenario("settings_reopen_no_duplicates", function()
     check(sliderIn(rowIn(page, "Targets")).Labels[2].text == "4", "the page rereads db")
     local later = choose("Test later")
     check(checkboxIn(later, "Enabled"):GetChecked() == true, "a feature enabled elsewhere shows checked")
-    -- A page's column is as tall as its rows.
+    -- A page's column is as tall as its rows shown.
     local total = 0
-    for _, row in ipairs(page.rows.children) do total = total + row.height end
+    for _, row in ipairs(page.rows.children) do
+        if row.shown then total = total + row.height end
+    end
     check(page.rows.height == total and total > 0, "the column as tall as its rows")
     noErrors("reopening")
 end)
@@ -1744,25 +1770,184 @@ scenario("probe_reports_what_sap_leans_on", function()
     noErrors("probing Sap")
 end)
 
-scenario("settings_lockpick_drop", function()
-    boot(nil)
+-- The rows a page shows, top down. They stack from the top with no gap and no overlap, and the column is as tall as
+-- they are.
+local function shownRows(page)
+    local list = {}
+    for _, row in ipairs(page.rows.children) do
+        if row.shown then list[#list + 1] = row end
+    end
+    table.sort(list, function(a, b) return a._points[1][5] > b._points[1][5] end)
+    local y = 0
+    for i, row in ipairs(list) do
+        local at = row._points
+        check(#at == 1 and at[1][1] == "TOPLEFT" and at[1][4] == 0 and at[1][5] == y,
+            ("row %d at %s, wanted %s"):format(i, tostring(at[1] and at[1][5]), y))
+        y = y - row.height
+    end
+    check(page.rows.height == math.max(1, -y), "the column as tall as the rows shown")
+    return list
+end
+
+-- A row shows only while its option does something in the current setup: a part's settings while the part shows, an
+-- offset while its part stands on the target's nameplate. The rows under a hidden one move up with no gap, at once
+-- after a pick on the page or a change from elsewhere, and the tab's reset brings the default rows back.
+scenario("settings_rows_follow_their_conditions", function()
+    local ns = boot(nil)
+    open()
+    local page = choose("Resources")
+    local function shows(label)
+        local o = checkboxIn(page.rows, label) or textIn(page.rows, label)
+        check(o, "a control for " .. label)
+        return o:IsVisible()
+    end
+    local function energyOffset() return buttonIn(checkboxIn(page, "Energy cost marks").parent, "0"):IsVisible() end
+    local function pick(label, choice) controlIn(rowIn(page, label), "DropdownButton"):Pick(choice) end
+    for _, label in ipairs({ "Show health value", "Show energy value", "Energy cost marks", "Glow at full combo points",
+        "Combo animation" }) do
+        check(shows(label), "defaults: " .. label)
+    end
+    check(not shows("Combo points offset") and not energyOffset(), "defaults: no offset on the screen")
+    local full = #shownRows(page)
+    check(full == 9, "nine rows by default: " .. full)
+    pick("Health bar", "Hidden")
+    check(not shows("Show health value") and #shownRows(page) == full - 1, "health hidden: its row goes")
+    pick("Energy bar", "Below target nameplate")
+    check(energyOffset() and shows("Combo points offset") and #shownRows(page) == full,
+        "energy on the plate: its offset, and the offset of the points it holds")
+    pick("Energy bar", "Hidden")
+    check(not shows("Show energy value") and not shows("Energy cost marks") and not shows("Combo points offset"),
+        "energy hidden: its rows and the offsets go")
+    pick("Combo points", "Above target nameplate")
+    check(shows("Combo points offset") and shows("Glow at full combo points"), "points on the plate: their offset")
+    pick("Combo points", "Hidden")
+    check(not shows("Glow at full combo points") and not shows("Combo animation") and not shows("Combo points offset"),
+        "points hidden: their rows go")
+    check(#shownRows(page) == 4, "all three hidden: the width and the three places")
+    ns.platform.SetOption("resources", "combo", "plate-bottom")
+    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(page) == 7,
+        "a change from elsewhere: the rows follow")
+    buttonIn(page, "Reset to defaults"):Click()
+    check(#shownRows(page) == full and shows("Show health value") and not shows("Combo points offset"),
+        "reset: the default rows")
+    -- A timer's color and sound show while it is on, Sap's options while Sap is on.
+    page = choose("Timers")
+    local rupture = checkboxIn(page, "Rupture")
+    rupture:Click()
+    check(not swatchIn(rupture.parent):IsVisible() and not controlIn(rupture.parent, "DropdownButton"):IsVisible()
+        and rupture:IsVisible(), "Rupture off: its checkbox, no color, no sound")
+    rupture:Click()
+    check(swatchIn(rupture.parent):IsVisible() and controlIn(rupture.parent, "DropdownButton"):IsVisible(), "on: back")
+    local before = #shownRows(page)
+    local sap = checkboxIn(page, "Sap")
+    sap:Click()
+    check(not checkboxIn(page, "Exact Sap timer on target and focus"):IsVisible() and #shownRows(page) == before - 1
+        and not swatchIn(sap.parent):IsVisible(), "Sap off: its options go")
+    sap:Click()
+    check(#shownRows(page) == before, "Sap on: back")
+    -- The warning sound shows with a warning, the deletion sound while boxes queue.
+    page = choose("Poisons & Buffs")
+    sliderIn(rowIn(page, "Warn minutes before it ends (0: never)")):SetValue(0)
+    check(not rowIn(page, "Warning sound"):IsVisible(), "no warning: no warning sound")
+    shownRows(page)
+    page = choose("Lockpicking")
+    check(not rowIn(page, "Sound after deletion"):IsVisible(), "no queue: no deletion sound")
+    checkboxIn(page, "Queue new boxes for deletion"):Click()
+    check(rowIn(page, "Sound after deletion"):IsVisible(), "queueing: the deletion sound")
+    noErrors("rows following their conditions")
+end)
+
+-- An option's condition is a function of its feature's saved settings, and an option on the picture stands beside
+-- nothing.
+scenario("feature_option_conditions_declared", function()
+    bootWith(function(ns)
+        local n = 0
+        local function try(option)
+            n = n + 1
+            return not throws(ns.platform.Feature, "t" .. n, { title = "T", icon = { spell = 1 },
+                description = "Why.", defaults = { enabled = true, on = true, more = 1 }, options = {
+                    { key = "on", kind = "toggle", label = "On" }, option } })
+        end
+        check(try({ key = "more", kind = "range", label = "More", min = 0, max = 2, step = 1,
+            shown = function(db) return db.on end }), "a condition")
+        check(not try({ key = "more", kind = "range", label = "More", min = 0, max = 2, step = 1, shown = true }),
+            "a condition that is no function: refused")
+        check(try({ key = "more", kind = "range", label = "More", min = 0, max = 2, step = 1, onPicture = true }),
+            "an option on the picture")
+        check(not try({ key = "more", kind = "range", label = "More", min = 0, max = 2, step = 1, onPicture = true,
+            beside = "on" }), "on the picture and beside a toggle: refused")
+    end)
+end)
+
+-- Lockpicking: the box types are their items' icons on the picture, shown while boxes queue. A click queues a type or
+-- stops it, through the saved key a checkbox had; a queued type shows in colour with a check mark, the others grey; the
+-- tooltip names the box. A box dropped from the bags, or clicked in with it on the cursor, queues its type; anything
+-- else stays on the cursor.
+scenario("settings_lockpick_box_grid", function()
+    local ns = boot(nil)
     open()
     local page = choose("Lockpicking")
     local scene = sceneOf(page)
-    check(not scene.queue.shown, "no bin until queueing is on")
+    local db = RogueUIDB.features.lockpick
+    local feature
+    for _, f in ipairs(ns.platform.Features()) do if f.id == "lockpick" then feature = f end end
+    check(not scene.queue:IsVisible(), "no grid until queueing is on")
     checkboxIn(page, "Queue new boxes for deletion"):Click()
-    local drop = findIn(scene.queue, function(o) return o.scripts and o.scripts.OnReceiveDrag end)
-    check(scene.queue.shown and drop, "a box can be dropped on the preview")
+    check(scene.queue:IsVisible(), "queueing: the grid")
+    local cells, byID = {}, {}
+    for _, option in ipairs(feature.options) do
+        if option.itemID then
+            local cell = pictureControl(page, option)
+            check(cell and cell.icon.texture == C_Item.GetItemIconByID(option.itemID), option.label .. ": its item's icon")
+            check(not checkboxIn(page, option.label), option.label .. ": no checkbox")
+            cells[#cells + 1] = cell
+            byID[option.itemID] = cell
+        end
+    end
+    check(#cells == 13, "thirteen box types")
+    local function grey(cell) return lastCall(cell.icon, "SetDesaturated")[2] == true and not cell.check.shown end
+    for _, cell in ipairs(cells) do check(grey(cell), cell.option.label .. ": grey at first") end
+    -- Two rows, seven and six, the second centred under the first, the cells apart.
+    local tops = {}
+    for _, cell in ipairs(cells) do
+        local l, b, w, hgt = wow.rect(cell)
+        tops[b + hgt] = (tops[b + hgt] or 0) + 1
+        for _, other in ipairs(cells) do
+            if other ~= cell then
+                check(not meet(boxOf(l, b, w, hgt), boxOf(wow.rect(other))), cell.option.label .. " apart from " .. other.option.label)
+            end
+        end
+    end
+    local counts = {}
+    for _, n in pairs(tops) do counts[#counts + 1] = n end
+    table.sort(counts)
+    check(#counts == 2 and counts[1] == 6 and counts[2] == 7, "rows of seven and six")
+    local battered, heavy = byID[16882], byID[16885]
+    check(wow.rect(cells[8]) - wow.rect(cells[1]) == 23, "the second row centred")
+    battered.scripts.OnClick(battered, "LeftButton")
+    check(db.delete16882 == true and not grey(battered) and battered.check.shown, "a click queues Battered Junkbox")
+    check(grey(heavy) and db.delete16885 == false, "the others stay")
+    battered.scripts.OnEnter(battered)
+    check(GameTooltip.shown and GameTooltip.text == "Battered Junkbox", "the tooltip names it")
+    battered.scripts.OnLeave(battered)
+    battered.scripts.OnClick(battered, "LeftButton")
+    check(db.delete16882 == false and grey(battered), "a second click stops it")
     local cursor = 2589
-    GetCursorInfo = function() return "item", cursor end
+    GetCursorInfo = function() if cursor then return "item", cursor end end
     ClearCursor = function() cursor = nil end
-    drop.scripts.OnReceiveDrag()
-    check(cursor == 2589 and not RogueUIDB.features.lockpick.delete2589, "unlisted item stays on cursor")
-    cursor = 16882
-    drop.scripts.OnReceiveDrag()
-    check(not cursor and checkboxIn(page, "Battered Junkbox"):GetChecked(), "drop ticks a listed type and returns the item")
-    check(scene.sample.icon.texture == C_Item.GetItemIconByID(16882), "the sample follows the selected box")
+    heavy.scripts.OnReceiveDrag(heavy)
+    check(cursor == 2589 and not db.delete2589 and db.delete16885 == false, "an unlisted item stays on the cursor")
+    heavy.scripts.OnClick(heavy, "LeftButton")
+    check(cursor == 2589 and db.delete16885 == false, "and a click with it toggles nothing")
+    cursor = 16883
+    heavy.scripts.OnReceiveDrag(heavy)
+    check(not cursor and db.delete16883 == true and db.delete16885 == false and not grey(byID[16883]),
+        "a dropped box queues its own type and leaves the cursor")
+    cursor = 16884
+    battered.scripts.OnClick(battered, "LeftButton")
+    check(not cursor and db.delete16884 == true and db.delete16882 == false, "a click with a box on the cursor drops it")
     page.reset:Click()
-    check(not scene.queue.shown and not RogueUIDB.features.lockpick.delete16882, "reset clears queueing and selection")
-    noErrors("lockpick preview")
+    check(not scene.queue:IsVisible() and not db.delete16883 and not db.delete16884 and not db.autoDelete,
+        "reset clears queueing and the types")
+    noErrors("lockpick grid")
 end)

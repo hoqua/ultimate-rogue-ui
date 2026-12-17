@@ -738,6 +738,68 @@ local function lockpickAtlas(parent, atlas, w, h, x, y)
     return art
 end
 
+-- The box types as their items' icons, BOX_COLUMNS to a row, each row centred: a click queues new boxes of that type
+-- for deletion or stops it, and a box dropped from the bags queues its type. A queued type shows in colour with a
+-- check mark, the others grey. Returns the grid; grid.cells holds each type's cell by its option's key.
+local BOX, BOX_STEP, BOX_COLUMNS = 40, 46, 7
+
+local function boxGrid(scene, parent)
+    local picture = scene:GetParent()
+    local feature = scene.features.lockpick
+    local types = {}
+    for _, option in ipairs(feature.options) do
+        if option.itemID then types[#types + 1] = option end
+    end
+    local grid = CreateFrame("Frame", nil, parent)
+    grid:SetSize(BOX_COLUMNS * BOX_STEP - (BOX_STEP - BOX), math.ceil(#types / BOX_COLUMNS) * BOX_STEP - (BOX_STEP - BOX))
+    grid.cells = {}
+    -- An item on the cursor is a drop: a listed box queues its type and leaves the cursor, anything else stays there.
+    local function drop()
+        local kind, id = GetCursorInfo()
+        if kind ~= "item" then return false end
+        if platform.Secret.Is(id) then return true end
+        for _, option in ipairs(types) do
+            if option.itemID == id then
+                ClearCursor()
+                picture:SetOption(option.key, true)
+            end
+        end
+        return true
+    end
+    local function tip(cell)
+        GameTooltip:SetOwner(cell, "ANCHOR_RIGHT")
+        GameTooltip:SetText(cell.option.label, 1, 1, 1)
+        GameTooltip:AddLine(feature.db[cell.option.key] and "Queued for deletion. Click to keep."
+            or "Click to queue for deletion.")
+        GameTooltip:Show()
+    end
+    for i, option in ipairs(types) do
+        local column, row = (i - 1) % BOX_COLUMNS, math.floor((i - 1) / BOX_COLUMNS)
+        local inRow = math.min(BOX_COLUMNS, #types - row * BOX_COLUMNS)
+        local cell = CreateFrame("Button", nil, grid)
+        cell.option = option
+        cell:SetSize(BOX, BOX)
+        cell:SetPoint("TOPLEFT", (column + (BOX_COLUMNS - inRow) / 2) * BOX_STEP, -row * BOX_STEP)
+        cell.icon = cell:CreateTexture(nil, "ARTWORK")
+        cell.icon:SetAllPoints()
+        cell.icon:SetTexture(C_Item.GetItemIconByID(option.itemID) or "Interface\\Icons\\INV_Box_01")
+        cell.check = cell:CreateTexture(nil, "OVERLAY")
+        cell.check:SetAtlas("common-icon-checkmark")
+        cell.check:SetSize(18, 18)
+        cell.check:SetPoint("BOTTOMRIGHT", 3, -3)
+        cell:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        cell:SetScript("OnClick", function(self)
+            if not drop() then picture:SetOption(option.key, not feature.db[option.key]) end
+            tip(self)
+        end)
+        cell:SetScript("OnReceiveDrag", drop)
+        cell:SetScript("OnEnter", tip)
+        cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        grid.cells[option.key] = cell
+    end
+    return grid
+end
+
 function pictures.lockpick.build(scene)
     local world = scene.world
     local pick = spellIcon(data.spells.pickLock)
@@ -765,33 +827,17 @@ function pictures.lockpick.build(scene)
     box:SetPoint("BOTTOM", 0, 16)
     icon(panels, pick, 48):SetPoint("LEFT", trade, "RIGHT", 12, -43)
 
+    -- While queueing is on: the box types, then the Delete button they go to.
     local queue = CreateFrame("Frame", nil, world)
     scene.queue = queue
-    queue:SetSize(320, 100)
-    queue:SetPoint("BOTTOM", 0, 62)
-    lockpickAtlas(queue, "common-icon-checkmark", 28, 28, -125, 10)
-    scene.sample = icon(queue, sample, 48)
-    scene.sample:SetPoint("CENTER", -76, 10)
-    lockpickAtlas(queue, "common-icon-forwardarrow", 16, 26, 0, 10)
-    lockpickAtlas(queue, "common-icon-delete", 44, 44, 76, 10)
-    text(queue, "GameFontNormal", "Delete queue"):SetPoint("BOTTOM", 76, 0)
-    local drop = CreateFrame("Button", nil, queue)
-    drop:SetSize(120, 90)
-    drop:SetPoint("CENTER", -80, 0)
-    text(drop, "GameFontHighlightSmall", "Drop box to select"):SetPoint("BOTTOM")
-    local function selectBox()
-        local kind, id = GetCursorInfo()
-        if kind ~= "item" or platform.Secret.Is(id) then return end
-        for _, option in ipairs(scene.features.lockpick.options) do
-            if option.itemID and option.itemID == id then
-                ClearCursor()
-                scene:GetParent():SetOption(option.key, true)
-                return
-            end
-        end
-    end
-    drop:SetScript("OnReceiveDrag", selectBox)
-    drop:SetScript("OnClick", selectBox)
+    queue:SetSize(460, 120)
+    queue:SetPoint("BOTTOM", 0, 40)
+    scene.boxes = boxGrid(scene, queue)
+    scene.boxes:SetPoint("TOP", -80, 0)
+    text(queue, "GameFontHighlightSmall", "Click or drop boxes to delete"):SetPoint("BOTTOM", -80, 0)
+    lockpickAtlas(queue, "common-icon-forwardarrow", 16, 26, 122, 17)
+    lockpickAtlas(queue, "common-icon-delete", 44, 44, 182, 17)
+    text(queue, "GameFontNormal", "Delete queue"):SetPoint("BOTTOM", 182, 0)
 end
 
 function pictures.lockpick.draw(scene, read)
@@ -799,12 +845,11 @@ function pictures.lockpick.draw(scene, read)
     scene.panels:ClearAllPoints()
     scene.panels:SetPoint("CENTER", 0, on and 74 or 12)
     scene.queue:SetShown(on)
-    if on then
-        local id = 16885
-        for _, option in ipairs(scene.features.lockpick.options) do
-            if option.itemID and read(option.key) then id = option.itemID; break end
-        end
-        scene.sample.icon:SetTexture(C_Item.GetItemIconByID(id) or "Interface\\Icons\\INV_Box_01")
+    for key, cell in pairs(scene.boxes.cells) do
+        local queued = read(key) == true
+        cell.icon:SetDesaturated(not queued)
+        cell.icon:SetAlpha(queued and 1 or 0.4)
+        cell.check:SetShown(queued)
     end
 end
 

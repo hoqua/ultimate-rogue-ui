@@ -458,6 +458,9 @@ wow.cursor = { 683, 384 }
 GetCursorPosition = function() return wow.cursor[1], wow.cursor[2] end
 GameTooltip = new("Frame", UIParent, "GameTooltip")
 GameTooltip.shown = false
+-- The cursor holds nothing; a scenario that drags an item replaces these.
+GetCursorInfo = function() end
+ClearCursor = function() end
 -- Blizzard_SharedXML/NineSlice.lua: one texture per piece the layout names, its atlas from the layout and the kit.
 NineSliceUtil = {
     ApplyLayout = function(container, layout, kit)
