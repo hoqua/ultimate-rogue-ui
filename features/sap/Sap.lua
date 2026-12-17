@@ -22,9 +22,11 @@ local TICK = 0.1
 local ORDER = 1
 local CATEGORY = Diminish.Category(data.spells.sap[1])
 
+-- Sap's rows lead the timer list, so its settings stand on the Timers tab with the other timers, first, as a timer of
+-- theirs does: its checkbox with its bar color beside it, then its sound.
 local Sap = platform.Feature("sap", {
     title = "Sap",
-    icon = { spell = data.spells.sap[1] },
+    tab = "trackers",
     description = "Sap lasts up to 45 seconds, but the client shows its timer only on your target or focus. This times"
         .. " up to two Saps from your own casts at the top of the timer list, shortened by diminishing returns, takes the"
         .. " client's exact time where it has one, and rings when a Sap fades, so you know when the enemy wakes up.",
@@ -34,10 +36,10 @@ local Sap = platform.Feature("sap", {
         exactTarget = true,
     },
     options = {
-        { key = "sound", kind = "timerSound", label = "Sound when Sap fades" },
-        { key = "color", kind = "color", label = "Bar color", themeKind = "sap" },
+        { key = "color", kind = "color", label = "Sap bar color", themeKind = "sap", beside = "enabled" },
+        { key = "sound", kind = "timerSound", label = "Sap sound" },
         -- The saved key keeps its name from when the option covered the target alone.
-        { key = "exactTarget", kind = "toggle", label = "Exact Sap timer on target and focus, timed by the client" },
+        { key = "exactTarget", kind = "toggle", label = "Exact Sap timer on target and focus" },
     },
 })
 

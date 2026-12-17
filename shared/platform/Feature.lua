@@ -40,7 +40,8 @@ end
 -- range needs min, max and step, select needs values as a list of { value = ..., label = ... }, offset needs min and
 -- max for both x and y, color needs themeKind, the theme's kind whose color it replaces. beside, the key of a toggle
 -- declared before it, draws the option in that toggle's row, as a timer's bar color beside its checkbox: one option
--- beside each toggle at most, and no toggle beside another.
+-- beside each toggle at most, and no toggle beside another. A feature on another feature's tab may also put one option
+-- beside "enabled", its enabled checkbox there.
 local function checkOption(id, defaults, option)
     local where = "feature " .. id .. " option " .. tostring(option.key)
     assert(type(option.key) == "string", where .. ": key must be a string")
@@ -78,20 +79,30 @@ local function checkIcon(id, icon)
 end
 
 -- spec is { title = string, icon = see ICONS, description = string, defaults = table with enabled,
--- options = list or nil }. title, icon and description make the feature's tab in the settings window; the
--- description says in English why the feature exists. The feature defines OnEnable(db), OnDisable() and
--- OnSettings(db) on the returned object. OnDisable also runs after an OnEnable that failed halfway, so it undoes only
--- what exists.
+-- options = list or nil, tab = feature id or nil }. title, icon and description make the feature's tab in the settings
+-- window; the description says in English why the feature exists. With tab the feature lives on the tab of the
+-- feature with that id, as Sap on the Timers tab: there its enabled checkbox is a row captioned with its title and
+-- its description is that checkbox's tooltip, and it has no icon. One of its options may stand beside that checkbox,
+-- with beside = "enabled". The feature defines OnEnable(db), OnDisable() and OnSettings(db) on the returned object.
+-- OnDisable also runs after an OnEnable that failed halfway, so it undoes only what exists.
 function ns.platform.Feature(id, spec)
     assert(not byId[id], "feature registered twice: " .. id)
     assert(type(spec.title) == "string" and spec.title ~= "", "feature " .. id .. ": title must be a string")
-    checkIcon(id, spec.icon)
+    if spec.tab == nil then
+        checkIcon(id, spec.icon)
+    else
+        assert(type(spec.tab) == "string" and spec.tab ~= id, "feature " .. id .. ": tab must be another feature's id")
+        assert(spec.icon == nil,
+            "feature " .. id .. ": a feature on another feature's tab has no icon; the tab has its own")
+    end
     assert(type(spec.description) == "string" and spec.description ~= "",
         "feature " .. id .. ": description must be a string that says why the feature exists")
     assert(type(spec.defaults.enabled) == "boolean", "feature " .. id .. ": defaults.enabled must be a boolean")
     local options = spec.options or {}
-    -- toggle key -> whether an option stands beside it yet.
+    -- toggle key -> whether an option stands beside it yet. On another feature's tab the enabled checkbox is a row
+    -- too, and an option may stand beside it.
     local toggles = {}
+    if spec.tab then toggles.enabled = false end
     for _, option in ipairs(options) do
         checkOption(id, spec.defaults, option)
         if option.beside ~= nil then
@@ -103,7 +114,7 @@ function ns.platform.Feature(id, spec)
         if option.kind == "toggle" then toggles[option.key] = false end
     end
     local feature = { id = id, title = spec.title, icon = spec.icon, description = spec.description,
-        defaults = spec.defaults, options = options, active = false, dirty = false, parts = {} }
+        tab = spec.tab or id, defaults = spec.defaults, options = options, active = false, dirty = false, parts = {} }
     features[#features + 1] = feature
     byId[id] = feature
     return feature
@@ -215,20 +226,27 @@ local function settingsOf(feature)
     return db
 end
 
--- Loads every feature's settings and starts the enabled ones. app/Init.lua calls it on ADDON_LOADED.
+-- Loads every feature's settings and starts the enabled ones. app/Init.lua calls it on ADDON_LOADED, once every
+-- feature has registered, so a feature that lives on another's tab is checked against the features there are.
 function ns.platform.EnableAll()
+    for _, feature in ipairs(features) do
+        local host = byId[feature.tab]
+        assert(host and host.tab == host.id,
+            "feature " .. feature.id .. ": tab " .. feature.tab .. " is no feature with a tab of its own")
+    end
     for _, feature in ipairs(features) do
         feature.db = settingsOf(feature)
         converge(feature)
     end
 end
 
--- Every feature in load order, for the settings window. db is the live settings table: read it, change it through SetOption.
+-- Every feature in load order, for the settings window. tab is the id of the feature whose tab it lives on, its own
+-- unless it named another. db is the live settings table: read it, change it through SetOption.
 function ns.platform.Features()
     local list = {}
     for _, feature in ipairs(features) do
         list[#list + 1] = { id = feature.id, title = feature.title, icon = feature.icon, description = feature.description,
-            options = feature.options, db = feature.db }
+            tab = feature.tab, options = feature.options, db = feature.db }
     end
     return list
 end

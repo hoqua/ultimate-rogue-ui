@@ -587,10 +587,10 @@ scenario("sap_old_settings_ignored", function()
     check(rowOf(ns, "sap1").enabled and h.screenFrame("Timers") == timers(ns).root, "its rows in the timer list")
     for _, option in ipairs(ns.platform.Features()) do
         if option.id == "sap" then
-            check(#option.options == 3 and option.options[1].key == "sound" and option.options[2].key == "color"
+            check(#option.options == 3 and option.options[1].key == "color" and option.options[2].key == "sound"
                 and option.options[3].key == "exactTarget" and option.db.exactTarget == true,
-                "the sound, the bar color and the exact target timer, on")
-            check(option.options[3].label == "Exact Sap timer on target and focus, timed by the client",
+                "the bar color, the sound and the exact target timer, on")
+            check(option.options[3].label == "Exact Sap timer on target and focus",
                 "one option for the target and the focus, under its old key")
         end
     end

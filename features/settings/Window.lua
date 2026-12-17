@@ -1,12 +1,14 @@
--- The settings window: a list of tabs on the left, General first and then one tab per feature, and the chosen tab's
--- page on the right. A feature's page shows its icon, its title, an "Enabled" checkbox and the description of why the
--- feature exists, then a row per option and beside them a picture of what the options change; Preview.lua draws it.
+-- The settings window: a list of tabs on the left, General first and then one tab per feature with a tab of its own,
+-- and the chosen tab's page on the right. A feature's page shows its icon, its title, an "Enabled" checkbox and the
+-- description of why the feature exists, then a row per option and beside them a picture of what the options change;
+-- Preview.lua draws it. A feature that names another's tab, as Sap names the Timers tab, stands on that page among the
+-- tab's own options, in load order: its enabled checkbox is a row captioned with its title, then its options.
 -- General holds what belongs to RogueUI rather than to a feature: the theme, its animation, the frame lock and the
 -- timer list's row height and sound, and the reset of everything. Every page puts its own settings back to their defaults.
 -- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment
 -- send. After every change it sends "RogueUI.SettingsPreview" with the page's picture frame and the tab's id.
 local _, ns = ...
-local ui, platform, data = ns.ui, ns.platform, ns.data
+local ui, platform = ns.ui, ns.platform
 
 local NAME = "RogueUISettingsFrame"
 local RESET_ALL = "ROGUEUI_RESET_ALL"
@@ -28,22 +30,36 @@ local PICTURE_WIDTH = PAGE_WIDTH - PICTURE_X - 10
 -- An option row: its caption from LABEL_X, its control from CONTROL_X.
 local LABEL_X, CONTROL_X, ROW = 12, 190, 30
 
-local SOUNDS = { { value = false, label = "No sound" } }
-for _, preset in ipairs(data.sounds) do SOUNDS[#SOUNDS + 1] = { value = preset.id, label = preset.label } end
+-- The sounds to pick from after the choices in first, read when the menu opens, so a sound another addon shares late
+-- shows up: the presets, then the sounds of other addons in a submenu per source.
+local NO_SOUND = { value = false, label = "No sound" }
+local function sounds(first)
+    return function()
+        local list = {}
+        for i, choice in ipairs(first) do list[i] = choice end
+        for _, sound in ipairs(platform.Sound.List()) do
+            list[#list + 1] = { value = sound.id, label = sound.label, group = sound.source }
+        end
+        return list
+    end
+end
+local SOUNDS = sounds({ NO_SOUND })
+local SHARED_SOUNDS = "From other addons"
 
 local GENERAL_TAB = {
     id = GENERAL,
     title = "General",
     icon = { file = "Interface\\Icons\\Ability_Stealth" },
     description = "What every RogueUI frame shares: the theme that draws them, whether they animate, whether you can"
-        .. " drag them around the screen, and the timer list, where Timers and Sap put their bars: the height of its"
-        .. " rows and the sound a timer rings when it runs out, unless the timer has a sound of its own.",
+        .. " drag them around the screen, and the timer list, where every timer puts its bar: the height of its rows"
+        .. " and the sound a timer rings when it runs out, unless the timer has a sound of its own.",
 }
 
 local window, list, footer
--- tabs: in list order; byId: tab id -> tab. A tab is { id, title, icon, description, feature (nil for General),
--- button, page }.
-local tabs, byId = {}, {}
+-- tabs: in list order; byId: tab id -> tab; tabOf: feature id -> the tab it stands on. A tab is { id, title, icon,
+-- description, host, features, button, page }: host is the feature whose tab it is, features every feature on it in
+-- load order, the host among them; both nil for General.
+local tabs, byId, tabOf = {}, {}, {}
 local current = GENERAL
 
 local function clickSound(checked)
@@ -80,14 +96,34 @@ local function caption(row, text)
     label:SetText(text)
 end
 
--- choices is a list of { value, label }. The dropdown shows the one read() returns; a pick goes to write(value).
-local function dropdown(parent, width, choices, read, write)
+-- The most a menu shows before it scrolls: twenty of the client's menu entries, 20 pixels each.
+local MENU_HEIGHT = 400
+
+-- choices is a list of { value, label, group }, or a function that returns one each time the menu opens. A choice with
+-- a group goes in a submenu of that name, after the choices without one and under the title groupsTitle. The dropdown
+-- shows the one read() returns; a pick goes to write(value). The menu and each submenu scroll past MENU_HEIGHT.
+local function dropdown(parent, width, choices, read, write, groupsTitle)
     local menu = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
     menu:SetWidth(width)
     menu:SetDefaultText("-")
     menu:SetupMenu(function(_, root)
-        for _, choice in ipairs(choices) do
-            root:CreateRadio(choice.label, function() return read() == choice.value end, function() write(choice.value) end)
+        root:SetScrollMode(MENU_HEIGHT)
+        local groups = {}
+        local list = type(choices) == "function" and choices() or choices
+        for _, choice in ipairs(list) do
+            local into = root
+            if choice.group then
+                if not groups[choice.group] then
+                    if next(groups) == nil then
+                        root:CreateDivider()
+                        root:CreateTitle(groupsTitle)
+                    end
+                    groups[choice.group] = root:CreateButton(choice.group)
+                    groups[choice.group]:SetScrollMode(MENU_HEIGHT)
+                end
+                into = groups[choice.group]
+            end
+            into:CreateRadio(choice.label, function() return read() == choice.value end, function() write(choice.value) end)
         end
     end)
     return menu
@@ -173,7 +209,7 @@ local function soundControl(row, label, choices, read, write, heard)
     local menu = dropdown(row, 150, choices, read, function(value)
         write(value)
         platform.Sound.Play(heard(value))
-    end)
+    end, SHARED_SOUNDS)
     menu:SetPoint("LEFT", CONTROL_X, 0)
     local play = CreateFrame("Button", nil, row)
     play:SetSize(22, 22)
@@ -201,8 +237,7 @@ end
 
 -- A timer's own sound: "Same as all timers", nil, rings the timer list's sound, which the General tab picks; the
 -- pick and the speaker play the one it rings.
-local TIMER_SOUNDS = { { value = nil, label = "Same as all timers" } }
-for _, choice in ipairs(SOUNDS) do TIMER_SOUNDS[#TIMER_SOUNDS + 1] = choice end
+local TIMER_SOUNDS = sounds({ { value = nil, label = "Same as all timers" }, NO_SOUND })
 
 function build.timerSound(row, feature, option)
     local timers = ui.TimerList("timers")
@@ -325,7 +360,7 @@ function build.offset(row, feature, option)
 end
 
 -- A tab's look, as the game's own settings list draws its categories: lit when chosen, a softer light under the
--- mouse; grey text and icon while the feature is off.
+-- mouse; grey text and icon while every feature on it is off.
 local function paintTab(tab)
     local button = tab.button
     local chosen = tab.id == current
@@ -338,7 +373,10 @@ local function paintTab(tab)
     else
         button.back:Hide()
     end
-    local off = tab.feature ~= nil and not tab.feature.db.enabled
+    local off = tab.features ~= nil
+    for _, feature in ipairs(tab.features or {}) do
+        if feature.db.enabled then off = false end
+    end
     button.label:SetFontObject(chosen and "GameFontHighlight" or off and "GameFontDisable" or "GameFontNormal")
     button.icon:SetDesaturated(off)
 end
@@ -440,23 +478,35 @@ end
 local function resetAll()
     resetGeneral()
     for _, tab in ipairs(tabs) do
-        if tab.feature then resetFeature(tab.feature) end
+        for _, feature in ipairs(tab.features or {}) do resetFeature(feature) end
     end
     refreshAll()
 end
 
-local function newFeaturePage(tab)
-    local feature = tab.feature
-    local page, title = newPage(tab)
-    local enable = checkbox(page, "Enabled", "GameFontHighlightSmall")
-    enable:SetPoint("TOPLEFT", title, "BOTTOMLEFT", -4, -2)
-    enable:SetScript("OnClick", function(self)
+-- The enabled checkbox of a feature that stands on another feature's tab: a row captioned with its title, and its
+-- description as the tooltip.
+local function enabledRow(row, feature)
+    local box = checkbox(row, feature.title, "GameFontHighlightSmall")
+    box:SetPoint("LEFT", LABEL_X - 4, 0)
+    box:SetScript("OnClick", function(self)
         clickSound(self:GetChecked())
         platform.SetEnabled(feature.id, self:GetChecked())
     end)
-    page.refreshers[1] = function() enable:SetChecked(feature.db.enabled) end
-    -- option key -> its row, for the options drawn beside a toggle.
+    box:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(feature.title, 1, 1, 1)
+        GameTooltip:AddLine(feature.description, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    box:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    return function() box:SetChecked(feature.db.enabled) end
+end
+
+-- A feature's rows on the page: its options, after its enabled checkbox when the tab is another feature's.
+local function addFeature(page, feature, host)
+    -- option key -> its row, for the options drawn beside a toggle; "enabled" for the enabled checkbox's row.
     local rowOf = {}
+    if feature ~= host then rowOf.enabled = addRow(page, function(row) return enabledRow(row, feature) end) end
     for _, option in ipairs(feature.options) do
         local builder = build[option.kind]
         assert(builder, "the settings window has no control for option kind " .. tostring(option.kind))
@@ -466,9 +516,24 @@ local function newFeaturePage(tab)
             rowOf[option.key] = addRow(page, function(row) return builder(row, feature, option) end)
         end
     end
+end
+
+-- The header's "Enabled" is the host's; each other feature on the tab has its own checkbox among the rows. The reset
+-- puts every feature on the tab back to its defaults.
+local function newFeaturePage(tab)
+    local host = tab.host
+    local page, title = newPage(tab)
+    local enable = checkbox(page, "Enabled", "GameFontHighlightSmall")
+    enable:SetPoint("TOPLEFT", title, "BOTTOMLEFT", -4, -2)
+    enable:SetScript("OnClick", function(self)
+        clickSound(self:GetChecked())
+        platform.SetEnabled(host.id, self:GetChecked())
+    end)
+    page.refreshers[1] = function() enable:SetChecked(host.db.enabled) end
+    for _, feature in ipairs(tab.features) do addFeature(page, feature, host) end
     page.reset:SetScript("OnClick", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-        resetFeature(feature)
+        for _, feature in ipairs(tab.features) do resetFeature(feature) end
         refreshPage(tab)
         picture(tab)
     end)
@@ -550,7 +615,7 @@ local function choose(id)
     current = id
     for _, tab in ipairs(tabs) do
         if tab.id == id and not tab.page then
-            tab.page = tab.feature and newFeaturePage(tab) or newGeneralPage(tab)
+            tab.page = tab.host and newFeaturePage(tab) or newGeneralPage(tab)
         end
         if tab.page then tab.page:SetShown(tab.id == id) end
         paintTab(tab)
@@ -642,22 +707,33 @@ local function create()
     }
 
     -- Every saved change of a feature, from a control of any kind or from elsewhere: the tab shows whether the
-    -- feature is on, and the picture follows.
+    -- features on it are on, and the picture follows.
     platform.WatchSettings(function(id)
-        local tab = byId[id]
+        local tab = tabOf[id]
         if not (tab and window:IsShown()) then return end
         paintTab(tab)
-        if id == current then picture(tab) end
+        if tab.id == current then picture(tab) end
     end)
 end
 
--- Features registered later than the last opening get their tabs now; the page shown rereads every saved value.
+-- Features registered later than the last opening get their places now: a tab stands in the list where the first
+-- feature on it loads. The page shown rereads every saved value.
 local function open()
     if not window then create() end
-    for _, feature in ipairs(platform.Features()) do
-        if not byId[feature.id] then
-            newTab({ id = feature.id, title = feature.title, icon = feature.icon, description = feature.description,
-                feature = feature })
+    local features = platform.Features()
+    local hosts = {}
+    for _, feature in ipairs(features) do hosts[feature.id] = feature end
+    for _, feature in ipairs(features) do
+        if not tabOf[feature.id] then
+            local tab = byId[feature.tab]
+            if not tab then
+                local host = hosts[feature.tab]
+                tab = { id = host.id, title = host.title, icon = host.icon, description = host.description, host = host,
+                    features = {} }
+                newTab(tab)
+            end
+            tab.features[#tab.features + 1] = feature
+            tabOf[feature.id] = tab
         end
     end
     list:SetHeight(#tabs * TAB_HEIGHT + TAB_GAP)

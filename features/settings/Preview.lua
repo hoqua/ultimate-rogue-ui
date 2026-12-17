@@ -3,9 +3,9 @@
 -- theme switch; around them stand mock-ups of the game's frames, from the game's own art: an enemy nameplate with its
 -- cast bar, the target frame, your character, the backpack, the trade window. The window sends
 -- "RogueUI.SettingsPreview" (the page's picture frame, the tab's id) after every change, and the picture is drawn again
--- from what is saved.
--- A picture knows its feature only through the options the feature declares, read here by key. A key the feature does
--- not declare, or a select value no picture knows, shows a note in the picture instead of an error, and the smoke
+-- from what is saved. A tab's picture shows every feature on the tab, as the Timers picture shows Sap's rows too.
+-- A picture knows its features only through the options they declare, read here by key. A key a feature does not
+-- declare, or a select value no picture knows, shows a note in the picture instead of an error, and the smoke
 -- scenario that turns every value of every option fails on that note: a renamed option or a new value cannot slip by.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
@@ -30,11 +30,7 @@ local function poisonIcon(kind)
     end
 end
 
-local function soundLabel(id)
-    for _, preset in ipairs(data.sounds) do
-        if preset.id == id then return preset.label end
-    end
-end
+local soundLabel = platform.Sound.Label
 
 local function text(parent, font, value)
     local label = parent:CreateFontString(nil, "OVERLAY", font)
@@ -304,7 +300,7 @@ function pictures.resources.draw(scene, read)
 end
 
 -- Timers: the list centred under the character and its energy bar, Death Mark left of the list's top, with the rows
--- the options turn on.
+-- the options turn on: Sap's two at the top, on another enemy and on your target, then the trackers'.
 local TIMERS = {
     { key = "sliceAndDice", spells = data.spells.sliceAndDice, time = "24", fill = 0.8 },
     { key = "rupture", spells = data.spells.rupture, time = "11", fill = 0.5 },
@@ -328,8 +324,17 @@ function pictures.trackers.build(scene)
     scene.energy:SetValue(65)
     scene.energy:SetAlpha(CONTEXT)
     scene.rows = CreateFrame("Frame", nil, world)
-    scene.rows:SetSize(210, #TIMERS * ROW)
+    scene.rows:SetSize(210, (2 + #TIMERS) * ROW)
     scene.rows:SetPoint("TOP", scene.you, "CENTER", 0, -128)
+    local sap = spellIcon(data.spells.sap)
+    local function sapRow(name, time, fill)
+        return ui.TimerRowSample(scene.rows, { kind = "sap", icon = sap, name = name, time = time, fill = fill })
+    end
+    scene.saps = {
+        first = sapRow("Defias Pillager", "18", 0.4),
+        slot = sapRow("Defias Mystic", "31", 0.7),
+        client = sapRow("Sap", "31", 0.7),
+    }
     scene.timers = {}
     for _, timer in ipairs(TIMERS) do
         scene.timers[timer.key] = ui.TimerRowSample(scene.rows, { kind = timer.key, icon = spellIcon(timer.spells),
@@ -339,52 +344,9 @@ function pictures.trackers.build(scene)
     scene.mark:SetPoint("CENTER", scene.you, "CENTER", -168, -160)
     scene.markCaption = text(scene, "GameFontNormalSmall", "Death Mark")
     scene.markCaption:SetPoint("TOP", scene.mark, "BOTTOM", 0, -4)
-end
-
-function pictures.trackers.draw(scene, read)
-    scene.rows:SetScale(ui.TimerList("timers"):RowHeight() / ROW_HEIGHT)
-    local y = 0
-    for _, timer in ipairs(TIMERS) do
-        local row = scene.timers[timer.key]
-        row:SetColor(read(timer.key .. "Color"))
-        row:SetShown(read(timer.key) == true)
-        if row:IsShown() then
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", 0, y)
-            y = y - ROW
-        end
-    end
-    local size = read("deathMarkSize") or 56
-    scene.mark:SetShown(read("deathMark") == true)
-    scene.mark:SetSize(size, size)
-    scene.markCaption:SetShown(scene.mark:IsShown())
-end
-
--- Sap: two Saps at the top of the timer list, on another enemy and on your target, above the trackers' rows.
-pictures.sap = { scale = 0.85 }
-
-function pictures.sap.build(scene)
-    local world = scene.world
-    caption(scene, "Top of the timer list", -10)
-    scene.rows = CreateFrame("Frame", nil, world)
-    scene.rows:SetSize(210, 4 * ROW)
-    scene.rows:SetPoint("TOP", 0, -40)
-    local sap = spellIcon(data.spells.sap)
-    local function row(i, opts)
-        local sample = ui.TimerRowSample(scene.rows, opts)
-        sample:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
-        return sample
-    end
-    scene.first = row(1, { kind = "sap", icon = sap, name = "Defias Pillager", time = "18", fill = 0.4 })
-    scene.slot = row(2, { kind = "sap", icon = sap, name = "Defias Mystic", time = "31", fill = 0.7 })
-    scene.client = row(2, { kind = "sap", icon = sap, name = "Sap", time = "31", fill = 0.7 })
-    row(3, { kind = "sliceAndDice", icon = spellIcon(data.spells.sliceAndDice), name = "Slice and Dice", time = "24",
-        fill = 0.8 }):SetAlpha(CONTEXT)
-    row(4, { kind = "rupture", icon = spellIcon(data.spells.rupture), name = "Rupture", time = "11", fill = 0.5 })
-        :SetAlpha(CONTEXT)
     scene.note = caption(scene, "", 0)
     scene.note:ClearAllPoints()
-    scene.note:SetPoint("TOP", scene.rows, "BOTTOM", 0, -12)
+    scene.note:SetPoint("BOTTOMLEFT", 10, 44)
 end
 
 -- What a timer's own sound rings, for the notes: its own preset, or the timer list's while it follows the list.
@@ -395,17 +357,43 @@ local function timerSoundText(own)
     return said
 end
 
-function pictures.sap.draw(scene, read)
+-- The rows stack in the timer list's order, each where it shows: Sap's while Sap is on, the client's exact row for
+-- the Sap on your target with exactTarget, then each tracker on while the trackers are on.
+function pictures.trackers.draw(scene, read)
     scene.rows:SetScale(ui.TimerList("timers"):RowHeight() / ROW_HEIGHT)
-    local color = read("color")
-    for _, row in ipairs({ scene.first, scene.slot, scene.client }) do row:SetColor(color) end
-    local exact = read("exactTarget") == true
-    scene.client:SetShown(exact)
-    scene.slot:SetShown(not exact)
-    scene.note:SetText((exact and "The first row times a Sap on another enemy from your cast. The Sap on your target"
+    local sapOn, trackersOn = read("enabled", "sap") == true, read("enabled") == true
+    local exact = read("exactTarget", "sap") == true
+    local color = read("color", "sap")
+    local saps = scene.saps
+    local shown = {}
+    for _, row in pairs(saps) do
+        row:SetColor(color)
+        row:Hide()
+    end
+    if sapOn then
+        shown[1] = saps.first
+        shown[2] = exact and saps.client or saps.slot
+    end
+    for _, timer in ipairs(TIMERS) do
+        local row = scene.timers[timer.key]
+        row:SetColor(read(timer.key .. "Color"))
+        row:Hide()
+        if trackersOn and read(timer.key) == true then shown[#shown + 1] = row end
+    end
+    for i, row in ipairs(shown) do
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+        row:Show()
+    end
+    local size = read("deathMarkSize") or 56
+    scene.mark:SetShown(trackersOn and read("deathMark") == true)
+    scene.mark:SetSize(size, size)
+    scene.markCaption:SetShown(scene.mark:IsShown())
+    scene.note:SetShown(sapOn)
+    scene.note:SetText((exact and "Sap: the first row times a Sap on another enemy from your cast. The Sap on your target"
         .. " or focus shows the client's exact time, named Sap."
-        or "Each row times a Sap from your cast, named after its target, the one on your target too.")
-        .. " A Sap that fades " .. timerSoundText(read("sound")) .. ".")
+        or "Sap: each row times a Sap from your cast, named after its target, the one on your target too.")
+        .. " A Sap that fades " .. timerSoundText(read("sound", "sap")) .. ".")
 end
 
 -- Combat Indicator: an enemy in combat, one out of combat, and a friend in combat. TOP puts the swords over the name.
@@ -670,35 +658,42 @@ function Scene:Pick(key, map, value)
     return entry
 end
 
--- The caption the feature gives the option, for names in the picture; the key itself if it has none.
-function Scene:Label(key)
-    for _, option in ipairs(self.feature and self.feature.options or {}) do
+-- The caption a feature on the tab gives the option, the tab's own feature without id, for names in the picture; the
+-- key itself if it has none.
+function Scene:Label(key, id)
+    local feature = self.features and self.features[id or self.tab]
+    for _, option in ipairs(feature and feature.options or {}) do
         if option.key == key then return option.label end
     end
     return key
 end
 
--- The saved value of an option the feature declares; any other key reads nil and is noted.
+-- read(key, id): the saved value of an option, or of "enabled", of the feature id on the tab, the tab's own feature
+-- without id. A feature not on the tab, or a key it does not declare, reads nil and is noted.
 local function reader(scene)
-    local declared = {}
-    for _, option in ipairs(scene.feature.options) do declared[option.key] = true end
-    return function(key)
-        if not declared[key] then
-            scene:Gap(key)
+    return function(key, id)
+        local feature = scene.features[id or scene.tab]
+        local declared = key == "enabled"
+        for _, option in ipairs(feature and feature.options or {}) do
+            if option.key == key then declared = true end
+        end
+        if not declared then
+            scene:Gap((id and id .. "." or "") .. key)
             return nil
         end
-        return scene.feature.db[key]
+        return feature.db[key]
     end
 end
 
 -- A picture's frame: the parts in a world of the game's pixels at the picture's scale, and two lines at the bottom,
--- one that says the feature is off and one that names what the picture does not know.
-local function newScene(panel, picture, feature)
+-- one that says the tab's features are off and one that names what the picture does not know. features is the tab's
+-- features by id, nil for General.
+local function newScene(panel, picture, tab, features)
     local scene = Mixin(CreateFrame("Frame", nil, panel), Scene)
     scene:SetAllPoints()
     scene:SetClipsChildren(true)
     scene.width, scene.height = panel:GetSize()
-    scene.feature = feature
+    scene.tab, scene.features = tab, features
     scene.gaps = {}
     scene.world = CreateFrame("Frame", nil, scene)
     scene.world:SetScale(picture.scale)
@@ -708,7 +703,7 @@ local function newScene(panel, picture, feature)
     scene.off:SetPoint("BOTTOMLEFT", 10, 26)
     scene.missing = text(scene, "GameFontRedSmall", "")
     scene.missing:SetPoint("BOTTOMLEFT", 10, 10)
-    picture.build(scene, feature)
+    picture.build(scene)
     return scene
 end
 
@@ -717,18 +712,23 @@ local NONE = { scale = 1, build = function() end, draw = function(scene) scene:G
 
 local scenes = setmetatable({}, { __mode = "k" })
 
+-- The picture of tab id shows as off only while every feature on the tab is off.
 EventRegistry:RegisterCallback("RogueUI.SettingsPreview", function(_, panel, id)
-    local feature
+    local features, on
     for _, entry in ipairs(platform.Features()) do
-        if entry.id == id then feature = entry end
+        if entry.tab == id then
+            features = features or {}
+            features[entry.id] = entry
+            on = on or entry.db.enabled == true
+        end
     end
     local picture = pictures[id] or NONE
-    if id ~= "general" and not feature then return end
-    local scene = scenes[panel] or newScene(panel, picture, feature)
+    if id ~= "general" and not features then return end
+    local scene = scenes[panel] or newScene(panel, picture, id, features)
     scenes[panel] = scene
     scene.gaps = {}
-    picture.draw(scene, feature and reader(scene))
-    local on = not feature or feature.db.enabled == true
+    picture.draw(scene, features and reader(scene))
+    on = not features or on
     scene.world:SetAlpha(on and 1 or DIM)
     scene.off:SetShown(not on)
     scene.missing:SetText(#scene.gaps > 0 and "No picture for: " .. table.concat(scene.gaps, ", ") or "")
