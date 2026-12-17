@@ -805,6 +805,26 @@ scenario("settings_preview_knows_every_value", function()
     noErrors("turning every option")
 end)
 
+scenario("settings_dr_used_categories", function()
+    boot(nil)
+    open()
+    local page = choose("Diminishing Returns")
+    local scene = sceneOf(page)
+    check(#page.rows.children == 1 and rowIn(page, "Position"), "only the position setting remains")
+    check(scene.cells.width == 3 * 40, "three used categories in 40px columns")
+    local icons = 0
+    for _, child in ipairs(scene.cells.children) do
+        if child.icon then
+            icons = icons + 1
+            check(child._points[1][4] == (icons - 0.5) * 40, "each icon centred in its column")
+        end
+    end
+    check(icons == 3, "no icon for unused Blind")
+    controlIn(rowIn(page, "Position"), "DropdownButton"):Pick("On target nameplate")
+    check(scene.cells._points[1][2] == scene.plate, "cells move to the plate")
+    noErrors("DR preview")
+end)
+
 -- Picture geometry. A box is { left, bottom, right, top } in UIParent units.
 local function boxOf(l, b, w, hgt) return { left = l, bottom = b, right = l + w, top = b + hgt } end
 local function union(a, b)
@@ -1067,7 +1087,7 @@ local OVERLAPS = {
 }
 -- Tabs whose picture still breaks these rules and is being redrawn. Whoever redraws a picture takes its tab out of
 -- here; the list ends empty and then goes.
-local PENDING = { resources = true, ["combat-indicator"] = true, dr = true, lockpick = true }
+local PENDING = { resources = true, ["combat-indicator"] = true, lockpick = true }
 
 -- Plays the points of an animated picture through a full row and back, so every effect the chosen animation draws is
 -- built and sized by the points it plays on.

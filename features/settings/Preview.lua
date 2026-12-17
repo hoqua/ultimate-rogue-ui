@@ -538,38 +538,33 @@ pictures["cc-portrait"].draw = function(scene, read)
     scene.whose:SetText(read("onlyMine") and "Shows only your own crowd control." or "Shows crowd control from anyone.")
 end
 
--- Diminishing Returns: a cell per kind of control, under the target frame or beside the target's nameplate.
+-- Only used categories appear. Match the live row's icons, labels and column spacing.
 local DR_PLACES = { screen = true, nameplate = true }
-local CELL, LABEL_HEIGHT = 22, 14
+local CELL, LABEL_HEIGHT, COLUMN = 22, 14, 40
 local CELLS = {
-    { spells = data.spells.cheapShot, text = "50%", tone = "good" },
-    { spells = data.spells.kidneyShot, text = "25%", tone = "warn" },
-    { spells = data.spells.gouge, text = "immune", tone = "bad" },
-    { spells = data.spells.blind },
+    { spells = data.drCategories.stun, text = "50%", tone = "good" },
+    { spells = data.drCategories.kidneyShot, text = "25%", tone = "warn" },
+    { spells = data.drCategories.incapacitate, text = "immune", tone = "bad" },
 }
 
-pictures.dr = { scale = 0.8 }
+pictures.dr = { scale = 1.4 }
 
 function pictures.dr.build(scene)
     local world = scene.world
-    caption(scene, "Target frame and nameplate", -10)
     scene.target = newTargetFrame(world, "Enemy Rogue")
-    scene.target:SetPoint("TOP", 0, -30)
+    scene.target:SetPoint("TOP", 0, -42)
     scene.plate = newPlate(world, "Enemy Rogue", ENEMY, true)
-    scene.plate:SetPoint("TOP", -60, -300)
+    scene.plate:SetPoint("TOP", -62, -250)
     scene.cells = CreateFrame("Frame", nil, world)
-    scene.cells:SetSize(#CELLS * (CELL + 4) - 4, CELL + LABEL_HEIGHT)
+    scene.cells:SetSize(#CELLS * COLUMN, CELL + LABEL_HEIGHT)
     for i, spec in ipairs(CELLS) do
         local cell = icon(scene.cells, spellIcon(spec.spells), CELL)
-        cell:SetPoint("TOPLEFT", (i - 1) * (CELL + 4), 0)
-        if spec.text then
-            local label = ui.Label(scene.cells, {})
-            label:SetPoint("CENTER", cell, "BOTTOM", 0, -LABEL_HEIGHT / 2)
-            label:SetText(spec.text)
-            label:SetTone(spec.tone)
-        end
+        cell:SetPoint("TOP", scene.cells, "TOPLEFT", (i - 0.5) * COLUMN, 0)
+        local label = ui.Label(scene.cells, {})
+        label:SetPoint("CENTER", cell, "BOTTOM", 0, -LABEL_HEIGHT / 2)
+        label:SetText(spec.text)
+        label:SetTone(spec.tone)
     end
-    scene.who = caption(scene, "", -372)
 end
 
 function pictures.dr.draw(scene, read)
@@ -577,14 +572,12 @@ function pictures.dr.draw(scene, read)
     scene.cells:ClearAllPoints()
     if scene:Pick("anchor", DR_PLACES, anchor) then
         if anchor == "screen" then
-            scene.cells:SetPoint("TOPLEFT", scene.target, "BOTTOMLEFT", 20, -6)
+            scene.cells:SetPoint("TOP", scene.target, "BOTTOM", 0, -6)
         else
-            scene.cells:SetPoint("LEFT", scene.plate, "RIGHT", 4, 0)
+            scene.cells:SetPoint("BOTTOMLEFT", scene.plate, "BOTTOMRIGHT", 4, 0)
         end
     end
     scene.cells:SetShown(DR_PLACES[anchor] == true)
-    scene.who:SetText(read("npcs") and "Counts on mobs too, though mobs have no diminishing returns."
-        or "Counts on players only: mobs have no diminishing returns.")
 end
 
 -- Stealth Blockers: the debuffs on you right of the timer list's top, with the text over them.
