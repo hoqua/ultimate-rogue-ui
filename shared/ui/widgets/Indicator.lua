@@ -1,7 +1,7 @@
 -- Indicator: an icon shown or hidden by a boolean that may be secret. The client applies it through
 -- SetAlphaFromBoolean, so Lua never tests a secret value. A crossed indicator wears a slash over its icon, corner to
 -- corner, the sign for "not possible". Icon is the same themed icon with ordinary Show/Hide, for states that are
--- never secret and for badges.
+-- never secret.
 -- Parts for skins: icon, border, slash and slashEdge, two lines in the frame cross above the border: the slash, and an
 -- edge under it that sets it off a busy icon. Values for skins: slashWidth, the slash's thickness as a share of the
 -- indicator's side; the edge is 2 pixels thicker.
@@ -36,7 +36,7 @@ local function derive(indicator)
     indicator.slashEdge:SetThickness(thickness + 2)
 end
 
--- A themed icon with ordinary Show/Hide, for non-secret states and badges. opts.icon is a texture path or FileDataID,
+-- A themed icon with ordinary Show/Hide, for non-secret states. opts.icon is a texture path or FileDataID,
 -- opts.size the side in pixels (16 by default). Its slash stays hidden.
 function ns.ui.Icon(parent, opts)
     local indicator = CreateFrame("Frame", nil, parent)

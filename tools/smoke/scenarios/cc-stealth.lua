@@ -566,17 +566,18 @@ end
 local function drawn(g, kind, value)
     local n = 0
     for _, o in ipairs(wow.all()) do
-        if o.objType == kind and within(o, g.frame) and visible(o) and (value == nil or o.texture == value)
-            and (kind ~= "FontString" or (o.text or "") ~= "") then
+        local paints = kind == "FontString" and (o.text or "") ~= "" or kind == "Texture" and (o.texture or o.color)
+        if o.objType == kind and within(o, g.frame) and visible(o) and paints and (value == nil or o.texture == value) then
             n = n + 1
         end
     end
     return n
 end
 
--- Nothing in the way: no chip, no debuff icon, no client row, and no text anywhere in the frame.
+-- Nothing in the way: no chip, no debuff icon, no client row, and no texture or text anywhere in the frame.
 local function nothing(g)
     return chipRow(g) == "" and shownButtons(g.list) == 0 and not g.row.shown and drawn(g, "FontString") == 0
+        and drawn(g, "Texture") == 0
 end
 
 -- The tone an edge is painted in, by the theme's colors that a Label of the current theme holds.
