@@ -30,7 +30,7 @@ local function resourcesWidgets()
     local holder = h.screenFrame("Resources")
     local bar
     for _, child in ipairs(holder and holder.children or {}) do
-        if rawget(child, "status") and rawget(child, "kind") then bar = child end
+        if rawget(child, "kind") == "energy" then bar = child end
     end
     local pipsList = findAll(function(f) return rawget(f, "pips") and rawget(f, "spacing") end)
     check(bar and bar.kind == "energy" and #pipsList == 1,
@@ -80,16 +80,20 @@ end
 scenario("resources_default", function()
     boot(nil)
     local holder, bar, pips = resourcesWidgets()
-    check(holder.parent == UIParent and holder._points[1][1] == "CENTER" and holder._points[1][5] == -88 and holder.shown,
+    check(holder.parent == UIParent and holder._points[1][1] == "CENTER" and holder._points[1][5] == -80 and holder.shown,
         "the energy's frame on the screen")
-    check(holder.width == 180 and holder.height == 16 + 2 + 14, "the frame holds the bar and the pips: "
-        .. holder.width .. "x" .. holder.height)
-    local bp = bar._points[1]
-    check(bar.parent == holder and bar.width == 180 and bar.height == 16 and bp[1] == "BOTTOM" and bp[2] == holder,
-        "the bar at the bottom of the frame")
-    local pp = pips._points[1]
-    check(pips.parent == holder and pp[1] == "TOP" and pp[2] == holder and pp[3] == "TOP", "the pips above the bar")
-    check(pips.height == 14 and pips.width == 5 * 14 + 4 * pips.spacing and pips.shown, "five 14px pips, the theme's spacing apart")
+    local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
+    check(holder.width == 120 and holder.height == 48, "compact stack")
+    local x, y = wow.rect(holder)
+    for _, row in ipairs({ { health, 0, 14 }, { bar, 16, 16 }, { pips, 34, 14 } }) do
+        local l, b, w, height = wow.rect(row[1])
+        check(row[1].shown and row[1].parent == holder and l == x and b == y + row[2] and w == 120 and height == row[3],
+            "full width rows with two pixel gaps")
+    end
+    for i, pip in ipairs(pips.pips) do
+        local l, _, w = wow.rect(pip)
+        check(l == x + (i - 1) * 26.5 and w == 14, "even spacing to the edges, pip " .. i)
+    end
     check(#bar.marks == 0, "no cost marks unless asked for")
     check(bar.text and bar.text.shown and issecretvalue(bar.text.text), "energy number shows the secret energy")
     check(issecretvalue(bar.status.value) and issecretvalue(bar.status.max) and bar.status.min == 0, "secret energy and max go to the bar")
@@ -102,6 +106,73 @@ scenario("resources_default", function()
     wow.fire("COMBO_TARGET_CHANGED")
     check(pips.pips[2].bar.value == 3, "combo target change refreshes")
     noErrors("default resources")
+end)
+
+-- Every subset collapses to just its visible rows, including points whose energy bar has gone.
+for _, only in ipairs({ "health", "energy", "combo", "none" }) do
+    scenario("resources_only_" .. only, function()
+        local ns = boot(nil)
+        local holder, bar, pips = resourcesWidgets()
+        local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
+        ns.ui.anchors.SetLocked(false)
+        for _, key in ipairs({ "health", "energy", "combo" }) do
+            if only ~= key then ns.platform.SetOption("resources", key, "hidden") end
+        end
+        check(health:IsVisible() == (only == "health") and bar:IsVisible() == (only == "energy")
+            and pips:IsVisible() == (only == "combo"), "only " .. only .. " visible")
+        check(holder.shown == (only ~= "none") and overlayOf(holder).shown == holder.shown, "no empty mover")
+        if only ~= "none" then
+            check(holder.width == 120 and holder.height == (only == "energy" and 16 or 14), "no space reserved")
+        end
+        if only == "combo" then
+            ns.platform.SetOption("resources", "comboOffset", { x = 5, y = -10 })
+            local x, y = pips:GetCenter()
+            check(x == 688 and y == 294 and holder.height == 14 and holder.width == 120, "solo points move as one")
+        end
+        noErrors("only " .. only)
+    end)
+end
+
+scenario("resources_health_events", function()
+    local ns = boot(nil)
+    local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
+    check(issecretvalue(health.status.value) and issecretvalue(health.status.max), "health set on login")
+    ns.platform.SetOption("resources", "healthText", true)
+    for _, theme in ipairs(THEMES) do
+        ns.ui.Theme.Set(theme)
+        check(ns.ui.Theme.Applied(health) == theme, "health wears " .. theme)
+        wow.combat = true
+        local value, cap = wow.secret("new health"), wow.secret("new maximum")
+        UnitHealth = function(unit) check(unit == "player", "player health"); return value end
+        UnitHealthMax = function(unit) check(unit == "player", "player cap"); return cap end
+        wow.fire("UNIT_HEALTH", "player")
+        check(rawequal(health.status.value, value) and health.text.shown and rawequal(health.text.text, value),
+            "secret health reaches the bar and value text")
+        cap = wow.secret("changed cap")
+        wow.fire("UNIT_MAXHEALTH", "player")
+        check(rawequal(health.status.max, cap), "new secret maximum reaches the bar")
+        wow.combat = false
+    end
+    ns.platform.SetOption("resources", "healthText", false)
+    check(not health.text.shown, "health value off")
+    noErrors("health events")
+end)
+
+scenario("resources_migrate_defaults", function()
+    local old = { width = 180, layout = { point = { "CENTER", "UIParent", "CENTER", 0, -88 } } }
+    boot({ version = 5, features = { resources = old } })
+    check(old.width == 120 and old.layout.point[5] == -80 and old.health == "screen", "compact upgraded defaults")
+end)
+
+scenario("resources_migrate_custom", function()
+    local old = { width = 235, height = 22, comboSize = 20, energy = "plate", combo = "plate-bottom", text = false,
+        layout = { point = { "CENTER", "UIParent", "CENTER", 48, -88 } }, comboOffset = { x = 0, y = -7 } }
+    boot({ version = 5, features = { resources = old } })
+    local holder = h.screenFrame("Resources")
+    check(holder.width == 235 and holder.height == 14 and holder._points[1][4] == 48 and holder._points[1][5] == -88,
+        "health stays on the saved screen anchor")
+    check(old.height == 22 and old.comboSize == 20 and not old.text and old.comboOffset.y == -7
+        and old.energy == "plate" and old.combo == "plate-bottom", "custom values survive")
 end)
 
 -- The stray ticks were cost marks on a fixed 100 while the bar ran to the real cap, drawn through the text; the text
@@ -485,32 +556,33 @@ scenario("resources_placements", function()
             local name = theme .. " " .. e[1] .. "/" .. e[2]
             p.SetOption("resources", "energy", e[1])
             p.SetOption("resources", "combo", e[2])
+            holder = bar.parent
             local hp = holder._points[1]
             if e[3] == "plate" then
                 local above = e[4] == "BOTTOM" and pips or cast
                 check(holder.parent == plate and hp[1] == "TOP" and hp[2] == above and hp[3] == "BOTTOM" and hp[5] == -2,
                     name .. ": energy under the cast bar, or under the pips there, got " .. tostring(hp[1]) .. " " .. tostring(hp[5]))
-                check(not overlayOf(holder).shown, name .. ": no overlay on a plate")
+                check(not overlayOf(holder) or not overlayOf(holder).shown, name .. ": no overlay on a plate")
             else
                 check(holder.parent == UIParent and hp[1] == "CENTER" and overlayOf(holder).shown, name .. ": energy on the screen")
             end
             check(holder.shown and pips.shown, name .. ": both shown")
             local inside = e[4] == "top" or e[4] == "bottom"
-            check(holder.height == (inside and 32 or 16), name .. ": the frame fits what it holds: " .. holder.height)
-            check(pips.height == 14 and pips.width == 5 * 14 + 4 * pips.spacing, name .. ": the pips keep their size")
+            check(holder.height == (inside and 32 or 16) + (e[3] == "screen" and 16 or 0), name .. ": the frame fits what it holds: " .. holder.height)
+            check(pips.height == 14 and pips.width == 120, name .. ": the pips keep their size")
             local pp, bp = pips._points[1], bar._points[1]
             if inside then
-                local side = e[4]:upper()
-                local other = side == "TOP" and "BOTTOM" or "TOP"
-                check(pips.parent == holder and pp[1] == side and pp[2] == holder and pp[3] == side,
-                    name .. ": pips at the " .. e[4] .. " of the energy's frame")
-                check(bp[1] == other and bp[2] == holder, name .. ": the bar at the other side")
+                local above, below = pips, bar
+                if e[4] == "bottom" then above, below = bar, pips end
+                local _, y = wow.rect(above)
+                local _, bottom, _, height = wow.rect(below)
+                check(pips.parent == holder and y == bottom + height + 2, name .. ": rows in order")
                 check(not overlayOf(pips) or not overlayOf(pips).shown, name .. ": no pips overlay")
             elseif e[4] == "screen" then
                 check(pips.parent == UIParent and pp[1] == "CENTER" and pp[4] == -168 and pp[5] == -88,
                     name .. ": pips on their own, left of the energy")
                 check(overlayOf(pips).shown and overlayOf(pips).title.text == "Combo Points", name .. ": pips overlay")
-                check(bp[1] == "CENTER" and bp[2] == holder, name .. ": the bar fills its frame")
+                check(bp[1] == "TOP" and bp[2] == holder, name .. ": the bar leads its frame")
             elseif e[4] == "TOP" then
                 check(pips.parent == plate and #pips._points == 1 and pp[1] == "BOTTOM" and pp[2] == hb and pp[3] == "TOP"
                     and pp[5] == 2, name .. ": pips above the plate")
@@ -526,6 +598,7 @@ scenario("resources_placements", function()
     -- Energy and pips both on the plate follow the target, and hide without one.
     p.SetOption("resources", "energy", "plate")
     p.SetOption("resources", "combo", "plate-top")
+    holder = bar.parent
     wow.target = nil
     wow.fire("PLAYER_TARGET_CHANGED")
     check(not holder.shown and not pips.shown, "no target: plate frames hidden")
@@ -551,12 +624,13 @@ scenario("resources_placements", function()
     -- Back to the screen: shown again even with no target.
     p.SetOption("resources", "energy", "screen")
     p.SetOption("resources", "combo", "with-energy")
+    holder = bar.parent
     check(holder.shown and pips.shown and holder.parent == UIParent and pips.parent == holder, "back on the screen")
     noErrors("placements")
 end)
 
 -- Combo points under the energy bar, in every theme: the frame "Resources" holds the bar on top and the pips under it,
--- and its mover covers both. Pips wider than the bar widen the frame to them, through every theme's spacing.
+-- and its mover covers both. Even oversized pips fit inside the bar width through theme changes.
 local function box(frame)
     local l, b, w, hgt = wow.rect(frame)
     return { l, b, l + w, b + hgt }
@@ -565,7 +639,7 @@ local function within(inner, outer) return inner[1] >= outer[1] and inner[2] >= 
 local function same(a, c) return a[1] == c[1] and a[2] == c[2] and a[3] == c[3] and a[4] == c[4] end
 local function checkBelow(holder, bar, pips, where)
     local hb, bb, pb = box(holder), box(bar), box(pips)
-    check(pips.parent == holder and pips._points[1][1] == "BOTTOM" and bar._points[1][1] == "TOP",
+    check(pips.parent == holder and bar._points[1][1] == "TOP",
         where .. ": the bar on top, the pips at the bottom")
     check(within(bb, hb) and within(pb, hb) and bb[4] == hb[4] and pb[2] == hb[2] and bb[2] >= pb[4],
         where .. ": both inside the frame, the pips under the bar")
@@ -577,17 +651,17 @@ end
 
 for _, theme in ipairs(THEMES) do
     scenario("resources_combo_below_energy_" .. theme, function()
-        local ns = boot({ version = 2, theme = theme, locked = false, features = { resources = { combo = "below-energy" } } })
+        local ns = boot({ version = 2, theme = theme, locked = false, features = { resources = { combo = "below-energy", health = "hidden" } } })
         local holder, bar, pips = resourcesWidgets()
         checkBelow(holder, bar, pips, theme)
-        check(holder.width == 180 and holder.height == 16 + 2 + 14 and holder._points[1][5] == -88, theme .. ": in its place")
+        check(holder.width == 120 and holder.height == 16 + 2 + 14 and holder._points[1][5] == -80, theme .. ": in its place")
         ns.platform.SetOption("resources", "width", 60)
         ns.platform.SetOption("resources", "comboSize", 32)
-        check(pips.width == 5 * 32 + 4 * pips.spacing and holder.width == pips.width, theme .. ": wide pips widen the frame")
+        check(pips.width == 60 and pips.side <= 12 and holder.width == pips.width, theme .. ": narrow bar fits all pips")
         checkBelow(holder, bar, pips, theme .. ", wide pips")
         for _, other in ipairs(THEMES) do
             ns.ui.Theme.Set(other)
-            check(holder.width == 5 * 32 + 4 * pips.spacing, theme .. " to " .. other .. ": the frame follows the spacing")
+            check(holder.width == 60 and pips.width == 60, theme .. " to " .. other .. ": the row keeps its width")
             checkBelow(holder, bar, pips, theme .. " to " .. other)
         end
         setCombo(3)
@@ -603,11 +677,11 @@ scenario("resources_options", function()
     p.SetOption("resources", "width", 250)
     p.SetOption("resources", "height", 20)
     p.SetOption("resources", "comboSize", 18)
-    check(holder.width == 250 and holder.height == 20 + 2 + 18, "the frame follows the sizes")
+    check(holder.width == 250 and holder.height == 20 + 2 + 18 + 16, "the frame follows the sizes")
     check(bar.width == 250 and bar.height == 20, "bar size")
-    check(pips.height == 18 and pips.width == 5 * 18 + 4 * pips.spacing and pips.pips[5].width == 18, "pip size")
+    check(pips.height == 18 and pips.width == 250 and pips.pips[5].width == 18, "pip size")
     p.SetOption("resources", "combo", "separate")
-    check(holder.height == 20 and pips.height == 18, "separate pips keep their size, the frame holds the bar alone")
+    check(holder.height == 36 and pips.height == 18, "separate pips keep their size, the frame holds both bars")
     noErrors("options")
 end)
 
@@ -646,6 +720,7 @@ scenario("resources_in_combat", function()
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     p.SetOption("resources", "energy", "plate")
+    holder = bar.parent
     wow.combat = true
     wow.combo = wow.secret("cp")
     p.SetOption("resources", "combo", "plate-top")

@@ -211,7 +211,7 @@ scenario("theme_every_kind_and_tone_paints_in_every_theme", function()
     local ns = boot(nil)
     local ui = ns.ui
     local kinds, tones = ui.Theme.Kinds(), ui.Theme.Tones()
-    check(table.concat(kinds, ",") == "energy,combo,duration,sliceAndDice,rupture,garrote,exposeArmor,adrenalineRush,"
+    check(table.concat(kinds, ",") == "energy,combo,duration,health,sliceAndDice,rupture,garrote,exposeArmor,adrenalineRush,"
         .. "bladeFlurry,sap", "the kinds: " .. table.concat(kinds, ","))
     check(table.concat(tones, ",") == "normal,good,warn,bad", "the tones: " .. table.concat(tones, ","))
     kinds[1] = "ready"
@@ -310,7 +310,7 @@ end)
 -- A theme file with one name of a closed list taken out fails to load, naming the theme and the name it misses.
 scenario("theme_missing_a_name_fails_the_load", function()
     local FILES = { { "minimal", "Minimal" }, { "tech", "Tech" }, { "blizzard", "Blizzard" } }
-    local NAMES = { "energy", "combo", "duration", "sliceAndDice", "rupture", "garrote", "exposeArmor", "adrenalineRush",
+    local NAMES = { "energy", "combo", "duration", "health", "sliceAndDice", "rupture", "garrote", "exposeArmor", "adrenalineRush",
         "bladeFlurry", "sap", "normal", "good", "warn", "bad" }
     for _, pair in ipairs(FILES) do
         local theme, file = pair[1], pair[2]

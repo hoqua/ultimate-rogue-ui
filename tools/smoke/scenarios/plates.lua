@@ -25,9 +25,10 @@ local RESERVE = 16
 
 -- The energy's frame and the one pips row in the addon.
 local function widgets()
-    local holder = h.screenFrame("Resources")
+    local holder
     local pips
     for _, f in ipairs(wow.all()) do
+        if rawget(f, "kind") == "energy" then holder = f.parent end
         if rawget(f, "pips") and rawget(f, "spacing") then
             check(not pips, "one pips row")
             pips = f
@@ -102,11 +103,12 @@ for _, kind in ipairs(KINDS) do
         local plate = kind.make()
         target("nameplate1", plate)
         p.SetOption("resources", "energy", "plate")
+        holder = widgets()
         p.SetOption("resources", "combo", "plate-bottom")
         local bar, cast = kind.bar(plate), kind.cast(plate)
         check(hangs(pips, cast, 2) and hangs(holder, pips, 2), "the pips under the cast bar, the energy under the pips")
         check(holder.parent == plate and pips.parent == plate, "both the plate's children")
-        check(holder.height == 16 and holder.width == 180, "the energy's frame holds the bar alone")
+        check(holder.height == 16 and holder.width == 120, "the energy's frame holds the bar alone")
         column(kind.name, { bar, cast, pips, holder }, { nil, kind.name == "blizzard" and 2 or 0, 2, 2 })
         -- Another target and back: the same order, whichever the feature placed first.
         target("nameplate2", kind.make({ x = -300 }))
@@ -129,6 +131,7 @@ for _, kind in ipairs(KINDS) do
         local plate = kind.make({ castBar = false })
         target("nameplate1", plate)
         p.SetOption("resources", "energy", "plate")
+        holder = widgets()
         p.SetOption("resources", "combo", "plate-bottom")
         local bar = kind.bar(plate)
         check(hangs(pips, bar, RESERVE + 2) and hangs(holder, pips, 2), "room for a cast bar, then the pips and the energy")
@@ -150,6 +153,7 @@ scenario("plates_energy_alone_under_the_cast_bar", function()
     target("nameplate1", plate)
     local cast = plate.unitFrame.castBar
     p.SetOption("resources", "energy", "plate")
+    holder = widgets()
     for _, combo in ipairs({ "with-energy", "below-energy", "separate", "plate-top" }) do
         p.SetOption("resources", "combo", combo)
         check(hangs(holder, cast, 2), combo .. ": the energy right under the cast bar")
@@ -161,6 +165,7 @@ scenario("plates_energy_alone_under_the_cast_bar", function()
     check(hangs(holder, cast, 2) and pips.parent == UIParent, "pips to the screen: the energy moves up")
     p.SetOption("resources", "combo", "plate-bottom")
     p.SetOption("resources", "energy", "screen")
+    holder = widgets()
     check(hangs(pips, cast, 2) and holder.parent == UIParent, "energy to the screen: the pips stay right under the cast bar")
     noErrors("the energy alone under the plate")
 end)
@@ -173,6 +178,7 @@ scenario("plates_secret_geometry", function()
     local plates = ns.ui.anchors.Nameplates
     local holder, pips = widgets()
     p.SetOption("resources", "energy", "plate")
+    holder = widgets()
     p.SetOption("resources", "combo", "plate-bottom")
     target("nameplate3", wow.forbiddenPlate())
     check(not holder.shown and not pips.shown, "a plate that refuses to be read: both hidden")
@@ -264,6 +270,7 @@ for _, kind in ipairs(KINDS) do
         wow.inCombat.nameplate1 = true
         target("nameplate1", plate)
         p.SetOption("resources", "energy", "plate")
+        holder = widgets()
         p.SetOption("dr", "anchor", "nameplate")
         p.SetOption("combat-indicator", "mark", "swords")
         local row = h.screenFrame("Diminishing Returns")

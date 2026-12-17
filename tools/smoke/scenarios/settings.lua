@@ -459,11 +459,17 @@ scenario("settings_preview_follows_options", function()
         local gap = bottom(above) - top(item)
         check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
     end
+    check(#page.rows.children == 10 and textIn(page, "Height") and textIn(page, "Size"), "ten rows with labelled sliders")
+    check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
+    check(not scene.plate.shown and not scene.enemy.shown, "no target clutter for screen resources")
+    under(scene.health, scene.bar, "health closes the stack")
     under(scene.pips, scene.you, "by default the points under you")
     under(scene.bar, scene.pips, "and the energy under them")
     local combo = controlIn(rowIn(page, "Combo points"), "DropdownButton")
     local energy = controlIn(rowIn(page, "Energy bar"), "DropdownButton")
     combo:Pick("Below target nameplate")
+    check(scene.plate.shown and scene.enemy.shown and lastCall(scene.enemy, "SetCreature")[2] == 639,
+        "VanCleef and his plate appear together")
     under(scene.pips, scene.plate.cast, "combo below the plate: right under the cast bar")
     under(scene.bar, scene.you, "the energy stays under you")
     energy:Pick("Below target nameplate")
@@ -476,13 +482,13 @@ scenario("settings_preview_follows_options", function()
     check(bottom(scene.pips) > top(scene.plate), "points above the plate")
     combo:Pick("Separate on screen")
     check(top(scene.pips) < bottom(scene.you), "separate: the points on the screen")
-    sliderIn(rowIn(page, "Energy bar width")):SetValue(300)
+    sliderIn(rowIn(page, "Shared width")):SetValue(300)
     check(scene.bar.width == 300, "the bar takes the width")
-    sliderIn(rowIn(page, "Combo point size")):SetValue(24)
+    sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(24)
     check(scene.pips.pipSize == 24, "the points take their size")
-    checkboxIn(page, "Energy value on the bar"):Click()
+    checkboxIn(page, "Show energy value"):Click()
     check(scene.bar.text.shown == false, "the value text goes")
-    checkboxIn(page, "Ability cost marks: 25, 35, 40, 60 energy"):Click()
+    checkboxIn(page, "Energy cost marks"):Click()
     check(#scene.bar.marks == 4, "cost marks on the bar")
     check(scene.world.alpha == 1 and not scene.off.shown, "on: drawn in full")
     checkboxIn(page, "Enabled"):Click()
@@ -498,7 +504,7 @@ scenario("settings_preview_follows_offsets", function()
     local page = choose("Resources")
     local scene = sceneOf(page)
     local function arrows(label)
-        local row, list = rowIn(page, label), {}
+        local row, list = label == "Energy bar offset" and checkboxIn(page, "Energy cost marks").parent or rowIn(page, label), {}
         for _, o in ipairs(descendants(row)) do
             if o.objType == "Button" and o.text ~= "0" then list[#list + 1] = o end
         end
@@ -1087,7 +1093,7 @@ local OVERLAPS = {
 }
 -- Tabs whose picture still breaks these rules and is being redrawn. Whoever redraws a picture takes its tab out of
 -- here; the list ends empty and then goes.
-local PENDING = { resources = true, lockpick = true }
+local PENDING = { lockpick = true }
 
 -- Plays the points of an animated picture through a full row and back, so every effect the chosen animation draws is
 -- built and sized by the points it plays on.
@@ -1132,20 +1138,25 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     local energy = controlIn(rowIn(page, "Energy bar"), "DropdownButton")
     local combo = controlIn(rowIn(page, "Combo points"), "DropdownButton")
     local effect = controlIn(rowIn(page, "Combo animation"), "DropdownButton")
+    local health = controlIn(rowIn(page, "Health bar"), "DropdownButton")
     local function everyPlace(how)
         for _, e in ipairs(energy:Choices()) do
             energy:Pick(e)
             for _, c in ipairs(combo:Choices()) do
                 combo:Pick(c)
-                fits(scene, ("resources %s, energy %s, combo %s"):format(how, e, c))
+                for _, hp in ipairs(health:Choices()) do
+                    health:Pick(hp)
+                    fits(scene, ("resources %s, health %s, energy %s, combo %s"):format(how, hp, e, c))
+                end
             end
         end
     end
     everyPlace("at the defaults")
-    sliderIn(rowIn(page, "Energy bar width")):SetValue(400)
-    sliderIn(rowIn(page, "Energy bar height")):SetValue(40)
-    sliderIn(rowIn(page, "Combo point size")):SetValue(32)
-    checkboxIn(page, "Glow at full combo points"):Click()
+    sliderIn(rowIn(page, "Shared width")):SetValue(400)
+    sliderIn(checkboxIn(page, "Show energy value").parent):SetValue(40)
+    sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(32)
+    sliderIn(checkboxIn(page, "Show health value").parent):SetValue(40)
+    check(scene.pips.fullGlow, "full glow enabled for the animation walk")
     for _, choice in ipairs(effect:Choices()) do
         effect:Pick(choice)
         everyPlace("at the biggest, " .. choice)
@@ -1273,21 +1284,21 @@ scenario("settings_reset_feature_to_defaults", function()
     local frame = h.screenFrame("Resources")
     -- A drag saved another place; the next settings change puts the frame there.
     db.layout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
-    sliderIn(rowIn(page, "Energy bar width")):SetValue(300)
+    sliderIn(rowIn(page, "Shared width")):SetValue(300)
     check(frame._points[1][4] == 96, "moved")
     controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Below the energy bar")
-    checkboxIn(page, "Ability cost marks: 25, 35, 40, 60 energy"):Click()
+    checkboxIn(page, "Energy cost marks"):Click()
     checkboxIn(page, "Enabled"):Click()
     check(db.enabled == false, "off")
     buttonIn(page, "Reset to defaults"):Click()
-    check(db.enabled == true and db.width == 180 and db.costMarks == false and db.combo == "with-energy", "options back")
-    check(db.layout.point[4] == 0 and db.layout.point[5] == -88, "the place back")
-    check(frame.shown and frame._points[1][4] == 0 and frame._points[1][5] == -88, "the frame back there")
-    check(checkboxIn(page, "Enabled"):GetChecked() and not checkboxIn(page, "Ability cost marks: 25, 35, 40, 60 energy"):GetChecked(),
+    check(db.enabled == true and db.width == 120 and db.costMarks == false and db.combo == "with-energy", "options back")
+    check(db.layout.point[4] == 0 and db.layout.point[5] == -80, "the place back")
+    check(frame.shown and frame._points[1][4] == 0 and frame._points[1][5] == -80, "the frame back there")
+    check(checkboxIn(page, "Enabled"):GetChecked() and not checkboxIn(page, "Energy cost marks"):GetChecked(),
         "the checkboxes show it")
     check(controlIn(rowIn(page, "Combo points"), "DropdownButton").text == "Above the energy bar", "the dropdown shows it")
-    check(sliderIn(rowIn(page, "Energy bar width")).Labels[2].text == "180", "the slider shows it")
-    check(sceneOf(page).bar.width == 180 and sceneOf(page).world.alpha == 1, "the picture shows it")
+    check(sliderIn(rowIn(page, "Shared width")).Labels[2].text == "120", "the slider shows it")
+    check(sceneOf(page).bar.width == 120 and sceneOf(page).world.alpha == 1, "the picture shows it")
     check(tabFor("Resources").label.fontObject == "GameFontHighlight", "the tab is lit again")
     -- Weapons: the size goes back, the poisons picked for each hand stay.
     local weapons = choose("Poisons & Stones")
@@ -1308,7 +1319,7 @@ scenario("settings_reset_in_combat_applies_after", function()
     local resources = choose("Resources")
     local frame = h.screenFrame("Resources")
     RogueUIDB.features.resources.layout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
-    sliderIn(rowIn(resources, "Energy bar width")):SetValue(300)
+    sliderIn(rowIn(resources, "Shared width")):SetValue(300)
     local page = choose("Test fake")
     controlIn(rowIn(page, "Side"), "DropdownButton"):Pick("Right")
     checkboxIn(page, "Enabled"):Click()
@@ -1328,7 +1339,7 @@ scenario("settings_reset_in_combat_applies_after", function()
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(logs.fake[#logs.fake] == "enable", "after combat the feature starts again: " .. table.concat(logs.fake, ","))
-    check(frame._points[1][4] == 0 and frame._points[1][5] == -88 and frame.width == 180, "the frame back in place")
+    check(frame._points[1][4] == 0 and frame._points[1][5] == -80 and frame.width == 120, "the frame back in place")
     noErrors("after combat")
 end)
 
@@ -1382,7 +1393,7 @@ scenario("settings_reset_everything_asks_first", function()
     check(wow.acceptPopup("ROGUEUI_RESET_ALL"), "accepted")
     generalIsDefault("everything reset")
     check(RogueUIDB.features.sap.exactTarget == true and RogueUIDB.features.dr.enabled == true
-        and RogueUIDB.features.resources.width == 180, "every feature back to its defaults")
+        and RogueUIDB.features.resources.width == 120, "every feature back to its defaults")
     check(tabFor("Diminishing Returns").label.fontObject == "GameFontNormal", "the tabs show it")
     noErrors("resetting everything")
 end)
@@ -1604,8 +1615,9 @@ scenario("anchors_reset_layouts", function()
     ns.platform.SetOption("resources", "width", 200)
     check(frame._points[1][4] == 64, "moved")
     check(anchors.Reset(db.layout) == true, "a layout resets")
-    check(db.layout.point[4] == 0 and frame._points[1][4] == 0 and frame._points[1][5] == -88, "to its default, frame and all")
-    -- On the nameplate the frame is not on the screen anchor: only the saved point changes.
+    check(db.layout.point[4] == 0 and frame._points[1][4] == 0 and frame._points[1][5] == -80, "to its default, frame and all")
+    -- With all parts on the plate, only the saved point changes.
+    ns.platform.SetOption("resources", "health", "hidden")
     ns.platform.SetOption("resources", "energy", "plate")
     db.layout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
     local before = frame._points[1]

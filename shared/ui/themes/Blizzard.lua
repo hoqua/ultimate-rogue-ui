@@ -11,6 +11,7 @@ local ENERGY_FILL = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Energy"
 local ENERGY, COMBO = PowerBarColor.ENERGY, PowerBarColor.COMBO_POINTS
 -- One color per kind in Theme.lua: energy and combo are the client's own power colors.
 local COLORS = {
+    health = { 0.12, 0.85, 0.24 },
     energy = { ENERGY.r, ENERGY.g, ENERGY.b },
     combo = { COMBO.r, COMBO.g, COMBO.b },
     duration = { 1, 0.82, 0 },

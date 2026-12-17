@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 6
+local LATEST = 7
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -66,6 +66,18 @@ local MIGRATIONS = {
     [6] = function(db)
         local dr = featureIn(db, "dr")
         if dr then dr.npcs = nil end
+    end,
+    -- 7: the old energy width now sizes all three resources. Adopt the compact default for the old default only.
+    [7] = function(db)
+        local resources = featureIn(db, "resources")
+        if not resources then return end
+        if resources.width == 180 then resources.width = nil end
+        -- Leave room for the timer mover under the new health bar. Preserve dragged positions.
+        local point = resources.layout and resources.layout.point
+        if type(point) == "table" and point[1] == "CENTER" and point[2] == "UIParent" and point[3] == "CENTER"
+            and point[4] == 0 and point[5] == -88 then
+            resources.layout.point = nil
+        end
     end,
 }
 

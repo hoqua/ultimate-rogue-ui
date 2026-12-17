@@ -64,6 +64,11 @@ local function layout(self)
     if self.pipSize then
         height = self.pipSize
         width = count * height + (count - 1) * spacing
+        if self.span and count > 1 then
+            width = self.span
+            height = math.min(height, (width - (count - 1) * 2) / count)
+            spacing = (width - count * height) / (count - 1)
+        end
         -- The new size runs this again, at once in some cases; that run only places the pips.
         if not self.sizing then
             self.sizing = true
@@ -426,8 +431,9 @@ function Pips:SetCount(count)
 end
 
 -- Sizes the widget to its pips: size pixels each, the theme's spacing apart, so the row is as wide as the theme makes it.
-function Pips:SetPipSize(size)
-    self.pipSize = size
+-- With a span, spread them edge to edge, shrinking only if needed to leave two pixels between neighbours.
+function Pips:SetPipSize(size, span)
+    self.pipSize, self.span = size, span
     layout(self)
 end
 

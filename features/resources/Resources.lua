@@ -1,4 +1,4 @@
--- Resources: the energy bar and the combo points, on the screen or on the target's nameplate.
+-- Resources: health, energy and combo points, on the screen or on the target's nameplate.
 local _, ns = ...
 local ui, platform = ns.ui, ns.platform
 
@@ -14,13 +14,13 @@ local GAP = 2
 local PIPS = {
     ["with-energy"] = { "energy", "TOP" },
     ["below-energy"] = { "energy", "BOTTOM" },
+    hidden = { "hidden" },
     separate = { "screen" },
     ["plate-top"] = { "plate", "TOP" },
     ["plate-bottom"] = { "below" },
 }
 -- Under the target's plate the pips come first, then the energy: health bar, cast bar, combo points, energy bar.
 local PIPS_ORDER, ENERGY_ORDER = 1, 2
-local OTHER_SIDE = { TOP = "BOTTOM", BOTTOM = "TOP" }
 -- Where a frame's SetPoint point sits on it, as shares of its width and height from its bottom left corner.
 local SHARES = {
     TOPLEFT = { 0, 1 }, TOP = { 0.5, 1 }, TOPRIGHT = { 1, 1 },
@@ -32,44 +32,56 @@ local NO_OFFSET = { x = 0, y = 0 }
 local Resources = platform.Feature("resources", {
     title = "Resources",
     icon = { atlas = "uf-roguecp-icon-red" },
-    description = "Energy and combo points where your eyes already are: under your character, or on the target's"
-        .. " nameplate under its cast bar. You pool energy and count points without looking away from the fight.",
+    description = "Keep health, energy and combo points under your character. Move energy or points to your target"
+        .. " or hide any part. With energy hidden, points above or below it stay on screen.",
     defaults = {
         enabled = true,
         -- Right under the character, above the timer list; combo points on their own go left of the energy.
-        layout = { point = { "CENTER", "UIParent", "CENTER", 0, -88 } },
+        layout = { point = { "CENTER", "UIParent", "CENTER", 0, -80 } },
         comboLayout = { point = { "CENTER", "UIParent", "CENTER", -168, -88 } },
+        health = "screen",
+        healthHeight = 14,
+        healthText = false,
         energy = "screen",
         combo = "with-energy",
         energyOffset = { x = 0, y = 0 },
         comboOffset = { x = 0, y = 0 },
         costMarks = false,
         text = true,
-        width = 180,
+        width = 120,
         height = 16,
         comboSize = 14,
         comboEffect = "theme",
         comboFullGlow = true,
     },
     options = {
+        { key = "width", kind = "range", label = "Shared width", min = 60, max = 400, step = 5 },
+        { key = "health", kind = "select", label = "Health bar", values = {
+            { value = "screen", label = "On screen" },
+            { value = "hidden", label = "Hidden" },
+        } },
+        { key = "healthText", kind = "toggle", label = "Show health value" },
+        { key = "healthHeight", kind = "range", label = "Health bar height", min = 8, max = 40, step = 1, beside = "healthText", shortLabel = "Height" },
         { key = "energy", kind = "select", label = "Energy bar", values = {
             { value = "screen", label = "On screen" },
             { value = "plate", label = "Below target nameplate" },
+            { value = "hidden", label = "Hidden" },
         } },
-        { key = "energyOffset", kind = "offset", label = "Energy bar offset", min = -100, max = 100 },
+        { key = "text", kind = "toggle", label = "Show energy value" },
+        { key = "height", kind = "range", label = "Energy bar height", min = 6, max = 40, step = 1, beside = "text", shortLabel = "Height" },
+        { key = "costMarks", kind = "toggle", label = "Energy cost marks" },
+        { key = "energyOffset", kind = "offset", label = "Energy bar offset", min = -100, max = 100, beside = "costMarks" },
         { key = "combo", kind = "select", label = "Combo points", values = {
             { value = "with-energy", label = "Above the energy bar" },
             { value = "below-energy", label = "Below the energy bar" },
             { value = "separate", label = "Separate on screen" },
             { value = "plate-top", label = "Above target nameplate" },
             { value = "plate-bottom", label = "Below target nameplate" },
+            { value = "hidden", label = "Hidden" },
         } },
+        { key = "comboFullGlow", kind = "toggle", label = "Glow at full combo points" },
+        { key = "comboSize", kind = "range", label = "Combo point size", min = 8, max = 32, step = 1, beside = "comboFullGlow", shortLabel = "Size" },
         { key = "comboOffset", kind = "offset", label = "Combo points offset", min = -100, max = 100 },
-        { key = "costMarks", kind = "toggle", label = "Ability cost marks: 25, 35, 40, 60 energy" },
-        { key = "text", kind = "toggle", label = "Energy value on the bar" },
-        { key = "width", kind = "range", label = "Energy bar width", min = 60, max = 400, step = 5 },
-        { key = "height", kind = "range", label = "Energy bar height", min = 6, max = 40, step = 1 },
-        { key = "comboSize", kind = "range", label = "Combo point size", min = 8, max = 32, step = 1 },
         { key = "comboEffect", kind = "select", label = "Combo animation", values = {
             { value = "theme", label = "Theme's own" },
             { value = "pop", label = "Pop" },
@@ -79,13 +91,18 @@ local Resources = platform.Feature("resources", {
             { value = "sparks", label = "Spark burst" },
             { value = "none", label = "None" },
         } },
-        { key = "comboFullGlow", kind = "toggle", label = "Glow at full combo points" },
     },
 })
 
--- holder: the energy's frame, the bar in it and the pips too when they go with the energy.
-local holder, bar, pips
-local settings, events, plates
+-- Only the screen stack owns the saved mover. The plate gets its own holder so health never follows the target.
+local screen, plate, health, bar, pips
+local hpHeight, barHeight
+local events, plates, where, side, onPlate, plateOffset, comboOffset
+
+local function updateHealth()
+    health:SetRange(0, UnitHealthMax("player"))
+    health:SetValue(UnitHealth("player"))
+end
 
 -- Energy, its cap and the combo points may be secret, so they go into the widgets unread.
 local function updateEnergy()
@@ -99,64 +116,73 @@ local function updateCombo(instant)
 end
 
 local function updateAll()
+    updateHealth()
     updateEnergy()
     updateCombo(true)
 end
 
--- The energy's frame around what it holds: the bar, and the pips above or below it when they go with the energy, moved
--- by the combo offset. Returns its bottom and top in pixels from the bar's bottom edge, its width, and the pips' bottom
--- and top. The frame stays centred on the bar, so pips moved sideways widen it on both sides. The pips' width comes
--- from the theme's spacing; on a plate in a dungeon it may read secret, and the frame then keeps the bar's width.
-local function frameAround(offset)
-    local height = settings.height
-    local where, side = unpack(PIPS[settings.combo])
-    if where ~= "energy" then return 0, height, settings.width end
-    local pipsWidth = pips:GetWidth()
-    if platform.Secret.Is(pipsWidth) then pipsWidth = 0 end
-    local low = side == "TOP" and height + GAP + offset.y or offset.y - GAP - settings.comboSize
-    local high = low + settings.comboSize
-    return math.min(0, low), math.max(height, high), math.max(settings.width, pipsWidth) + 2 * math.abs(offset.x), low, high
+local function hide(frame)
+    ui.anchors.Unpin(frame)
+    frame:Hide()
 end
 
--- The energy's frame is as big as what it holds, and follows every change of the pips' size, a theme switch too.
-local function fit()
-    local bottom, top, width = frameAround(settings.comboOffset)
+-- Stack from the top down. Measure from the unshifted top so moving the points expands the mover without
+-- moving the bars, even for layouts saved by a corner. Sizes come from options, never from a secret plate.
+local function arrange(holder, db, point, offset, hasHealth, hasEnergy, held)
+    local width, height = db.width, 0
+    local top, bottom
+    local pipShift = comboOffset
+    if held and not hasHealth and not hasEnergy then
+        offset, pipShift = comboOffset, NO_OFFSET
+    end
+    local rows = {}
+    local function add(frame, size, by)
+        if height > 0 then height = height + GAP end
+        local y = by.y - height
+        rows[#rows + 1] = { frame = frame, x = by.x, y = y }
+        width = math.max(width, db.width + 2 * math.abs(by.x))
+        top, bottom = math.max(top or y, y), math.min(bottom or y, y - size)
+        height = height + size
+    end
+    if held and side == "TOP" then add(pips, pips.side, pipShift) end
+    if hasEnergy then add(bar, barHeight, NO_OFFSET) end
+    if held and side == "BOTTOM" then add(pips, pips.side, pipShift) end
+    if hasHealth then add(health, hpHeight, NO_OFFSET) end
+    if height == 0 then hide(holder); return end
     holder:SetSize(width, top - bottom)
-end
-
--- The energy's offset for the anchor that pins its frame by point. Pips moved with the energy grow the frame, and
--- the offset takes that up, so the bar stays put and only the pips move.
-local function energyNudge(point)
+    for _, row in ipairs(rows) do
+        local frame = row.frame
+        frame:SetParent(holder)
+        frame:ClearAllPoints()
+        frame:SetPoint("TOP", holder, "TOP", row.x, row.y - top)
+        frame:Show()
+    end
     local share = SHARES[point]
-    local bottom, top, width = frameAround(settings.comboOffset)
-    local plainBottom, plainTop, plainWidth = frameAround(NO_OFFSET)
-    local offset = settings.energyOffset
     return {
-        x = offset.x + (share[1] - 0.5) * (width - plainWidth),
-        y = offset.y + bottom + share[2] * (top - bottom) - plainBottom - share[2] * (plainTop - plainBottom),
+        x = offset.x + (share[1] - 0.5) * (width - db.width),
+        y = offset.y + top - (1 - share[2]) * (top - bottom - height),
     }
 end
 
--- Puts whatever follows the target onto its plate, moved by its offset. With no target, or a target without a plate,
--- it hides. The stack hangs a frame by its top.
+-- Use only the last applied placements. Saved options can change during combat before the layout is rebuilt.
 local function follow()
-    local where, side = unpack(PIPS[settings.combo])
-    if settings.energy == "plate" then
-        Nameplates.Below(holder, "target", ENERGY_ORDER, GAP, energyNudge("TOP"))
-    end
-    if where == "below" then Nameplates.Below(pips, "target", PIPS_ORDER, GAP, settings.comboOffset) end
-    if where == "plate" then Nameplates.Attach(pips, "target", side, GAP, settings.comboOffset) end
+    if onPlate then Nameplates.Below(plate, "target", ENERGY_ORDER, GAP, plateOffset) end
+    if where == "below" then Nameplates.Below(pips, "target", PIPS_ORDER, GAP, comboOffset) end
+    if where == "plate" then Nameplates.Attach(pips, "target", side, GAP, comboOffset) end
 end
 
 function Resources:OnEnable(db)
-    if not holder then
-        holder = CreateFrame("Frame", nil, UIParent)
-        bar = ui.Bar(holder, { kind = "energy", text = true, flow = true })
-        pips = ui.Pips(holder, { count = 5 })
-        pips:HookScript("OnSizeChanged", function() if settings then fit() end end)
+    if not screen then
+        screen = CreateFrame("Frame", nil, UIParent)
+        plate = CreateFrame("Frame", nil, UIParent)
+        health = ui.Bar(screen, { kind = "health", text = true, flow = true })
+        bar = ui.Bar(screen, { kind = "energy", text = true, flow = true })
+        pips = ui.Pips(screen, { count = 5 })
     end
     self:OnSettings(db)
     events = platform.Events.Listen({
+        UNIT_HEALTH = updateHealth,
+        UNIT_MAXHEALTH = updateHealth,
         UNIT_POWER_FREQUENT = function(_, power)
             if power == "COMBO_POINTS" then updateCombo() else updateEnergy() end
         end,
@@ -173,35 +199,38 @@ function Resources:OnEnable(db)
 end
 
 function Resources:OnSettings(db)
-    settings = db
-    local where, side = unpack(PIPS[db.combo])
+    where, side = unpack(PIPS[db.combo])
+    onPlate, comboOffset = db.energy == "plate", db.comboOffset
+    -- Leave room for the value font even on the thinnest bars.
+    hpHeight = db.healthText and math.max(db.healthHeight, 14) or db.healthHeight
+    barHeight = db.text and math.max(db.height, 14) or db.height
+    health:SetSize(db.width, hpHeight)
+    health:SetTextShown(db.healthText)
+    health:SetShown(db.health == "screen")
     bar:SetMarks(db.costMarks and COSTS or {})
     bar:SetTextShown(db.text)
-    bar:SetSize(db.width, db.height)
-    pips:SetPipSize(db.comboSize)
+    bar:SetSize(db.width, barHeight)
+    bar:SetShown(db.energy ~= "hidden")
+    pips:SetPipSize(db.comboSize, db.width)
     pips:SetEffect(db.comboEffect)
     pips:SetFullGlow(db.comboFullGlow)
-    fit()
-    bar:ClearAllPoints()
-    if where == "energy" then
-        -- The bar on one edge of the frame and the pips on the other, each as far in as the other one reaches out.
-        local bottom, top, _, low, high = frameAround(db.comboOffset)
-        local other = OTHER_SIDE[side]
-        bar:SetPoint(other, holder, other, 0, other == "BOTTOM" and -bottom or db.height - top)
-        ui.anchors.Unpin(pips)
-        pips:SetParent(holder)
-        pips:ClearAllPoints()
-        pips:SetPoint(side, holder, side, db.comboOffset.x, side == "TOP" and high - top or low - bottom)
-        pips:Show()
-    else
-        bar:SetPoint("CENTER", holder, "CENTER")
+    local held = where == "energy"
+    if held then ui.anchors.Unpin(pips) end
+    if where == "hidden" then hide(pips) end
+    local energyHere = db.energy == "screen"
+    local nudge = arrange(screen, db, db.layout.point[1], energyHere and db.energyOffset or NO_OFFSET,
+        db.health == "screen", energyHere, held and not onPlate)
+    if nudge then
+        ui.anchors.Screen(screen, db.layout, self.title, nil, nudge)
+        screen:Show()
     end
-    if db.energy == "screen" then
-        ui.anchors.Screen(holder, db.layout, self.title, nil, energyNudge(db.layout.point[1]))
-        holder:Show()
+    if onPlate then
+        plateOffset = arrange(plate, db, "TOP", db.energyOffset, false, true, held)
+    else
+        hide(plate)
     end
     if where == "screen" then
-        ui.anchors.Screen(pips, db.comboLayout, "Combo Points", nil, db.comboOffset)
+        ui.anchors.Screen(pips, db.comboLayout, "Combo Points", nil, comboOffset)
         pips:Show()
     end
     follow()
@@ -210,6 +239,9 @@ end
 function Resources:OnDisable()
     if events then events.Stop() end
     if plates then plates.Stop() end
-    if holder then holder:Hide() end
-    if pips then pips:Hide() end
+    if screen then
+        hide(screen)
+        hide(plate)
+        hide(pips)
+    end
 end

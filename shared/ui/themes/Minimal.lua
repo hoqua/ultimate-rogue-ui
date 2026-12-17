@@ -7,6 +7,7 @@ local Theme = ns.ui.Theme
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 local EDGE = { edgeFile = FLAT, edgeSize = 1 }
 local COLORS = {
+    health = { 0.30, 0.82, 0.46 },
     energy = { 0.95, 0.8, 0.25 },
     combo = { 0.9, 0.25, 0.2 },
     duration = { 0.85, 0.85, 0.85 },

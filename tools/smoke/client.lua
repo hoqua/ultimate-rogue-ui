@@ -95,6 +95,8 @@ for _, name in ipairs({ "GameFontHighlightSmall", "GameFontHighlight", "GameFont
     _G[name] = { fontObject = name }
 end
 UnitPower = function() return wow.secret("energy") end
+UnitHealth = function(unit) assert(unit == "player"); return wow.secret("health") end
+UnitHealthMax = function(unit) assert(unit == "player"); return wow.secret("maxHealth") end
 UnitPowerMax = function() return wow.secret("maxEnergy") end
 PlaySoundFile = function(file, channel)
     assert(type(file) == "number" or type(file) == "string", "PlaySoundFile: bad file")

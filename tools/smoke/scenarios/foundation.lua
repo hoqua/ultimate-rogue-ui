@@ -398,7 +398,7 @@ scenario("screen_unlock", function()
     check(bar._points[1][1] == "CENTER" and bar._points[1][4] == 40, "dragging the overlay moves the frame")
     overlay.scripts.OnDragStop(overlay)
     local point = RogueUIDB.features.resources.layout.point
-    check(point[1] == "CENTER" and point[2] == "UIParent" and point[4] == 40 and point[5] == -104, "drop saved to layout")
+    check(point[1] == "CENTER" and point[2] == "UIParent" and point[4] == 40 and point[5] == -96, "drop saved to layout")
     wow.cursor = { 683, 384 }
     wow.combat = true
     overlay.scripts.OnDragStart(overlay)

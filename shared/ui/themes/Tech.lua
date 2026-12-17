@@ -10,6 +10,7 @@ local FONT = "Fonts\\ARIALN.TTF"
 local CYAN = { 0, 0.85, 1 }
 local PANEL = { 0.02, 0.03, 0.04, 0.92 }
 local COLORS = {
+    health = { 0.1, 1, 0.65 },
     energy = { 1, 0.78, 0.1 },
     combo = CYAN,
     duration = CYAN,
