@@ -65,7 +65,14 @@ local MIGRATIONS = {
     -- 6: the old energy width now sizes all three resources. Adopt the compact default for the old default only.
     [6] = function(db)
         local resources = featureIn(db, "resources")
-        if resources and resources.width == 180 then resources.width = nil end
+        if not resources then return end
+        if resources.width == 180 then resources.width = nil end
+        -- Leave room for the timer mover under the new health bar. Preserve dragged positions.
+        local point = resources.layout and resources.layout.point
+        if type(point) == "table" and point[1] == "CENTER" and point[2] == "UIParent" and point[3] == "CENTER"
+            and point[4] == 0 and point[5] == -88 then
+            resources.layout.point = nil
+        end
     end,
 }
 

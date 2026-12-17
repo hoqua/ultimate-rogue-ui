@@ -148,13 +148,13 @@ for _, theme in ipairs(THEMES) do
     for _, combo in ipairs({ "with-energy", "below-energy" }) do
         scenario("offsets_screen_" .. combo .. "_" .. theme, function()
             local where = theme .. " " .. combo
-            local ns = boot({ version = 2, theme = theme, locked = false, features = { resources = { combo = combo } } })
+            local ns = boot({ version = 2, theme = theme, locked = false, features = { resources = { combo = combo, health = "hidden" } } })
             local p = ns.platform
             local holder, bar, pips = widgets()
             local bar0, pips0 = box(bar), box(pips)
             p.SetOption("resources", "energyOffset", offset(3, -5))
             check(moved(box(bar), bar0, 3, -5) and moved(box(pips), pips0, 3, -5), where .. ": the energy offset moves both")
-            check(RogueUIDB.features.resources.layout.point[5] == -88, where .. ": the layout keeps its point")
+            check(RogueUIDB.features.resources.layout.point[5] == -80, where .. ": the layout keeps its point")
             for _, o in ipairs({ offset(0, 6), offset(-7, 0), offset(12, -30), offset(-4, 25), offset(100, -100) }) do
                 p.SetOption("resources", "comboOffset", o)
                 local what = where .. ", pips at " .. o.x .. ", " .. o.y
@@ -199,7 +199,7 @@ scenario("offsets_screen_drag_keeps_the_offset", function()
     check(pp[1] == "CENTER" and pp[4] == -163 and pp[5] == -91, "separate pips at their layout plus the offset")
     p.SetOption("resources", "energyOffset", offset(-4, 7))
     local hp = holder._points[1]
-    check(hp[1] == "CENTER" and hp[4] == -4 and hp[5] == -81 and holder.height == 16, "the energy alone, moved")
+    check(hp[1] == "CENTER" and hp[4] == -4 and hp[5] == -73 and holder.height == 32, "energy with health, moved")
     check(pips._points[1][4] == -163 and pips._points[1][5] == -91, "the pips stay")
     p.SetOption("resources", "energyOffset", offset(0, 0))
     local mover = overlayOf(pips)
@@ -288,6 +288,7 @@ for _, kind in ipairs(KINDS) do
         local plate = kind.make()
         target("nameplate1", plate)
         p.SetOption("resources", "energy", "plate")
+        holder = widgets()
         p.SetOption("resources", "combo", "plate-bottom")
         local cast = kind.cast(plate)
         local pips0, energy0 = box(pips), box(holder)
@@ -349,6 +350,7 @@ for _, kind in ipairs(KINDS) do
         local plate = kind.make({ castBar = false })
         target("nameplate1", plate)
         p.SetOption("resources", "energy", "plate")
+        holder = widgets()
         p.SetOption("resources", "combo", "plate-bottom")
         p.SetOption("resources", "comboOffset", offset(1, -5))
         p.SetOption("resources", "energyOffset", offset(0, -1))
@@ -401,7 +403,8 @@ local function offsetRow(text)
     end
     check(label, "caption " .. text)
     local arrows, zero, value = {}, nil, nil
-    for _, o in ipairs(descendants(label.parent)) do
+    local row = label.parent.objType == "CheckButton" and label.parent.parent or label.parent
+    for _, o in ipairs(descendants(row)) do
         if o.objType == "Button" and o.template == "UIPanelButtonTemplate" then zero = o
         elseif o.objType == "Button" then arrows[#arrows + 1] = o
         elseif o.objType == "FontString" and o ~= label then value = o end
@@ -472,7 +475,7 @@ scenario("offsets_settings_arrows", function()
     check(db.comboOffset ~= before, "a new value table for each change")
 
     -- The energy has its own row, and the window shows the saved value when it opens again.
-    local energyArrows, _, energyValue = offsetRow("Energy bar offset")
+    local energyArrows, _, energyValue = offsetRow("Energy cost marks")
     click(energyArrows[2], true)
     check(db.energyOffset.x == 10 and db.energyOffset.y == 0 and energyValue.text == "10, 0", "the energy row")
     ns.platform.SetOption("resources", "energyOffset", offset(-2, 3))

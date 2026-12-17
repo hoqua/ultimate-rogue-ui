@@ -203,63 +203,41 @@ function pictures.general.draw(scene)
         or "Frames are unlocked: drag them on the screen by their titles, right-click one to put it back.")
 end
 
--- Resources: where the energy bar and the combo points go, by energy and then combo placement. On the nameplate they
--- stack under the cast bar in list order; top puts the points over the plate, apart on the screen left of the energy;
--- held, the energy's frame holds the points.
-local RESOURCES = {
-    screen = {
-        ["with-energy"] = { screen = { "combo", "energy" }, held = true },
-        ["below-energy"] = { screen = { "energy", "combo" }, held = true },
-        separate = { screen = { "energy" }, apart = true },
-        ["plate-top"] = { screen = { "energy" }, top = true },
-        ["plate-bottom"] = { screen = { "energy" }, plate = { "combo" } },
-    },
-    plate = {
-        ["with-energy"] = { plate = { "combo", "energy" }, held = true },
-        ["below-energy"] = { plate = { "energy", "combo" }, held = true },
-        separate = { plate = { "energy" }, apart = true },
-        ["plate-top"] = { plate = { "energy" }, top = true },
-        ["plate-bottom"] = { plate = { "combo", "energy" } },
-    },
+-- Resources: player on the left, enemy on the right only when a part follows the target.
+local HEALTH = { screen = true, hidden = false }
+local ENERGY = { screen = "screen", plate = "plate", hidden = "hidden" }
+local COMBO = {
+    ["with-energy"] = "above", ["below-energy"] = "below", separate = "apart",
+    ["plate-top"] = "top", ["plate-bottom"] = "bottom", hidden = "hidden",
 }
-
--- How far the offsets move each part from where it would stand with none, as in the game: points the energy's frame
--- holds move with the energy, and in the stack under the plate a part moved up or down takes the parts under it along,
--- while one moved sideways moves alone.
-local function moves(place, energy, combo)
-    if place.held then
-        return { energy = energy, combo = { x = energy.x + combo.x, y = energy.y + combo.y } }
-    end
-    local own, moved, down = { energy = energy, combo = combo }, {}, 0
-    for _, name in ipairs(place.plate or {}) do
-        moved[name] = { x = own[name].x, y = own[name].y + down }
-        down = moved[name].y
-    end
-    for name, by in pairs(own) do moved[name] = moved[name] or by end
-    return moved
-end
 local COST_MARKS = { 25, 35, 40, 60 }
+-- Edwin VanCleef, ForeverLevelingBiS/Data/Names_frFR.lua, creature 639.
+local VAN_CLEEF = 639
 
-pictures.resources = { scale = 0.8 }
+pictures.resources = { scale = 1 }
 
 function pictures.resources.build(scene)
     local world = scene.world
-    caption(scene, "Target nameplate", -10)
-    scene.plate = newPlate(world, "Enemy", ENEMY, true)
-    scene.plate:SetPoint("TOP", 0, -70)
-    caption(scene, "Your character", -168)
-    scene.you = newCharacter(world)
-    scene.you:SetPoint("TOP", 0, -230)
+    scene.you = CreateFrame("PlayerModel", nil, world)
+    scene.you:SetUnit("player")
+    scene.enemy = CreateFrame("PlayerModel", nil, world)
+    scene.enemy:SetCreature(VAN_CLEEF)
+    for _, actor in ipairs({ scene.you, scene.enemy }) do
+        actor:SetPortraitZoom(0)
+        actor:SetCamDistanceScale(1)
+    end
+    scene.plate = newPlate(world, "Edwin VanCleef", ENEMY, true)
+    scene.health = ui.Bar(world, { kind = "health", text = true, flow = true })
+    scene.health:SetRange(0, 2500)
+    scene.health:SetValue(2080)
     scene.bar = ui.Bar(world, { kind = "energy", text = true, flow = true })
     scene.bar:SetRange(0, 100)
     scene.bar:SetValue(65)
     scene.pips = ui.Pips(world, { count = 5 })
-    scene.parts = { energy = scene.bar, combo = scene.pips }
-    -- While the page shows, a point comes every second, up to the full row, and then the finisher spends them, so the
-    -- chosen animation and the full glow show.
     local points, since = 3, 0
     scene.pips:SetValue(points, true)
     scene:SetScript("OnUpdate", function(_, elapsed)
+        if not scene.pips:IsShown() then return end
         since = since + elapsed
         if since < 1 then return end
         since = 0
@@ -269,42 +247,70 @@ function pictures.resources.build(scene)
 end
 
 function pictures.resources.draw(scene, read)
-    scene.bar:SetSize(read("width") or 180, read("height") or 16)
-    scene.bar:SetTextShown(read("text") == true)
-    scene.bar:SetMarks(read("costMarks") and COST_MARKS or {})
-    scene.pips:SetPipSize(read("comboSize") or 14)
-    scene.pips:SetEffect(read("comboEffect") or "theme")
-    scene.pips:SetFullGlow(read("comboFullGlow") == true)
-    local byEnergy = scene:Pick("energy", RESOURCES, read("energy"))
-    local place = byEnergy and scene:Pick("combo", byEnergy, read("combo"))
-    if not place then
-        scene.bar:Hide()
-        scene.pips:Hide()
-        return
+    local hp = scene:Pick("health", HEALTH, read("health"))
+    local energy = scene:Pick("energy", ENERGY, read("energy"))
+    local combo = scene:Pick("combo", COMBO, read("combo"))
+    local width = read("width") or 120
+    local bar, health, pips = scene.bar, scene.health, scene.pips
+    health:SetSize(width, math.max(read("healthHeight") or 14, read("healthText") and 14 or 0))
+    health:SetTextShown(read("healthText") == true)
+    health:SetShown(hp == true)
+    bar:SetSize(width, math.max(read("height") or 16, read("text") and 14 or 0))
+    bar:SetTextShown(read("text") == true)
+    bar:SetMarks(read("costMarks") and COST_MARKS or {})
+    bar:SetShown(energy ~= "hidden")
+    pips:SetPipSize(read("comboSize") or 14, width)
+    pips:SetEffect(read("comboEffect") or "theme")
+    pips:SetFullGlow(read("comboFullGlow") == true)
+    pips:SetShown(combo ~= "hidden")
+
+    local target = energy == "plate" or combo == "top" or combo == "bottom"
+    local apart = combo == "apart"
+    local e = energy ~= "hidden" and read("energyOffset") or STILL
+    local c = read("comboOffset") or STILL
+    -- Reserve a column for detached points and space for the widest gain/spend effects. Keep the models
+    -- at a readable size when wide bars force the game pixels to scale down.
+    local columns = 1 + (target and 1 or 0) + (apart and 1 or 0)
+    local slot = scene.width / columns
+    local scale = math.min(1, slot / (width + 5 * pips.side + 48))
+    local world = scene.world
+    world:SetScale(scale)
+    world:SetSize(scene.width / scale, scene.height / scale)
+    local step = slot / scale
+    local x = ((apart and 1 or 0) - (target and 1 or 0)) * step / 2
+    scene.you:ClearAllPoints()
+    scene.you:SetSize(math.min(slot - 20, 260) / scale, 290 / scale)
+    scene.you:SetPoint("TOP", world, "TOP", x, -48 / scale)
+    scene.plate:SetShown(target)
+    scene.enemy:SetShown(target)
+    scene.plate:ClearAllPoints()
+    scene.plate:SetPoint("TOP", world, "TOP", x + step, -120 / scale)
+    scene.enemy:ClearAllPoints()
+    scene.enemy:SetSize(math.min(slot - 20, 220) / scale, 218 / scale)
+    scene.enemy:SetPoint("TOP", scene.plate, "TOP", 0, -120 / scale)
+
+    local screen, plate, moved = {}, {}, {}
+    local group = energy == "plate" and plate or screen
+    moved[health] = energy == "screen" and e or STILL
+    moved[bar] = e
+    moved[pips] = { x = e.x + c.x, y = e.y + c.y }
+    if combo == "bottom" then
+        plate[1], moved[pips] = pips, c
+        if energy == "plate" then moved[bar] = { x = e.x, y = e.y + c.y } end
+    elseif combo == "above" then
+        group[1] = pips
+    elseif apart then
+        pips:ClearAllPoints()
+        pips:SetPoint("TOP", scene.you, "BOTTOM", c.x - step, c.y - 12)
+    elseif combo == "top" then
+        pips:ClearAllPoints()
+        pips:SetPoint("BOTTOM", scene.plate, "TOP", c.x, c.y + 20)
     end
-    scene.bar:Show()
-    scene.pips:Show()
-    local moved = {}
-    for name, by in pairs(moves(place, read("energyOffset") or STILL, read("comboOffset") or STILL)) do
-        moved[scene.parts[name]] = by
-    end
-    local function parts(names)
-        local list = {}
-        for i, name in ipairs(names or {}) do list[i] = scene.parts[name] end
-        return list
-    end
-    stack(parts(place.plate), scene.plate.cast, GAP, moved)
-    -- Under the character, below its name.
-    stack(parts(place.screen), scene.you, 18, moved)
-    local combo = moved[scene.pips]
-    if place.apart then
-        -- On their own on the screen, left of where the energy stands there by default, whether it does or not.
-        scene.pips:ClearAllPoints()
-        scene.pips:SetPoint("CENTER", scene.you, "BOTTOM", combo.x - 168, combo.y - 18 - scene.bar:GetHeight() / 2)
-    elseif place.top then
-        scene.pips:ClearAllPoints()
-        scene.pips:SetPoint("BOTTOM", scene.plate.name, "TOP", combo.x, combo.y + 4)
-    end
+    if energy ~= "hidden" then group[#group + 1] = bar end
+    if combo == "below" then group[#group + 1] = pips end
+    if hp then screen[#screen + 1] = health end
+    stack(screen, scene.you, 12, moved)
+    stack(plate, scene.plate.cast, GAP, moved)
 end
 
 -- Timers: the list centred under the character and its energy bar, Death Mark left of the list's top, with the rows

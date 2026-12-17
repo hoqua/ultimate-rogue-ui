@@ -278,7 +278,7 @@ scenario("screen_lock_ends_drags", function()
     check(not mover.shown and not mover.hot and not mover.scripts.OnUpdate, "locked: mover hidden, drag over")
     wow.cursor = { 900, 100 }
     wow.advance(0.05)
-    check(frame._points[1][4] == 0 and frame._points[1][5] == -88, "the frame stays")
+    check(frame._points[1][4] == 0 and frame._points[1][5] == -80, "the frame stays")
     anchors.SetLocked(false)
     for _, f in ipairs(pinned()) do check(overlayOf(f).shown, overlayOf(f).title.text .. ": shown when unlocked") end
     noErrors("lock")
