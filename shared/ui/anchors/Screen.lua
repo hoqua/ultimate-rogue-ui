@@ -2,7 +2,7 @@
 -- shows a mover: a box the size of the frame in the theme's look, its title in a tab above the box, lit under the
 -- mouse and while dragged. Dragging moves the frame on a grid and saves where it lands; a right click puts it back at
 -- the default point the feature declared for that layout. The frame's own mouse handling stays untouched, so secure
--- buttons keep their clicks.
+-- buttons keep their clicks. Every frame on the screen takes one scale, the screen's, and keeps its place at any scale.
 -- Mover parts for skins: shade (texture over the frame), border (BackdropTemplate frame), title (font string), tab
 -- (texture behind the title); title and tab sit on a frame above any frame a skin adds. A skin also sets idle and
 -- lit, the looks of a mover at rest and under the mouse, each { shade = { r, g, b, a }, edge = { r, g, b, a } or nil },
