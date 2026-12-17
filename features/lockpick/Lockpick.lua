@@ -81,7 +81,8 @@ local function build()
     tradeButton:SetIcon(C_Spell.GetSpellTexture(spell))
     tradeButton:SetAttributes({
         type = "macro",
-        macrotext = "/cast " .. C_Spell.GetSpellName(spell) .. "\n/run ClickTargetTradeButton(" .. TRADE_SLOT .. ")",
+        -- /click presses the game's own slot button, whose OnClick calls ClickTargetTradeButton, so no /run is needed.
+        macrotext = "/cast " .. C_Spell.GetSpellName(spell) .. "\n/click TradeRecipientItem" .. TRADE_SLOT .. "ItemButton",
     })
     ui.anchors.Trade(tradeButton)
 end
