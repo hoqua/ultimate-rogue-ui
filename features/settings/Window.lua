@@ -2,7 +2,7 @@
 -- page on the right. A feature's page shows its icon, its title, an "Enabled" checkbox and the description of why the
 -- feature exists, then a row per option and beside them a picture of what the options change; Preview.lua draws it.
 -- General holds what belongs to RogueUI rather than to a feature: the theme, its animation, the frame lock and the
--- timer list's row height, and the reset of everything. Every page puts its own settings back to their defaults.
+-- timer list's row height and sound, and the reset of everything. Every page puts its own settings back to their defaults.
 -- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment
 -- send. After every change it sends "RogueUI.SettingsPreview" with the page's picture frame and the tab's id.
 local _, ns = ...
@@ -36,8 +36,8 @@ local GENERAL_TAB = {
     title = "General",
     icon = { file = "Interface\\Icons\\Ability_Stealth" },
     description = "What every RogueUI frame shares: the theme that draws them, whether they animate, whether you can"
-        .. " drag them around the screen, and the height of the rows in the timer list, where Timers and Sap put"
-        .. " their bars.",
+        .. " drag them around the screen, and the timer list, where Timers and Sap put their bars: the height of its"
+        .. " rows and the sound a timer rings when it runs out, unless the timer has a sound of its own.",
 }
 
 local window, list, footer
@@ -69,7 +69,10 @@ local function checkbox(parent, text, font)
     return box
 end
 
+-- The caption in the row's label column; none with nil, for an option drawn beside a toggle, whose label column the
+-- toggle's checkbox holds.
 local function caption(row, text)
+    if text == nil then return end
     local label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     label:SetPoint("LEFT", LABEL_X, 0)
     label:SetWidth(CONTROL_X - LABEL_X - 10)
@@ -90,10 +93,20 @@ local function dropdown(parent, width, choices, read, write)
     return menu
 end
 
--- A slider from low to high by step, captioned label. It shows what read() returns; a move to another step goes to
--- write(value). Returns a function that shows the saved value again.
-local function slider(row, label, low, high, step, read, write)
-    caption(row, label)
+-- The tooltip a control drawn beside a toggle shows: the option's label, which has no caption there.
+local function tip(control, text)
+    control:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(text, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    control:HookScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- A slider from low to high by step, captioned label, or with no caption and label as its tooltip when beside. It shows
+-- what read() returns; a move to another step goes to write(value). Returns a function that shows the saved value again.
+local function slider(row, label, low, high, step, read, write, beside)
+    caption(row, not beside and label or nil)
     local decimals = #(tostring(step):match("%.(%d+)$") or "")
     local control = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
     control:SetSize(150, 20)
@@ -105,14 +118,21 @@ local function slider(row, label, low, high, step, read, write)
         value = low + math.floor((value - low) / step + 0.5) * step
         if value ~= read() then write(value) end
     end, row)
+    if beside then tip(control.Slider, label) end
     return function() control:SetValue(read()) end
 end
 
 -- One builder per option kind, build[kind](row, feature, option). Each draws its control in row, ROW pixels tall and
 -- OPTIONS_WIDTH wide, and returns a function that shows the saved value, and the row's height when it needs more than
 -- ROW. A control saves through platform.SetOption; the picture follows through platform.WatchSettings, whatever kind
--- of control saved.
+-- of control saved. An option with beside draws in the row of that toggle, in the control column, without a caption:
+-- its label shows as the control's tooltip.
 local build = {}
+
+local function captionOf(option)
+    if option.beside then return nil end
+    return option.label
+end
 
 function build.toggle(row, feature, option)
     local box = checkbox(row, option.label, "GameFontHighlightSmall")
@@ -127,12 +147,13 @@ end
 function build.range(row, feature, option)
     return slider(row, option.label, option.min, option.max, option.step,
         function() return feature.db[option.key] end,
-        function(value) platform.SetOption(feature.id, option.key, value) end)
+        function(value) platform.SetOption(feature.id, option.key, value) end,
+        option.beside ~= nil)
 end
 
 -- values entries are { value = ..., label = "..." } as docs/ARCHITECTURE.md says; a bare string or number is its own label.
 function build.select(row, feature, option)
-    caption(row, option.label)
+    caption(row, captionOf(option))
     local choices = {}
     for i, entry in ipairs(option.values) do
         choices[i] = type(entry) == "table" and entry or { value = entry, label = tostring(entry) }
@@ -144,14 +165,14 @@ function build.select(row, feature, option)
     return function() menu:GenerateMenu() end
 end
 
--- A pick plays the sound at once, and the speaker beside the dropdown plays the saved one again. "No sound" is false,
--- which Sound.Play plays as nothing.
-function build.sound(row, feature, option)
-    caption(row, option.label)
-    local function read() return feature.db[option.key] end
-    local menu = dropdown(row, 150, SOUNDS, read, function(value)
-        platform.SetOption(feature.id, option.key, value)
-        platform.Sound.Play(value)
+-- A sound's dropdown and speaker in row, captioned label: a pick saves through write(value) and plays at once, and the
+-- speaker plays the saved one again. heard(value) is the preset a value rings, for a value that defers to another
+-- sound. "No sound" is false, which Sound.Play plays as nothing. Returns the row's refresher.
+local function soundControl(row, label, choices, read, write, heard)
+    caption(row, label)
+    local menu = dropdown(row, 150, choices, read, function(value)
+        write(value)
+        platform.Sound.Play(heard(value))
     end)
     menu:SetPoint("LEFT", CONTROL_X, 0)
     local play = CreateFrame("Button", nil, row)
@@ -159,7 +180,7 @@ function build.sound(row, feature, option)
     play:SetPoint("LEFT", menu, "RIGHT", 6, 0)
     play:SetNormalAtlas("voicechat-icon-speaker")
     play:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-    play:SetScript("OnClick", function() platform.Sound.Play(read()) end)
+    play:SetScript("OnClick", function() platform.Sound.Play(heard(read())) end)
     play:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Play the sound", 1, 1, 1)
@@ -167,6 +188,81 @@ function build.sound(row, feature, option)
     end)
     play:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return function() menu:GenerateMenu() end
+end
+
+local function itself(value) return value end
+
+function build.sound(row, feature, option)
+    return soundControl(row, captionOf(option), SOUNDS,
+        function() return feature.db[option.key] end,
+        function(value) platform.SetOption(feature.id, option.key, value) end,
+        itself)
+end
+
+-- A timer's own sound: "Same as all timers", nil, rings the timer list's sound, which the General tab picks; the
+-- pick and the speaker play the one it rings.
+local TIMER_SOUNDS = { { value = nil, label = "Same as all timers" } }
+for _, choice in ipairs(SOUNDS) do TIMER_SOUNDS[#TIMER_SOUNDS + 1] = choice end
+
+function build.timerSound(row, feature, option)
+    local timers = ui.TimerList("timers")
+    return soundControl(row, captionOf(option), TIMER_SOUNDS,
+        function() return feature.db[option.key] end,
+        function(value) platform.SetOption(feature.id, option.key, value) end,
+        function(value) return timers:SoundOf(value) end)
+end
+
+-- A bar color: the swatch shows the color the bar wears, the player's or, while the value is nil, the theme's of
+-- option.themeKind. A click opens the game's color picker; every turn of its wheel saves and shows at once, and Cancel,
+-- Escape or a click outside it brings back the value it opened with. Picking the color it opened with keeps that value,
+-- so opening and closing the picker leaves the theme's color the theme's. "Theme" goes back to the theme's color.
+local SAME = 1 / 512
+
+local function sameColor(a, b)
+    for i = 1, 3 do
+        if math.abs(a[i] - b[i]) > SAME then return false end
+    end
+    return true
+end
+
+function build.color(row, feature, option)
+    caption(row, captionOf(option))
+    local function shown() return feature.db[option.key] or ui.Theme.Color(option.themeKind) end
+    local swatch = CreateFrame("Button", nil, row, "ColorSwatchTemplate")
+    swatch:SetPoint("LEFT", CONTROL_X, 0)
+    local reset = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+    reset:SetSize(60, 22)
+    reset:SetPoint("LEFT", swatch, "RIGHT", 10, 0)
+    reset:SetText("Theme")
+    local function refresh()
+        swatch:SetColorRGB(unpack(shown()))
+        reset:SetEnabled(feature.db[option.key] ~= nil)
+    end
+    local function set(color)
+        platform.SetOption(feature.id, option.key, color)
+        refresh()
+    end
+    swatch:SetScript("OnClick", function()
+        local start, opened = feature.db[option.key], shown()
+        ColorPickerFrame:SetupColorPickerAndShow({
+            r = opened[1], g = opened[2], b = opened[3],
+            swatchFunc = function()
+                local picked = { ColorPickerFrame:GetColorRGB() }
+                if sameColor(picked, opened) then set(start) else set(picked) end
+            end,
+            cancelFunc = function() set(start) end,
+        })
+    end)
+    swatch:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(option.label, 1, 1, 1)
+        GameTooltip:AddLine(feature.db[option.key] and "Your color: click to change it."
+            or "The theme's color: click to pick your own.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    swatch:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    reset:SetScript("OnClick", function() set(nil) end)
+    return refresh
 end
 
 -- An offset: four arrows that move the value a pixel a click, ten with Shift, the value as "x, y", and a button that
@@ -182,7 +278,7 @@ local ARROWS = {
 }
 
 function build.offset(row, feature, option)
-    caption(row, option.label)
+    caption(row, captionOf(option))
     local value = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     value:SetPoint("LEFT", CONTROL_X + #ARROWS * ARROW + 6, 0)
     value:SetWidth(60)
@@ -298,7 +394,8 @@ local function newPage(tab)
     return page, title
 end
 
--- Adds a row to the page's column. fill(row) draws it and returns its refresher and, if taller than ROW, its height.
+-- Adds a row to the page's column and returns it. fill(row) draws it and returns its refresher and, if taller than
+-- ROW, its height.
 local function addRow(page, fill)
     local row = CreateFrame("Frame", nil, page.rows)
     row:SetPoint("TOPLEFT", 0, page.y)
@@ -308,6 +405,7 @@ local function addRow(page, fill)
     page.y = page.y - (height or ROW)
     page.rows:SetHeight(math.max(1, -page.y))
     page.refreshers[#page.refreshers + 1] = refresh
+    return row
 end
 
 local function refreshPage(tab)
@@ -357,10 +455,16 @@ local function newFeaturePage(tab)
         platform.SetEnabled(feature.id, self:GetChecked())
     end)
     page.refreshers[1] = function() enable:SetChecked(feature.db.enabled) end
+    -- option key -> its row, for the options drawn beside a toggle.
+    local rowOf = {}
     for _, option in ipairs(feature.options) do
         local builder = build[option.kind]
         assert(builder, "the settings window has no control for option kind " .. tostring(option.kind))
-        addRow(page, function(row) return builder(row, feature, option) end)
+        if option.beside then
+            page.refreshers[#page.refreshers + 1] = builder(rowOf[option.beside], feature, option)
+        else
+            rowOf[option.key] = addRow(page, function(row) return builder(row, feature, option) end)
+        end
     end
     page.reset:SetScript("OnClick", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
@@ -408,7 +512,8 @@ local function newGeneralPage(tab)
         end)
         return function() lock:SetChecked(ui.anchors.IsLocked()) end
     end)
-    -- The timer list's row height is the list's own: trackers and Sap both put rows in it.
+    -- The timer list's row height and sound are the list's own: trackers and Sap both put rows in it. A timer whose
+    -- own sound is "Same as all timers" rings the list's.
     local timers = ui.TimerList("timers")
     local low, high, step = timers:RowHeights()
     addRow(page, function(row)
@@ -418,6 +523,15 @@ local function newGeneralPage(tab)
                 timers:SetRowHeight(value)
                 picture(tab)
             end)
+    end)
+    addRow(page, function(row)
+        return soundControl(row, "Timer sound", SOUNDS,
+            function() return timers:Sound() end,
+            function(value)
+                timers:SetSound(value)
+                picture(tab)
+            end,
+            itself)
     end)
     page.reset:SetScript("OnClick", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)

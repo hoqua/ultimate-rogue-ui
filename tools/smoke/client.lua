@@ -1215,6 +1215,44 @@ function wow.acceptPopup(which)
     return false
 end
 
+-- ColorPickerFrame (Blizzard_ColorPickerFrame/Mainline/ColorPickerFrame.lua): SetupColorPickerAndShow keeps the
+-- callbacks and the previous values, then sets the wheel to the given color, which runs OnColorSelect and so swatchFunc
+-- before the frame shows, as the client does. wow.pickColor(r, g, b) turns the wheel, wow.colorOkay() and
+-- wow.colorCancel() press the buttons; a click elsewhere cancels in the client as well.
+ColorPickerFrame = new("Frame", UIParent, "ColorPickerFrame")
+ColorPickerFrame.shown = false
+local wheel = { 1, 1, 1 }
+local function colorSelect(r, g, b)
+    wheel = { r, g, b }
+    if ColorPickerFrame.swatchFunc then ColorPickerFrame.swatchFunc() end
+end
+function ColorPickerFrame:SetupColorPickerAndShow(info)
+    for _, k in ipairs({ "r", "g", "b" }) do assert(type(info[k]) == "number", "SetupColorPickerAndShow: info." .. k) end
+    self.swatchFunc, self.cancelFunc = info.swatchFunc, info.cancelFunc
+    self.previousValues = { r = info.r, g = info.g, b = info.b, a = info.opacity }
+    colorSelect(info.r, info.g, info.b)
+    self:Show()
+end
+function ColorPickerFrame:GetColorRGB() return wheel[1], wheel[2], wheel[3] end
+function ColorPickerFrame:GetPreviousValues()
+    local p = self.previousValues
+    return p.r, p.g, p.b, p.a
+end
+function wow.pickColor(r, g, b)
+    assert(ColorPickerFrame.shown, "the color picker is not open")
+    colorSelect(r, g, b)
+end
+function wow.colorOkay()
+    assert(ColorPickerFrame.shown, "the color picker is not open")
+    ColorPickerFrame.swatchFunc()
+    ColorPickerFrame:Hide()
+end
+function wow.colorCancel()
+    assert(ColorPickerFrame.shown, "the color picker is not open")
+    if ColorPickerFrame.cancelFunc then ColorPickerFrame.cancelFunc(ColorPickerFrame.previousValues) end
+    ColorPickerFrame:Hide()
+end
+
 -- CallbackRegistryMixin: func(owner, ...) per owner; owners are generated when nil.
 local function registry(target)
     target.callbacks = {}
@@ -1292,6 +1330,14 @@ function Templates.MinimalSliderWithSteppersTemplate(f)
     function f:SetValue(v) slider:SetValue(v) end
 end
 MinimalSliderWithSteppersMixin = { Label = { Left = 1, Right = 2, Top = 3, Min = 4, Max = 5 }, Event = { OnValueChanged = "OnValueChanged" } }
+
+-- ColorSwatchTemplate (Blizzard_SharedXMLBase/ColorSwatch.xml): a white edge, a black ring and the color square, which
+-- SetColorRGB tints (ColorSwatchMixin).
+function Templates.ColorSwatchTemplate(f)
+    f.SwatchBg, f.InnerBorder, f.Color = new("Texture", f), new("Texture", f), new("Texture", f)
+    f.Color:SetColorTexture(1, 1, 1)
+    function f:SetColorRGB(r, g, b) self.Color.vertex = { r, g, b } end
+end
 
 -- WowStyle1DropdownTemplate: the generator runs on GenerateMenu and on opening; the text joins the selected radios.
 function Templates.WowStyle1DropdownTemplate(f)

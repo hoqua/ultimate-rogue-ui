@@ -28,13 +28,14 @@ local Sap = platform.Feature("sap", {
     description = "Sap lasts up to 45 seconds, but the client shows its timer only on your target or focus. This times"
         .. " up to two Saps from your own casts at the top of the timer list, shortened by diminishing returns, takes the"
         .. " client's exact time where it has one, and rings when a Sap fades, so you know when the enemy wakes up.",
+    -- sound and color default to nil: the timer list's sound and the theme's color of Sap.
     defaults = {
         enabled = true,
-        sound = "alarm3",
         exactTarget = true,
     },
     options = {
-        { key = "sound", kind = "sound", label = "Sound when Sap fades" },
+        { key = "sound", kind = "timerSound", label = "Sound when Sap fades" },
+        { key = "color", kind = "color", label = "Bar color", themeKind = "sap" },
         -- The saved key keeps its name from when the option covered the target alone.
         { key = "exactTarget", kind = "toggle", label = "Exact Sap timer on target and focus, timed by the client" },
     },
@@ -170,7 +171,7 @@ local function tick()
         if broke or now >= slot.expires then
             if broke and slot.key then tracker:Ended(slot.key, CATEGORY, slot.startedAt, now) end
             table.remove(slots, i)
-            platform.Sound.Play(settings.sound)
+            platform.Sound.Play(ui.TimerList("timers"):SoundOf(settings.sound))
         end
     end
     render()
@@ -251,6 +252,9 @@ function Sap:OnSettings(db)
     settings = db
     targetRow:SetEnabled(db.exactTarget)
     focusRow:SetEnabled(db.exactTarget)
+    for _, row in ipairs(rows) do row:SetColor(db.color) end
+    targetRow:SetColor(db.color)
+    focusRow:SetColor(db.color)
     unitsChanged()
 end
 

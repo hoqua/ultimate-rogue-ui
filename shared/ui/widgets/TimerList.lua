@@ -26,10 +26,11 @@ local _, ns = ...
 local Store, Gate = ns.platform.Store, ns.platform.Gate
 local Theme = ns.ui.Theme
 
--- The lists there are, by name: the title on their unlock overlay and where they sit until moved, left of the
--- character and a little below it.
+-- The lists there are, by name: the title on their unlock overlay, where they sit until moved, and the sound their
+-- timers ring until the player picks another. The timers hang from their top edge's centre, centred on the screen
+-- under the energy bar, so they stay centred whatever the row height and grow down as rows show.
 local LISTS = {
-    timers = { title = "Timers", point = { "TOPRIGHT", "UIParent", "CENTER", -110, -40 } },
+    timers = { title = "Timers", point = { "TOP", "UIParent", "CENTER", 0, -128 }, sound = "alarm3" },
 }
 local WIDTH, HEIGHT, GAP = 210, 22, 2
 local ROW = HEIGHT + GAP
@@ -62,6 +63,22 @@ local function clock(left)
     if left >= 60 then return ("%d:%02d"):format(math.floor(left / 60), math.floor(left % 60)) end
     if left >= 5 then return ("%d"):format(math.floor(left)) end
     return ("%.1f"):format(left)
+end
+
+-- A row's own bar color: { r, g, b }, each from 0 to 1, or nil for the theme's color of its kind.
+local function colorOf(color, who)
+    if color == nil then return nil end
+    local ok = type(color) == "table"
+    for i = 1, 3 do ok = ok and type(color[i]) == "number" and color[i] >= 0 and color[i] <= 1 end
+    if not ok then error(who .. ": a color is { r, g, b }, each from 0 to 1, or nil for the theme's", 3) end
+    return { color[1], color[2], color[3] }
+end
+
+-- Paints a built row's bar in color, a checked copy, or in its kind's color with nil: the TimerBar skin of every theme
+-- reads row.color, so the theme draws it again now, and the color stays through every theme switch.
+local function paint(frame, color)
+    frame.color = color
+    Theme.Refresh(frame)
 end
 
 local function addParts(row, kind)
@@ -185,6 +202,7 @@ local function build(row)
         candidateFilters = { includeSpellIDs = ns.data.Set(row.spellIDs) },
         initializeFrame = function(button)
             addParts(button, row.kind)
+            button.color = row.color
             -- Click-through, as Plater's slots: the list sits beside the character, where the mouse turns the camera.
             button:SetMouseClickEnabled(false)
             button:SetMouseMotionEnabled(false)
@@ -228,6 +246,15 @@ function AuraRow:SetSuppressed(suppressed)
     sync(self)
 end
 
+-- Paints the row's bar in color, { r, g, b } from 0 to 1, in place of its kind's color in every theme; nil goes back
+-- to the theme's color. The client's button takes it now, or once aura buttons are open to the addon again.
+function AuraRow:SetColor(color)
+    self.color = colorOf(color, "AuraRow:SetColor")
+    Gate.When("auraFrames", function()
+        if self.frame then paint(self.frame, self.color) end
+    end)
+end
+
 -- True while the client's slot is built and on: from then on the client shows the row whenever its aura is up, in
 -- combat too, and a Lua row timing the same aura would show it twice. False before the slot is built, which waits
 -- for auraFrames, and while the slot is off: disabled or suppressed.
@@ -266,6 +293,11 @@ function LuaRow:SetEnabled(on)
     self.enabled = on and true or false
     self:SetShown(self.enabled and self.expires ~= nil)
     resize(self.list)
+end
+
+-- As AuraRow:SetColor, at once: a Lua row never hangs from an aura button.
+function LuaRow:SetColor(color)
+    paint(self, colorOf(color, "LuaRow:SetColor"))
 end
 
 -- Lists -------------------------------------------------------------------------------------------------------------
@@ -342,19 +374,64 @@ function List:SetRowHeight(height)
     Gate.When("auraFrames", function() scaleTo(self, self.height) end)
 end
 
--- Back to the default row height and the default place on the screen.
+-- The sound the list's timers ring when they end: a preset id from ns.data.sounds, or false for none. A timer whose
+-- own sound is nil, "same as all timers", rings this one.
+function List:Sound()
+    local saved = Store.Get("listSounds")[self.name]
+    if saved == nil then return LISTS[self.name].sound end
+    return saved
+end
+
+-- What a timer whose own sound is own rings: own itself, a preset id or false for none, or with nil the list's sound.
+function List:SoundOf(own)
+    if own == nil then return self:Sound() end
+    return own
+end
+
+local function soundChanged(list)
+    local id = list:Sound()
+    for _, fn in pairs(list.soundWatchers) do fn(id) end
+end
+
+-- Saves id, a preset id or false, as the list's sound, and tells every watcher, whose timers ring it from now on. The
+-- settings window sets it; the features with rows in the list only read it.
+function List:SetSound(id)
+    assert(id == false or type(id) == "string", "TimerList:SetSound: a preset id, or false for no sound")
+    Store.Get("listSounds")[self.name] = id
+    soundChanged(self)
+end
+
+-- fn(id) runs after every SetSound: for a feature that registers its timers' sounds with the client, so the timers
+-- that ring the list's sound follow it. Returns an object with Stop().
+function List:OnSoundChange(fn)
+    local handle = {}
+    self.soundWatchers[handle] = fn
+    function handle.Stop() self.soundWatchers[handle] = nil end
+    return handle
+end
+
+-- Back to the default row height, sound and place on the screen.
 function List:Reset()
     self:SetRowHeight(HEIGHT)
+    Store.Get("listSounds")[self.name] = nil
+    soundChanged(self)
     ns.ui.anchors.Reset(Store.Get("lists")[self.name], { point = LISTS[self.name].point })
 end
 
 -- A row standing alone, in no list: the parts and the TimerBar look of the list's rows, with a fixed name, time and
 -- fill. For pictures of the list, such as the settings window's preview; it never counts down. opts: kind (its bar
 -- color, from the theme's kinds), icon (a texture), name, time (text) and fill (0 to 1). The frame is a row of the
--- default height and its gap; SetScale grows it as the list's row height grows the list's rows.
+-- default height and its gap; SetScale grows it as the list's row height grows the list's rows. row:SetColor(color)
+-- paints it as a list's row.
+local Sample = {}
+
+function Sample:SetColor(color)
+    paint(self, colorOf(color, "TimerRowSample:SetColor"))
+end
+
 function ns.ui.TimerRowSample(parent, opts)
     local kind = Theme.Check("kind", opts.kind, "TimerRowSample")
-    local row = CreateFrame("Frame", nil, parent)
+    local row = Mixin(CreateFrame("Frame", nil, parent), Sample)
     addParts(row, kind)
     row.icon:SetTexture(opts.icon)
     row.name:SetText(opts.name)
@@ -380,7 +457,7 @@ function ns.ui.TimerList(name)
         error(("TimerList: unknown list %s; the lists are %s"):format(tostring(name), table.concat(names, ", ")), 2)
     end
     -- rows in order; byKey: key -> row; containers: unit -> AuraContainer; lua: the Lua rows' frames.
-    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {}, scale = 1 }, List)
+    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {}, scale = 1, soundWatchers = {} }, List)
     list.root = CreateFrame("Frame", nil, UIParent)
     list.root:Hide()
     list.content = CreateFrame("Frame", nil, list.root)

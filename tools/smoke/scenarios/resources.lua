@@ -79,7 +79,7 @@ end
 scenario("resources_default", function()
     boot(nil)
     local holder, bar, pips = resourcesWidgets()
-    check(holder.parent == UIParent and holder._points[1][1] == "CENTER" and holder._points[1][5] == -184 and holder.shown,
+    check(holder.parent == UIParent and holder._points[1][1] == "CENTER" and holder._points[1][5] == -88 and holder.shown,
         "the energy's frame on the screen")
     check(holder.width == 180 and holder.height == 16 + 2 + 14, "the frame holds the bar and the pips: "
         .. holder.width .. "x" .. holder.height)
@@ -334,7 +334,8 @@ scenario("resources_placements", function()
                 check(bp[1] == other and bp[2] == holder, name .. ": the bar at the other side")
                 check(not overlayOf(pips) or not overlayOf(pips).shown, name .. ": no pips overlay")
             elseif e[4] == "screen" then
-                check(pips.parent == UIParent and pp[1] == "CENTER" and pp[5] == -224, name .. ": pips on their own")
+                check(pips.parent == UIParent and pp[1] == "CENTER" and pp[4] == -168 and pp[5] == -88,
+                    name .. ": pips on their own, left of the energy")
                 check(overlayOf(pips).shown and overlayOf(pips).title.text == "Combo Points", name .. ": pips overlay")
                 check(bp[1] == "CENTER" and bp[2] == holder, name .. ": the bar fills its frame")
             elseif e[4] == "TOP" then
@@ -406,7 +407,7 @@ for _, theme in ipairs(THEMES) do
         local ns = boot({ version = 2, theme = theme, locked = false, features = { resources = { combo = "below-energy" } } })
         local holder, bar, pips = resourcesWidgets()
         checkBelow(holder, bar, pips, theme)
-        check(holder.width == 180 and holder.height == 16 + 2 + 14 and holder._points[1][5] == -184, theme .. ": in its place")
+        check(holder.width == 180 and holder.height == 16 + 2 + 14 and holder._points[1][5] == -88, theme .. ": in its place")
         ns.platform.SetOption("resources", "width", 60)
         ns.platform.SetOption("resources", "comboSize", 32)
         check(pips.width == 5 * 32 + 4 * pips.spacing and holder.width == pips.width, theme .. ": wide pips widen the frame")

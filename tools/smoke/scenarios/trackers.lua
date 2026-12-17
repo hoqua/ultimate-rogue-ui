@@ -77,11 +77,13 @@ scenario("trackers_build", function()
     local frame, icon = deathMark()
     check(frame and icon and icon.parent == frame.content and icon.size == "big", "Death Mark: one big icon in a frame of its own")
     check(icon.container.slots.RogueUI.filter == "HARMFUL|PLAYER" and not list.byKey.deathMark, "on the target, not in the list")
-    for _, s in ipairs(auraSounds("player")) do check(s.sound.soundFileID == 567458, "buffs ring alarm3") end
+    for _, s in pairs(wow.auraSounds) do check(s.sound.soundFileID == 567458, "every timer rings the list's alarm3") end
     check(#auraSounds("player") == #d.spells.sliceAndDice + #d.spells.adrenalineRush + #d.spells.bladeFlurry,
         "one sound per player buff rank, got " .. #auraSounds("player"))
-    check(#auraSounds("target") == #d.spells.garrote + #d.spells.rupture and #auraSounds() == 4 + #auraSounds("target"),
-        "one sound per Garrote and Rupture rank on the target, and nowhere else, got " .. #auraSounds("target"))
+    check(#auraSounds("target") == #d.spells.garrote + #d.spells.rupture + #d.spells.exposeArmor
+        and #auraSounds() == 4 + #auraSounds("target"),
+        "one sound per Garrote, Rupture and Expose Armor rank on the target, and nowhere else, got "
+        .. #auraSounds("target"))
     noErrors("building trackers")
 end)
 
@@ -96,15 +98,15 @@ scenario("trackers_settings", function()
     check(root.height == 9 * 24, "the list one row shorter")
     p.SetOption("trackers", "sliceAndDice", false)
     check(#auraSounds("player") == 2, "SnD sound gone with its row, got " .. #auraSounds("player"))
-    p.SetOption("trackers", "sound", "bell")
-    for _, s in ipairs(auraSounds("player")) do check(s.sound.soundFileID == 566558, "new preset") end
+    list:SetSound("bell")
+    for _, s in pairs(wow.auraSounds) do check(s.sound.soundFileID == 566558, "the list's new preset") end
     check(#auraSounds("player") == 2, "sounds replaced, not added")
-    p.SetOption("trackers", "sound", false)
-    check(#auraSounds("player") == 0, "no sound")
+    list:SetSound(false)
+    check(#auraSounds() == 0, "the list rings nothing: no timer rings")
     local frame = deathMark()
     p.SetOption("trackers", "deathMarkSize", 84)
     check(lastCall(frame.content, "SetScale")[2] == 1.5 and frame.width == 84 and frame.height == 84, "Death Mark scaled")
-    check(frame._points[1][5] == -70, "scaling keeps the saved point")
+    check(frame._points[1][4] == -168 and frame._points[1][5] == -160, "scaling keeps the saved point")
     p.SetOption("trackers", "deathMark", false)
     check(not frame.shown and root.height == 8 * 24, "Death Mark hidden, the list untouched")
     p.SetOption("trackers", "rupture", true)
@@ -221,9 +223,10 @@ end
 scenario("trackers_target_sounds", function()
     local ns = boot(nil)
     local d = ns.data
-    local target, same = soundSpells("target", RAID_WARNING)
-    check(exactly(target, d.spells.garrote, d.spells.rupture), "every Garrote and Rupture rank rings on the target, nothing else")
-    check(same, "the target sound rings its own preset, raidWarning by default")
+    local target, same = soundSpells("target", ALARM)
+    check(exactly(target, d.spells.garrote, d.spells.rupture, d.spells.exposeArmor),
+        "every Garrote, Rupture and Expose Armor rank rings on the target, nothing else")
+    check(same, "by default each rings the timer list's sound, alarm3")
     for _, s in ipairs(auraSounds("target")) do
         check(s.trigger == 2 and s.sound.outputChannel == "Master", "Removed, on Master")
     end
@@ -236,77 +239,144 @@ scenario("trackers_target_sounds", function()
     for _, r in ipairs(registered) do
         if r.unit == "target" then
             onTarget = onTarget + 1
-            check(r.preset == "raidWarning" and wow.auraSounds[r.soundID], "Registered names the live client ID")
+            check(r.preset == "alarm3" and wow.auraSounds[r.soundID], "Registered names the live client ID")
         end
     end
     check(#registered == #auraSounds() and onTarget == #auraSounds("target"), "Sound.Registered lists what the client holds")
     SlashCmdList.ROGUEUI("probe")
     local row
     for _, line in ipairs(RogueUIDB.probe.rest) do row = row or line:match("^aura sounds on target: (.*)$") end
-    check(row and row:find("^12 taken, 0 refused: ") and row:find(" 703 ", 1, true), "/rui probe reports them: " .. tostring(row))
+    check(row and row:find("^17 taken, 0 refused: ") and row:find(" 703 ", 1, true), "/rui probe reports them: " .. tostring(row))
     local said = false
-    for _, line in ipairs(wow.printed) do said = said or line:find("aura sounds on target: 12 taken", 1, true) ~= nil end
+    for _, line in ipairs(wow.printed) do said = said or line:find("aura sounds on target: 17 taken", 1, true) ~= nil end
     check(said, "and says so in chat")
     noErrors("target sounds")
 end)
 
-scenario("trackers_target_sound_none", function()
-    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { trackers = { targetSound = false } } })
-    local p, d = ns.platform, ns.data
-    check(#auraSounds("target") == 0 and #auraSounds("player") == 4, "none on the target from the start, buffs ring")
-    p.SetOption("trackers", "targetSound", "bell")
-    local target, same = soundSpells("target", BELL)
-    check(exactly(target, d.spells.garrote, d.spells.rupture) and same, "chosen later: the target rings bell")
-    p.SetOption("trackers", "targetSound", false)
-    check(#auraSounds("target") == 0, "none again: every target sound removed")
-    check(#auraSounds("player") == 4 and select(2, soundSpells("player", ALARM)), "the buff sound stays")
-    p.SetOption("trackers", "sound", false)
-    p.SetOption("trackers", "targetSound", "flagTaken")
-    check(#auraSounds("player") == 0 and #auraSounds("target") == 12, "the two options are independent")
-    noErrors("target sound off")
+-- The ranks of spells that ring preset file now, on unit: exactly those of the given lists.
+local function ringing(unit, file, ...)
+    local set = {}
+    for _, s in ipairs(auraSounds(unit)) do
+        if s.sound.soundFileID == file then set[s.sound.spellID] = true end
+    end
+    return exactly(set, ...)
+end
+
+-- Each timer rings the timer list's sound until it gets one of its own: that one is registered for its spells alone,
+-- the others keep theirs, and the list's sound changes only the timers that follow it.
+scenario("trackers_timer_sound_own", function()
+    local adds = countAdds()
+    local ns = boot(nil)
+    local p, s = ns.platform, ns.data.spells
+    local list = timers(ns)
+    check(list:Sound() == "alarm3" and ringing("target", ALARM, s.garrote, s.rupture, s.exposeArmor)
+        and ringing("player", ALARM, s.sliceAndDice, s.adrenalineRush, s.bladeFlurry), "all ring the list's sound")
+    local target, player = adds.target, adds.player
+    p.SetOption("trackers", "ruptureSound", "bell")
+    check(adds.target == target + #s.rupture and adds.player == player, "Rupture's own sound: its ranks registered, alone")
+    check(ringing("target", BELL, s.rupture) and ringing("target", ALARM, s.garrote, s.exposeArmor) and once(),
+        "Rupture rings bell, Garrote and Expose Armor the list's")
+    p.SetOption("trackers", "garroteSound", false)
+    check(ringing("target", BELL, s.rupture) and ringing("target", ALARM, s.exposeArmor) and #auraSounds("target")
+        == #s.rupture + #s.exposeArmor, "Garrote silenced alone")
+    target = adds.target
+    list:SetSound("flagTaken")
+    check(adds.target == target + #s.exposeArmor and adds.player == player + 4,
+        "the list's new sound re-registers only the timers that follow it")
+    check(ringing("target", FLAG, s.exposeArmor) and ringing("target", BELL, s.rupture)
+        and ringing("player", FLAG, s.sliceAndDice, s.adrenalineRush, s.bladeFlurry), "and they ring it")
+    p.SetOption("trackers", "ruptureSound", nil)
+    check(ringing("target", FLAG, s.rupture, s.exposeArmor) and once(), "Rupture back to the list's sound")
+    p.SetOption("trackers", "garroteSound", "raidWarning")
+    check(ringing("target", RAID_WARNING, s.garrote), "Garrote rings its own")
+    -- The tab's reset brings every timer back to the list's sound; the General reset brings the list back to alarm3.
+    ns.platform.Reset("trackers")
+    check(ringing("target", FLAG, s.garrote, s.rupture, s.exposeArmor) and #auraSounds() == 4 + 17, "reset: the list's")
+    list:Reset()
+    check(list:Sound() == "alarm3" and ringing("target", ALARM, s.garrote, s.rupture, s.exposeArmor) and once(),
+        "the list's reset: alarm3 again")
+    check(#ns.platform.Sound.Registered() == #auraSounds(), "Sound.Registered agrees with the client")
+    noErrors("timer sounds")
+end)
+
+-- Settings saved with the two shared sounds: the buffs' becomes the timer list's, the bleeds' becomes Rupture's and
+-- Garrote's own where it differed, Expose Armor keeps silent, and Sap follows the list where it rang the same.
+scenario("trackers_migrate_the_shared_sounds", function()
+    local ns = boot({ version = 3, theme = "blizzard", locked = true, features = {
+        trackers = { sound = "bell", targetSound = "raidWarning", garroteSound = "flagTaken" }, sap = { sound = "bell" } } })
+    local s = ns.data.spells
+    local db, sap = RogueUIDB.features.trackers, RogueUIDB.features.sap
+    check(RogueUIDB.version == 4 and RogueUIDB.listSounds.timers == "bell", "the buffs' sound is the list's")
+    check(db.sound == nil and db.targetSound == nil, "the old keys are gone")
+    check(db.ruptureSound == "raidWarning" and db.garroteSound == "flagTaken" and db.exposeArmorSound == false
+        and db.sliceAndDiceSound == nil, "Rupture keeps the bleeds' sound, a sound of its own stays, Expose Armor silent")
+    check(sap.sound == nil, "Sap rang the same: it follows the list")
+    check(ringing("player", BELL, s.sliceAndDice, s.adrenalineRush, s.bladeFlurry)
+        and ringing("target", RAID_WARNING, s.rupture) and ringing("target", FLAG, s.garrote)
+        and #auraSounds("target") == #s.rupture + #s.garrote, "and they ring so")
+    noErrors("migrating sounds")
+end)
+
+scenario("trackers_migrate_the_same_shared_sound", function()
+    local ns = boot({ version = 3, theme = "blizzard", locked = true, features = {
+        trackers = { sound = false, targetSound = false }, sap = { sound = "raidWarning" } } })
+    local db = RogueUIDB.features.trackers
+    check(RogueUIDB.listSounds.timers == false and db.ruptureSound == nil and db.garroteSound == nil,
+        "no sound anywhere: the list rings none, the bleeds follow it")
+    check(RogueUIDB.features.sap.sound == "raidWarning", "Sap rang its own: it keeps it")
+    check(#auraSounds() == 0 and ns.ui.TimerList("timers"):SoundOf(RogueUIDB.features.sap.sound) == "raidWarning",
+        "nothing rings but Sap")
+    noErrors("migrating silence")
 end)
 
 scenario("trackers_sound_toggles_no_duplicates", function()
     local adds = countAdds()
     local ns = boot(nil)
     local p = ns.platform
-    check(adds.player == 4 and adds.target == 12 and once(), "registered once at login")
-    p.SetOption("trackers", "sound", "bell")
-    check(adds.player == 8 and adds.target == 12, "the buff preset re-registers the buffs only")
-    p.SetOption("trackers", "targetSound", "flagTaken")
-    check(adds.player == 8 and adds.target == 24, "the target preset re-registers the bleeds only")
+    check(adds.player == 4 and adds.target == 17 and once(), "registered once at login")
+    p.SetOption("trackers", "sliceAndDiceSound", "bell")
+    check(adds.player == 6 and adds.target == 17, "Slice and Dice's sound re-registers its two ranks only")
+    p.SetOption("trackers", "ruptureSound", "flagTaken")
+    p.SetOption("trackers", "garroteSound", "flagTaken")
+    check(adds.player == 6 and adds.target == 29, "the bleeds' sounds re-register the bleeds only")
     p.SetOption("trackers", "deathMarkSize", 40)
     p.SetOption("trackers", "exposeArmor", false)
-    check(adds.player == 8 and adds.target == 24, "other options register nothing")
+    p.SetOption("trackers", "ruptureColor", { 1, 0, 0 })
+    check(adds.player == 6 and adds.target == 29, "other options register nothing")
     p.SetOption("trackers", "garrote", false)
-    check(#auraSounds("target") == 6 and adds.target == 24, "Garrote hidden: its sounds go, Rupture's stay")
+    check(#auraSounds("target") == 6 and adds.target == 29, "Garrote hidden: its sounds go, Rupture's stay")
     p.SetOption("trackers", "garrote", true)
-    check(#auraSounds("target") == 12 and adds.target == 30 and once(), "Garrote back: registered once")
+    check(#auraSounds("target") == 12 and adds.target == 35 and once(), "Garrote back: registered once")
+    p.SetOption("trackers", "exposeArmor", true)
     p.SetEnabled("trackers", false)
     p.SetEnabled("trackers", false)
     check(#auraSounds() == 0, "disabled: none")
     p.SetEnabled("trackers", true)
     p.SetEnabled("trackers", true)
-    check(#auraSounds("player") == 4 and #auraSounds("target") == 12 and once(), "enabled twice: each sound once")
+    check(#auraSounds("player") == 4 and #auraSounds("target") == 17 and once(), "enabled twice: each sound once")
     -- Every toggle of a fight waits for its end, and the end brings the last wish, once.
+    local s = ns.data.spells
     wow.combat = true
     for _ = 1, 3 do
-        p.SetOption("trackers", "targetSound", "bell")
-        p.SetOption("trackers", "targetSound", false)
+        p.SetOption("trackers", "ruptureSound", "bell")
+        p.SetOption("trackers", "ruptureSound", false)
         p.SetEnabled("trackers", false)
         p.SetEnabled("trackers", true)
         p.SetOption("trackers", "rupture", false)
         p.SetOption("trackers", "rupture", true)
+        timers(ns):SetSound("bell")
     end
-    p.SetOption("trackers", "targetSound", "alarm3")
-    p.SetOption("trackers", "sound", "raidWarning")
-    check(select(2, soundSpells("target", FLAG)) and #auraSounds("target") == 12, "nothing changes in combat")
+    p.SetOption("trackers", "ruptureSound", "alarm3")
+    timers(ns):SetSound("raidWarning")
+    check(ringing("target", FLAG, s.rupture, s.garrote) and #auraSounds("target") == 17, "nothing changes in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     noErrors("toggling in combat")
     check(once(), "after combat: each sound once")
-    check(#auraSounds("target") == 12 and select(2, soundSpells("target", ALARM)), "the target rings the last preset")
-    check(#auraSounds("player") == 4 and select(2, soundSpells("player", RAID_WARNING)), "the buffs ring theirs")
+    check(#auraSounds("target") == 17 and ringing("target", ALARM, s.rupture) and ringing("target", FLAG, s.garrote)
+        and ringing("target", RAID_WARNING, s.exposeArmor), "each target timer rings the last wish")
+    check(#auraSounds("player") == 4 and ringing("player", BELL, s.sliceAndDice)
+        and ringing("player", RAID_WARNING, s.adrenalineRush, s.bladeFlurry), "the buffs ring theirs")
     check(#ns.platform.Sound.Registered() == #auraSounds(), "Sound.Registered agrees with the client")
 end)
 
@@ -321,7 +391,7 @@ scenario("trackers_sound_retries", function()
     p.SetEnabled("trackers", false)
     check(#wow.errors == 1 and #auraSounds() == 0, "OnDisable failed, the sounds are gone already")
     wow.fire("PLAYER_REGEN_ENABLED")
-    check(#auraSounds() == 0 and adds.target == 12, "the retried OnDisable registers nothing")
+    check(#auraSounds() == 0 and adds.target == 17, "the retried OnDisable registers nothing")
     mark.Hide = nil
     wow.fire("PLAYER_REGEN_ENABLED")
     -- OnEnable fails in layout, twice: no sound stays behind, and the start that succeeds registers each sound once.
@@ -334,8 +404,8 @@ scenario("trackers_sound_retries", function()
     wow.errors = {}
     wow.fire("PLAYER_REGEN_ENABLED")
     noErrors("after the retry")
-    check(#auraSounds("player") == 4 and #auraSounds("target") == 12 and once(), "the start that worked: each sound once")
-    check(adds.player == 8 and adds.target == 24, "registered once at login and once after the retries")
+    check(#auraSounds("player") == 4 and #auraSounds("target") == 17 and once(), "the start that worked: each sound once")
+    check(adds.player == 8 and adds.target == 34, "registered once at login and once after the retries")
 end)
 
 -- Sap ----------------------------------------------------------------------------------------------------------
@@ -517,9 +587,10 @@ scenario("sap_old_settings_ignored", function()
     check(rowOf(ns, "sap1").enabled and h.screenFrame("Timers") == timers(ns).root, "its rows in the timer list")
     for _, option in ipairs(ns.platform.Features()) do
         if option.id == "sap" then
-            check(#option.options == 2 and option.options[1].key == "sound" and option.options[2].key == "exactTarget"
-                and option.db.exactTarget == true, "the sound and the exact target timer, on")
-            check(option.options[2].label == "Exact Sap timer on target and focus, timed by the client",
+            check(#option.options == 3 and option.options[1].key == "sound" and option.options[2].key == "color"
+                and option.options[3].key == "exactTarget" and option.db.exactTarget == true,
+                "the sound, the bar color and the exact target timer, on")
+            check(option.options[3].label == "Exact Sap timer on target and focus, timed by the client",
                 "one option for the target and the focus, under its old key")
         end
     end

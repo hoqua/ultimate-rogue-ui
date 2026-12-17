@@ -355,7 +355,7 @@ scenario("timers_list_place", function()
     local root = h.screenFrame("Timers")
     check(root == timers(ns).root and root.parent == UIParent, "one list on the screen, titled Timers")
     local p = root._points[1]
-    check(p[1] == "TOPRIGHT" and p[3] == "CENTER" and p[4] == -110 and p[5] == -40, "left of the character, a little below")
+    check(p[1] == "TOP" and p[3] == "CENTER" and p[4] == 0 and p[5] == -128, "centred across the screen, under the energy")
     check(root.width == 210 and root.height == 10 * ROW, "as big as its rows")
     ns.ui.anchors.SetLocked(false)
     local overlay = h.overlayOf(root)
@@ -395,10 +395,10 @@ scenario("death_mark_under_the_character", function()
         trackers = { deathMarkLayout = { point = { "TOP", "UIParent", "TOP", 0, -120 } } } } })
     local frame = h.screenFrame("Death Mark")
     local p = frame._points[1]
-    check(p[1] == "CENTER" and p[3] == "CENTER" and p[4] == 0 and p[5] == -70, "under the character, the old place dropped")
+    check(p[1] == "CENTER" and p[3] == "CENTER" and p[4] == -168 and p[5] == -160, "left of the timer list, the old place dropped")
     check(frame.width == 56 and frame.height == 56, "56px")
     local list = timers(ns).root._points[1]
-    check(list[1] == "TOPRIGHT" and list[4] < -28, "the timer list ends left of it")
+    check(list[1] == "TOP" and list[4] - 105 > p[4] + 28, "the timer list starts right of it")
     local icon = deathMarkIcon()
     check(icon and icon.size == "big" and icon.parent == frame.content, "one big icon")
     wow.showAura("target", 1784, nil)
@@ -416,7 +416,7 @@ scenario("death_mark_under_the_character", function()
     wow.advance(0.05)
     overlay.scripts.OnDragStop(overlay)
     local saved = RogueUIDB.features.trackers.markLayout.point
-    check(saved[1] == "CENTER" and saved[4] == 32 and saved[5] == -96, "the drop saved in markLayout: "
+    check(saved[1] == "CENTER" and saved[4] == -136 and saved[5] == -184, "the drop saved in markLayout: "
         .. tostring(saved[4]) .. "," .. tostring(saved[5]))
     noErrors("with Death Mark")
 end)
@@ -493,11 +493,76 @@ end)
 scenario("timers_row_height_from_the_old_icon_size", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { trackers = { size = 40 } } })
     check(timers(ns):RowHeight() == 28 and RogueUIDB.rowHeights.timers == 22 * 40 / 32, "40 px icons: 27.5, so 28")
-    check(RogueUIDB.version == 2 and RogueUIDB.features.trackers.size == nil, "the old key is gone")
+    check(RogueUIDB.version >= 2 and RogueUIDB.features.trackers.size == nil, "the old key is gone")
     noErrors("migrating the icon size")
 end)
 
 scenario("timers_row_height_from_the_old_default", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { trackers = { size = 32 } } })
     check(timers(ns):RowHeight() == 22 and scaleOf(timers(ns)) == 1, "the old default: the default height")
+end)
+
+-- Colors -----------------------------------------------------------------------------------------------------------
+-- A timer's own bar color: the TimerBar skin of every theme paints it in place of its kind's, a theme switch keeps it,
+-- nil brings the theme's back. Aura rows take it once their buttons are open to the addon.
+-- The color a row's bar wears now, as "r,g,b".
+local function barColor(row) return rgb(row.bar) end
+
+scenario("timers_row_color_in_every_theme", function()
+    local ns = boot(nil)
+    local p, Theme = ns.platform, ns.ui.Theme
+    local rupture, garrote = timers(ns).byKey.rupture.frame, timers(ns).byKey.garrote.frame
+    local sapRows = { timers(ns).byKey.sap1, timers(ns).byKey.sap2, timers(ns).byKey.sapTarget.frame,
+        timers(ns).byKey.sapFocus.frame }
+    local function theme(kind) local c = Theme.Color(kind); return table.concat(c, ",") end
+    check(barColor(rupture) == theme("rupture"), "the theme's color at first")
+    p.SetOption("trackers", "ruptureColor", { 1, 0.5, 0 })
+    p.SetOption("sap", "color", { 0, 1, 0 })
+    for _, name in ipairs({ "blizzard", "tech", "minimal" }) do
+        Theme.Set(name)
+        check(barColor(rupture) == "1,0.5,0", name .. ": Rupture wears its own color, got " .. tostring(barColor(rupture)))
+        check(barColor(garrote) == theme("garrote"), name .. ": Garrote the theme's")
+        for _, row in ipairs(sapRows) do check(barColor(row) == "0,1,0", name .. ": every Sap row its own") end
+    end
+    Theme.Set("tech")
+    check(lastCall(rupture.bar, "SetStatusBarColor")[5] == 0.8, "tech keeps its own alpha over the player's color")
+    p.SetOption("trackers", "ruptureColor", nil)
+    check(barColor(rupture) == theme("rupture") and Theme.Color("rupture")[1] ~= nil, "nil: the theme's color again")
+    Theme.Set("blizzard")
+    check(barColor(rupture) == theme("rupture"), "and it follows the theme")
+    noErrors("painting rows")
+end)
+
+scenario("timers_row_color_waits_for_aura_frames", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local rupture, sap1 = timers(ns).byKey.rupture.frame, timers(ns).byKey.sap1
+    wow.restrict("PvPMatch", true)
+    p.SetOption("trackers", "ruptureColor", { 0.25, 0.5, 0.75 })
+    p.SetOption("sap", "color", { 0.5, 0.5, 0.5 })
+    noErrors("painting in a match")
+    check(barColor(sap1) == "0.5,0.5,0.5", "a Lua row at once")
+    check(barColor(rupture) ~= "0.25,0.5,0.75", "the aura row waits")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    check(barColor(rupture) == "0.25,0.5,0.75", "match over: painted")
+    noErrors("after the match")
+end)
+
+-- Saved colors come back with the rows; a saved value that is no color gives the theme's.
+scenario("timers_row_color_saved", function()
+    local ns = boot({ version = 4, theme = "minimal", locked = true, features = {
+        trackers = { garroteColor = { 0.1, 0.2, 0.3 }, ruptureColor = { 2, 0, 0 } }, sap = { color = "red" } } })
+    local list = timers(ns)
+    check(barColor(list.byKey.garrote.frame) == "0.1,0.2,0.3", "Garrote's color from the saved settings")
+    check(RogueUIDB.features.trackers.ruptureColor == nil and RogueUIDB.features.sap.color == nil,
+        "no color: back to the theme's")
+    local minimal = table.concat(ns.ui.Theme.Color("rupture"), ",")
+    check(barColor(list.byKey.rupture.frame) == minimal and barColor(list.byKey.sap1) == table.concat(ns.ui.Theme.Color("sap"), ","),
+        "and painted so")
+    local ok, err = pcall(ns.platform.SetOption, "trackers", "garroteColor", { 1, 1 })
+    check(not ok and tostring(err):find("a color is { r, g, b }", 1, true), "SetOption refuses a broken color")
+    ok, err = pcall(function() list.byKey.sap1:SetColor({ 0, 0, 5 }) end)
+    check(not ok and tostring(err):find("LuaRow:SetColor: a color", 1, true), "so does the row: " .. tostring(err))
+    noErrors("saved colors")
 end)

@@ -6,18 +6,55 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 2
+local LATEST = 4
+-- A feature's saved settings in db, or nil.
+local function featureIn(db, id)
+    local features = type(db.features) == "table" and db.features
+    local saved = features and features[id]
+    return type(saved) == "table" and saved or nil
+end
 local MIGRATIONS = {
     -- 2: the timer list's row height replaces the trackers' old icon size option: icons of 20 to 64 pixels, 32 by
     -- default, saved as features.trackers.size. The height keeps the share of its default, 22 for the icons' 32, and
     -- the list rounds it to its step.
     [2] = function(db)
-        local trackers = type(db.features) == "table" and db.features.trackers
-        local size = type(trackers) == "table" and trackers.size
+        local trackers = featureIn(db, "trackers")
+        local size = trackers and trackers.size
         if type(size) ~= "number" then return end
         db.rowHeights = db.rowHeights or {}
         db.rowHeights.timers = db.rowHeights.timers or size * 22 / 32
         trackers.size = nil
+    end,
+    -- 3: the crowd control icon stands on the target's body under its nameplate by default. Its old default, the
+    -- target frame's portrait, was saved like every default; the player's own unit frames often hide that portrait,
+    -- and then the icon showed nowhere. The screen stays the screen.
+    [3] = function(db)
+        local cc = featureIn(db, "cc-portrait")
+        if cc and cc.place == "portrait" then cc.place = "plate" end
+    end,
+    -- 4: every timer rings a sound of its own, or the timer list's while its own is nil. The trackers' two shared
+    -- sounds go: "sound", the buffs', becomes the list's sound; "targetSound", the bleeds', becomes Rupture's and
+    -- Garrote's own where it differed. Expose Armor rang nothing and stays silent. Sap's sound stays its own where it
+    -- differs from the list's, and follows the list where it was the same.
+    [4] = function(db)
+        local trackers, sap = featureIn(db, "trackers"), featureIn(db, "sap")
+        local shared = "alarm3"
+        if trackers then
+            if trackers.sound ~= nil then
+                shared = trackers.sound
+                db.listSounds = db.listSounds or {}
+                db.listSounds.timers = shared
+            end
+            local bleeds = trackers.targetSound
+            if bleeds ~= nil and bleeds ~= shared then
+                for _, id in ipairs({ "rupture", "garrote" }) do
+                    if trackers[id .. "Sound"] == nil then trackers[id .. "Sound"] = bleeds end
+                end
+            end
+            if trackers.exposeArmorSound == nil then trackers.exposeArmorSound = false end
+            trackers.sound, trackers.targetSound = nil, nil
+        end
+        if sap and sap.sound == shared then sap.sound = nil end
     end,
 }
 
@@ -33,6 +70,9 @@ local DEFAULTS = {
     -- The height of each shared list's rows in pixels, by list name. Only TimerList writes it; a list missing here
     -- draws its rows at their default height.
     rowHeights = {},
+    -- The sound each shared list's timers ring when they end, by list name: a preset id, or false for none. A timer
+    -- whose own sound is "same as all timers" rings it. Only TimerList writes it; a list missing here rings its default.
+    listSounds = {},
     animations = {},
 }
 
