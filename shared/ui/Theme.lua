@@ -33,6 +33,11 @@ local function apply(widget)
     end
 end
 
+-- The name of the theme in use, for the settings window.
+function Theme.Current()
+    return Theme.themes[Store.Get("theme")] and Store.Get("theme") or "blizzard"
+end
+
 function Theme.Names()
     local names = {}
     for name in pairs(Theme.themes) do names[#names + 1] = name end

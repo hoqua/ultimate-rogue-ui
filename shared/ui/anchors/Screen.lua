@@ -58,6 +58,10 @@ function ns.ui.anchors.Unpin(frame)
     end
 end
 
+function ns.ui.anchors.IsLocked()
+    return Store.Get("locked")
+end
+
 function ns.ui.anchors.SetLocked(locked)
     Store.Set("locked", locked)
     for _, overlay in pairs(overlays) do overlay:SetShown(overlay.pinned and not locked) end
