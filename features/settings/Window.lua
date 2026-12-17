@@ -169,6 +169,65 @@ function build.sound(row, feature, option)
     return function() menu:GenerateMenu() end
 end
 
+-- An offset: four arrows that move the value a pixel a click, ten with Shift, the value as "x, y", and a button that
+-- puts it back to 0, 0. The value stays within the option's min and max. Each arrow is the game's page arrow, turned
+-- to point its way.
+local ARROW, NUDGE, SHIFT_NUDGE = 22, 1, 10
+local NUDGE_HINT = "One pixel a click, ten with Shift."
+local ARROWS = {
+    { texture = "PrevPage", rotation = 0, x = -1, y = 0 },
+    { texture = "NextPage", rotation = 0, x = 1, y = 0 },
+    { texture = "NextPage", rotation = math.pi / 2, x = 0, y = 1 },
+    { texture = "NextPage", rotation = -math.pi / 2, x = 0, y = -1 },
+}
+
+function build.offset(row, feature, option)
+    caption(row, option.label)
+    local value = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    value:SetPoint("LEFT", CONTROL_X + #ARROWS * ARROW + 6, 0)
+    value:SetWidth(60)
+    value:SetJustifyH("CENTER")
+    local function refresh()
+        local offset = feature.db[option.key]
+        value:SetText(("%g, %g"):format(offset.x, offset.y))
+    end
+    local function within(n)
+        return math.max(option.min, math.min(option.max, n))
+    end
+    local function set(x, y)
+        platform.SetOption(feature.id, option.key, { x = within(x), y = within(y) })
+        refresh()
+    end
+    for i, arrow in ipairs(ARROWS) do
+        local button = CreateFrame("Button", nil, row)
+        button:SetSize(ARROW, ARROW)
+        button:SetPoint("LEFT", CONTROL_X + (i - 1) * ARROW, 0)
+        local path = "Interface\\Buttons\\UI-SpellbookIcon-" .. arrow.texture
+        button:SetNormalTexture(path .. "-Up")
+        button:SetPushedTexture(path .. "-Down")
+        button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        button:GetNormalTexture():SetRotation(arrow.rotation)
+        button:GetPushedTexture():SetRotation(arrow.rotation)
+        button:SetScript("OnClick", function()
+            local step = IsShiftKeyDown() and SHIFT_NUDGE or NUDGE
+            local offset = feature.db[option.key]
+            set(offset.x + arrow.x * step, offset.y + arrow.y * step)
+        end)
+        button:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(NUDGE_HINT, 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    local zero = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+    zero:SetSize(28, 22)
+    zero:SetPoint("LEFT", value, "RIGHT", 4, 0)
+    zero:SetText("0")
+    zero:SetScript("OnClick", function() set(0, 0) end)
+    return refresh
+end
+
 -- A tab's look, as the game's own settings list draws its categories: lit when chosen, a softer light under the
 -- mouse; grey text and icon while the feature is off.
 local function paintTab(tab)

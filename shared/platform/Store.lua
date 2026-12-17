@@ -48,14 +48,16 @@ end
 local origins = setmetatable({}, { __mode = "k" })
 
 -- A list, such as SetPoint arguments, is one value: filling it by index would mix a saved point with the default.
-local function fill(target, defaults)
+-- So is every value under a key in whole, such as a feature's option: an offset { x, y } is set whole, so it is kept
+-- as saved or copied whole from the defaults, never filled key by key. Any other table is filled key by key.
+local function fill(target, defaults, whole)
     origins[target] = defaults
     for k, v in pairs(defaults) do
-        local isList = type(v) == "table" and #v > 0
+        local nested = type(v) == "table" and #v == 0 and not (whole and whole[k])
         if target[k] == nil then
             target[k] = copy(v)
-            if type(v) == "table" and not isList then fill(target[k], v) end
-        elseif type(v) == "table" and type(target[k]) == "table" and not isList then
+            if nested then fill(target[k], v) end
+        elseif nested and type(target[k]) == "table" then
             fill(target[k], v)
         end
     end
@@ -90,8 +92,10 @@ function Store.Reset(key)
     return RogueUIDB[key]
 end
 
-function Store.Feature(id, defaults)
-    RogueUIDB.features[id] = fill(RogueUIDB.features[id] or {}, defaults)
+-- The settings table of a feature, filled from its defaults. whole is a set of keys whose values are each one value,
+-- such as the feature's options, or nil.
+function Store.Feature(id, defaults, whole)
+    RogueUIDB.features[id] = fill(RogueUIDB.features[id] or {}, defaults, whole)
     return RogueUIDB.features[id]
 end
 

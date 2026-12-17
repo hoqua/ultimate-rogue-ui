@@ -974,9 +974,14 @@ local function retarget(unit)
     wow.units.target = unit
     wow.fire("PLAYER_TARGET_CHANGED")
 end
+-- DR shows only in a battleground, unless mobs count too: the scenarios below that count start in one.
+local function bootInBattleground()
+    wow.instanceType = "pvp"
+    return boot(nil)
+end
 
 scenario("dr_levels", function()
-    boot(nil)
+    bootInBattleground()
     local stun, kidney = cellFor(1833), cellFor(408)
     check(stun and kidney and cellFor(6770) and cellFor(2094), "a cell per category")
     local row = stun.parent
@@ -1011,7 +1016,7 @@ scenario("dr_levels", function()
 end)
 
 scenario("dr_npcs_and_targets", function()
-    local ns = boot(nil)
+    local ns = bootInBattleground()
     local incap, blind = cellFor(6770), cellFor(2094)
     retarget({ guid = "Creature-0-1-2-3-4-5", name = "Волк" })
     cast(1776)
@@ -1035,7 +1040,7 @@ scenario("dr_npcs_and_targets", function()
 end)
 
 scenario("dr_secret", function()
-    local ns = boot(nil)
+    local ns = bootInBattleground()
     local stun, kidney = cellFor(1833), cellFor(408)
     retarget({ guid = wow.secret("guid"), name = "Враг", realm = "Forever", player = true })
     cast(1833)
@@ -1059,7 +1064,7 @@ scenario("dr_secret", function()
 end)
 
 scenario("dr_nameplate", function()
-    local ns = boot(nil)
+    local ns = bootInBattleground()
     local p = ns.platform
     local stun = cellFor(1833)
     local row = stun.parent
@@ -1071,8 +1076,8 @@ scenario("dr_nameplate", function()
     wow.target = "nameplate2"
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
     local bar = wow.plates.nameplate2.UnitFrame.healthBar
-    check(row.shown and row.parent == wow.plates.nameplate2 and row._points[1][1] == "LEFT" and row._points[1][2] == bar,
-        "on the target's plate, right of its health bar")
+    check(row.shown and row.parent == wow.plates.nameplate2 and row._points[1][1] == "BOTTOMLEFT" and row._points[1][2] == bar,
+        "on the target's plate, right of its health bar, on its bottom edge")
     check(stun.shown, "with the target's state")
     wow.combat = true
     wow.target = nil
@@ -1097,7 +1102,7 @@ scenario("dr_nameplate", function()
 end)
 
 scenario("dr_lifecycle", function()
-    local ns = boot(nil)
+    local ns = bootInBattleground()
     local p = ns.platform
     local stun = cellFor(1833)
     local row = stun.parent
@@ -1120,6 +1125,112 @@ scenario("dr_lifecycle", function()
     for _, f in ipairs(wow.all()) do if rawget(f, "alphaFrom") then indicators = indicators + 1 end end
     check(indicators == 4, "cells built once, got " .. indicators)
     noErrors("in the lifecycle")
+end)
+
+-- Mobs have no DR, so in the open world the row is clutter: it shows, counts and offers its mover only in a
+-- battleground, and follows every zone change, a loading screen's PLAYER_ENTERING_WORLD and ZONE_CHANGED_NEW_AREA.
+local PLAYER = { guid = "Player-1-00000001", name = "Враг", player = true }
+local function moverOf(row) return h.overlayOf(row) end
+
+scenario("dr_battlegrounds_only", function()
+    local ns = boot(nil)
+    local stun = cellFor(1833)
+    local row = stun.parent
+    ns.ui.anchors.SetLocked(false)
+    local mover = moverOf(row)
+    check(mover and mover.title.text == "Diminishing Returns", "the row is on the screen anchor")
+    check(not row.shown and not mover:IsVisible(), "open world: no row, and no mover while unlocked")
+    retarget(PLAYER)
+    cast(1833)
+    check(not stun.shown and wow.liveTimers("dr") == 0, "open world: a cast on a player is not counted")
+    -- Into a battleground: the loading screen ends with PLAYER_ENTERING_WORLD.
+    wow.instanceType = "pvp"
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    check(row.shown and mover:IsVisible(), "battleground: the row and its mover")
+    cast(1833)
+    check(stun.shown and said(stun) == "50%", "battleground: counted")
+    ns.ui.anchors.SetLocked(true)
+    check(row.shown and not mover:IsVisible(), "locked: the row without a mover")
+    ns.ui.anchors.SetLocked(false)
+    -- Out of it: a zone change hides the row and its mover, and nothing more is counted.
+    wow.instanceType = "none"
+    wow.fire("ZONE_CHANGED_NEW_AREA")
+    check(not row.shown and not mover:IsVisible(), "left the battleground: hidden with its mover")
+    cast(408)
+    check(not cellFor(408).shown, "left the battleground: a Kidney Shot is not counted")
+    for _, kind in ipairs({ "party", "raid", "scenario" }) do
+        wow.instanceType = kind
+        wow.fire("ZONE_CHANGED_NEW_AREA")
+        check(not row.shown and not mover:IsVisible(), kind .. ": hidden")
+    end
+    -- Back in a battleground the state the tracker kept shows again, in combat too.
+    wow.combat = true
+    wow.instanceType = "pvp"
+    wow.fire("ZONE_CHANGED_NEW_AREA")
+    check(row.shown and stun.shown, "battleground again, in combat: shown with its state")
+    noErrors("in and out of battlegrounds")
+end)
+
+scenario("dr_nameplate_battlegrounds_only", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local row = cellFor(1833).parent
+    p.SetOption("dr", "anchor", "nameplate")
+    retarget(PLAYER)
+    wow.plates.nameplate2 = wow.platerPlate()
+    wow.target = "nameplate2"
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(not row.shown, "open world: not on the target's plate")
+    wow.instanceType = "pvp"
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    local bar = wow.plates.nameplate2.unitFrame.healthBar
+    check(row.shown and row.parent == wow.plates.nameplate2 and row._points[1][2] == bar,
+        "battleground: on the target's plate")
+    wow.instanceType = "none"
+    wow.fire("ZONE_CHANGED_NEW_AREA")
+    check(not row.shown, "left the battleground: off the plate")
+    wow.plates.nameplate5 = wow.blizzardPlate()
+    wow.target = "nameplate5"
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate5")
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(not row.shown, "open world: a new target's plate does not show it")
+    noErrors("on a plate in and out of battlegrounds")
+end)
+
+-- "Show everywhere and count mobs": with mobs counted the row has a use outside battlegrounds, so it shows everywhere.
+scenario("dr_count_mobs_shows_everywhere", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local stun, incap = cellFor(1833), cellFor(6770)
+    local row = stun.parent
+    ns.ui.anchors.SetLocked(false)
+    local mover = moverOf(row)
+    local label
+    for _, feature in ipairs(p.Features()) do
+        for _, option in ipairs(feature.id == "dr" and feature.options or {}) do
+            if option.key == "npcs" then label = option.label end
+        end
+    end
+    check(label and label:find("everywhere", 1, true) and label:find("mobs", 1, true), "the label says both: " .. tostring(label))
+    check(not row.shown, "open world, mobs not counted: hidden")
+    p.SetOption("dr", "npcs", true)
+    check(row.shown and mover:IsVisible(), "mobs counted: shown in the open world, with its mover")
+    retarget({ guid = "Creature-0-1-2-3-4-5", name = "Волк" })
+    cast(1776)
+    check(incap.shown and said(incap) == "50%", "a mob counted")
+    retarget(PLAYER)
+    cast(1833)
+    check(stun.shown, "a player counted too")
+    wow.instanceType = "party"
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    check(row.shown, "in a dungeon too")
+    p.SetOption("dr", "npcs", false)
+    check(not row.shown and not mover:IsVisible(), "mobs not counted again: hidden outside battlegrounds")
+    wow.instanceType = "pvp"
+    wow.fire("ZONE_CHANGED_NEW_AREA")
+    check(row.shown and stun.shown, "in a battleground it shows without the option")
+    noErrors("counting mobs")
 end)
 
 -- The client refreshes the target's container on UNIT_AURA only: a new target, or none, shows only because RogueUI

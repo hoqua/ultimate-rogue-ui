@@ -132,15 +132,20 @@ local function icon(parent, texture, size)
     return indicator
 end
 
--- Puts items under anchor, the first one first pixels below it and the next ones GAP pixels apart; returns the last.
-local function stack(items, anchor, first)
-    local above, gap = anchor, first
+-- No offset.
+local STILL = { x = 0, y = 0 }
+
+-- Puts items under anchor, the first one first pixels below it and the next ones GAP pixels apart, each moved by
+-- moved[item], { x, y } or nil, from where it would stand unmoved; returns the last and how far it moved.
+local function stack(items, anchor, first, moved)
+    local above, gap, from = anchor, first, STILL
     for _, item in ipairs(items) do
+        local by = moved and moved[item] or STILL
         item:ClearAllPoints()
-        item:SetPoint("TOP", above, "BOTTOM", 0, -gap)
-        above, gap = item, GAP
+        item:SetPoint("TOP", above, "BOTTOM", by.x - from.x, by.y - from.y - gap)
+        above, gap, from = item, GAP, by
     end
-    return above
+    return above, from
 end
 
 -- picture.scale is the size of the game's pixels in the picture; build(scene) makes the parts once, draw(scene, read)
@@ -207,23 +212,40 @@ function pictures.general.draw(scene)
 end
 
 -- Resources: where the energy bar and the combo points go, by energy and then combo placement. On the nameplate they
--- stack under the cast bar in list order; top puts the points over the plate, apart on the screen below the energy.
+-- stack under the cast bar in list order; top puts the points over the plate, apart on the screen below the energy;
+-- held, the energy's frame holds the points.
 local RESOURCES = {
     screen = {
-        ["with-energy"] = { screen = { "combo", "energy" } },
-        ["below-energy"] = { screen = { "energy", "combo" } },
+        ["with-energy"] = { screen = { "combo", "energy" }, held = true },
+        ["below-energy"] = { screen = { "energy", "combo" }, held = true },
         separate = { screen = { "energy" }, apart = true },
         ["plate-top"] = { screen = { "energy" }, top = true },
         ["plate-bottom"] = { screen = { "energy" }, plate = { "combo" } },
     },
     plate = {
-        ["with-energy"] = { plate = { "combo", "energy" } },
-        ["below-energy"] = { plate = { "energy", "combo" } },
+        ["with-energy"] = { plate = { "combo", "energy" }, held = true },
+        ["below-energy"] = { plate = { "energy", "combo" }, held = true },
         separate = { plate = { "energy" }, apart = true },
         ["plate-top"] = { plate = { "energy" }, top = true },
         ["plate-bottom"] = { plate = { "combo", "energy" } },
     },
 }
+
+-- How far the offsets move each part from where it would stand with none, as in the game: points the energy's frame
+-- holds move with the energy, and in the stack under the plate a part moved up or down takes the parts under it along,
+-- while one moved sideways moves alone.
+local function moves(place, energy, combo)
+    if place.held then
+        return { energy = energy, combo = { x = energy.x + combo.x, y = energy.y + combo.y } }
+    end
+    local own, moved, down = { energy = energy, combo = combo }, {}, 0
+    for _, name in ipairs(place.plate or {}) do
+        moved[name] = { x = own[name].x, y = own[name].y + down }
+        down = moved[name].y
+    end
+    for name, by in pairs(own) do moved[name] = moved[name] or by end
+    return moved
+end
 local COST_MARKS = { 25, 35, 40, 60 }
 
 pictures.resources = { scale = 0.8 }
@@ -258,20 +280,25 @@ function pictures.resources.draw(scene, read)
     end
     scene.bar:Show()
     scene.pips:Show()
+    local moved = {}
+    for name, by in pairs(moves(place, read("energyOffset") or STILL, read("comboOffset") or STILL)) do
+        moved[scene.parts[name]] = by
+    end
     local function parts(names)
         local list = {}
         for i, name in ipairs(names or {}) do list[i] = scene.parts[name] end
         return list
     end
-    stack(parts(place.plate), scene.plate.cast, GAP)
+    stack(parts(place.plate), scene.plate.cast, GAP, moved)
     -- Under the character, below its name.
-    local last = stack(parts(place.screen), scene.you, 18)
+    local last, from = stack(parts(place.screen), scene.you, 18, moved)
+    local combo = moved[scene.pips]
     if place.apart then
         scene.pips:ClearAllPoints()
-        scene.pips:SetPoint("TOP", last, "BOTTOM", 0, -24)
+        scene.pips:SetPoint("TOP", last, "BOTTOM", combo.x - from.x, combo.y - from.y - 24)
     elseif place.top then
         scene.pips:ClearAllPoints()
-        scene.pips:SetPoint("BOTTOM", scene.plate.name, "TOP", 0, 4)
+        scene.pips:SetPoint("BOTTOM", scene.plate.name, "TOP", combo.x, combo.y + 4)
     end
 end
 

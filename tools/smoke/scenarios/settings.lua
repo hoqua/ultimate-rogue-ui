@@ -93,8 +93,10 @@ local FAKE_OPTIONS = {
     { key = "side", kind = "select", label = "Side", values = { { value = "LEFT", label = "Left" }, { value = "RIGHT", label = "Right" } } },
     { key = "mode", kind = "select", label = "Mode", values = { "big", "small" } },
     { key = "alert", kind = "sound", label = "Sound when it fades" },
+    { key = "shift", kind = "offset", label = "Shift", min = -20, max = 20 },
 }
-local FAKE_DEFAULTS = { enabled = true, glow = false, scale = 1, count = 2, side = "LEFT", mode = "big", alert = "alarm3" }
+local FAKE_DEFAULTS = { enabled = true, glow = false, scale = 1, count = 2, side = "LEFT", mode = "big", alert = "alarm3",
+    shift = { x = 0, y = 0 } }
 local function bootSettings()
     return bootWith(function(ns)
         return {
@@ -168,6 +170,28 @@ scenario("settings_window_every_kind", function()
     check(alert.text == "Alarm clock", "sound shows the preset label")
     alert:Pick("Bell")
     check(RogueUIDB.features.fake.alert == "bell", "sound saved")
+
+    -- offset: four arrows in the control column, the value and "0", within the option's bounds
+    local shiftRow = rowIn(page, "Shift")
+    local arrows, zero, shown = {}, buttonIn(shiftRow, "0"), nil
+    for _, o in ipairs(descendants(shiftRow)) do
+        if o.objType == "Button" and o ~= zero then arrows[#arrows + 1] = o end
+        if o.objType == "FontString" and o.text == "0, 0" then shown = o end
+    end
+    check(#arrows == 4 and zero and shown, "offset: four arrows, the value and 0")
+    local glowX = checkboxIn(page, "Glow")._points[1][4]
+    check(arrows[1]._points[1][4] > glowX and arrows[1]._points[1][4] == scale._points[1][4],
+        "offset: the arrows start in the control column, like the other controls")
+    for _ = 1, 3 do arrows[4].scripts.OnClick(arrows[4], "LeftButton") end
+    check(RogueUIDB.features.fake.shift.x == 0 and RogueUIDB.features.fake.shift.y == -3 and shown.text == "0, -3",
+        "offset: down three, saved and shown")
+    wow.shift = true
+    for _ = 1, 3 do arrows[2].scripts.OnClick(arrows[2], "LeftButton") end
+    wow.shift = false
+    check(RogueUIDB.features.fake.shift.x == 20 and shown.text == "20, -3", "offset: Shift right stops at max")
+    zero.scripts.OnClick(zero, "LeftButton")
+    check(RogueUIDB.features.fake.shift.x == 0 and RogueUIDB.features.fake.shift.y == 0 and shown.text == "0, 0",
+        "offset: 0 puts it back")
 
     -- enable checkbox, and the tab greys while the feature is off
     local enabled = checkboxIn(page, "Enabled")
@@ -349,6 +373,56 @@ scenario("settings_preview_follows_options", function()
     checkboxIn(page, "Enabled"):Click()
     check(scene.world.alpha < 0.5 and scene.off.shown, "off: faded, and it says so")
     noErrors("changing Resources")
+end)
+
+-- The offsets move the parts in the Resources picture as in the game: on the screen the points the energy holds go
+-- with it, and in the stack under the plate the points take the energy along up or down but not sideways.
+scenario("settings_preview_follows_offsets", function()
+    boot(nil)
+    open()
+    local page = choose("Resources")
+    local scene = sceneOf(page)
+    local function arrows(label)
+        local row, list = rowIn(page, label), {}
+        for _, o in ipairs(descendants(row)) do
+            if o.objType == "Button" and o.text ~= "0" then list[#list + 1] = o end
+        end
+        check(#list == 4, label .. ": four arrows")
+        return list
+    end
+    local function click(button, times)
+        wow.shift = true
+        for _ = 1, times do button.scripts.OnClick(button, "LeftButton") end
+        wow.shift = false
+    end
+    local function at(obj) local x, y = wow.rect(obj); return { x, y } end
+    local function moved(obj, from, dx, dy, what)
+        local now = at(obj)
+        local scale = scene.world:GetEffectiveScale()
+        check(math.abs(now[1] - from[1] - dx * scale) < 1e-6 and math.abs(now[2] - from[2] - dy * scale) < 1e-6,
+            ("%s: moved %g, %g, wanted %g, %g"):format(what, (now[1] - from[1]) / scale, (now[2] - from[2]) / scale, dx, dy))
+    end
+    local combo, energy = arrows("Combo points offset"), arrows("Energy bar offset")
+    local LEFT, RIGHT, UP, DOWN = 1, 2, 3, 4
+    -- On the screen, the points over the energy: the energy moves both, the points' offset only the points.
+    local pips, bar = at(scene.pips), at(scene.bar)
+    click(energy[RIGHT], 2)
+    moved(scene.bar, bar, 20, 0, "energy right: the bar")
+    moved(scene.pips, pips, 20, 0, "energy right: the points it holds")
+    click(combo[UP], 1)
+    moved(scene.bar, bar, 20, 0, "points up: the bar stays")
+    moved(scene.pips, pips, 20, 10, "points up: the points")
+    -- Both under the plate, the points first: the points' move down takes the energy along, sideways it does not.
+    controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Below target nameplate")
+    controlIn(rowIn(page, "Energy bar"), "DropdownButton"):Pick("Below target nameplate")
+    click(combo[DOWN], 1)
+    click(energy[LEFT], 2)
+    pips, bar = at(scene.pips), at(scene.bar)
+    click(combo[DOWN], 1)
+    click(combo[LEFT], 1)
+    moved(scene.pips, pips, -10, -10, "on the plate: the points")
+    moved(scene.bar, bar, 0, -10, "on the plate: the energy goes down with them, not sideways")
+    noErrors("moving the offsets")
 end)
 
 -- Every value of every option of every feature has a picture: the note that names a gap stays empty throughout.

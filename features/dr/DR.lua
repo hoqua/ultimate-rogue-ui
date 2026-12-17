@@ -1,6 +1,8 @@
 -- Diminishing returns of your own control on the current target: what your next Cheap Shot, Kidney Shot, Gouge, Sap
 -- or Blind will do. Counted from your casts alone by a tracker of the shared model, platform.Diminish: the client's
 -- own DR data is off in the open world (C_SpellDiminish.IsSystemSupported() is false) and the combat log is gone.
+-- Mobs have no DR, so the feature shows and counts only in a battleground, unless the player counts mobs too: then
+-- everywhere. WoW Forever has no arena.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret, Diminish = platform.Secret, platform.Diminish
@@ -28,7 +30,7 @@ local DR = platform.Feature("dr", {
         layout = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 260, -110 } },
     },
     options = {
-        { key = "npcs", kind = "toggle", label = "Count on mobs too (they have no DR)" },
+        { key = "npcs", kind = "toggle", label = "Show everywhere and count mobs (they have no DR)" },
         { key = "anchor", kind = "select", label = "Position", values = {
             { value = "screen", label = "On screen" },
             { value = "nameplate", label = "On target nameplate" },
@@ -39,6 +41,13 @@ local DR = platform.Feature("dr", {
 local settings, tracker, row, cells, events, plates, ticker
 
 local function keyOf(unit) return Diminish.Key(unit, settings.npcs) end
+
+-- In a battleground, or anywhere while mobs count too.
+local function live()
+    if settings.npcs then return true end
+    local _, kind = IsInInstance()
+    return kind == "pvp"
+end
 
 local function render()
     local key, now = keyOf("target"), GetTime()
@@ -58,9 +67,16 @@ local function render()
     end
 end
 
--- Every target change and every nameplate change moves the row: plates are reused for other units.
+-- Every target change and every nameplate change moves the row: plates are reused for other units. Every zone change
+-- shows or hides it; hidden on the screen, it takes its mover along.
 local function refresh()
-    if settings.anchor == "nameplate" then ui.anchors.Nameplates.Attach(row, "target", "RIGHT", 4) end
+    if not live() then
+        row:Hide()
+    elseif settings.anchor == "nameplate" then
+        ui.anchors.Nameplates.Attach(row, "target", "RIGHT", 4)
+    else
+        row:Show()
+    end
     render()
 end
 
@@ -73,7 +89,7 @@ local function tick()
 end
 
 local function onCast(_, _, spellID)
-    if Secret.Is(spellID) or not Diminish.Category(spellID) then return end
+    if not live() or Secret.Is(spellID) or not Diminish.Category(spellID) then return end
     local key = keyOf("target")
     if not key then return end
     tracker:Apply(key, spellID, GetTime())
@@ -106,16 +122,15 @@ function DR:OnEnable(db)
     events = platform.Events.Listen({
         UNIT_SPELLCAST_SUCCEEDED = onCast,
         PLAYER_TARGET_CHANGED = refresh,
+        PLAYER_ENTERING_WORLD = refresh,
+        ZONE_CHANGED_NEW_AREA = refresh,
     }, "player")
     plates = ui.anchors.Nameplates.Watch({ added = refresh, removed = refresh })
 end
 
 function DR:OnSettings(db)
     settings = db
-    if db.anchor == "screen" then
-        ui.anchors.Screen(row, db.layout, self.title)
-        row:Show()
-    end
+    if db.anchor == "screen" then ui.anchors.Screen(row, db.layout, self.title) end
     refresh()
 end
 
