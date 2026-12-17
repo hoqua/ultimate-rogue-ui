@@ -51,6 +51,33 @@ local function spellID(name)
     end)
 end
 
+-- Bag items whose name mentions something a rogue uses, with the spell the item casts.
+local WANTED = { "Tea", "Poison", "Stone", "Lockbox", "Box", "Chest", "Flash Powder" }
+
+local function wanted(name)
+    for _, word in ipairs(WANTED) do
+        if name:find(word, 1, true) then return true end
+    end
+end
+
+local function bagItems()
+    local found, seen = {}, {}
+    for bag = 0, 4 do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            local id = info and info.itemID
+            local name = id and not seen[id] and C_Item.GetItemNameByID(id)
+            if name and wanted(name) then
+                seen[id] = true
+                local spellName, spellID = C_Item.GetItemSpell(id)
+                found[#found + 1] = { "bag item " .. name,
+                    "itemID " .. id .. ", spell " .. tostring(spellName) .. " " .. tostring(spellID) }
+            end
+        end
+    end
+    return found
+end
+
 local function checks()
     local plate = firstNameplate()
     local function onPlate(fn)
@@ -90,7 +117,14 @@ function ns.Probe()
     local phase = InCombatLockdown() and "combat" or "rest"
     local lines = {}
     print("|cffffd100RogueUI probe|r (" .. phase .. ")")
-    for _, check in ipairs(checks()) do
+    local all = checks()
+    local ok, items = pcall(bagItems)
+    if ok then
+        for _, item in ipairs(items) do all[#all + 1] = item end
+    else
+        all[#all + 1] = { "bag scan", "error: " .. tostring(items) }
+    end
+    for _, check in ipairs(all) do
         local line = check[1] .. ": " .. check[2]
         lines[#lines + 1] = line
         print("  " .. line)
