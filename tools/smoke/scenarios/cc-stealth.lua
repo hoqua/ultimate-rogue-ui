@@ -1,0 +1,342 @@
+-- Scenarios for features/cc-portrait, the AuraList widget and features/stealth-guard.
+local h = ...
+local wow, scenario, check, throws, noErrors, boot = h.wow, h.scenario, h.check, h.throws, h.noErrors, h.boot
+
+-- cc-portrait ------------------------------------------------------------------------------------------------
+-- The widget whose AuraContainer watches unit with a slot or group on filter.
+local function auraWidget(unit, filter)
+    local found = {}
+    for _, f in ipairs(wow.all()) do
+        if f.objType == "AuraContainer" and f.unit == unit then
+            local s = f.slots.RogueUI or f.groups.RogueUI
+            if s and s.filter == filter then found[#found + 1] = f.parent end
+        end
+    end
+    return found[1], #found
+end
+
+scenario("cc_portrait", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local icon, n = auraWidget("target", "HARMFUL|CROWD_CONTROL")
+    check(icon and n == 1, "one CC icon on the target")
+    check(icon.size == "big" and #icon.buttons == 1, "one big slot")
+    local portrait = TargetFrame.TargetFrameContainer.Portrait
+    check(icon.parent == TargetFrame and icon._points[1][1] == "ALL" and icon._points[1][2] == portrait, "covers the portrait")
+    check(icon.shown and next(icon.container.slots.RogueUI.candidate) == nil, "shown, CC from anyone")
+    check(#wow.printed == 1, "no fallback message when the portrait is there")
+
+    p.SetOption("cc-portrait", "onlyMine", true)
+    check(icon.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet == true, "only my control")
+    p.SetOption("cc-portrait", "onlyMine", false)
+    check(icon.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet == nil, "anyone's control again")
+
+    p.SetOption("cc-portrait", "place", "screen")
+    check(icon.parent == UIParent and icon._points[1][1] == "CENTER" and icon._points[1][5] == 160, "moved to the screen")
+    ns.ui.anchors.SetLocked(false)
+    local overlay
+    for _, child in ipairs(icon.children) do if child.title and child.scripts.OnDragStart then overlay = child end end
+    check(overlay and overlay.shown and overlay.title.text == "Контроль на портрете", "screen overlay with the title")
+    p.SetOption("cc-portrait", "place", "portrait")
+    check(icon.parent == TargetFrame and icon._points[1][2] == portrait and not overlay.shown, "back on the portrait, no overlay")
+    ns.ui.anchors.SetLocked(true)
+
+    p.SetEnabled("cc-portrait", false)
+    check(not icon.shown, "disabled: hidden")
+    p.SetEnabled("cc-portrait", true)
+    local again, count = auraWidget("target", "HARMFUL|CROWD_CONTROL")
+    check(again == icon and count == 1 and icon.shown, "re-enabled: the same icon, shown")
+
+    wow.combat = true
+    p.SetOption("cc-portrait", "onlyMine", true)
+    wow.fire("PLAYER_REGEN_DISABLED")
+    check(icon.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet == nil, "candidate waits for combat to end")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(icon.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet == true, "applied after combat")
+    noErrors("cc-portrait")
+end)
+
+scenario("cc_portrait_no_target_frame", function()
+    TargetFrame = nil
+    local ns = boot(nil)
+    local icon = auraWidget("target", "HARMFUL|CROWD_CONTROL")
+    check(icon.parent == UIParent and icon._points[1][1] == "CENTER", "falls back to the screen")
+    local said = 0
+    for _, line in ipairs(wow.printed) do if line:find("рамки цели нет", 1, true) then said = said + 1 end end
+    check(said == 1, "said once in chat")
+    ns.platform.SetOption("cc-portrait", "onlyMine", true)
+    ns.platform.SetEnabled("cc-portrait", false)
+    ns.platform.SetEnabled("cc-portrait", true)
+    said = 0
+    for _, line in ipairs(wow.printed) do if line:find("рамки цели нет", 1, true) then said = said + 1 end end
+    check(said == 1, "still said only once after settings and re-enable")
+    noErrors("no target frame")
+end)
+
+-- AuraList ---------------------------------------------------------------------------------------------------
+for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
+    scenario("aura_list_" .. theme, function()
+        local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
+        local list = ns.ui.AuraList(UIParent, { max = 6 })
+        check(list.width == 6 * 32 + 5 * 2 and list.height == 32 and #list.buttons == 6, "sized like AuraIcon's row")
+        check(list.buttons[2]._points[1][1] == "TOPLEFT" and list.buttons[2]._points[1][4] == 34, "grows right")
+        for _, b in ipairs(list.buttons) do check(not b.shown, "buttons start hidden") end
+        list:SetAuras({
+            { icon = 136071, duration = 20, expirationTime = wow.now + 12.3, applications = 3 },
+            { icon = 136006, duration = 0, expirationTime = 0, applications = 0 },
+        })
+        local timed, permanent = list.buttons[1], list.buttons[2]
+        check(timed.shown and permanent.shown and not list.buttons[3].shown, "one button per aura")
+        check(timed.icon.texture == 136071 and timed.count.text == 3 and permanent.count.text == "", "icon and stacks")
+        check(timed.bar.max == 20 and timed.bar.shown and not permanent.bar.shown, "bar only for a timed aura")
+        wow.advance(0.2)
+        check(timed.text.text == "13" and permanent.text.text == "", "time left counts on the timed aura only")
+        wow.advance(5)
+        check(timed.text.text == "8" and math.abs(timed.bar.value - 7.1) < 0.11, "counts down")
+        wow.advance(10)
+        check(timed.text.text == "0" and timed.bar.value == 0, "stops at zero")
+        list:SetAuras({ { icon = 1, duration = 120, expirationTime = wow.now + 90, applications = 0 } })
+        wow.advance(0.1)
+        check(timed.text.text == "2m" and not permanent.shown, "minutes past a minute; spare buttons hide")
+        list:SetAuras({})
+        check(list.scripts.OnUpdate == nil, "no auras, no OnUpdate")
+        for _, name in ipairs({ "blizzard", "minimal", "tech" }) do ns.ui.Theme.Set(name) end
+        wow.combat = true
+        ns.ui.Theme.Set("tech")
+        check(#wow.errors == 0, "restyles in combat too: " .. table.concat(wow.errors, "; "))
+        check(throws(ns.ui.AuraList, UIParent, { max = 11 }) and throws(ns.ui.AuraList, UIParent, { grow = "NORTH" }), "bad opts")
+    end)
+end
+
+-- stealth-guard ----------------------------------------------------------------------------------------------
+-- The feature's parts: the container row, the Lua list and the label, all children of one screen frame.
+local function guard()
+    local row = auraWidget("player", "HARMFUL")
+    local g = { row = row, frame = row.parent }
+    for _, child in ipairs(g.frame.children) do
+        if rawget(child, "SetAuras") then g.list = child end
+        if rawget(child, "palette") then g.label = child end
+    end
+    return g
+end
+
+local function shownButtons(list)
+    local n = 0
+    for _, b in ipairs(list.buttons) do if b.shown then n = n + 1 end end
+    return n
+end
+
+local BELL = 566558
+
+-- Sample English tooltips of debuffs a rogue meets, and how each should be sorted.
+local SAMPLES = {
+    { spellId = 770, name = "Faerie Fire", tooltip = "Decreases armor by 175.\nCannot stealth or turn invisible.", kind = "blocks" },
+    { spellId = 99001, name = "Faerie Fire (Feral)", tooltip = "Armor decreased by 505. Cannot stealth or turn invisible.", kind = "blocks" },
+    { spellId = 99002, name = "Revealed", tooltip = "Prevents stealth and invisibility.", kind = "blocks" },
+    { spellId = 9907, name = "Faerie Fire (rank 4)", tooltip = "Броня снижена на 285 ед.", kind = "blocks" },
+    { spellId = 9080, name = "Hamstring", tooltip = "Movement speed reduced by 60%.", kind = nil },
+    { spellId = 11574, name = "Rend", tooltip = "Bleeding for 21 damage every 3 seconds.", kind = "breaks" },
+    { spellId = 11356, name = "Deadly Poison IV", tooltip = "9 Nature damage every 3 sec.", kind = "breaks" },
+    { spellId = 11672, name = "Corruption", tooltip = "Inflicts 40 Shadow damage every 3 sec.", kind = "breaks" },
+    { spellId = 12721, name = "Deep Wound", tooltip = "Bleeding.", kind = "breaks" },
+    { spellId = 99003, name = "Searing Pain", tooltip = "Causes 45 Fire damage over 15 sec.", kind = "breaks" },
+    { spellId = 99004, name = "Fire Nova Totem", tooltip = "Takes 5 Fire damage per second.", kind = "breaks" },
+    { spellId = 11708, name = "Curse of Weakness", tooltip = "Melee attack power reduced by 21.", kind = nil },
+    { spellId = 3409, name = "Crippling Poison", tooltip = "Movement slowed by 70%.", kind = nil },
+    { spellId = 6788, name = "Weakened Soul", tooltip = "Cannot be affected by Power Word: Shield.", kind = nil },
+    { spellId = 1715, name = "Dazed", tooltip = "Movement speed reduced by 50%.", kind = nil },
+    { spellId = 15007, name = "Resurrection Sickness", tooltip = "Attributes and damage dealt reduced by 75%.", kind = nil },
+}
+
+local function sample(name)
+    for _, s in ipairs(SAMPLES) do if s.name == name then return s end end
+end
+
+local function debuff(name, seconds, extra)
+    local s = assert(sample(name), name)
+    local aura = { spellId = s.spellId, name = s.name, tooltip = s.tooltip, icon = 100000 + s.spellId,
+        duration = seconds or 0, expirationTime = seconds and wow.now + seconds or 0 }
+    for k, v in pairs(extra or {}) do aura[k] = v end
+    return wow.addAura("player", aura)
+end
+
+scenario("stealth_guard_lifecycle", function()
+    local ns = boot(nil)
+    local g = guard()
+    check(g.frame.parent == UIParent and g.frame._points[1][1] == "CENTER" and g.frame._points[1][5] == -235, "on the screen")
+    check(g.row.max == 6 and g.row.container.groups.RogueUI.candidate.maxDuration == 300, "row of 6, no permanent debuffs")
+    check(g.list and g.label and g.label.size == "big", "list and big label")
+    check(not g.label.shown and g.list.shown and not g.row.shown, "nothing on the player: no label, Lua list out of combat")
+    check(wow.liveTickers("stealth-guard") == 0 and #wow.sounds == 0, "no ticker, no sound")
+    check(g.frame.width == g.row.width and g.frame.height == g.row.height, "frame is the row's size")
+    noErrors("lifecycle")
+end)
+
+scenario("stealth_guard_classify", function()
+    boot(nil)
+    local g = guard()
+    for _, s in ipairs(SAMPLES) do
+        wow.auras.player = {}
+        debuff(s.name, 10)
+        wow.fire("UNIT_AURA", "player")
+        if s.kind then
+            check(g.label.shown, s.name .. ": label shown")
+            check(g.label.tone == (s.kind == "blocks" and "bad" or "warn"), s.name .. ": tone for " .. s.kind .. ", got " .. g.label.tone)
+            check(g.label.text.text == "Стелс через 10 с", s.name .. ": countdown, got " .. tostring(g.label.text.text))
+            check(shownButtons(g.list) == 1, s.name .. ": one icon")
+        else
+            check(not g.label.shown and shownButtons(g.list) == 0, s.name .. ": ignored")
+        end
+    end
+    -- Mixed: only the two problems show; something blocks, so the tone is bad; stealth waits for the last of them.
+    wow.auras.player = {}
+    debuff("Hamstring", 20)
+    debuff("Rend", 9)
+    debuff("Faerie Fire", 40)
+    debuff("Crippling Poison", 12)
+    wow.fire("UNIT_AURA", "player")
+    check(shownButtons(g.list) == 2 and g.list.buttons[1].icon.texture == 111574, "only the problems, in aura order")
+    check(g.label.tone == "bad" and g.label.text.text == "Стелс через 40 с", "blocked for 40 s")
+    noErrors("classify")
+end)
+
+scenario("stealth_guard_countdown_and_sound", function()
+    boot(nil)
+    local g = guard()
+    local rend = debuff("Rend", 12.3)
+    wow.fire("UNIT_AURA", "player")
+    check(g.label.text.text == "Стелс через 13 с" and g.label.tone == "warn", "warn countdown")
+    check(wow.liveTickers("stealth-guard") == 1, "one ticker while a problem exists")
+    wow.advance(5)
+    check(g.label.text.text == "Стелс через 8 с", "ticks down: " .. g.label.text.text)
+    local ff = debuff("Faerie Fire", 30)
+    wow.fire("UNIT_AURA", "player")
+    check(g.label.text.text == "Стелс через 30 с" and g.label.tone == "bad" and wow.liveTickers("stealth-guard") == 1, "blocked; still one ticker")
+    wow.removeAura("player", ff)
+    wow.fire("UNIT_AURA", "player")
+    check(g.label.text.text == "Стелс через 8 с" and g.label.tone == "warn" and #wow.sounds == 0, "back to the bleed, no sound yet")
+    wow.removeAura("player", rend)
+    wow.fire("UNIT_AURA", "player")
+    check(not g.label.shown and wow.liveTickers("stealth-guard") == 0, "clear: label hidden, ticker stopped")
+    check(#wow.sounds == 1 and wow.sounds[1].file == BELL, "the sound plays once")
+    wow.fire("UNIT_AURA", "player")
+    check(#wow.sounds == 1, "no repeat while still clear")
+
+    local ff2 = debuff("Faerie Fire", nil)
+    wow.fire("UNIT_AURA", "player")
+    check(g.label.text.text == "Стелс недоступен" and g.label.tone == "bad", "permanent blocker")
+    wow.removeAura("player", ff2)
+    debuff("Rend", nil)
+    wow.fire("UNIT_AURA", "player")
+    check(g.label.text.text == "Урон собьёт стелс" and g.label.tone == "warn", "permanent breaker")
+    wow.auras.player = {}
+    debuff("Corruption", 150)
+    wow.fire("UNIT_AURA", "player")
+    check(g.label.text.text == "Стелс через 3 мин", "minutes: " .. g.label.text.text)
+    noErrors("countdown")
+end)
+
+scenario("stealth_guard_combat", function()
+    boot(nil)
+    local g = guard()
+    local rend = debuff("Rend", 20)
+    wow.fire("UNIT_AURA", "player")
+    check(g.label.shown, "problem shown out of combat")
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    check(not g.label.shown and g.row.shown and not g.list.shown, "in combat: container row, no label, no list")
+    check(wow.liveTickers("stealth-guard") == 0, "ticker stopped in combat")
+    local reads = wow.auraReads
+    wow.fire("UNIT_AURA", "player")
+    wow.advance(1)
+    check(wow.auraReads == reads, "nothing read in combat")
+    check(g.row.shown and not g.list.shown and not g.label.shown, "an aura change in combat keeps the container row")
+    wow.removeAura("player", rend)
+    wow.fire("UNIT_AURA", "player")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(not g.label.shown and #wow.sounds == 0, "fell off in combat: no sound after it")
+    check(g.list.shown and not g.row.shown, "out of combat: Lua list again")
+    debuff("Deadly Poison IV", 12)
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    wow.advance(2)
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(g.label.shown and g.label.text.text == "Стелс через 10 с", "still on after combat: label back, got " .. tostring(g.label.shown) .. " " .. tostring(g.label.text.text))
+    noErrors("combat")
+end)
+
+scenario("stealth_guard_restricted", function()
+    boot(nil)
+    local g = guard()
+    debuff("Faerie Fire", 40)
+    wow.fire("UNIT_AURA", "player")
+    check(g.label.shown, "shown before the match")
+    wow.restricted = true
+    wow.fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 1)
+    wow.advance(0.1)
+    check(not g.label.shown and g.row.shown and wow.liveTickers("stealth-guard") == 0, "PvP match out of combat: blind")
+    local reads = wow.auraReads
+    wow.fire("UNIT_AURA", "player")
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(wow.auraReads == reads, "nothing read while auras are secret")
+    wow.restricted = false
+    wow.fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0)
+    check(not g.label.shown, "the read waits for the event to finish")
+    wow.advance(0.1)
+    check(g.label.shown and g.label.tone == "bad", "match over: read again")
+
+    wow.auras.player = {}
+    debuff("Hamstring", 10, { alwaysSecret = true })
+    debuff("Rend", 10)
+    wow.fire("UNIT_AURA", "player")
+    check(shownButtons(g.list) == 1 and g.label.tone == "warn", "an always-secret debuff is skipped unread")
+    noErrors("restricted")
+end)
+
+scenario("stealth_guard_settings", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local g = guard()
+    local rend = debuff("Rend", 20)
+    wow.fire("UNIT_AURA", "player")
+    p.SetOption("stealth-guard", "onlyProblems", false)
+    check(g.row.shown and not g.list.shown and g.label.shown, "all debuffs: container row out of combat too")
+    p.SetOption("stealth-guard", "label", false)
+    check(not g.label.shown and wow.liveTickers("stealth-guard") == 0, "no label, no ticker")
+    p.SetOption("stealth-guard", "label", true)
+    check(g.label.shown and wow.liveTickers("stealth-guard") == 1, "label back")
+    p.SetOption("stealth-guard", "sound", false)
+    wow.removeAura("player", rend)
+    wow.fire("UNIT_AURA", "player")
+    check(#wow.sounds == 0, "sound off")
+    p.SetOption("stealth-guard", "sound", "alarm3")
+
+    debuff("Rend", 20)
+    wow.fire("UNIT_AURA", "player")
+    wow.fire("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    p.SetEnabled("stealth-guard", false)
+    check(not g.frame.shown and wow.liveTickers("stealth-guard") == 0, "disabled: hidden, ticker stopped")
+    local reads = wow.auraReads
+    wow.fire("UNIT_AURA", "player")
+    wow.advance(0.5)
+    check(wow.auraReads == reads, "disabled: no reads, even from a deferred refresh")
+    p.SetEnabled("stealth-guard", true)
+    local _, rows = auraWidget("player", "HARMFUL")
+    check(rows == 1 and guard().frame == g.frame and g.frame.shown, "re-enabled: same widgets, shown")
+    check(g.label.shown and wow.auraReads > reads, "re-enabled: read at once")
+    p.SetEnabled("stealth-guard", true)
+    check(rows == select(2, auraWidget("player", "HARMFUL")), "enable twice is a no-op")
+
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    reads = wow.auraReads
+    p.SetOption("stealth-guard", "onlyProblems", true)
+    check(wow.auraReads == reads and g.row.shown, "settings in combat wait")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(g.list.shown and not g.row.shown and shownButtons(g.list) == 1, "applied after combat")
+    noErrors("settings")
+end)
