@@ -318,22 +318,23 @@ local TIMERS = {
     { key = "bladeFlurry", spells = data.spells.bladeFlurry, time = "8", fill = 0.55 },
 }
 
-pictures.trackers = { scale = 0.75 }
+local MARK_GAP, MAX_MARK = 28, 112
+pictures.trackers = { scale = 1.15 }
 
 function pictures.trackers.build(scene)
     local world = scene.world
-    caption(scene, "Under your character and its energy bar", -10)
+    world:ClearAllPoints()
+    world:SetPoint("TOP")
     scene.you = newCharacter(world)
-    scene.you:SetPoint("CENTER", world, "TOPLEFT", 260, -90)
+    scene.you:SetPoint("TOP", 0, -32)
     scene.energy = ui.Bar(world, { kind = "energy" })
     scene.energy:SetSize(180, 16)
-    scene.energy:SetPoint("CENTER", scene.you, "CENTER", 0, -88)
+    scene.energy:SetPoint("TOP", scene.you, "BOTTOM", 0, -32)
     scene.energy:SetRange(0, 100)
     scene.energy:SetValue(65)
     scene.energy:SetAlpha(CONTEXT)
     scene.rows = CreateFrame("Frame", nil, world)
     scene.rows:SetSize(210, (2 + #TIMERS) * ROW)
-    scene.rows:SetPoint("TOP", scene.you, "CENTER", 0, -128)
     local sap = spellIcon(data.spells.sap)
     local function sapRow(name, time, fill)
         return ui.TimerRowSample(scene.rows, { kind = "sap", icon = sap, name = name, time = time, fill = fill })
@@ -349,26 +350,23 @@ function pictures.trackers.build(scene)
             name = scene:Label(timer.key), time = timer.time, fill = timer.fill })
     end
     scene.mark = icon(world, spellIcon(data.spells.deathMark), 56)
-    scene.mark:SetPoint("CENTER", scene.you, "CENTER", -168, -160)
+    scene.mark:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -MARK_GAP, 0)
     scene.markCaption = text(scene, "GameFontNormalSmall", "Death Mark")
     scene.markCaption:SetPoint("TOP", scene.mark, "BOTTOM", 0, -4)
-    scene.note = caption(scene, "", 0)
-    scene.note:ClearAllPoints()
-    scene.note:SetPoint("BOTTOMLEFT", 10, 44)
-end
-
--- What a timer's own sound rings, for the notes: its own preset, or the timer list's while it follows the list.
-local function timerSoundText(own)
-    local heard = soundLabel(ui.TimerList("timers"):SoundOf(own))
-    local said = heard and "rings " .. heard or "rings nothing"
-    if own == nil then said = said .. ", the sound of all timers" end
-    return said
+    scene.note = text(scene, "GameFontNormalSmall", "")
+    scene.note:SetPoint("BOTTOM", 0, 42)
 end
 
 -- The rows stack in the timer list's order, each where it shows: Sap's while Sap is on, the client's exact row for
 -- the Sap on your target with exactTarget, then each tracker on while the trackers are on.
 function pictures.trackers.draw(scene, read)
-    scene.rows:SetScale(ui.TimerList("timers"):RowHeight() / ROW_HEIGHT)
+    -- Zoom out together at large row heights so the biggest Death Mark still fits to the left.
+    local scale = ui.TimerList("timers"):RowHeight() / ROW_HEIGHT
+    local left = scene.rows:GetWidth() * scale / 2 + MARK_GAP + MAX_MARK
+    scene.world:SetScale(math.min(pictures.trackers.scale, (scene.width / 2 - 16) / left))
+    scene.rows:SetScale(scale)
+    scene.rows:ClearAllPoints()
+    scene.rows:SetPoint("TOP", scene.energy, "BOTTOM", 0, -22 / scale)
     local sapOn, trackersOn = read("enabled", "sap") == true, read("enabled") == true
     local exact = read("exactTarget", "sap") == true
     local color = read("color", "sap")
@@ -398,10 +396,8 @@ function pictures.trackers.draw(scene, read)
     scene.mark:SetSize(size, size)
     scene.markCaption:SetShown(scene.mark:IsShown())
     scene.note:SetShown(sapOn)
-    scene.note:SetText((exact and "Sap: the first row times a Sap on another enemy from your cast. The Sap on your target"
-        .. " or focus shows the client's exact time, named Sap."
-        or "Sap: each row times a Sap from your cast, named after its target, the one on your target too.")
-        .. " A Sap that fades " .. timerSoundText(read("sound", "sap")) .. ".")
+    scene.note:SetText(exact and "Sap shows exact time on your target and focus."
+        or "Sap timers estimate duration from your casts.")
 end
 
 -- Sap Helper: one enemy for each decision. Leave room above every name for the largest combat icon.
@@ -504,38 +500,33 @@ pictures["cc-portrait"].draw = function(scene, read)
     scene.whose:SetText(read("onlyMine") and "Shows only your own crowd control." or "Shows crowd control from anyone.")
 end
 
--- Diminishing Returns: a cell per kind of control, under the target frame or beside the target's nameplate.
+-- Only used categories appear. Match the live row's icons, labels and column spacing.
 local DR_PLACES = { screen = true, nameplate = true }
-local CELL, LABEL_HEIGHT = 22, 14
+local CELL, LABEL_HEIGHT, COLUMN = 22, 14, 40
 local CELLS = {
-    { spells = data.spells.cheapShot, text = "50%", tone = "good" },
-    { spells = data.spells.kidneyShot, text = "25%", tone = "warn" },
-    { spells = data.spells.gouge, text = "immune", tone = "bad" },
-    { spells = data.spells.blind },
+    { spells = data.drCategories.stun, text = "50%", tone = "good" },
+    { spells = data.drCategories.kidneyShot, text = "25%", tone = "warn" },
+    { spells = data.drCategories.incapacitate, text = "immune", tone = "bad" },
 }
 
-pictures.dr = { scale = 0.8 }
+pictures.dr = { scale = 1.4 }
 
 function pictures.dr.build(scene)
     local world = scene.world
-    caption(scene, "Target frame and nameplate", -10)
     scene.target = newTargetFrame(world, "Enemy Rogue")
-    scene.target:SetPoint("TOP", 0, -30)
+    scene.target:SetPoint("TOP", 0, -42)
     scene.plate = newPlate(world, "Enemy Rogue", ENEMY, true)
-    scene.plate:SetPoint("TOP", -60, -300)
+    scene.plate:SetPoint("TOP", -62, -250)
     scene.cells = CreateFrame("Frame", nil, world)
-    scene.cells:SetSize(#CELLS * (CELL + 4) - 4, CELL + LABEL_HEIGHT)
+    scene.cells:SetSize(#CELLS * COLUMN, CELL + LABEL_HEIGHT)
     for i, spec in ipairs(CELLS) do
         local cell = icon(scene.cells, spellIcon(spec.spells), CELL)
-        cell:SetPoint("TOPLEFT", (i - 1) * (CELL + 4), 0)
-        if spec.text then
-            local label = ui.Label(scene.cells, {})
-            label:SetPoint("CENTER", cell, "BOTTOM", 0, -LABEL_HEIGHT / 2)
-            label:SetText(spec.text)
-            label:SetTone(spec.tone)
-        end
+        cell:SetPoint("TOP", scene.cells, "TOPLEFT", (i - 0.5) * COLUMN, 0)
+        local label = ui.Label(scene.cells, {})
+        label:SetPoint("CENTER", cell, "BOTTOM", 0, -LABEL_HEIGHT / 2)
+        label:SetText(spec.text)
+        label:SetTone(spec.tone)
     end
-    scene.who = caption(scene, "", -372)
 end
 
 function pictures.dr.draw(scene, read)
@@ -543,14 +534,12 @@ function pictures.dr.draw(scene, read)
     scene.cells:ClearAllPoints()
     if scene:Pick("anchor", DR_PLACES, anchor) then
         if anchor == "screen" then
-            scene.cells:SetPoint("TOPLEFT", scene.target, "BOTTOMLEFT", 20, -6)
+            scene.cells:SetPoint("TOP", scene.target, "BOTTOM", 0, -6)
         else
-            scene.cells:SetPoint("LEFT", scene.plate, "RIGHT", 4, 0)
+            scene.cells:SetPoint("BOTTOMLEFT", scene.plate, "BOTTOMRIGHT", 4, 0)
         end
     end
     scene.cells:SetShown(DR_PLACES[anchor] == true)
-    scene.who:SetText(read("npcs") and "Counts on mobs too, though mobs have no diminishing returns."
-        or "Counts on players only: mobs have no diminishing returns.")
 end
 
 -- Stealth Blockers: the debuffs on you right of the timer list's top, with the text over them.
@@ -599,7 +588,7 @@ function pictures.weapons.build(scene)
     scene.you:SetPoint("CENTER", world, "TOP", -150, -90)
     scene.energy = ui.Bar(world, { kind = "energy" })
     scene.energy:SetSize(180, 16)
-    scene.energy:SetPoint("CENTER", scene.you, "CENTER", 0, -88)
+    scene.energy:SetPoint("TOP", scene.you, "BOTTOM", 0, -32)
     scene.energy:SetRange(0, 100)
     scene.energy:SetValue(65)
     scene.energy:SetAlpha(CONTEXT)

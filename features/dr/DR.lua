@@ -1,8 +1,7 @@
 -- Diminishing returns of your own control on the current target: what your next Cheap Shot, Kidney Shot, Gouge, Sap
 -- or Blind will do. Counted from your casts alone by a tracker of the shared model, platform.Diminish: the client's
 -- own DR data is off in the open world (C_SpellDiminish.IsSystemSupported() is false) and the combat log is gone.
--- Mobs have no DR, so the feature shows and counts only in a battleground, unless the player counts mobs too: then
--- everywhere. WoW Forever has no arena.
+-- Only battlegrounds, and only player targets.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret, Diminish = platform.Secret, platform.Diminish
@@ -21,17 +20,13 @@ local ICON, LABEL_HEIGHT, COLUMN = 22, 14, 40
 local DR = platform.Feature("dr", {
     title = "Diminishing Returns",
     icon = { spell = data.spells.cheapShot[1] },
-    description = "On players, the same kind of control lasts half as long the second time, a quarter the third, and"
-        .. " then not at all until 18 seconds pass. This shows what your next Cheap Shot, Kidney Shot, Gouge, Sap or"
-        .. " Blind will do on your target, counted from your own casts, so you do not waste a stun on an immune player.",
+    description = "In battlegrounds, this estimate counts only your casts and misses teammates' stuns.",
     defaults = {
         enabled = true,
-        npcs = false,
         anchor = "screen",
         layout = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 260, -110 } },
     },
     options = {
-        { key = "npcs", kind = "toggle", label = "Show everywhere and count mobs (they have no DR)" },
         { key = "anchor", kind = "select", label = "Position", values = {
             { value = "screen", label = "On screen" },
             { value = "nameplate", label = "On target nameplate" },
@@ -41,17 +36,13 @@ local DR = platform.Feature("dr", {
 
 local settings, tracker, row, cells, events, plates, ticker
 
-local function keyOf(unit) return Diminish.Key(unit, settings.npcs) end
-
--- In a battleground, or anywhere while mobs count too.
 local function live()
-    if settings.npcs then return true end
     local _, kind = IsInInstance()
     return kind == "pvp"
 end
 
 local function render()
-    local key, now = keyOf("target"), GetTime()
+    local key, now = Diminish.Key("target"), GetTime()
     local x = 0
     for _, category in ipairs(CATEGORIES) do
         local cell = cells[category]
@@ -91,7 +82,7 @@ end
 
 local function onCast(_, _, spellID)
     if not live() or Secret.Is(spellID) or not Diminish.Category(spellID) then return end
-    local key = keyOf("target")
+    local key = Diminish.Key("target")
     if not key then return end
     tracker:Apply(key, spellID, GetTime())
     ticker = ticker or C_Timer.NewTicker(TICK, tick)

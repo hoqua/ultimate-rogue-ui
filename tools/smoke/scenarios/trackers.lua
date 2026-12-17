@@ -1045,11 +1045,13 @@ local function retarget(unit)
     wow.units.target = unit
     wow.fire("PLAYER_TARGET_CHANGED")
 end
--- DR shows only in a battleground, unless mobs count too: the scenarios below that count start in one.
+-- DR shows only in a battleground: the scenarios below that count start in one.
 local function bootInBattleground()
     wow.instanceType = "pvp"
     return boot(nil)
 end
+
+local PLAYER = { guid = "Player-1-00000001", name = "Враг", player = true }
 
 scenario("dr_levels", function()
     bootInBattleground()
@@ -1087,31 +1089,29 @@ scenario("dr_levels", function()
 end)
 
 scenario("dr_npcs_and_targets", function()
-    local ns = bootInBattleground()
+    bootInBattleground()
     local incap, blind = cellFor(6770), cellFor(2094)
     retarget({ guid = "Creature-0-1-2-3-4-5", name = "Волк" })
     cast(1776)
-    check(not incap.shown and wow.liveTimers("dr") == 0, "mobs are not counted by default")
-    ns.platform.SetOption("dr", "npcs", true)
+    check(not incap.shown and wow.liveTimers("dr") == 0, "mobs are never counted")
+    retarget(PLAYER)
     cast(1776)
-    check(incap.shown and said(incap) == "50%", "counted on mobs when asked")
+    check(incap.shown and said(incap) == "50%", "Gouge on the first player")
     retarget({ guid = "Player-1-00000002", name = "Другой", player = true })
     check(not incap.shown, "another target, its own state")
     cast(2094)
     check(blind.shown and said(blind) == "50%", "Blind on the player")
-    retarget({ guid = "Creature-0-1-2-3-4-5", name = "Волк" })
-    check(incap.shown and not blind.shown, "back to the mob: its state")
+    retarget(PLAYER)
+    check(incap.shown and not blind.shown, "back to the first player: its state")
     cast(6770)
     check(said(incap) == "25%", "Sap after Gouge: one category")
-    ns.platform.SetOption("dr", "npcs", false)
-    check(not incap.shown, "mobs hidden again")
     retarget(nil)
     check(not blind.shown and not incap.shown, "no target, nothing shown")
     noErrors("switching targets")
 end)
 
 scenario("dr_secret", function()
-    local ns = bootInBattleground()
+    bootInBattleground()
     local stun, kidney = cellFor(1833), cellFor(408)
     retarget({ guid = wow.secret("guid"), name = "Враг", realm = "Forever", player = true })
     cast(1833)
@@ -1126,7 +1126,6 @@ scenario("dr_secret", function()
     retarget({ guid = "Player-1-00000003", player = wow.secret("isPlayer") })
     cast(408)
     check(not kidney.shown, "a secret player flag: not counted")
-    ns.platform.SetOption("dr", "npcs", true)
     retarget({ guid = wow.secret("guid 5"), name = "Волк" })
     cast(1776)
     check(not cellFor(6770).shown, "a mob's name is not unique: never a key")
@@ -1200,7 +1199,6 @@ end)
 
 -- Mobs have no DR, so in the open world the row is clutter: it shows, counts and offers its mover only in a
 -- battleground, and follows every zone change, a loading screen's PLAYER_ENTERING_WORLD and ZONE_CHANGED_NEW_AREA.
-local PLAYER = { guid = "Player-1-00000001", name = "Враг", player = true }
 local function moverOf(row) return h.overlayOf(row) end
 
 scenario("dr_battlegrounds_only", function()
@@ -1269,39 +1267,15 @@ scenario("dr_nameplate_battlegrounds_only", function()
     noErrors("on a plate in and out of battlegrounds")
 end)
 
--- "Show everywhere and count mobs": with mobs counted the row has a use outside battlegrounds, so it shows everywhere.
-scenario("dr_count_mobs_shows_everywhere", function()
-    local ns = boot(nil)
-    local p = ns.platform
-    local stun, incap = cellFor(1833), cellFor(6770)
-    local row = stun.parent
-    ns.ui.anchors.SetLocked(false)
-    local mover = moverOf(row)
-    local label
-    for _, feature in ipairs(p.Features()) do
-        for _, option in ipairs(feature.id == "dr" and feature.options or {}) do
-            if option.key == "npcs" then label = option.label end
-        end
-    end
-    check(label and label:find("everywhere", 1, true) and label:find("mobs", 1, true), "the label says both: " .. tostring(label))
-    check(not row.shown, "open world, mobs not counted: hidden")
-    p.SetOption("dr", "npcs", true)
-    check(row.shown and mover:IsVisible(), "mobs counted: shown in the open world, with its mover")
-    retarget({ guid = "Creature-0-1-2-3-4-5", name = "Волк" })
-    cast(1776)
-    check(incap.shown and said(incap) == "50%", "a mob counted")
+scenario("dr_removes_saved_mob_setting", function()
+    local ns = boot({ version = 5, features = { dr = { npcs = true, anchor = "nameplate" } } })
+    local db = RogueUIDB.features.dr
+    check(db.npcs == nil and db.anchor == "nameplate", "drop the old switch and keep the position")
+    ns.platform.SetOption("dr", "anchor", "screen")
     retarget(PLAYER)
     cast(1833)
-    check(stun.shown, "a player counted too")
-    wow.instanceType = "party"
-    wow.fire("PLAYER_ENTERING_WORLD", false, false)
-    check(row.shown, "in a dungeon too")
-    p.SetOption("dr", "npcs", false)
-    check(not row.shown and not mover:IsVisible(), "mobs not counted again: hidden outside battlegrounds")
-    wow.instanceType = "pvp"
-    wow.fire("ZONE_CHANGED_NEW_AREA")
-    check(row.shown and stun.shown, "in a battleground it shows without the option")
-    noErrors("counting mobs")
+    check(not cellFor(1833).parent.shown and wow.liveTimers("dr") == 0, "old opt-in cannot show or count outside PvP")
+    noErrors("migrating DR")
 end)
 
 -- The client refreshes the target's container on UNIT_AURA only: a new target, or none, shows only because RogueUI
