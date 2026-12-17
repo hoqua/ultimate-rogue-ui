@@ -459,6 +459,7 @@ scenario("settings_preview_follows_options", function()
         local gap = bottom(above) - top(item)
         check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
     end
+    check(#page.rows.children == 10 and textIn(page, "Height") and textIn(page, "Size"), "ten rows with labelled sliders")
     check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
     check(not scene.plate.shown and not scene.enemy.shown, "no target clutter for screen resources")
     under(scene.health, scene.bar, "health closes the stack")

@@ -219,8 +219,10 @@ pictures.resources = { scale = 1 }
 function pictures.resources.build(scene)
     local world = scene.world
     scene.you = CreateFrame("PlayerModel", nil, world)
+    scene.you:SetSize(260, 290)
     scene.you:SetUnit("player")
     scene.enemy = CreateFrame("PlayerModel", nil, world)
+    scene.enemy:SetSize(220, 218)
     scene.enemy:SetCreature(VAN_CLEEF)
     for _, actor in ipairs({ scene.you, scene.enemy }) do
         actor:SetPortraitZoom(0)
@@ -272,7 +274,13 @@ function pictures.resources.draw(scene, read)
     -- at a readable size when wide bars force the game pixels to scale down.
     local columns = 1 + (target and 1 or 0) + (apart and 1 or 0)
     local slot = scene.width / columns
-    local scale = math.min(1, slot / (width + 5 * pips.side + 48))
+    local shift = math.abs(e.x) + math.abs(c.x)
+    local scale = math.min(1, slot / (width + 5 * pips.side + 48 + 2 * shift))
+    -- Large vertical nudges can move two attached rows in the same direction. Leave their combined travel
+    -- clear of the bottom margin and, above the name, leave space for the point effects.
+    local down = math.max(0, -e.y) + math.max(0, -c.y)
+    if down > 0 then scale = math.min(scale, 140 / (130 + down)) end
+    if combo == "top" then scale = math.min(scale, 110 / (20 + 2.5 * pips.side + math.max(0, c.y))) end
     local world = scene.world
     world:SetScale(scale)
     world:SetSize(scene.width / scale, scene.height / scale)
@@ -301,7 +309,8 @@ function pictures.resources.draw(scene, read)
         group[1] = pips
     elseif apart then
         pips:ClearAllPoints()
-        pips:SetPoint("TOP", scene.you, "BOTTOM", c.x - step, c.y - 12)
+        local distance = math.max(168, width + 16)
+        pips:SetPoint("TOP", scene.you, "BOTTOM", c.x - distance, c.y - 12)
     elseif combo == "top" then
         pips:ClearAllPoints()
         pips:SetPoint("BOTTOM", scene.plate, "TOP", c.x, c.y + 20)

@@ -142,12 +142,20 @@ end
 
 -- A slider from low to high by step, captioned label, or with no caption and label as its tooltip when beside. It shows
 -- what read() returns; a move to another step goes to write(value). Returns a function that shows the saved value again.
-local function slider(row, label, low, high, step, read, write, beside)
+local function slider(row, label, low, high, step, read, write, beside, shortLabel)
     caption(row, not beside and label or nil)
     local decimals = #(tostring(step):match("%.(%d+)$") or "")
     local control = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
-    control:SetSize(150, 20)
-    control:SetPoint("LEFT", CONTROL_X, 0)
+    -- In a shared row, a short caption distinguishes a size slider from the neighbouring toggle.
+    local inset = 0
+    if beside and shortLabel then
+        local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        name:SetPoint("LEFT", CONTROL_X, 0)
+        name:SetText(shortLabel)
+        inset = 42
+    end
+    control:SetSize(150 - inset, 20)
+    control:SetPoint("LEFT", CONTROL_X + inset, 0)
     control:Init(read(), low, high, (high - low) / step, {
         [MinimalSliderWithSteppersMixin.Label.Right] = function(value) return ("%." .. decimals .. "f"):format(value) end,
     })
@@ -185,7 +193,7 @@ function build.range(row, feature, option)
     return slider(row, option.label, option.min, option.max, option.step,
         function() return feature.db[option.key] end,
         function(value) platform.SetOption(feature.id, option.key, value) end,
-        option.beside ~= nil)
+        option.beside ~= nil, option.shortLabel)
 end
 
 -- values entries are { value = ..., label = "..." } as docs/ARCHITECTURE.md says; a bare string or number is its own label.
@@ -347,7 +355,8 @@ function build.offset(row, feature, option)
         end)
         button:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(NUDGE_HINT, 1, 1, 1)
+            GameTooltip:SetText(option.beside and option.label or NUDGE_HINT, 1, 1, 1)
+            if option.beside then GameTooltip:AddLine(NUDGE_HINT, 1, 1, 1) end
             GameTooltip:Show()
         end)
         button:SetScript("OnLeave", function() GameTooltip:Hide() end)

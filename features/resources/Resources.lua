@@ -61,14 +61,14 @@ local Resources = platform.Feature("resources", {
             { value = "hidden", label = "Hidden" },
         } },
         { key = "healthText", kind = "toggle", label = "Show health value" },
-        { key = "healthHeight", kind = "range", label = "Health bar height", min = 8, max = 40, step = 1, beside = "healthText" },
+        { key = "healthHeight", kind = "range", label = "Health bar height", min = 8, max = 40, step = 1, beside = "healthText", shortLabel = "Height" },
         { key = "energy", kind = "select", label = "Energy bar", values = {
             { value = "screen", label = "On screen" },
             { value = "plate", label = "Below target nameplate" },
             { value = "hidden", label = "Hidden" },
         } },
         { key = "text", kind = "toggle", label = "Show energy value" },
-        { key = "height", kind = "range", label = "Energy bar height", min = 6, max = 40, step = 1, beside = "text" },
+        { key = "height", kind = "range", label = "Energy bar height", min = 6, max = 40, step = 1, beside = "text", shortLabel = "Height" },
         { key = "costMarks", kind = "toggle", label = "Energy cost marks" },
         { key = "energyOffset", kind = "offset", label = "Energy bar offset", min = -100, max = 100, beside = "costMarks" },
         { key = "combo", kind = "select", label = "Combo points", values = {
@@ -80,7 +80,7 @@ local Resources = platform.Feature("resources", {
             { value = "hidden", label = "Hidden" },
         } },
         { key = "comboFullGlow", kind = "toggle", label = "Glow at full combo points" },
-        { key = "comboSize", kind = "range", label = "Combo point size", min = 8, max = 32, step = 1, beside = "comboFullGlow" },
+        { key = "comboSize", kind = "range", label = "Combo point size", min = 8, max = 32, step = 1, beside = "comboFullGlow", shortLabel = "Size" },
         { key = "comboOffset", kind = "offset", label = "Combo points offset", min = -100, max = 100 },
         { key = "comboEffect", kind = "select", label = "Combo animation", values = {
             { value = "theme", label = "Theme's own" },
@@ -129,7 +129,8 @@ end
 -- Stack from the top down. Measure from the unshifted top so moving the points expands the mover without
 -- moving the bars, even for layouts saved by a corner. Sizes come from options, never from a secret plate.
 local function arrange(holder, db, point, offset, hasHealth, hasEnergy, held)
-    local width, height, top, bottom = db.width, 0, nil, nil
+    local width, height = db.width, 0
+    local top, bottom
     local pipShift = comboOffset
     if held and not hasHealth and not hasEnergy then
         offset, pipShift = comboOffset, NO_OFFSET
@@ -214,7 +215,8 @@ function Resources:OnSettings(db)
     pips:SetEffect(db.comboEffect)
     pips:SetFullGlow(db.comboFullGlow)
     local held = where == "energy"
-    if held or where == "hidden" then hide(pips) end
+    if held then ui.anchors.Unpin(pips) end
+    if where == "hidden" then hide(pips) end
     local energyHere = db.energy == "screen"
     local nudge = arrange(screen, db, db.layout.point[1], energyHere and db.energyOffset or NO_OFFSET,
         db.health == "screen", energyHere, held and not onPlate)

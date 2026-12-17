@@ -114,7 +114,7 @@ for _, only in ipairs({ "health", "energy", "combo", "none" }) do
         local holder, bar, pips = resourcesWidgets()
         local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
         ns.ui.anchors.SetLocked(false)
-        for key, frame in pairs({ health = health, energy = bar, combo = pips }) do
+        for _, key in ipairs({ "health", "energy", "combo" }) do
             if only ~= key then ns.platform.SetOption("resources", key, "hidden") end
         end
         check(health:IsVisible() == (only == "health") and bar:IsVisible() == (only == "energy")
