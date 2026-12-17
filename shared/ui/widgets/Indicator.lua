@@ -1,7 +1,7 @@
 -- Indicator: an icon shown or hidden by a boolean that may be secret. The client applies it through
 -- SetAlphaFromBoolean, so Lua never tests a secret value. A crossed indicator wears a slash over its icon, corner to
 -- corner, the sign for "not possible". Icon is the same themed icon with ordinary Show/Hide, for states that are
--- never secret and for badges.
+-- never secret.
 -- Parts for skins: icon, border, slash and slashEdge, two lines in the frame cross above the border: the slash, and an
 -- edge under it that sets it off a busy icon. Values for skins: slashWidth, the slash's thickness as a share of the
 -- indicator's side; the edge is 2 pixels thicker.
@@ -36,7 +36,7 @@ local function derive(indicator)
     indicator.slashEdge:SetThickness(thickness + 2)
 end
 
--- A themed icon with ordinary Show/Hide, for non-secret states and badges. opts.icon is a texture path or FileDataID,
+-- A themed icon with ordinary Show/Hide, for non-secret states. opts.icon is a texture path or FileDataID,
 -- opts.size the side in pixels (16 by default). Its slash stays hidden.
 function ns.ui.Icon(parent, opts)
     local indicator = CreateFrame("Frame", nil, parent)
@@ -65,12 +65,26 @@ function ns.ui.Indicator(parent, opts)
     return indicator
 end
 
--- A persistent two-pixel edge above a themed icon. Kept separate from its border so a theme change preserves it.
+local function paintEdge(edge)
+    if not edge.tones then return end
+    for _, line in ipairs(edge.sides) do line:SetColorTexture(unpack(edge.tones[edge.tone])) end
+end
+
+local IconEdge = {}
+
+-- tone is one of Theme.Tones(), painted in the current theme's color for it, and again after every theme switch.
+function IconEdge:SetTone(tone)
+    self.tone = ns.ui.Theme.Check("tone", tone, "IconEdge:SetTone")
+    paintEdge(self)
+end
+
+-- A persistent two-pixel edge above a themed icon, in a tone. Kept separate from its border so a theme's skin of the
+-- icon never touches it.
 function ns.ui.IconEdge(parent)
-    local edge = CreateFrame("Frame", nil, parent)
+    local edge = Mixin(CreateFrame("Frame", nil, parent), IconEdge)
     edge:SetAllPoints()
     edge:SetFrameLevel(parent:GetFrameLevel() + 5)
-    local sides = {}
+    edge.tone, edge.sides = "normal", {}
     for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
         local line = edge:CreateTexture(nil, "OVERLAY")
         if side == "TOP" or side == "BOTTOM" then
@@ -82,15 +96,16 @@ function ns.ui.IconEdge(parent)
             line:SetPoint("BOTTOM" .. side)
             line:SetWidth(2)
         end
-        sides[#sides + 1] = line
+        edge.sides[#edge.sides + 1] = line
     end
-    function edge:SetColor(color)
-        for _, line in ipairs(sides) do line:SetColorTexture(unpack(color)) end
-    end
+    ns.ui.Theme.Track(edge, nil, nil, function(_, theme)
+        edge.tones = theme.tones
+        paintEdge(edge)
+    end)
     return edge
 end
 
--- A spell icon with a native countdown and an optional corner badge, also used in settings pictures.
+-- A spell icon with the client's cooldown swipe and an edge in a tone, also used in settings pictures.
 function ns.ui.SpellChip(parent, texture, size)
     local chip = ns.ui.Icon(parent, { icon = texture, size = size })
     chip.edge = ns.ui.IconEdge(chip)
@@ -98,14 +113,9 @@ function ns.ui.SpellChip(parent, texture, size)
     chip.cooldown:SetAllPoints(chip)
     chip.cooldown:SetDrawSwipe(true)
     chip.cooldown:SetHideCountdownNumbers(false)
-    chip.badge = ns.ui.Icon(chip.edge, { size = 18 })
-    chip.badge:SetPoint("BOTTOMRIGHT", 4, -4)
-    function chip:Display(color, badge, duration)
-        self.edge:SetColor(color)
-        self.icon:SetDesaturated(badge ~= nil)
-        self.icon:SetAlpha(badge and 0.45 or 1)
-        self.badge:SetShown(badge ~= nil)
-        if badge then self.badge.icon:SetTexture(badge) end
+    -- duration is the client's duration object for the swipe, or nil for none.
+    function chip:Display(tone, duration)
+        self.edge:SetTone(tone)
         if duration then self.cooldown:SetCooldownFromDurationObject(duration) else self.cooldown:Clear() end
     end
     return chip

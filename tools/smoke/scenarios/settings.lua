@@ -677,9 +677,12 @@ scenario("settings_preview_shows_the_default_layout", function()
     scene = sceneOf(choose("Stealth"))
     local fight, blocked, marked = table.unpack(scene.examples)
     check(box(fight).right < box(blocked).left and box(blocked).right < box(marked).left, "three Stealth examples")
-    check(fight.stealth.badge.shown and not fight.vanish.badge.shown, "combat leaves Vanish open")
-    check(blocked.stealth.badge.shown and blocked.vanish.badge.shown, "both stopped")
-    check(marked.title.shown and not marked.stealth.badge.shown, "mark warns without blocking")
+    check(fight.combat.edge.tone == "bad" and fight.vanish.edge.tone == "good" and box(fight.combat).right
+        < box(fight.vanish).left, "in combat: one combat mark, Vanish open beside it")
+    check(blocked.fire.edge.tone == "bad" and blocked.bleed.edge.tone == "warn" and not blocked.vanish,
+        "blocked: the block bad, the bleed warn, no Vanish")
+    check(marked.mark.edge.tone == "bad" and box(marked.mark).right - box(marked.mark).left
+        > box(blocked.fire).right - box(blocked.fire).left, "the mark loud: bad, and larger")
     local page = choose("Resources")
     scene = sceneOf(page)
     controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Separate on screen")

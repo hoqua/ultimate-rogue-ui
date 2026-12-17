@@ -554,56 +554,40 @@ function pictures.dr.draw(scene, read)
     scene.cells:SetShown(DR_PLACES[anchor] == true)
 end
 
--- Stealth: the same chips as in play, with frozen example timers.
+-- Stealth: the frame at three moments, in the theme's tones, with frozen example timers. With nothing in the way the
+-- frame shows nothing, so that moment has no example.
 pictures["stealth-guard"] = { scale = 1.15 }
 
-local function obstacle(parent, texture, color, timer, x)
-    local sample = icon(parent, texture, 36)
-    sample:SetPoint("CENTER", x, -44)
-    local edge = ui.IconEdge(sample)
-    edge:SetColor(color)
-    if timer then text(edge, "NumberFontNormal", timer):SetPoint("CENTER") end
+-- An icon of the frame in a tone, size pixels, centred x pixels right of its example's middle, with a frozen timer.
+local function chip(group, texture, tone, size, x, timer)
+    local sample = ui.SpellChip(group, texture, size)
+    sample:SetPoint("CENTER", x, 0)
+    sample:Display(tone)
+    if timer then text(sample.edge, "NumberFontNormal", timer):SetPoint("CENTER") end
+    return sample
 end
 
 pictures["stealth-guard"].build = function(scene)
     local spells = data.spells
-    local green, red = { 0.24, 0.95, 0.43 }, { 1, 0.15, 0.2 }
-    local fire = spellIcon(spells.faerieFire)
     scene.examples = {}
-    for i, title in ipairs({ "Vanish up", "Blocked", "Seen in stealth" }) do
+    for i, title in ipairs({ "In combat", "Blocked", "Seen in stealth" }) do
         local group = CreateFrame("Frame", nil, scene.world)
-        group:SetSize(150, 160)
+        group:SetSize(150, 120)
         group:SetPoint("CENTER", scene.world, "CENTER", (i - 2) * 164, 0)
         group.title = text(group, "GameFontNormal", title)
-        group.title:SetPoint("CENTER", 0, 68)
-        group.stealth = ui.SpellChip(group, spellIcon(spells.stealth), 44)
-        group.vanish = ui.SpellChip(group, spellIcon(spells.vanish), 36)
-        local badge = i == 1 and SWORDS or i == 2 and fire or nil
-        group.stealth:Display(badge and red or green, badge)
-        group.vanish:Display(i == 2 and red or green, i == 2 and fire or nil)
+        group.title:SetPoint("CENTER", 0, 48)
         scene.examples[i] = group
     end
     local fight, blocked, marked = unpack(scene.examples)
-    text(fight.stealth.edge, "NumberFontNormal", "7"):SetPoint("CENTER")
-    obstacle(fight, SWORDS, red, nil, 0)
-    obstacle(blocked, fire, red, "35", -22)
-    obstacle(blocked, spellIcon(spells.rupture), { 1, 0.56, 0.08 }, "9", 22)
-    obstacle(marked, spellIcon(spells.huntersMark), { 0.78, 0.36, 1 }, "2m", 0)
+    fight.combat = chip(fight, SWORDS, "bad", 44, -24)
+    fight.vanish = chip(fight, spellIcon(spells.vanish), "good", 36, 28)
+    blocked.fire = chip(blocked, spellIcon(spells.faerieFire), "bad", 36, -22, "35")
+    blocked.bleed = chip(blocked, spellIcon(spells.rupture), "warn", 36, 22, "9")
+    marked.mark = chip(marked, spellIcon(spells.huntersMark), "bad", 56, 0, "2m")
 end
 
-pictures["stealth-guard"].draw = function(scene, read)
-    local stealth, vanish = read("showStealth"), read("showVanish")
-    for _, group in ipairs(scene.examples) do
-        group.stealth:SetShown(stealth)
-        group.vanish:SetShown(vanish)
-        group.stealth:ClearAllPoints()
-        group.vanish:ClearAllPoints()
-        group.stealth:SetPoint("CENTER", vanish and -24 or 0, 14)
-        group.vanish:SetPoint("CENTER", stealth and 28 or 0, 14)
-    end
-    scene.examples[1].title:SetText(vanish and "Vanish up" or "In combat")
-    scene.examples[3].title:SetShown(read("warnReveal"))
-end
+-- Only the sounds are options, and they draw nothing.
+pictures["stealth-guard"].draw = function() end
 
 -- Two snapshots of the same four buttons. The strip shows one example of each family, independent of bag contents.
 pictures.weapons = { scale = 1 }

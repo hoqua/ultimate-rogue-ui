@@ -46,7 +46,7 @@ end
 -- name -> theme, through Register only.
 local themes = {}
 
--- Every widget the theme skins: widget -> its skin, such as "Bar".
+-- Every widget the theme skins: widget -> its skin, such as "Bar", or false for one that only derives.
 local live = setmetatable({}, { __mode = "k" })
 -- The gate need a widget's skins wait for: "auraFrames" for aura buttons, "protected" for secure buttons.
 local needs = setmetatable({}, { __mode = "k" })
@@ -82,7 +82,7 @@ local function restyle(widget)
     unfinished = false
     local ok = xpcall(function()
         for _, region in pairs(extras[widget] or {}) do region:Hide() end
-        theme[live[widget]](widget)
+        if live[widget] then theme[live[widget]](widget) end
         local derive = derives[widget]
         if derive then derive(widget, theme) end
     end, geterrorhandler())
@@ -183,10 +183,11 @@ end
 
 -- Widgets call this once when built. skin is the name in SKINS; need, a gate need or nil, makes every skin of this
 -- widget wait for it. derive(widget, theme), or nil, rebuilds what the widget makes of the skin's values, such as a
--- layout from a spacing; it runs right after every skin, so a theme switch re-derives it too.
+-- layout from a spacing; it runs right after every skin, so a theme switch re-derives it too. With skin nil the widget
+-- wears no skin and derive alone takes what it needs from the theme, as an edge takes a tone's color.
 function Theme.Track(widget, skin, need, derive)
-    Theme.Check("skin", skin, "Theme.Track")
-    live[widget] = skin
+    if skin ~= nil or not derive then Theme.Check("skin", skin, "Theme.Track") end
+    live[widget] = skin or false
     needs[widget] = need
     derives[widget] = derive
     apply(widget)
