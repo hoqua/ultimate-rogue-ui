@@ -1,5 +1,5 @@
--- RogueUI: a near-empty addon. It loads, keeps its saved variables and answers /rui.
-local ADDON = ...
+-- RogueUI: loads, keeps its saved variables and answers /rui.
+local ADDON, ns = ...
 
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("ADDON_LOADED")
@@ -11,6 +11,10 @@ loader:SetScript("OnEvent", function(self, _, name)
 end)
 
 SLASH_ROGUEUI1 = "/rui"
-SlashCmdList["ROGUEUI"] = function()
-    print("|cffffd100RogueUI|r работает")
+SlashCmdList["ROGUEUI"] = function(msg)
+    if strtrim(msg) == "probe" then
+        ns.Probe()
+        return
+    end
+    print("|cffffd100RogueUI|r команды: /rui probe")
 end
