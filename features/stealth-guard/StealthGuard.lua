@@ -1,0 +1,177 @@
+-- Stealth guard: while auras are readable, sorts the player's debuffs by their tooltips into those that block stealth
+-- and those that will break it, says when stealth is possible again and plays a sound when it is. While auras are
+-- secret (combat, encounters, PvP matches) Lua reads nothing and the client's container shows every timed debuff.
+local _, ns = ...
+local ui, platform, data = ns.ui, ns.platform, ns.data
+
+local StealthGuard = platform.Feature("stealth-guard", {
+    title = "Помехи стелсу",
+    defaults = {
+        enabled = true,
+        onlyProblems = true,
+        label = true,
+        sound = "bell",
+        layout = { point = { "CENTER", "UIParent", "CENTER", 0, -235 } },
+    },
+    options = {
+        { key = "onlyProblems", kind = "toggle", label = "Вне боя показывать только помехи стелсу" },
+        { key = "label", kind = "toggle", label = "Надпись «Стелс через N с»" },
+        { key = "sound", kind = "sound", label = "Звук, когда можно в стелс" },
+    },
+})
+
+local FILTER = "HARMFUL"
+local ICONS = 6
+-- Hides permanent debuffs, and long ones such as resurrection sickness.
+local MAX_DURATION = 300
+local TICK = 0.25
+
+-- Checked in order against every lower-cased tooltip line; the first rule that matches any line decides.
+local RULES = {
+    { kind = "blocks", pattern = "cannot stealth" },
+    { kind = "blocks", pattern = "can't stealth" },
+    { kind = "blocks", pattern = "unable to stealth" },
+    { kind = "blocks", pattern = "prevents? .-stealth" },
+    { kind = "blocks", pattern = "cannot .-invisib" },
+    { kind = "blocks", pattern = "prevents? .-invisib" },
+    { kind = "breaks", pattern = "damage every" },
+    { kind = "breaks", pattern = "every %d+ sec" },
+    { kind = "breaks", pattern = "damage per sec" },
+    { kind = "breaks", pattern = "bleeding" },
+    { kind = "breaks", pattern = "%d+ .-damage over" },
+}
+
+local faerieFire = data.Set(data.spells.faerieFire)
+
+local settings, events, ticker
+local frame, row, list, label
+local problems = {}
+
+local function readable()
+    return not InCombatLockdown() and not C_Secrets.ShouldAurasBeSecret()
+end
+
+local function classify(aura)
+    if faerieFire[aura.spellId] then return "blocks" end
+    local tooltip = C_TooltipInfo.GetUnitDebuffByAuraInstanceID("player", aura.auraInstanceID, FILTER)
+    if not tooltip then return nil end
+    local lines = {}
+    for _, line in ipairs(tooltip.lines) do
+        if line.leftText then lines[#lines + 1] = line.leftText:lower() end
+    end
+    for _, rule in ipairs(RULES) do
+        for _, text in ipairs(lines) do
+            if text:find(rule.pattern) then return rule.kind end
+        end
+    end
+end
+
+-- Only while readable. A debuff the client keeps secret even then is skipped unread.
+local function readProblems()
+    local found = {}
+    for i = 1, 40 do
+        if not C_Secrets.ShouldUnitAuraIndexBeSecret("player", i, FILTER) then
+            local aura = C_UnitAuras.GetAuraDataByIndex("player", i, FILTER)
+            if not aura then break end
+            aura.kind = classify(aura)
+            if aura.kind then found[#found + 1] = aura end
+        end
+    end
+    return found
+end
+
+-- The label's text and tone for the problems on the player; nil when there are none.
+local function describe(now)
+    if #problems == 0 then return nil end
+    local tone, ends = "warn", 0
+    for _, aura in ipairs(problems) do
+        if aura.kind == "blocks" then tone = "bad" end
+        ends = math.max(ends, aura.expirationTime > 0 and aura.expirationTime or math.huge)
+    end
+    if ends == math.huge then
+        return tone == "bad" and "Стелс недоступен" or "Урон собьёт стелс", tone
+    end
+    local left = math.max(math.ceil(ends - now), 1)
+    if left >= 60 then return string.format("Стелс через %d мин", math.ceil(left / 60)), tone end
+    return string.format("Стелс через %d с", left), tone
+end
+
+local function showLabel()
+    local text, tone = describe(GetTime())
+    label:SetShown(settings.label and text ~= nil)
+    if text then
+        label:SetText(text)
+        label:SetTone(tone)
+    end
+end
+
+local function stopTicker()
+    if ticker then ticker:Cancel() end
+    ticker = nil
+end
+
+-- Auras are secret now: the container shows every timed debuff, and nothing that needs a read stays on screen.
+-- Problems that end while blind end unheard.
+local function blind()
+    stopTicker()
+    problems = {}
+    label:Hide()
+    list:Hide()
+    row:Show()
+end
+
+local function refresh()
+    if not settings then return end
+    if not readable() then return blind() end
+    local had = #problems > 0
+    problems = readProblems()
+    if had and #problems == 0 then platform.Sound.Play(settings.sound) end
+    row:SetShown(not settings.onlyProblems)
+    list:SetShown(settings.onlyProblems)
+    list:SetAuras(settings.onlyProblems and problems or {})
+    showLabel()
+    if settings.label and #problems > 0 then
+        ticker = ticker or C_Timer.NewTicker(TICK, showLabel)
+    else
+        stopTicker()
+    end
+end
+
+function StealthGuard:OnEnable(db)
+    if not frame then
+        frame = CreateFrame("Frame", nil, UIParent)
+        row = ui.AuraIcon(frame, {
+            unit = "player", filter = FILTER, candidate = { maxDuration = MAX_DURATION }, max = ICONS,
+        })
+        list = ui.AuraList(frame, { max = ICONS })
+        label = ui.Label(frame, { size = "big" })
+        frame:SetSize(row:GetSize())
+        row:SetPoint("TOPLEFT")
+        list:SetPoint("TOPLEFT")
+        label:SetPoint("BOTTOM", frame, "TOP", 0, 14)
+    end
+    ui.anchors.Screen(frame, db.layout, self.title)
+    frame:Show()
+    -- The restriction event comes before a restriction starts and after it ends, so the read waits a frame.
+    events = platform.Events.Listen({
+        UNIT_AURA = refresh,
+        PLAYER_ENTERING_WORLD = refresh,
+        PLAYER_REGEN_DISABLED = blind,
+        PLAYER_REGEN_ENABLED = refresh,
+        ADDON_RESTRICTION_STATE_CHANGED = function() C_Timer.After(0, refresh) end,
+    }, "player")
+    self:OnSettings(db)
+end
+
+function StealthGuard:OnSettings(db)
+    settings = db
+    refresh()
+end
+
+function StealthGuard:OnDisable()
+    events.Stop()
+    stopTicker()
+    settings = nil
+    problems = {}
+    frame:Hide()
+end
