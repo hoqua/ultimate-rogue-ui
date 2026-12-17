@@ -15,8 +15,8 @@ local SWORDS, SKULL, WATCH = 132147, 237274, 134376
 local CombatIndicator = platform.Feature("combat-indicator", {
     title = "Sap Helper",
     icon = { spell = data.spells.sap[1] },
-    description = "Crossed-out Sap or swords mean the enemy is in combat. A skull means Sap never works on this"
-        .. " creature type or form. A watch means temporary immunity after your Saps and Gouges.",
+    description = "Crossed-out Sap or swords mean combat blocks Sap and Distract. A skull marks a creature type"
+        .. " or form you can never Sap. A watch shows estimated immunity from your Saps and Gouges.",
     defaults = {
         enabled = true,
         mark = "sap",
