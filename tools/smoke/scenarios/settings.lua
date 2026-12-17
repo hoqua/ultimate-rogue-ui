@@ -846,6 +846,12 @@ scenario("settings_dr_used_categories", function()
         end
     end
     check(icons == 3, "no icon for unused Blind")
+    -- The tones say what the next control does: 50% still holds, 25% is risky, immune fails.
+    local tones = {}
+    for _, child in ipairs(scene.cells.children) do
+        if rawget(child, "tone") then tones[#tones + 1] = child.text.text .. "=" .. child.tone end
+    end
+    check(table.concat(tones, ",") == "50%=normal,25%=warn,immune=bad", "the theme's tones: " .. table.concat(tones, ","))
     controlIn(rowIn(page, "Position"), "DropdownButton"):Pick("On target nameplate")
     check(scene.cells._points[1][2] == scene.plate, "cells move to the plate")
     noErrors("DR preview")

@@ -6,9 +6,10 @@ local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret, Diminish = platform.Secret, platform.Diminish
 
--- What the next control of a category does after one, two and three in the window.
+-- What the next control of a category does after one, two and three in the window, in the theme's tones: half still
+-- holds, a quarter is risky, immune fails.
 local LEVELS = {
-    { text = "50%", tone = "good" },
+    { text = "50%", tone = "normal" },
     { text = "25%", tone = "warn" },
     { text = "immune", tone = "bad" },
 }

@@ -558,7 +558,7 @@ end
 local DR_PLACES = { screen = true, nameplate = true }
 local CELL, LABEL_HEIGHT, COLUMN = 22, 14, 40
 local CELLS = {
-    { spells = data.drCategories.stun, text = "50%", tone = "good" },
+    { spells = data.drCategories.stun, text = "50%", tone = "normal" },
     { spells = data.drCategories.kidneyShot, text = "25%", tone = "warn" },
     { spells = data.drCategories.incapacitate, text = "immune", tone = "bad" },
 }
