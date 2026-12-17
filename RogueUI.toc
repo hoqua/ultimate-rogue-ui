@@ -31,6 +31,7 @@ shared\ui\anchors\Portrait.lua
 shared\ui\anchors\Bags.lua
 shared\ui\anchors\Trade.lua
 features\resources\Resources.lua
+features\trackers\Trackers.lua
 dev\Probe.lua
 app\Init.lua
 app\Slash.lua
