@@ -426,7 +426,6 @@ local PLATES = {
     { name = "Prowling Wolf", note = "Sap never works on Beasts" },
     { name = "Defias Mystic", note = "Out of combat - can be Sapped" },
 }
-local COMBAT_ICONS = { sap = { crossed = true }, swords = { file = SWORDS } }
 
 pictures["combat-indicator"] = { scale = 1 }
 
@@ -440,7 +439,8 @@ pictures["combat-indicator"].build = function(scene)
         plate.note:SetPoint("TOP", plate, "BOTTOM", 0, -20)
         scene.plates[i] = plate
     end
-    scene.plates[1].mark = icon(world, SWORDS, 16)
+    scene.plates[1].mark = icon(world, spellIcon(data.spells.sap), 16)
+    scene.plates[1].mark:SetCrossed(true)
     scene.plates[2].mark = icon(world, "Interface\\Icons\\INV_Misc_Bone_Skull_02", 16)
     scene.legend = text(world, "GameFontNormal", "Distract also fails on enemies in combat.")
     local distract = icon(world, spellIcon(data.spells.distract), 20)
@@ -449,14 +449,8 @@ pictures["combat-indicator"].build = function(scene)
 end
 
 pictures["combat-indicator"].draw = function(scene, read)
-    local mark = scene:Pick("mark", COMBAT_ICONS, read("mark"))
     local side = scene:Pick("side", SIDES, read("side"))
     local size = read("size") or 16
-    local combat = scene.plates[1].mark
-    if mark then
-        combat:SetIcon(mark.file or spellIcon(data.spells.sap))
-        combat:SetCrossed(mark.crossed == true)
-    end
     for _, plate in ipairs(scene.plates) do
         local indicator = plate.mark
         if indicator and side then

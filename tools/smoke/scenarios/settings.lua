@@ -1149,14 +1149,10 @@ scenario("settings_pictures_stay_inside_and_apart", function()
 
     local helper = choose("Sap Helper")
     local side = controlIn(rowIn(helper, "Nameplate side"), "DropdownButton")
-    local combat = controlIn(rowIn(helper, "Combat icon"), "DropdownButton")
     sliderIn(rowIn(helper, "Icon size")):SetValue(40)
-    for _, mark in ipairs(combat:Choices()) do
-        combat:Pick(mark)
-        for _, edge in ipairs(side:Choices()) do
-            side:Pick(edge)
-            fits(sceneOf(helper), "Sap Helper at 40, " .. mark .. ", " .. edge)
-        end
+    for _, edge in ipairs(side:Choices()) do
+        side:Pick(edge)
+        fits(sceneOf(helper), "Sap Helper at 40, " .. edge)
     end
 
     local page = choose("Resources")
