@@ -5,9 +5,6 @@ local repo, only = arg[1], arg[2]
 local here = arg[0]:match("^(.*)/[^/]*$") or "."
 package.path = here .. "/?.lua;" .. package.path
 
--- One file per feature group, in RogueUI.toc order of the features they cover.
-local GROUPS = { "foundation", "resources", "settings", "weapons", "cc-stealth", "trackers" }
-
 local wow = require("client")
 local S, order = {}, {}
 local h = { wow = wow, repo = repo }
@@ -54,9 +51,40 @@ function h.overlayOf(frame)
         if child.title and child.scripts.OnDragStart then return child end
     end
 end
+-- The frame a feature put on the screen under title, found by the title on its overlay, so the feature's other
+-- frames and other features' frames of the same kind do not get in the way.
+function h.screenFrame(title)
+    local found
+    for _, f in ipairs(wow.all()) do
+        local overlay = h.overlayOf(f)
+        if overlay and overlay.title.text == title then
+            h.check(not found, "one frame on the screen titled " .. title)
+            found = f
+        end
+    end
+    return found
+end
 
-for _, group in ipairs(GROUPS) do
-    assert(loadfile(here .. "/scenarios/" .. group .. ".lua"))(h)
+-- Every file in scenarios/, in name order, so a new file runs without being listed anywhere. run.sh lists them once
+-- in SMOKE_FILES, one per line, which spares each scenario process a shell; without it the files are listed here.
+local function scenarioFiles()
+    local files = {}
+    local listed = os.getenv("SMOKE_FILES")
+    if listed then
+        for file in listed:gmatch("[^\n]+") do files[#files + 1] = file end
+    else
+        local dir = here .. "/scenarios"
+        local list = assert(io.popen("ls '" .. dir:gsub("'", "'\\''") .. "'"))
+        for name in list:lines() do
+            if name:match("%.lua$") then files[#files + 1] = dir .. "/" .. name end
+        end
+        assert(list:close(), "cannot list " .. dir)
+    end
+    table.sort(files)
+    return files
+end
+for _, file in ipairs(scenarioFiles()) do
+    assert(loadfile(file))(h)
 end
 
 if not only then

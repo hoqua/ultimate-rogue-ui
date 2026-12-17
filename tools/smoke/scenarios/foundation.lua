@@ -298,10 +298,7 @@ end)
 scenario("screen_unlock", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
-    local bar
-    for _, f in ipairs(wow.all()) do
-        if f.kind == "energy" then bar = f end
-    end
+    local bar = h.screenFrame("Ресурсы")
     check(bar and bar._points[1][1] == "CENTER" and bar.parent == UIParent, "resources bar placed on the screen")
     local overlay = overlayOf(bar)
     check(overlay and overlay.title.text == "Ресурсы", "overlay titled with the feature")

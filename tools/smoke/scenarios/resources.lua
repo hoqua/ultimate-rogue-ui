@@ -8,13 +8,15 @@ local function findAll(pred)
     for _, f in ipairs(wow.all()) do if pred(f) then list[#list + 1] = f end end
     return list
 end
+-- The energy bar is the frame resources puts on the screen under its title, so other bars the feature or other
+-- features add do not get in the way.
 local function resourcesWidgets()
-    local bars = findAll(function(f) return f.kind == "energy" end)
+    local bar = h.screenFrame("Ресурсы")
     local pipsList = findAll(function(f) return rawget(f, "pips") and rawget(f, "spacing") end)
-    check(#bars == 1 and #pipsList == 1, "one energy bar and one pips row, got " .. #bars .. " and " .. #pipsList)
+    check(bar and bar.kind == "energy" and #pipsList == 1, "the energy bar and one pips row, got " .. #pipsList .. " rows")
     local label
-    for _, child in ipairs(bars[1].children) do if rawget(child, "palette") then label = child end end
-    return bars[1], pipsList[1], label
+    for _, child in ipairs(bar.children) do if rawget(child, "palette") then label = child end end
+    return bar, pipsList[1], label
 end
 local function healthBar(token) return wow.plates[token].UnitFrame.HealthBarsContainer.healthBar end
 

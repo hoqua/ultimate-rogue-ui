@@ -156,9 +156,7 @@ scenario("settings_theme_and_lock", function()
     check(lock:GetChecked() == true, "locked by default")
     lock:Click()
     check(ns.ui.anchors.IsLocked() == false, "unchecking unlocks")
-    local bar
-    for _, f in ipairs(wow.all()) do if f.kind == "energy" then bar = f end end
-    local overlay = findIn(bar, function(o) return o.title and o.scripts.OnDragStart end)
+    local overlay = h.overlayOf(h.screenFrame("Ресурсы"))
     check(overlay.shown, "unlock shows the overlay")
     -- /rui lock elsewhere, then reopen: the checkbox follows.
     SlashCmdList.ROGUEUI("lock")
