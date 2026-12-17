@@ -844,3 +844,18 @@ scenario("stealth_guard_reload_in_combat", function()
     check(g.frame.shown and not g.label.shown and #wow.sounds == 0, "after combat: on, quiet")
     noErrors("reload in combat")
 end)
+
+scenario("stealth_guard_tooltip_probe", function()
+    wow.known[1857] = true
+    C_TooltipInfo.GetSpellByID = function(id)
+        return { lines = { { leftText = "Name", rightText = "Rank" }, { leftText = "Description" } } }
+    end
+    boot(nil)
+    SlashCmdList.ROGUEUI("probe")
+    local lines = table.concat(RogueUIDB.probe.rest, "\n")
+    for _, row in ipairs({ "Stealth tooltip: 1784", "Vanish tooltip: 1857", "Hunter's Mark tooltip: 1130",
+        "Faerie Fire tooltip: 770" }) do
+        check(lines:find(row .. " / Name / Rank / Description", 1, true), row)
+    end
+    noErrors("spell tooltips")
+end)

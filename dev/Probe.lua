@@ -97,6 +97,27 @@ local function restrictions()
     return found
 end
 
+-- Verify the actual Forever rules and English text on this character's highest known rank.
+local function spellTooltip(ranks)
+    return try(function()
+        local id = ranks[1]
+        for i = #ranks, 1, -1 do
+            if C_SpellBook.IsSpellKnown(ranks[i]) then id = ranks[i] break end
+        end
+        local tooltip = C_TooltipInfo.GetSpellByID(id)
+        if not tooltip then return "missing " .. id end
+        local lines = { tostring(id) }
+        for _, line in ipairs(tooltip.lines) do
+            for _, field in ipairs({ "leftText", "rightText" }) do
+                local value = line[field]
+                if isSecret(value) then return "secret" end
+                if value then lines[#lines + 1] = value end
+            end
+        end
+        return table.concat(lines, " / ")
+    end)
+end
+
 local function checks()
     local plate = firstNameplate()
     local function onPlate(fn)
@@ -129,6 +150,10 @@ local function checks()
         { "C_SpellDiminish.IsSystemSupported", try(function() return C_SpellDiminish.IsSystemSupported() end) },
         { "CVar spellDiminishPVPEnemiesEnabled", try(function() return C_CVar.GetCVar("spellDiminishPVPEnemiesEnabled") end) },
         { "CVar spellDiminishPVPOnlyTriggerableByMe", try(function() return C_CVar.GetCVar("spellDiminishPVPOnlyTriggerableByMe") end) },
+        { "Stealth tooltip", spellTooltip(ns.data.spells.stealth) },
+        { "Vanish tooltip", spellTooltip(ns.data.spells.vanish) },
+        { "Hunter's Mark tooltip", spellTooltip(ns.data.spells.huntersMark) },
+        { "Faerie Fire tooltip", spellTooltip(ns.data.spells.faerieFire) },
         { "spellID Shank", spellID("Shank") },
         { "spellID Poised", spellID("Poised") },
         { "spellID Thistle Tea", spellID("Thistle Tea") },
@@ -168,7 +193,7 @@ local SPELLS = {
     { "Slice and Dice", 5171 }, { "Rupture", 1943 }, { "Garrote", 703 }, { "Sap", 6770 },
     { "Kidney Shot", 408 }, { "Cheap Shot", 1833 }, { "Gouge", 1776 }, { "Blind", 2094 },
     { "Death Mark", 1316709 }, { "Adrenaline Rush", 13750 }, { "Blade Flurry", 13877 },
-    { "Faerie Fire", 770 }, { "Expose Armor", 8647 },
+    { "Hunter's Mark", ns.data.spells.huntersMark[1] }, { "Faerie Fire", 770 }, { "Expose Armor", 8647 },
 }
 local FILTERS = { "HARMFUL|PLAYER", "HARMFUL|CROWD_CONTROL", "HARMFUL|IMPORTANT", "HARMFUL|RAID", "HELPFUL|BIG_DEFENSIVE", "HARMFUL|NOT_A_FILTER" }
 
