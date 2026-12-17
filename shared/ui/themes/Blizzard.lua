@@ -39,9 +39,15 @@ local function iconButton(button, big)
     button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
 end
 
+-- Bar kinds that are not a power type, in PowerBarColor's shape.
+local COLORS = {
+    combo = { r = 1, g = 0.2, b = 0.2 },
+    duration = { r = 1, g = 0.82, b = 0 },
+}
+
 ns.ui.Theme.themes.blizzard = {
     Bar = function(bar)
-        local color = PowerBarColor[bar.kind:upper()]
+        local color = PowerBarColor[bar.kind:upper()] or COLORS[bar.kind]
         inset(bar.status, bar, 3)
         bar.status:SetStatusBarTexture(BAR)
         bar.status:SetStatusBarColor(color.r, color.g, color.b)

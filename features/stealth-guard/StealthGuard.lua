@@ -47,10 +47,6 @@ local settings, events, ticker
 local frame, row, list, label
 local problems = {}
 
-local function readable()
-    return not InCombatLockdown() and not C_Secrets.ShouldAurasBeSecret()
-end
-
 local function classify(aura)
     if faerieFire[aura.spellId] then return "blocks" end
     local tooltip = C_TooltipInfo.GetUnitDebuffByAuraInstanceID("player", aura.auraInstanceID, FILTER)
@@ -122,7 +118,7 @@ end
 
 local function refresh()
     if not settings then return end
-    if not readable() then return blind() end
+    if not platform.Secret.AurasReadable() then return blind() end
     local had = #problems > 0
     problems = readProblems()
     if had and #problems == 0 then platform.Sound.Play(settings.sound) end

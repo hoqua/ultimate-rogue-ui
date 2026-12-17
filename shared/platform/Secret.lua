@@ -11,3 +11,9 @@ function Secret.Is(value)
     local ok, secret = pcall(issecretvalue, value)
     return not ok or secret
 end
+
+-- Lua may read auras only out of combat and outside encounters and PvP matches, where the client hides them too.
+-- Reading them anyway throws and taints the addon, so every aura read checks this first.
+function Secret.AurasReadable()
+    return not InCombatLockdown() and not C_Secrets.ShouldAurasBeSecret()
+end

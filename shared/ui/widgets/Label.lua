@@ -14,7 +14,7 @@ function Label:SetTone(tone)
     self.text:SetTextColor(unpack(self.palette[tone]))
 end
 
--- opts.size is "normal" or "big". The frame takes the size of its text.
+-- opts.size is "normal" or "big". The frame is a 1x1 point and the text is centred on it.
 function ns.ui.Label(parent, opts)
     local label = Mixin(CreateFrame("Frame", nil, parent), Label)
     label.size = opts.size or "normal"

@@ -11,7 +11,7 @@ local SETTLE = 1
 local TICK = 0.1
 local WIDTH, ROW_HEIGHT, BAR_HEIGHT = 160, 26, 6
 -- Bar's Blizzard skin knows only power colors; the timer borrows energy's until Bar has a duration kind there.
-local BAR_KIND = "energy"
+local BAR_KIND = "duration"
 
 local Sap = platform.Feature("sap", {
     title = "Sap",
@@ -80,7 +80,7 @@ end
 
 local function tick()
     local now = GetTime()
-    local verify = not InCombatLockdown()
+    local verify = platform.Secret.AurasReadable()
     for i = #slots, 1, -1 do
         local slot = slots[i]
         local over = now >= slot.startedAt + slot.duration
