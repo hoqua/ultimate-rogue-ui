@@ -493,7 +493,7 @@ end)
 scenario("timers_row_height_from_the_old_icon_size", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { trackers = { size = 40 } } })
     check(timers(ns):RowHeight() == 28 and RogueUIDB.rowHeights.timers == 22 * 40 / 32, "40 px icons: 27.5, so 28")
-    check(RogueUIDB.version == 2 and RogueUIDB.features.trackers.size == nil, "the old key is gone")
+    check(RogueUIDB.version >= 2 and RogueUIDB.features.trackers.size == nil, "the old key is gone")
     noErrors("migrating the icon size")
 end)
 

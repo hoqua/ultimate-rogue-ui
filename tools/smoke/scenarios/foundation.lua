@@ -732,7 +732,7 @@ scenario("reload_in_combat_in_encounter", function()
     for _, container in ipairs(auraWidgets()) do
         if container.slots.RogueUI and container.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL" then cc = container.parent end
     end
-    check(cc and cc.parent == TargetFrame and cc.shown, "cc-portrait on the portrait")
+    check(cc and not cc.shown, "cc-portrait waits for a target with a plate")
     check(sapTracks(), "Sap tracks a cast")
     for _, id in ipairs({ "trackers", "sap", "cc-portrait", "stealth-guard", "weapons" }) do
         ns.platform.SetEnabled(id, false)

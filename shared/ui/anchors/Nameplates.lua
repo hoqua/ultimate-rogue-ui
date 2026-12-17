@@ -118,21 +118,25 @@ end
 -- Which edge of the health bar the frame sits on: the frame's point, the bar's point, and the offset direction. Below
 -- the bar is the cast bar, and a frame goes under that through Below. Beside the bar a frame lines up with the bar's
 -- bottom edge and grows up, so one taller than the bar, such as the DR row, never reaches down to the cast bar and
--- the stack under it.
+-- the stack under it. CENTER is for a frame that shows on the unit itself rather than on its plate: its centre on the
+-- bar's centre, offset pixels down, on the body under the plate, over the cast bar and the stack if offset is small.
 local SIDES = {
     TOP = { "BOTTOM", "TOP", 0, 1 },
     LEFT = { "BOTTOMRIGHT", "BOTTOMLEFT", -1, 0 },
     RIGHT = { "BOTTOMLEFT", "BOTTOMRIGHT", 1, 0 },
+    CENTER = { "CENTER", "CENTER", 0, -1 },
 }
 
--- Puts frame on the plate of unit, outside the health bar's side, offset pixels away: centred above it, or beside it
--- on its bottom edge. nudge, { x, y } in pixels or nil, moves it from there, as an offset option the player sets.
--- The frame becomes the plate's child, so it hides and scales with the plate. For plain frames only: secure ones
--- cannot follow a plate in combat.
+-- Puts frame on the plate of unit, offset pixels from the health bar's side: centred above it, beside it on its bottom
+-- edge, or with CENTER centred under the bar's centre, on the unit's body. nudge, { x, y } in pixels or nil, moves it
+-- from there, as an offset option the player sets. The frame becomes the plate's child, so it hides and scales with
+-- the plate. Only the frame itself is called on, so it may hold an aura container whose buttons the client locks
+-- while auras are secret: the buttons hang from the frame and never the other way round. For frames that are not
+-- secure only: a secure one cannot follow a plate in combat.
 -- Returns false, with the frame hidden, when the unit has no plate or the plate refuses the anchor, as plates with
 -- secret geometry in dungeons may.
 function Nameplates.Attach(frame, unit, side, offset, nudge)
-    local where = assert(SIDES[side], "side must be TOP, LEFT or RIGHT; under the plate use Nameplates.Below")
+    local where = assert(SIDES[side], "side must be TOP, LEFT, RIGHT or CENTER; under the plate use Nameplates.Below")
     offset = offset or 0
     local x, y = where[3] * offset, where[4] * offset
     if nudge then x, y = x + nudge.x, y + nudge.y end

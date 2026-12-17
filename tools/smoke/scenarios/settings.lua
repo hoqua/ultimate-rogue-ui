@@ -425,6 +425,63 @@ scenario("settings_preview_follows_offsets", function()
     noErrors("moving the offsets")
 end)
 
+-- The CC icon's offset arrows move the icon on the target's body a pixel a click, ten with Shift, and the picture with
+-- it; "0" and the tab's reset put it back, and the reset brings back the body as the place.
+scenario("settings_cc_offset_arrows_move_the_icon", function()
+    local ns = boot(nil)
+    local plate = wow.platerPlate()
+    wow.plates.nameplate1 = plate
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    wow.target = "nameplate1"
+    wow.fire("PLAYER_TARGET_CHANGED")
+    local icon
+    for _, f in ipairs(wow.all()) do
+        if f.objType == "AuraContainer" and f.unit == "target" and f.slots.RogueUI
+            and f.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL" then icon = f.parent end
+    end
+    local function at() local p = icon._points[1]; return p[4], p[5] end
+    check(icon.shown and icon.parent == plate and select(2, at()) == -100, "on the target's body")
+    open()
+    local page = choose("CC on Target")
+    local scene = sceneOf(page)
+    local row = rowIn(page, "Offset on the nameplate")
+    local arrows = {}
+    for _, o in ipairs(descendants(row)) do
+        if o.objType == "Button" and o.text ~= "0" then arrows[#arrows + 1] = o end
+    end
+    check(#arrows == 4, "four arrows")
+    local LEFT, RIGHT, UP, DOWN = 1, 2, 3, 4
+    local function picture()
+        local p = scene.cc._points[1]
+        return p[4], p[5]
+    end
+    arrows[DOWN].scripts.OnClick(arrows[DOWN], "LeftButton")
+    local x, y = at()
+    check(x == 0 and y == -101, "down a pixel: " .. x .. ", " .. y)
+    wow.shift = true
+    arrows[UP].scripts.OnClick(arrows[UP], "LeftButton")
+    arrows[UP].scripts.OnClick(arrows[UP], "LeftButton")
+    arrows[RIGHT].scripts.OnClick(arrows[RIGHT], "LeftButton")
+    wow.shift = false
+    arrows[LEFT].scripts.OnClick(arrows[LEFT], "LeftButton")
+    x, y = at()
+    check(x == 9 and y == -81, "up 20 and right 9 with Shift and without: " .. x .. ", " .. y)
+    local px, py = picture()
+    check(px == 9 and py == -81, "the picture follows: " .. px .. ", " .. py)
+    check(textIn(row, "9, 19"), "the row shows the offset")
+    buttonIn(row, "0"):Click()
+    check(select(2, at()) == -100 and RogueUIDB.features["cc-portrait"].offset.y == 0, "0: back on the body")
+    -- The tab's reset brings back the body as the place and no offset.
+    controlIn(rowIn(page, "Position"), "DropdownButton"):Pick("On the target portrait")
+    arrows[UP].scripts.OnClick(arrows[UP], "LeftButton")
+    check(icon.parent == TargetFrame, "on the portrait")
+    buttonIn(page, "Reset to defaults"):Click()
+    local db = RogueUIDB.features["cc-portrait"]
+    check(db.place == "plate" and db.offset.x == 0 and db.offset.y == 0, "reset: the body, no offset")
+    check(icon.parent == plate and select(2, at()) == -100 and icon.shown, "reset: the icon back on the body")
+    noErrors("moving the CC icon")
+end)
+
 -- Every value of every option of every feature has a picture: the note that names a gap stays empty throughout.
 scenario("settings_preview_knows_every_value", function()
     local ns = boot(nil)

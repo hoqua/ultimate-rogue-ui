@@ -432,16 +432,24 @@ pictures["combat-indicator"].draw = function(scene, read)
     end
 end
 
--- CC on Portrait: the target frame, and you below with the icon's own place on the screen above you.
-local CC_PLACES = { portrait = true, screen = true }
+-- CC on Target: the target's nameplate with its body under it, the target frame, and you below with the icon's own
+-- place on the screen above you.
+local CC_PLACES = { plate = true, portrait = true, screen = true }
+-- How far under the centre of the plate's health bar the icon sits before its offset, as cc-portrait puts it.
+local CC_BODY = 100
 
 pictures["cc-portrait"] = { scale = 0.8 }
 
 pictures["cc-portrait"].build = function(scene)
     local world = scene.world
-    caption(scene, "Target frame", -10)
+    caption(scene, "Target frame and nameplate", -10)
     scene.target = newTargetFrame(world, "Defias Pillager")
     scene.target:SetPoint("TOP", 0, -30)
+    scene.plate = newPlate(world, "Defias Pillager", ENEMY, true)
+    scene.plate:SetPoint("TOP", -110, -170)
+    scene.body = round(world, PORTRAIT, 64)
+    scene.body:SetPoint("CENTER", scene.plate, "CENTER", 0, -CC_BODY)
+    scene.body:SetAlpha(CONTEXT)
     scene.you = newCharacter(world)
     scene.you:SetPoint("CENTER", world, "TOP", 0, -420)
     scene.cc = icon(world, spellIcon(data.spells.kidneyShot), 58)
@@ -452,7 +460,11 @@ pictures["cc-portrait"].draw = function(scene, read)
     local place = read("place")
     scene.cc:ClearAllPoints()
     if scene:Pick("place", CC_PLACES, place) then
-        if place == "portrait" then
+        if place == "plate" then
+            local offset = read("offset") or STILL
+            scene.cc:SetSize(56, 56)
+            scene.cc:SetPoint("CENTER", scene.plate, "CENTER", offset.x, offset.y - CC_BODY)
+        elseif place == "portrait" then
             scene.cc:SetSize(58, 58)
             scene.cc:SetPoint("CENTER", scene.target.portrait, "CENTER")
         else

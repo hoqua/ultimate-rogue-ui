@@ -6,18 +6,31 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 2
+local LATEST = 3
+-- A feature's saved settings in db, or nil.
+local function featureIn(db, id)
+    local features = type(db.features) == "table" and db.features
+    local saved = features and features[id]
+    return type(saved) == "table" and saved or nil
+end
 local MIGRATIONS = {
     -- 2: the timer list's row height replaces the trackers' old icon size option: icons of 20 to 64 pixels, 32 by
     -- default, saved as features.trackers.size. The height keeps the share of its default, 22 for the icons' 32, and
     -- the list rounds it to its step.
     [2] = function(db)
-        local trackers = type(db.features) == "table" and db.features.trackers
-        local size = type(trackers) == "table" and trackers.size
+        local trackers = featureIn(db, "trackers")
+        local size = trackers and trackers.size
         if type(size) ~= "number" then return end
         db.rowHeights = db.rowHeights or {}
         db.rowHeights.timers = db.rowHeights.timers or size * 22 / 32
         trackers.size = nil
+    end,
+    -- 3: the crowd control icon stands on the target's body under its nameplate by default. Its old default, the
+    -- target frame's portrait, was saved like every default; the player's own unit frames often hide that portrait,
+    -- and then the icon showed nowhere. The screen stays the screen.
+    [3] = function(db)
+        local cc = featureIn(db, "cc-portrait")
+        if cc and cc.place == "portrait" then cc.place = "plate" end
     end,
 }
 

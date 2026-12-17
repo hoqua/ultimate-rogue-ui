@@ -18,6 +18,7 @@ end
 scenario("cc_portrait", function()
     local ns = boot(nil)
     local p = ns.platform
+    p.SetOption("cc-portrait", "place", "portrait")
     local icon, n = auraWidget("target", "HARMFUL|CROWD_CONTROL")
     check(icon and n == 1, "one CC icon on the target")
     check(icon.size == "big" and #icon.buttons == 1, "one big slot")
@@ -36,7 +37,7 @@ scenario("cc_portrait", function()
     ns.ui.anchors.SetLocked(false)
     local overlay
     for _, child in ipairs(icon.children) do if child.title and child.scripts.OnDragStart then overlay = child end end
-    check(overlay and overlay.shown and overlay.title.text == "CC on Portrait", "screen overlay with the title")
+    check(overlay and overlay.shown and overlay.title.text == "CC on Target", "screen overlay with the title")
     p.SetOption("cc-portrait", "place", "portrait")
     check(icon.parent == TargetFrame and icon._points[1][2] == portrait and not overlay.shown, "back on the portrait, no overlay")
     ns.ui.anchors.SetLocked(true)
@@ -59,7 +60,8 @@ end)
 
 scenario("cc_portrait_no_target_frame", function()
     TargetFrame = nil
-    local ns = boot(nil)
+    local ns = boot({ version = 3, theme = "blizzard", locked = true,
+        features = { ["cc-portrait"] = { enabled = true, place = "portrait" } } })
     local icon = auraWidget("target", "HARMFUL|CROWD_CONTROL")
     check(icon.parent == UIParent and icon._points[1][1] == "CENTER", "falls back to the screen")
     local said = 0
@@ -75,7 +77,8 @@ scenario("cc_portrait_no_target_frame", function()
 end)
 
 scenario("cc_portrait_toggled_in_pvp_match", function()
-    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { ["cc-portrait"] = { enabled = false } } })
+    local ns = boot({ version = 3, theme = "blizzard", locked = true,
+        features = { ["cc-portrait"] = { enabled = false, place = "portrait" } } })
     local p = ns.platform
     wow.restrict("PvPMatch", true)
     p.SetEnabled("cc-portrait", true)
@@ -97,6 +100,159 @@ scenario("cc_portrait_toggled_in_pvp_match", function()
     p.SetEnabled("cc-portrait", false)
     p.SetEnabled("cc-portrait", true)
     check(select(2, auraWidget("target", "HARMFUL|CROWD_CONTROL")) == 1, "still one after more toggles")
+end)
+
+-- On the target's body: the icon's centre BODY pixels under the centre of the target's health bar, plus the offset.
+local BODY = 100
+local PLATE_KINDS = {
+    { name = "blizzard", make = wow.blizzardPlate, bar = function(plate) return plate.UnitFrame.healthBar end },
+    { name = "plater", make = wow.platerPlate, bar = function(plate) return plate.unitFrame.healthBar end },
+}
+local function target(token, plate)
+    wow.plates[token] = plate
+    if plate then wow.fire("NAME_PLATE_UNIT_ADDED", token) end
+    wow.target = token
+    wow.fire("PLAYER_TARGET_CHANGED")
+end
+local function centre(frame)
+    local l, b, w, hgt = wow.rect(frame)
+    return l + w / 2, b + hgt / 2
+end
+-- Whether the icon shows on plate, its centre x, y pixels from the centre of bar.
+local function onBody(icon, plate, bar, x, y)
+    local p = icon._points[1]
+    if not (icon.shown and icon.parent == plate and #icon._points == 1) then return false end
+    if not (p[1] == "CENTER" and p[2] == bar and p[3] == "CENTER" and p[4] == x and p[5] == y) then return false end
+    local ix, iy = centre(icon)
+    local bx, by = centre(bar)
+    return math.abs(ix - bx - x) < 1e-6 and math.abs(iy - by - y) < 1e-6
+end
+
+for _, kind in ipairs(PLATE_KINDS) do
+    scenario("cc_target_on_the_body_" .. kind.name, function()
+        local ns = boot(nil)
+        local p = ns.platform
+        local icon = auraWidget("target", "HARMFUL|CROWD_CONTROL")
+        check(icon and icon.size == "big" and #icon.buttons == 1, "one big icon with the client's slot")
+        local button = icon.buttons[1]
+        check(button.parts.cooldown and button.parts.text, "the client's swipe and countdown on it")
+        check(not icon.shown, "no target: hidden")
+        local plate = kind.make()
+        target("nameplate1", plate)
+        local bar = kind.bar(plate)
+        check(onBody(icon, plate, bar, 0, -BODY), "by default on the body, " .. BODY .. " under the plate's centre")
+        check(icon.level > bar.level, "above the plate")
+        p.SetOption("cc-portrait", "offset", { x = 7, y = 30 })
+        check(onBody(icon, plate, bar, 7, 30 - BODY), "moved by the offset")
+        p.SetOption("cc-portrait", "offset", { x = 0, y = 0 })
+        -- With the combo points and the energy stacked under the plate the icon stays clear of them.
+        p.SetOption("resources", "energy", "plate")
+        p.SetOption("resources", "combo", "plate-bottom")
+        local l, b, w, hgt = wow.rect(icon)
+        for _, f in ipairs(wow.all()) do
+            if f.parent == plate and f ~= icon and f.shown and (rawget(f, "pips") or h.overlayOf(f)) then
+                local fl, fb, fw, fh = wow.rect(f)
+                check(b + hgt <= fb or fb + fh <= b or l + w <= fl or fl + fw <= l, "clear of the stack under the plate")
+            end
+        end
+        -- Back on the portrait and back again.
+        p.SetOption("cc-portrait", "place", "portrait")
+        check(icon.parent == TargetFrame and icon.shown, "on the portrait")
+        p.SetOption("cc-portrait", "place", "plate")
+        check(onBody(icon, plate, bar, 0, -BODY), "back on the body")
+        noErrors("on the " .. kind.name .. " plate")
+    end)
+end
+
+-- The icon follows the target from plate to plate and hides while the target has no plate, in combat and in a match
+-- too, while the client locks its aura button: only the icon's own frame moves.
+scenario("cc_target_follows_the_target", function()
+    local ns = boot(nil)
+    local icon = auraWidget("target", "HARMFUL|CROWD_CONTROL")
+    local button = icon.buttons[1]
+    local one, two = wow.platerPlate(), wow.blizzardPlate({ x = 300 })
+    target("nameplate1", one)
+    check(onBody(icon, one, one.unitFrame.healthBar, 0, -BODY), "on the first target")
+    target("nameplate2", two)
+    check(onBody(icon, two, two.UnitFrame.healthBar, 0, -BODY), "on the second target")
+    wow.target = nil
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(not icon.shown, "no target: hidden")
+    target("nameplate3", nil)
+    check(not icon.shown, "a target with no plate on the screen: hidden")
+    wow.plates.nameplate3 = wow.platerPlate({ x = -300 })
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
+    check(onBody(icon, wow.plates.nameplate3, wow.plates.nameplate3.unitFrame.healthBar, 0, -BODY),
+        "its plate comes into view: on it")
+    wow.plates.nameplate3 = nil
+    wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate3")
+    check(not icon.shown, "its plate goes: hidden")
+    noErrors("out of combat")
+
+    for _, how in ipairs({ "combat", "match" }) do
+        if how == "combat" then
+            wow.fire("PLAYER_REGEN_DISABLED")
+            wow.combat = true
+        else
+            wow.restrict("PvPMatch", true)
+        end
+        check(wow.denied(button) and not wow.denied(icon), how .. ": the client locks the aura button, not the icon")
+        check(button._points[1][2] == icon, how .. ": the button hangs from the icon")
+        target("nameplate1", one)
+        check(onBody(icon, one, one.unitFrame.healthBar, 0, -BODY), how .. ": follows to the first target")
+        target("nameplate2", two)
+        check(onBody(icon, two, two.UnitFrame.healthBar, 0, -BODY), how .. ": and to the second")
+        target("nameplate4", nil)
+        check(not icon.shown, how .. ": hidden with no plate")
+        wow.plates.nameplate2 = nil
+        wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate2")
+        target("nameplate1", one)
+        check(onBody(icon, one, one.unitFrame.healthBar, 0, -BODY), how .. ": back on the first")
+        wow.plates.nameplate2 = two
+        wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+        noErrors(how .. ", with the aura button locked")
+        if how == "combat" then
+            wow.combat = false
+            wow.fire("PLAYER_REGEN_ENABLED")
+        else
+            wow.restrict("PvPMatch", false)
+            wow.advance(0.05)
+        end
+    end
+    -- A plate that refuses the anchor hides the icon without an error.
+    target("nameplate5", wow.forbiddenPlate())
+    check(not icon.shown, "a forbidden plate: hidden")
+    noErrors("following the target")
+end)
+
+-- Turned off, the icon stays hidden whatever the target does; on again, it is back on the target's plate.
+scenario("cc_target_off_stays_hidden", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local icon = auraWidget("target", "HARMFUL|CROWD_CONTROL")
+    local plate = wow.platerPlate()
+    target("nameplate1", plate)
+    p.SetEnabled("cc-portrait", false)
+    check(not icon.shown, "off: hidden")
+    target("nameplate1", plate)
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    check(not icon.shown, "off: a target change does not bring it back")
+    p.SetEnabled("cc-portrait", true)
+    check(onBody(icon, plate, plate.unitFrame.healthBar, 0, -BODY), "on again: on the target's body")
+    noErrors("off and on")
+end)
+
+-- The old default, the portrait, was saved like every default: it becomes the body. The screen stays the screen.
+scenario("cc_target_migrates_the_portrait_default", function()
+    boot({ version = 2, theme = "blizzard", locked = true, features = { ["cc-portrait"] = { enabled = true, place = "portrait",
+        onlyMine = true } } })
+    local db = RogueUIDB.features["cc-portrait"]
+    check(db.place == "plate" and db.onlyMine == true and db.offset.x == 0 and db.offset.y == 0,
+        "portrait became the body, the rest kept")
+    check(RogueUIDB.version == 3 or RogueUIDB.version > 3, "the version moved on")
+    boot({ version = 2, theme = "blizzard", locked = true, features = { ["cc-portrait"] = { enabled = true, place = "screen" } } })
+    check(RogueUIDB.features["cc-portrait"].place == "screen", "the screen stays")
+    noErrors("migrating")
 end)
 
 -- AuraList ---------------------------------------------------------------------------------------------------
