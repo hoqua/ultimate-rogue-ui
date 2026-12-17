@@ -3,6 +3,9 @@ local _, ns = ...
 local ui, platform = ns.ui, ns.platform
 
 local Nameplates = ui.anchors.Nameplates
+local spells = ns.data.spells
+-- PLAYER includes pets and vehicles. Limit the "You" override to the rogue's own controls.
+local PLAYER_CC = ns.data.Set(spells.sap, spells.blind, spells.gouge, spells.cheapShot, spells.kidneyShot)
 
 -- How far under the centre of the target's health bar the body icon's centre sits before the offset. The client
 -- tells an addon nothing about where a unit's model is on the screen: the nameplate, over the head, is the only point
@@ -22,6 +25,7 @@ local CcPortrait = platform.Feature("cc-portrait", {
         onlyMine = false,
         body = true,
         everyPlate = true,
+        caster = true,
         size = 56,
         offset = { x = 0, y = 0 },
         portrait = true,
@@ -32,6 +36,7 @@ local CcPortrait = platform.Feature("cc-portrait", {
         { key = "size", kind = "range", label = "Icon size", min = 32, max = 96, step = 1 },
         { key = "offset", kind = "offset", label = "Offset on the body", min = -150, max = 150 },
         { key = "portrait", kind = "toggle", label = "On the target's portrait" },
+        { key = "caster", kind = "toggle", label = "Show caster name" },
         { key = "onlyMine", kind = "toggle", label = "Only my crowd control" },
     },
 })
@@ -57,7 +62,7 @@ local function iconFor(place)
         local plate = place ~= "portrait" and place ~= "body"
         local icon = ui.AuraIcon(UIParent, { unit = plate and place or "target", filter = "HARMFUL|CROWD_CONTROL",
             size = "big", shape = place == "portrait" and "round" or "square", candidate = candidate(),
-            liveSlot = plate })
+            liveSlot = plate, playerSpells = PLAYER_CC, showCaster = settings.caster })
         if place ~= "portrait" then resize(icon) end
         icons[place] = icon
     end
@@ -132,6 +137,7 @@ function CcPortrait:OnSettings(db)
     settings = db
     for place, icon in pairs(icons) do
         icon:SetCandidate(candidate())
+        icon:SetCasterShown(db.caster)
         if place ~= "portrait" then resize(icon) end
     end
     if db.body then

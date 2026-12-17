@@ -217,6 +217,103 @@ local function onBody(icon, plate, bar, x, y)
     return math.abs(ix - bx - x * scale) < 1e-6 and math.abs(iy - by - y * scale) < 1e-6
 end
 
+scenario("cc_every_plate", function()
+    local ns = boot(nil)
+    local p, filter = ns.platform, "HARMFUL|CROWD_CONTROL"
+    local function add(unit, plate)
+        wow.plates[unit] = plate
+        wow.fire("NAME_PLATE_UNIT_ADDED", unit)
+        return auraWidget(unit, filter)
+    end
+    local first, second = wow.platerPlate(), wow.blizzardPlate()
+    target("nameplate1", first)
+    local other = add("nameplate2", second)
+    check(other and onBody(other, second, second.UnitFrame.healthBar, 0, -BODY), "another enemy without targeting")
+    check(not auraWidget("nameplate1", filter).shown, "no duplicate on the target")
+    wow.attackable.nameplate3 = false
+    check(not add("nameplate3", wow.platerPlate()), "no slot for a friend")
+    wow.attackable.nameplate3 = true
+    wow.fire("UNIT_FACTION", "nameplate3")
+    check(auraWidget("nameplate3", filter).shown, "the friend turned hostile")
+    p.SetOption("cc-portrait", "size", 96)
+    p.SetOption("cc-portrait", "offset", { x = 4, y = -3 })
+    for _, icon in ipairs({ bodyIcon(), other }) do
+        check(select(3, wow.rect(icon)) == 96 and icon.buttons[1].text:GetEffectiveScale() == 96 / 56,
+            "icon and timer scale together")
+        check(icon._points[1][4] == 4 and icon._points[1][5] == -103, "offset stays in plate pixels")
+    end
+    check(onPortrait(portraitIcon()) and portraitIcon().container:GetScale() == 1, "portrait still fits its ring")
+    p.SetOption("cc-portrait", "onlyMine", true)
+    check(other.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet, "filter follows the setting")
+    wow.target = "nameplate2"
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(not other.shown and auraWidget("nameplate1", filter).shown, "target swap hands off both icons")
+    p.SetOption("cc-portrait", "everyPlate", false)
+    check(not auraWidget("nameplate1", filter).shown and bodyIcon().shown, "target only")
+    check(not add("nameplate4", wow.platerPlate()), "off: no new slots")
+    p.SetOption("cc-portrait", "everyPlate", true)
+    check(auraWidget("nameplate4", filter).shown, "on: existing plates picked up")
+    p.SetOption("cc-portrait", "body", false)
+    check(not auraWidget("nameplate4", filter).shown and not bodyIcon().shown, "body master switch")
+    noErrors("other enemies")
+end)
+
+scenario("cc_recycle_in_combat", function()
+    local ns = boot(nil)
+    local unit, filter = "nameplate7", "HARMFUL|CROWD_CONTROL"
+    local sap = ns.data.spells.sap[1]
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.showAura(unit, sap, "HARMFUL")
+    wow.plates[unit] = wow.platerPlate()
+    wow.fire("NAME_PLATE_UNIT_ADDED", unit)
+    local icon = auraWidget(unit, filter)
+    check(icon and icon.shown and icon.buttons[1].shown and wow.denied(icon.buttons[1]), "first seen in combat")
+    check(#icon.buttons[1].text._points == 1 and #icon.buttons[1].icon._points == 1, "usable before skinning")
+    wow.plates[unit] = nil
+    wow.fire("NAME_PLATE_UNIT_REMOVED", unit)
+    check(not icon.shown, "removed")
+    wow.shown[unit] = {}
+    wow.plates[unit] = wow.blizzardPlate()
+    wow.fire("NAME_PLATE_UNIT_ADDED", unit)
+    local again, count = auraWidget(unit, filter)
+    check(count == 1 and again == icon and icon.parent == wow.plates[unit], "same token on a different frame")
+    check(not icon.buttons[1].shown, "old Sap gone without UNIT_AURA")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(icon.buttons[1].border.backdrop, "skin after combat")
+    noErrors("recycling a plate")
+end)
+
+scenario("cc_caster", function()
+    local ns = boot(nil)
+    local icon, sap = portraitIcon(), ns.data.spells.sap[1]
+    local button, own = icon.buttons[1], icon.container.slots.RogueUIPlayerCaster
+    local label = button.parts.caster
+    check(label and label.alpha == 1 and not button.casterOptions.showRealmName, "native name without realm")
+    wow.casters.target = { [sap] = { name = "Vale", mine = false } }
+    wow.showAura("target", sap, "HARMFUL")
+    check(label.shown and label.text == "Vale" and not own.button.shown, "known caster")
+    wow.casters.target[sap] = { mine = false }
+    wow.showAura("target", sap, "HARMFUL")
+    check(not label.shown and not own.button.shown, "no name when unknown")
+    wow.restrict("PvPMatch", true)
+    local reads = wow.auraReads
+    wow.casters.target[sap] = { name = wow.secret("caster"), mine = false }
+    wow.showAura("target", sap, "HARMFUL")
+    check(wow.denied(label) and issecretvalue(label.text) and not own.button.shown, "only the client handles secret text")
+    wow.casters.target[sap] = { mine = true }
+    wow.showAura("target", sap, "HARMFUL")
+    check(own.button.shown and own.button.children[1].text == "You", "own Sap even without a name")
+    wow.showAura("target", sap, nil)
+    check(not own.button.shown and wow.auraReads == reads, "early break leaves no guessed name or Lua aura reads")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    ns.platform.SetOption("cc-portrait", "caster", false)
+    check(label.alpha == 0 and not own.enabled, "both labels off")
+    noErrors("caster names")
+end)
+
 for _, kind in ipairs(PLATE_KINDS) do
     scenario("cc_target_on_the_body_" .. kind.name, function()
         local ns = boot(nil)
