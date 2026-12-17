@@ -420,6 +420,22 @@ local PLATES = {
     { name = "Your party member", color = FRIEND, combat = true, friend = true, note = "A friend in combat" },
 }
 
+-- The skills that fail on a target in combat, which the swords warn of, then the ones that fail while you are in
+-- combat. A row with several spells shows their icons side by side and names them in its note.
+local NEEDS_CALM = {
+    { title = "Need the target out of combat: the swords say no", rows = {
+        { spells = { data.spells.sap }, name = "Sap", note = "Fails on a target in combat" },
+        { spells = { data.spells.pickPocket }, name = "Pick Pocket", note = "Fails on a target in combat" },
+    } },
+    { title = "Need you out of combat", rows = {
+        { spells = { data.spells.stealth }, name = "Stealth", note = "Not while you are in combat" },
+        { spells = { data.spells.ambush, data.spells.garrote, data.spells.cheapShot },
+            note = "Ambush, Garrote, Cheap Shot: from Stealth only" },
+    } },
+}
+local PLATE_TOP, PLATE_STEP = -44, 58
+local SKILL_ICON, SKILL_ROW, SKILL_NOTE = 20, 24, 96
+
 pictures["combat-indicator"] = { scale = 1 }
 
 pictures["combat-indicator"].build = function(scene)
@@ -428,12 +444,38 @@ pictures["combat-indicator"].build = function(scene)
     scene.plates = {}
     for i, spec in ipairs(PLATES) do
         local plate = newPlate(world, spec.name, spec.color, false)
-        plate:SetPoint("TOP", 0, -70 - (i - 1) * 100)
+        plate:SetPoint("TOP", 0, PLATE_TOP - (i - 1) * PLATE_STEP)
         plate.spec = spec
         local note = text(plate, "GameFontHighlightSmall", spec.note)
         note:SetPoint("TOP", plate, "BOTTOM", 0, -6)
         plate.swords = icon(world, SWORDS, 16)
         scene.plates[i] = plate
+    end
+    local y = PLATE_TOP - #PLATES * PLATE_STEP - 4
+    for _, group in ipairs(NEEDS_CALM) do
+        caption(scene, group.title, y)
+        y = y - 18
+        for _, row in ipairs(group.rows) do
+            for i, spells in ipairs(row.spells) do
+                local face = world:CreateTexture(nil, "ARTWORK")
+                face:SetTexture(spellIcon(spells))
+                face:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                face:SetSize(SKILL_ICON, SKILL_ICON)
+                face:SetPoint("TOPLEFT", 14 + (i - 1) * (SKILL_ICON + 4), y)
+            end
+            local at = 14 + SKILL_ICON + 8
+            if row.name then
+                local name = text(world, "GameFontHighlightSmall", row.name)
+                name:SetPoint("LEFT", world, "TOPLEFT", at, y - SKILL_ICON / 2)
+                at = SKILL_NOTE
+            else
+                at = 14 + #row.spells * (SKILL_ICON + 4) + 4
+            end
+            local note = text(world, "GameFontDisableSmall", row.note)
+            note:SetPoint("LEFT", world, "TOPLEFT", at, y - SKILL_ICON / 2)
+            y = y - SKILL_ROW
+        end
+        y = y - 6
     end
 end
 

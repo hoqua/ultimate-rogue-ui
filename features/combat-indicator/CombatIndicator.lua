@@ -11,8 +11,8 @@ local GAP = 2
 local CombatIndicator = platform.Feature("combat-indicator", {
     title = "Combat Indicator",
     icon = { file = "Interface\\Icons\\Ability_DualWield" },
-    description = "Crossed swords beside the nameplate of every enemy in combat. Sap works only on a target out of"
-        .. " combat, so you see at a glance who you can still Sap and who is already fighting someone.",
+    description = "Crossed swords beside the nameplate of every enemy in combat. Sap and Pick Pocket work only on a"
+        .. " target out of combat, so you see at a glance who you can still Sap or rob and who is already fighting.",
     defaults = {
         enabled = true,
         side = "LEFT",
