@@ -149,41 +149,42 @@ scenario("cant_sap_slash_in_every_theme", function()
     noErrors("the slash in every theme")
 end)
 
+-- On the stage, Sap Helper's two marks: Sap crossed out by the target, which is in combat, and a skull by the beast,
+-- which Sap never takes, each with its short label while the section is lit.
 scenario("cant_sap_picture_shows_two_marks", function()
     local ns = boot(nil)
     local p = ns.platform
     SlashCmdList.ROGUEUI("")
-    local tab
+    local tab, section
     local function walk(obj)
         for _, child in ipairs(obj.children) do
-            if child.objType == "Button" and rawget(child, "label") and child.label.text == "Sap Helper" then tab = child end
+            if child.objType == "Button" and rawget(child, "label") and child.label.text == "On Enemies" then tab = child end
             walk(child)
         end
     end
     walk(RogueUISettingsFrame)
-    check(tab, "a tab titled Sap Helper")
+    check(tab, "a tab titled On Enemies")
     tab.scripts.OnClick(tab, "LeftButton")
     local page
     for _, child in ipairs(RogueUISettingsFrame.Inset.children) do
         if child.shown then page = child end
     end
+    section = page.sections[1]
     local scene = page.picture.children[1]
-    local fighter, wolf, mystic = table.unpack(scene.plates)
-    check(#scene.plates == 3 and not mystic.mark, "three plates, no mark on the eligible Humanoid")
-    check(fighter.mark.cross.shown and fighter.mark.icon.texture == sapIcon(), "in combat: crossed-out Sap")
-    check(wolf.mark.icon.texture == "Interface\\Icons\\INV_Misc_Bone_Skull_02" and not wolf.mark.cross.shown,
-        "wrong type: skull")
-    check(scene.legend.text:find("Distract") and scene.legend.text:find("in combat"), "Distract legend")
+    check(scene.fighting.cross.shown and scene.fighting.icon.texture == sapIcon(), "in combat: crossed-out Sap")
+    check(scene.never.icon.texture == "Interface\\Icons\\INV_Misc_Bone_Skull_02" and not scene.never.cross.shown,
+        "the beast: a skull")
     local function says(obj, text)
-        if obj.objType == "FontString" and obj.text == text then return true end
+        if obj.objType == "FontString" and obj.text == text and obj:IsVisible() then return true end
         for _, child in ipairs(obj.children or {}) do
             if says(child, text) then return true end
         end
         return false
     end
-    check(not says(page, "Combat icon") and says(page, "Nameplate side"), "no choice of combat icon")
+    check(says(scene, "in combat") and says(scene, "never Sap"), "each mark has its label")
+    check(not says(page, "Combat icon") and says(section.body, "Nameplate side"), "no choice of combat icon")
     p.SetOption("combat-indicator", "size", 40)
-    check(fighter.mark.width == 40 and wolf.mark.width == 40 and fighter.mark.cross.shown, "both marks grow, Sap crossed")
+    check(scene.fighting.width == 40 and scene.never.width == 40 and scene.fighting.cross.shown, "both marks grow, Sap crossed")
     noErrors("the picture")
 end)
 

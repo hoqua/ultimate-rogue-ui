@@ -66,7 +66,7 @@ local PLACES = {
     { id = "bags", title = "Bags & Weapons", icon = { spell = data.poisons[1].spellID } },
 }
 
-local window, list, footer
+local window, list, footer, stage
 -- tabs: in list order; byId: tab id -> tab; tabOf: feature id -> the tab it stands on. A tab is { id, title, icon,
 -- features, button, page }: features is every feature on it in load order, nil for General. A page is { column,
 -- picture, sections, open, hovered }, a section { feature, head, line, enable, caret, body, reset, parts, refreshers },
@@ -599,7 +599,7 @@ local function newSection(tab, what)
     return section
 end
 
--- A page: the column of sections, and beside it the stage that Preview.lua draws. A feature's tab has a section per
+-- A page: the column of sections, beside the stage that Preview.lua draws, the same on every page. A feature's tab has a section per
 -- feature on it, in load order, the first one open.
 local function newPage(tab)
     local page = CreateFrame("Frame", nil, window.Inset)
@@ -609,9 +609,7 @@ local function newPage(tab)
     page.column = CreateFrame("Frame", nil, page)
     page.column:SetPoint("TOPLEFT", OPTIONS_X, -MARGIN)
     page.column:SetWidth(OPTIONS_WIDTH)
-    page.picture = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
-    page.picture:SetPoint("TOPLEFT", PICTURE_X, -MARGIN)
-    page.picture:SetSize(PICTURE_WIDTH, PICTURE_HEIGHT)
+    page.picture = stage
     tab.page = page
     for _, feature in ipairs(tab.features or {}) do newSection(tab, feature) end
     page.open = page.sections[1]
@@ -772,6 +770,10 @@ local function create()
     window.Inset:ClearAllPoints()
     window.Inset:SetPoint("TOPLEFT", PAGE_X, PAGE_TOP)
     window.Inset:SetPoint("BOTTOMRIGHT", -6, PAGE_BOTTOM)
+
+    stage = CreateFrame("Frame", nil, window, "InsetFrameTemplate")
+    stage:SetPoint("TOPLEFT", window.Inset, "TOPLEFT", PICTURE_X, -MARGIN)
+    stage:SetSize(PICTURE_WIDTH, PICTURE_HEIGHT)
 
     list = CreateFrame("Frame", nil, window)
     list:SetPoint("TOPLEFT", LIST_X, LIST_TOP)

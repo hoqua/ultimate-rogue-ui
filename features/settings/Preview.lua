@@ -5,7 +5,7 @@
 -- blinded. The bag bar and a trade slot stand bottom right. The parts RogueUI draws are the theme's own widgets, so the
 -- stage wears the theme in use; around them stand the game's frames from the game's own art.
 -- The window sends "RogueUI.SettingsPreview" (the page's picture frame, the lit feature's id or nil) after every
--- change, and the stage moves into that frame and is drawn again. The lit feature's parts show in full with its short
+-- change, and the stage is drawn again in that frame. The lit feature's parts show in full with its short
 -- labels, every other feature's parts dimmed; with nil, on General, every part shows in full and no label.
 -- The stage knows the features only through the options they declare, read here by key. A key a feature does not
 -- declare, or a select value the stage does not know, shows a note on the stage instead of an error, and the smoke
@@ -27,7 +27,7 @@ local VAN_CLEEF, GHAMOORA = 2029, 5027
 -- Where things stand, in the stage's pixels from its top left: both nameplates' health bars at PLATE_Y, the target's
 -- centred at TARGET_X, the beast's at BEAST_X; a body's middle BODY under its plate's; you at YOU_X, your model's top at
 -- YOU_Y.
-local PLATE_Y, TARGET_X, BEAST_X, BODY = -100, 420, 110, 100
+local PLATE_Y, TARGET_X, BEAST_X, BODY, ENEMY_HEIGHT = -100, 420, 110, 100, 150
 local YOU_X, YOU_Y, YOU_WIDTH, YOU_HEIGHT = 265, -150, 150, 170
 local PLATE_WIDTH, HEALTH_HEIGHT, CAST_HEIGHT, GAP = 110, 12, 10, 2
 -- The timer list's rows: 22 pixels tall at scale 1, with a gap of 2 below, as wide as the column.
@@ -35,6 +35,10 @@ local ROW = 24
 -- Death Mark left of the list's top; the weapon buttons right of the column's top, the poison's and, smaller, the
 -- stone's or oil's.
 local MARK, MARK_GAP = 56, 28
+-- Left of the column's top, past Death Mark, the combo points on their own; left of the list, Sap's label.
+local APART, SAP_NOTE = MARK_GAP + MARK + 8, 98
+-- The most a part on the target's nameplate spans: from your model's right to the target's middle, twice.
+local PLATE_ROOM = 2 * (TARGET_X - YOU_X - YOU_WIDTH / 2 - 4)
 local WEAPON, BUFF, WEAPONS_WIDTH, SIDE_GAP = 36, 27, 2 * (36 + 27) + 20, 8
 local Column = ui.anchors.Column
 
@@ -139,9 +143,9 @@ function Scene:Own(id, frame)
     return frame
 end
 
--- A short label of feature id, shown only while id is lit.
-function Scene:Note(id, value, font)
-    local label = text(self.world, font or "GameFontHighlightSmall", value)
+-- A short label of feature id, in parent or the world, shown only while id is lit.
+function Scene:Note(id, value, parent)
+    local label = text(parent or self.world, "GameFontHighlightSmall", value)
     self.labels[id] = self.labels[id] or {}
     table.insert(self.labels[id], label)
     return label
@@ -170,7 +174,7 @@ local function buildEnemies(scene)
     local world = scene.world
     scene.plate = newPlate(world, "Edwin VanCleef", true)
     scene.plate:SetPoint("TOP", world, "TOPLEFT", TARGET_X, PLATE_Y)
-    scene.enemy = model(world, 140, 150)
+    scene.enemy = model(world, 140, ENEMY_HEIGHT)
     scene.enemy:SetDisplayInfo(VAN_CLEEF)
     scene.beastPlate = newPlate(world, "Ghamoo-ra", false)
     scene.beastPlate:SetPoint("TOP", world, "TOPLEFT", BEAST_X, PLATE_Y)
@@ -185,8 +189,8 @@ local function buildHelper(scene)
     scene.fighting = scene:Own("combat-indicator", icon(world, spellIcon(data.spells.sap), 16))
     scene.fighting:SetCrossed(true)
     scene.never = scene:Own("combat-indicator", icon(world, SKULL, 16))
-    scene:Note("combat-indicator", "in combat"):SetPoint("BOTTOM", scene.plate.name, "TOP", 0, 2)
-    scene:Note("combat-indicator", "never Sap"):SetPoint("BOTTOM", scene.beastPlate.name, "TOP", 0, 2)
+    scene.fighting.note = scene:Note("combat-indicator", "in combat")
+    scene.never.note = scene:Note("combat-indicator", "never Sap")
 end
 
 -- CC on Target: the icon big on the middle of a body, its time on it and the caster under it.
@@ -251,7 +255,7 @@ local function buildTimers(scene, features)
         slot = sapRow("Defias Mystic", "31", 0.7),
         client = sapRow("Sap", "31", 0.7),
     }
-    scene.exact = scene:Note("sap", "")
+    scene.exact = scene:Note("sap", "", column)
     scene.timers = {}
     for _, timer in ipairs(TIMERS) do
         scene.timers[timer.key] = scene:Own("trackers", ui.TimerRowSample(scene.rows, { kind = timer.key,
@@ -260,7 +264,7 @@ local function buildTimers(scene, features)
     end
     scene.mark = scene:Own("trackers", icon(column, spellIcon(data.spells.deathMark), MARK))
     scene.mark:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -MARK_GAP, 0)
-    scene.markCaption = scene:Note("trackers", "Death Mark")
+    scene.markCaption = scene:Note("trackers", "Death Mark", column)
 end
 
 local function buildResources(scene)
@@ -277,7 +281,7 @@ end
 local function buildWeapons(scene)
     local group = scene:Own("weapons", CreateFrame("Frame", nil, scene.column))
     scene.weapons = group
-    group:SetSize(WEAPONS_WIDTH, WEAPON + 14)
+    group:SetSize(WEAPONS_WIDTH, WEAPON + 18)
     local seen = {}
     for _, list in ipairs({ data.poisons, data.stones, data.oils }) do
         for _, item in ipairs(list) do
@@ -298,15 +302,15 @@ local function buildWeapons(scene)
         x = x + side + (i == 2 and 12 or 4)
         part.minutes = on[2]
         part.left = ui.Label(group, {})
-        part.left:SetPoint("TOP", part, "BOTTOM", 0, -2)
+        part.left:SetPoint("CENTER", part, "BOTTOM", 0, -9)
         part.left:SetText(on[2] .. "m")
         if on[3] then text(part.border, "NumberFontNormalSmall", on[3]):SetPoint("BOTTOMRIGHT", part, "BOTTOMRIGHT", -2, 2) end
         group.buttons[i] = part
     end
-    scene.apply = scene:Note("weapons", "click to apply")
+    scene.apply = scene:Note("weapons", "click to apply", scene.column)
     scene.apply:SetPoint("TOPLEFT", group, "BOTTOMLEFT", 0, -4)
-    scene.warn = scene:Note("weapons", "")
-    scene.warn:SetPoint("TOPLEFT", scene.apply, "BOTTOMLEFT", 0, -2)
+    scene.warn = scene:Note("weapons", "", scene.column)
+    scene.warn:SetPoint("TOPLEFT", group, "BOTTOMLEFT", 0, -19)
 end
 
 -- Stealth: the frame at three moments, one at a time, in the theme's tones, with frozen example timers. With nothing in
@@ -327,13 +331,14 @@ local function buildStealth(scene)
     local function moment(title, chips)
         local group = CreateFrame("Frame", nil, frame)
         group:SetAllPoints()
-        local x = 0
+        local x, tallest = 0, 0
+        for _, spec in ipairs(chips) do tallest = math.max(tallest, spec[3]) end
         for _, spec in ipairs(chips) do
             local sample = chip(group, spec[1], spec[2], spec[3], spec[4])
             sample:SetPoint("TOPLEFT", x, 0)
             group[spec[5]] = sample
-            local note = scene:Note("stealth-guard", spec[6])
-            note:SetPoint("TOP", sample, "BOTTOM", 0, -2)
+            local note = scene:Note("stealth-guard", spec[6], scene.column)
+            note:SetPoint("TOP", sample, "BOTTOM", 0, spec[3] - tallest - 6)
             note.moment = group
             x = x + spec[3] + 10
         end
@@ -354,7 +359,7 @@ end
 -- centred: a click queues new boxes of that type for deletion or stops it, and a box dropped from the bags queues its
 -- type. A queued type shows in colour with a check mark, the others grey. grid.cells holds each type's cell by its
 -- option's key.
-local BOX, BOX_STEP, BOX_COLUMNS = 24, 28, 7
+local BOX, BOX_STEP, BOX_COLUMNS = 22, 26, 7
 
 local function boxGrid(scene, feature, parent)
     local types = {}
@@ -412,45 +417,48 @@ local function boxGrid(scene, feature, parent)
     return grid
 end
 
+-- Bottom right: the trade slot with its pick over it, the backpack with its pick over it. Bottom left, while boxes
+-- queue, the box types and the Delete button.
 local function buildBags(scene, features)
     local world = scene.world
     local pick = spellIcon(data.spells.pickLock)
     scene.bag = atlas(world, "bag-main", 44, 44)
-    scene.bag:SetPoint("CENTER", world, "TOPLEFT", 566, -608)
+    scene.bag:SetPoint("BOTTOMRIGHT", world, "TOPLEFT", 600, -640)
     scene.bagPick = scene:Own("lockpick", icon(world, pick, 32))
     scene.bagPick:SetPoint("BOTTOM", scene.bag, "TOP", 0, 6)
     scene.slot = world:CreateTexture(nil, "ARTWORK")
     scene.slot:SetTexture("Interface\\Buttons\\UI-EmptySlot")
     scene.slot:SetSize(44, 44)
-    scene.slot:SetPoint("CENTER", world, "TOPLEFT", 512, -470)
+    scene.slot:SetPoint("RIGHT", scene.bag, "LEFT", -12, 0)
     scene.box = icon(world, C_Item.GetItemIconByID(16885) or "Interface\\Icons\\INV_Box_01", 28)
     scene.box:SetPoint("CENTER", scene.slot, "CENTER")
     scene.tradePick = scene:Own("lockpick", icon(world, pick, 32))
-    scene.tradePick:SetPoint("LEFT", scene.slot, "RIGHT", 2, 0)
-    scene:Note("lockpick", "not traded"):SetPoint("TOP", scene.slot, "BOTTOM", 10, 2)
+    scene.tradePick:SetPoint("BOTTOM", scene.slot, "TOP", 0, 6)
+    scene:Note("lockpick", "in trades"):SetPoint("BOTTOM", scene.tradePick, "TOP", 0, 4)
     -- While boxes queue: the box types, then the Delete button they go to.
     scene.queue = scene:Own("lockpick", CreateFrame("Frame", nil, world))
-    scene.queue:SetSize(240, 70)
-    scene.queue:SetPoint("BOTTOMRIGHT", world, "TOPLEFT", 528, -640)
+    scene.queue:SetSize(BOX_COLUMNS * BOX_STEP - (BOX_STEP - BOX), 70)
+    scene.queue:SetPoint("BOTTOMLEFT", world, "TOPLEFT", 8, -606)
     scene.boxes = boxGrid(scene, features.lockpick, scene.queue)
-    scene.boxes:SetPoint("TOPLEFT")
-    scene.delete = atlas(scene.queue, "common-icon-delete", 30, 30)
+    scene.boxes:SetPoint("BOTTOMLEFT")
+    scene.delete = atlas(scene.queue, "common-icon-delete", 18, 18)
     scene.delete:SetPoint("TOPRIGHT")
-    scene:Note("lockpick", "click or drop boxes"):SetPoint("TOPLEFT", scene.boxes, "BOTTOMLEFT", 0, -4)
+    scene:Note("lockpick", "click or drop boxes", scene.queue):SetPoint("TOPLEFT", 0, -2)
 end
 
--- General: whether the theme animates and whether the frames are locked, top left.
+-- General: whether the theme animates and whether the frames are locked, top right.
 local function buildGeneral(scene)
     scene.motion = text(scene.world, "GameFontNormalSmall", "")
-    scene.motion:SetPoint("TOPLEFT", 10, -10)
+    scene.motion:SetPoint("TOPRIGHT", -10, -10)
     scene.lock = text(scene.world, "GameFontNormalSmall", "")
-    scene.lock:SetPoint("TOPLEFT", scene.motion, "BOTTOMLEFT", 0, -4)
+    scene.lock:SetPoint("TOPRIGHT", -10, -26)
 end
 
 -- The stage's frame: the parts in a world of the game's pixels, and two lines at the bottom, one that says the lit
 -- feature is off and one that names what the stage does not know.
 local function newScene(panel, features)
     local scene = Mixin(CreateFrame("Frame", nil, panel), Scene)
+    scene:SetAllPoints()
     scene:SetClipsChildren(true)
     scene.width, scene.height = panel:GetSize()
     scene.parts, scene.labels, scene.gaps = {}, {}, {}
@@ -540,6 +548,9 @@ local function placeResources(scene, read)
 
     local e = energy ~= "hidden" and read("resources", "energyOffset") or STILL
     local c = read("resources", "comboOffset") or STILL
+    -- A part on the target's nameplate takes a scale of its own, as small as it must be to stay between you and the
+    -- stage's edge; offsets and gaps scale with it.
+    local plateScale = math.min(scene.columnScale, PLATE_ROOM / width)
     local screen, plate, moved = {}, {}, {}
     local group = energy == "plate" and plate or screen
     moved[health] = energy == "screen" and e or STILL
@@ -552,14 +563,17 @@ local function placeResources(scene, read)
         group[1] = pips
     elseif combo == "apart" then
         pips:ClearAllPoints()
-        pips:SetPoint("TOPRIGHT", scene.column, "TOP", c.x - width / 2 - 16, c.y)
+        pips:SetPoint("TOPRIGHT", scene.column, "TOP", c.x - width / 2 - APART, c.y)
     elseif combo == "top" then
         pips:ClearAllPoints()
-        pips:SetPoint("BOTTOM", scene.plate.name, "TOP", c.x, c.y + 6)
+        pips:SetPoint("BOTTOM", scene.plate, "TOP", c.x, c.y + 24 / plateScale)
     end
     if energy == "screen" or energy == "plate" then group[#group + 1] = bar end
     if combo == "below" then group[#group + 1] = pips end
     if hp then screen[#screen + 1] = health end
+    for _, item in ipairs({ health, bar, pips }) do item:SetScale(1) end
+    for _, item in ipairs(plate) do item:SetScale(plateScale / scene.columnScale) end
+    if combo == "top" then pips:SetScale(plateScale / scene.columnScale) end
     local shown, under = {}, 0
     for _, item in ipairs(screen) do if item:IsShown() then shown[#shown + 1] = item end end
     local last = stack(shown, scene.column, 0, moved)
@@ -567,7 +581,7 @@ local function placeResources(scene, read)
     for _, item in ipairs(plate) do
         if item:IsShown() then
             shown[#shown + 1] = item
-            under = under + GAP + item:GetHeight() * scene.columnScale
+            under = under + (GAP + item:GetHeight()) * plateScale
         end
     end
     stack(shown, scene.plate.cast, GAP, moved)
@@ -623,9 +637,15 @@ local function columnScale(scene, read)
     end
     local side = read("resources", "comboSize") or 14
     local apart = read("resources", "combo") == "separate"
-    local left = math.max(width / 2 + MARK_GAP + MARK, apart and width / 2 + 16 + 5 * (side + 6) or 0)
+    local left = width / 2 + (apart and APART + width + side or SAP_NOTE)
     local right = width / 2 + SIDE_GAP + WEAPONS_WIDTH
-    local tall = 3 * 40 + 3 * GAP + 4 + math.max(rows, 3) * ROW
+    -- What hangs under you: the parts of Resources there, the timer list under them, Death Mark beside its top.
+    local tall = 4 + math.max(rows * ROW, MARK + 20)
+    local under = { health = read("resources", "health") == "screen", energy = read("resources", "energy") == "screen",
+        combo = read("resources", "combo") == "with-energy" or read("resources", "combo") == "below-energy" }
+    if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 14, 14) end
+    if under.energy then tall = tall + GAP + math.max(read("resources", "height") or 16, 14) end
+    if under.combo and under.energy then tall = tall + GAP + side end
     local room = scene.height + YOU_Y - YOU_HEIGHT - 30
     return math.min(ui.anchors.Scale(), (YOU_X - 8) / left, (scene.width - 8 - YOU_X) / right, room / tall)
 end
@@ -647,6 +667,9 @@ local function placeHelper(scene, read)
             mark:ClearAllPoints()
             mark:SetPoint(side[1], plate, side[2], side[3], side[4])
         end
+        -- The label over the name, or over the mark when the mark stands there.
+        mark.note:ClearAllPoints()
+        mark.note:SetPoint("BOTTOM", plate, "TOP", 0, side == SIDES.TOP and 26 + size or 18)
     end
 end
 
@@ -655,9 +678,10 @@ end
 local function placeCC(scene, read, under)
     local on = read("cc-portrait", "enabled") == true
     local offset, size = read("cc-portrait", "offset") or STILL, read("cc-portrait", "size") or CC_ICON
-    local drop = math.max(0, under - 30)
+    local drop = under > 0 and under + 2 or 0
     scene.enemy:ClearAllPoints()
-    scene.enemy:SetPoint("CENTER", scene.plate, "CENTER", 0, -BODY - drop)
+    scene.enemy:SetHeight(math.max(70, ENEMY_HEIGHT - drop))
+    scene.enemy:SetPoint("BOTTOM", scene.plate, "CENTER", 0, -BODY - ENEMY_HEIGHT / 2)
     scene.beastCc.caster:SetText(read("cc-portrait", "onlyMine") and "You" or "Vale")
     local x = math.max(-60, math.min(60, offset.x))
     local y = math.max(-40, math.min(30, offset.y))
@@ -757,15 +781,12 @@ end
 
 local scene
 
--- The stage moves into the picture frame of the page shown, and the lit feature's parts show in full. It says the lit
+-- The stage is drawn in the window's picture frame, and the lit feature's parts show in full. It says the lit
 -- feature is off while it is.
 EventRegistry:RegisterCallback("RogueUI.SettingsPreview", function(_, panel, lit)
     local features = {}
     for _, entry in ipairs(platform.Features()) do features[entry.id] = entry end
     scene = scene or newScene(panel, features)
-    scene:SetParent(panel)
-    scene:ClearAllPoints()
-    scene:SetAllPoints()
     scene.gaps = {}
     local read = reader(scene, features)
     draw(scene, read, lit)
