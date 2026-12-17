@@ -4,6 +4,10 @@
 ## Version: 0.1.0
 ## SavedVariables: RogueUIDB
 
+shared\platform\Store.lua
+shared\platform\Events.lua
+shared\platform\Combat.lua
+shared\platform\Feature.lua
 dev\Probe.lua
 app\Init.lua
 app\Slash.lua
