@@ -32,6 +32,7 @@ shared\ui\anchors\Bags.lua
 shared\ui\anchors\Trade.lua
 features\resources\Resources.lua
 features\settings\Window.lua
+features\settings\Entries.lua
 dev\Probe.lua
 app\Init.lua
 app\Slash.lua
