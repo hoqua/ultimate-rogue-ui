@@ -2,11 +2,7 @@
 -- Each result is "secret", "error: ...", or the readable value, and is kept in RogueUIDB.probe.
 local _, ns = ...
 
-local function isSecret(v)
-    if not issecretvalue then return false end
-    local ok, secret = pcall(issecretvalue, v)
-    return not ok or secret
-end
+local isSecret = ns.platform.Secret.Is
 
 -- Runs fn protected and describes the value it returns.
 local function try(fn)
