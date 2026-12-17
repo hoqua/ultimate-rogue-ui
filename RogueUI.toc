@@ -4,6 +4,9 @@
 ## Version: 0.1.0
 ## SavedVariables: RogueUIDB
 
+shared\data\Spells.lua
+shared\data\Items.lua
+shared\data\Sounds.lua
 shared\platform\Store.lua
 shared\platform\Events.lua
 shared\platform\Combat.lua

@@ -1,0 +1,61 @@
+-- Spell IDs by rank, Sap durations and the diminishing-returns categories of the rogue's own control.
+-- Ranks come from the Forever trainer catalogue in GnomeLevelUp/Data/ForeverTraining.lua unless a line names another source.
+local _, ns = ...
+ns.data = ns.data or {}
+local data = ns.data
+
+local spells = {
+    sliceAndDice = { 5171, 6774 },
+    rupture = { 1943, 8639, 8640, 11273, 11274, 11275 },
+    garrote = { 703, 8631, 8632, 8633, 11289, 11290 },
+    sap = { 6770, 2070, 11297 },
+    kidneyShot = { 408, 8643 },
+    cheapShot = { 1833 },
+    gouge = { 1776, 1777, 8629, 11285, 11286 },
+    blind = { 2094 },
+    -- Rank 1 is the talent; the trainer catalogue lists ranks 2 to 4 under it.
+    deathMark = { 1316709, 1325756, 1325757, 1325758 },
+    -- Talents, so not in the trainer catalogue: GlowingBars' rogue spell table.
+    adrenalineRush = { 13750 },
+    bladeFlurry = { 13877 },
+    exposeArmor = { 8647, 8649, 8650, 11197, 11198 },
+    -- The druid's Faerie Fire from the druid catalogue, then Faerie Fire (Feral):
+    -- 16857, 17390, 17391 and 17392 are Classic IDs that no Forever source lists (unverified).
+    faerieFire = { 770, 778, 9749, 9907, 16857, 17390, 17391, 17392 },
+    pickLock = { 1804 },
+    vanish = { 1856, 1857 },
+    stealth = { 1784, 1785, 1786, 1787 },
+    -- The probe saw 1329549 on the player; the catalogue lists it as rank 2 of 1329283.
+    shank = { 1329283, 1329549 },
+    poised = { 1328825 },
+    evasion = { 5277 },
+    sprint = { 2983, 8696, 11305 },
+    kick = { 1766, 1767, 1768, 1769 },
+}
+data.spells = spells
+
+-- Seconds by rank. The client hides the aura timer in combat, so the Sap timer runs from the cast.
+data.sapDurations = { [6770] = 25, [2070] = 35, [11297] = 45 }
+
+local function concat(...)
+    local out = {}
+    for i = 1, select("#", ...) do
+        for _, id in ipairs((select(i, ...))) do out[#out + 1] = id end
+    end
+    return out
+end
+
+-- Categories as Drpulse/Runtime/SpellCatalog.lua assigns them. Kidney Shot has its own category on Forever.
+data.drCategories = {
+    stun = spells.cheapShot,
+    kidneyShot = spells.kidneyShot,
+    incapacitate = concat(spells.sap, spells.gouge),
+    disorient = spells.blind,
+}
+
+-- Set(list, ...) returns { [id] = true } for every ID in the given lists, the shape AuraContainer filters take.
+function data.Set(...)
+    local set = {}
+    for _, id in ipairs(concat(...)) do set[id] = true end
+    return set
+end
