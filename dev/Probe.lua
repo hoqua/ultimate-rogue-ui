@@ -107,6 +107,9 @@ local function checks()
         { "main hand enchantID", mainHand("enchantID") },
         { "main hand timeLeft", mainHand("timeLeft") },
         { "main hand charges", mainHand("charges") },
+        { "C_SpellDiminish.IsSystemSupported", try(function() return C_SpellDiminish.IsSystemSupported() end) },
+        { "CVar spellDiminishPVPEnemiesEnabled", try(function() return C_CVar.GetCVar("spellDiminishPVPEnemiesEnabled") end) },
+        { "CVar spellDiminishPVPOnlyTriggerableByMe", try(function() return C_CVar.GetCVar("spellDiminishPVPOnlyTriggerableByMe") end) },
         { "spellID Shank", spellID("Shank") },
         { "spellID Poised", spellID("Poised") },
         { "spellID Thistle Tea", spellID("Thistle Tea") },
@@ -161,10 +164,10 @@ function ns.Probe()
     RogueUIDB.probe[phase] = lines
 end
 
--- /rui probe api: saves the client's own API documentation for auras, so filters of AuraContainer are known, not guessed.
+-- /rui probe api: saves the client's own API documentation for auras and diminishing returns, so their filters and payloads are known, not guessed.
 local function matches(name)
     name = name:lower()
-    return name:find("aura", 1, true) or name:find("filter", 1, true)
+    return name:find("aura", 1, true) or name:find("filter", 1, true) or name:find("diminish", 1, true)
 end
 
 local function describe(entry)

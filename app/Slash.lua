@@ -33,7 +33,7 @@ local function help()
     print("  /rui unlock: перетаскивать рамки мышью")
     print("  /rui lock: закрепить рамки")
     print("  /rui probe: показать, какие значения клиент скрывает")
-    print("  /rui probe api: сохранить документацию клиента по аурам")
+    print("  /rui probe api: сохранить документацию клиента по аурам и диминишингу")
 end
 
 SLASH_ROGUEUI1 = "/rui"

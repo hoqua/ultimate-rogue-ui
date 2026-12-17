@@ -87,6 +87,7 @@ features/
 	combat-indicator/    значок «в бою» у плашки врага
 	cc-portrait/         крупный контроль на портрете цели
 	stealth-guard/       дебаффы, которые не дают уйти в стелс или выбьют из него
+	dr/                  диминишинг твоего контроля на цели
 	weapons/             яды и камни: нанести, выбрать, заряды и предупреждение
 	lockpick/            кнопка у сумки и в окне обмена
 	settings/            окно настроек из схем всех фич
@@ -155,6 +156,7 @@ function Sap:OnSettings(db) end -- настройки поменялись
 | combat-indicator | `Indicator`, якорь `Nameplates` | `Secret` |
 | cc-portrait | `AuraIcon`, якорь `Portrait` | |
 | stealth-guard | `AuraIcon`, якорь `Screen` | `Events`, `Sound` |
+| dr | `AuraIcon`, якоря `Portrait` и `Nameplates` | `Events` |
 | weapons | `ActionButton`, `Menu`, якорь `Screen` | `Bags`, `Combat`, `Sound` |
 | lockpick | `ActionButton`, якоря `Bags` и `Trade` | `Bags`, `Combat` |
 | settings | все виджеты для превью | `Feature` (схемы), `Store` |
