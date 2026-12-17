@@ -19,6 +19,7 @@ local function help()
     print("  /rui unlock: drag frames with the mouse")
     print("  /rui lock: lock frames")
     print("  /rui probe: probe the client now, out of combat, and early in the next fight")
+    print("  /rui probe clear: forget the saved probe results")
     print("  /rui errors: how many RogueUI errors are saved; /rui errors clear: clear them")
     print("  /rui help: this list")
 end
@@ -51,8 +52,8 @@ local commands = {
         ui.anchors.SetLocked(true)
         say("frames locked")
     end,
-    probe = function()
-        EventRegistry:TriggerEvent(PROBE)
+    probe = function(arg)
+        EventRegistry:TriggerEvent(PROBE, arg)
     end,
     errors = function(arg)
         EventRegistry:TriggerEvent(ERRORS, arg)

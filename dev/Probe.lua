@@ -374,7 +374,13 @@ end)
 -- now, then saves the checks again on its own two seconds into the next fight. Run in combat, it saves the combat
 -- checks at once. ns is sealed, so app/Slash.lua
 -- reaches it through EventRegistry.
-EventRegistry:RegisterCallback("RogueUI.Probe", function()
+EventRegistry:RegisterCallback("RogueUI.Probe", function(_, arg)
+    if arg == "clear" then
+        RogueUIDB.probe = nil
+        armed:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        say("probe results cleared")
+        return
+    end
     local apiCount = saveApi()
     local phase, count = snapshot()
     -- The Sap checks go to the chat as well: in a battleground they answer the open questions without a /reload.

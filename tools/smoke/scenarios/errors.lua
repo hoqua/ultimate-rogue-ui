@@ -47,3 +47,16 @@ scenario("errors_kept_in_saved_variables", function()
     check(#RogueUIDB.errors == 0, "/rui errors clear empties the list")
     wow.errors = {}
 end)
+
+scenario("probe_clear_forgets_results", function()
+    boot(nil)
+    RogueUIDB.probe = { rest = { "old" }, combat = { "old" } }
+    wow.printed = {}
+    SlashCmdList.ROGUEUI("probe clear")
+    check(RogueUIDB.probe == nil, "/rui probe clear forgets the saved results")
+    check(table.concat(wow.printed, "\n"):find("probe results cleared", 1, true), "and says so")
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    wow.advance(3)
+    check(RogueUIDB.probe == nil, "no armed combat snapshot comes back after it")
+end)
