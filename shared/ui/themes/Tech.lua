@@ -123,6 +123,12 @@ ns.ui.Theme.themes.tech = {
         end
     end,
 
+    Label = function(label)
+        font(label.text, label.size == "big" and 18 or 13)
+        label.palette = { normal = { 0.85, 1, 1 }, good = { 0.2, 1, 0.6 }, warn = { 1, 0.78, 0.1 }, bad = { 1, 0.25, 0.35 } }
+        label:SetTone(label.tone)
+    end,
+
     Indicator = function(indicator)
         inset(indicator.icon, indicator, 2)
         indicator.icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)

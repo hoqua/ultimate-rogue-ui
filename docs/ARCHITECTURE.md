@@ -192,6 +192,8 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 - `EnchantIcon(parent, { slot, size })`: временное зачарование оружия, например яд, в слоте `MainHand` или `OffHand`. Показывает иконку, время и заряды, в бою тоже.
 - `Indicator(parent, { icon, size })`: значок, по умолчанию 16 пикселей. Создаётся скрытым.
   - `indicator:SetActive(active)`: показывает или прячет значок. Значение может быть секретным.
+- `Label(parent, { size })`: одна строка текста, `size` равен `"normal"` или `"big"`. Шрифт задаёт тема.
+  - `label:SetText(text)`, `label:SetTone(tone)`: `tone` это `normal`, `good`, `warn` или `bad`, цвет для него задаёт тема.
 - `ActionButton(parent, { name })`: защищённая кнопка 36 пикселей. `name` начинается с `RogueUI`, тогда макрос может нажать её через `/click`.
   - `button:SetAttributes(attributes)`: атрибуты применяются сейчас или после боя, `false` стирает атрибут.
   - `button:SetIcon(texture)`, `button:SetCount(count)`, `button:SetCooldown(start, duration)`: `count` может быть секретным, `nil` его стирает.

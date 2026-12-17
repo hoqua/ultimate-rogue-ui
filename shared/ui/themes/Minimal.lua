@@ -82,6 +82,12 @@ ns.ui.Theme.themes.minimal = {
         end
     end,
 
+    Label = function(label)
+        font(label.text, label.size == "big" and 16 or 11)
+        label.palette = { normal = { 1, 1, 1 }, good = { 0.45, 0.9, 0.45 }, warn = { 0.95, 0.8, 0.25 }, bad = { 0.95, 0.35, 0.3 } }
+        label:SetTone(label.tone)
+    end,
+
     Indicator = function(indicator)
         inset(indicator.icon, indicator, 1)
         indicator.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)

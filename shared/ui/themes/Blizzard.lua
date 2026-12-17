@@ -81,6 +81,12 @@ ns.ui.Theme.themes.blizzard = {
         end
     end,
 
+    Label = function(label)
+        font(label.text, label.size == "big" and "GameFontNormalLarge" or "GameFontHighlight")
+        label.palette = { normal = { 1, 1, 1 }, good = { 0.1, 1, 0.1 }, warn = { 1, 0.82, 0 }, bad = { 1, 0.1, 0.1 } }
+        label:SetTone(label.tone)
+    end,
+
     Indicator = function(indicator)
         inset(indicator.icon, indicator, 0)
         indicator.icon:SetTexCoord(0, 1, 0, 1)

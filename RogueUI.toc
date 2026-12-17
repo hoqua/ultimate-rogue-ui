@@ -22,6 +22,7 @@ shared\ui\widgets\Bar.lua
 shared\ui\widgets\Pips.lua
 shared\ui\widgets\AuraIcon.lua
 shared\ui\widgets\Indicator.lua
+shared\ui\widgets\Label.lua
 shared\ui\widgets\ActionButton.lua
 shared\ui\widgets\Menu.lua
 shared\ui\anchors\Screen.lua
