@@ -75,7 +75,7 @@ scenario("screen_defaults_do_not_overlap", function()
     for _, theme in ipairs(THEMES) do
         ns.ui.Theme.Set(theme)
         local n = checkApart(theme .. " defaults")
-        -- Ресурсы, Яды и камни, Помехи стелсу, Диминишинг, Таймеры (Sap among them) and Death Mark.
+        -- Resources, Poisons & Stones, Stealth Blockers, Diminishing Returns, Timers (Sap among them) and Death Mark.
         check(n >= 6, theme .. ": every default screen frame counted, got " .. n)
         for _, feature in ipairs(p.Features()) do
             for _, option in ipairs(feature.options or {}) do
@@ -98,7 +98,7 @@ end)
 scenario("screen_mover_style_per_theme", function()
     local ns = boot(nil)
     ns.ui.anchors.SetLocked(false)
-    local frame = h.screenFrame("Ресурсы")
+    local frame = h.screenFrame("Resources")
     local mover = overlayOf(frame)
     local looks = {}
     for _, theme in ipairs(THEMES) do
@@ -118,9 +118,9 @@ scenario("screen_mover_style_per_theme", function()
         local lit = list(mover.shade.color)
         local litEdge = list({ table.unpack(lastCall(mover.border, "SetBackdropBorderColor"), 2) })
         check(lit ~= idle or litEdge ~= idleEdge or (mover.glow and mover.glow.shown), theme .. ": lit under the mouse")
-        check(GameTooltip.shown and GameTooltip.text == "Ресурсы", theme .. ": a tooltip names the frame")
+        check(GameTooltip.shown and GameTooltip.text == "Resources", theme .. ": a tooltip names the frame")
         local hint = lastCall(GameTooltip, "AddLine")[2]
-        check(hint:find("сетку", 1, true) and hint:find("Правый клик", 1, true), theme .. ": the tooltip tells grid and reset")
+        check(hint:find("grid", 1, true) and hint:find("Right-click", 1, true), theme .. ": the tooltip tells grid and reset")
         mover.scripts.OnDragStart(mover)
         mover.scripts.OnLeave(mover)
         check(mover.hot and not GameTooltip.shown, theme .. ": still lit while dragged")
@@ -155,7 +155,7 @@ end)
 scenario("screen_mover_snaps_to_grid", function()
     local ns = boot(nil)
     ns.ui.anchors.SetLocked(false)
-    local frame = h.screenFrame("Яды и камни")
+    local frame = h.screenFrame("Poisons & Stones")
     local mover = overlayOf(frame)
     check(frame._points[1][4] == 240 and frame._points[1][5] == -184, "weapons at their default point")
     wow.cursor = { 700, 300 }
@@ -223,7 +223,7 @@ scenario("screen_mover_right_click_resets", function()
             title .. ": the default point saved")
     end
     -- In combat the saved point changes at once and the frame follows after combat.
-    local frame = h.screenFrame("Яды и камни")
+    local frame = h.screenFrame("Poisons & Stones")
     local mover = overlayOf(frame)
     wow.cursor = { 683, 384 }
     mover.scripts.OnDragStart(mover)
@@ -251,7 +251,7 @@ scenario("screen_lock_ends_drags", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
     anchors.SetLocked(false)
-    local frame = h.screenFrame("Ресурсы")
+    local frame = h.screenFrame("Resources")
     local mover = overlayOf(frame)
     wow.cursor = { 683, 384 }
     mover.scripts.OnDragStart(mover)

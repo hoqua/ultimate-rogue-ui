@@ -24,7 +24,7 @@ local Theme = ns.ui.Theme
 -- The lists there are, by name: the title on their unlock overlay and where they sit until moved, left of the
 -- character and a little below it.
 local LISTS = {
-    timers = { title = "Таймеры", point = { "TOPRIGHT", "UIParent", "CENTER", -110, -40 } },
+    timers = { title = "Timers", point = { "TOPRIGHT", "UIParent", "CENTER", -110, -40 } },
 }
 local WIDTH, HEIGHT, GAP = 210, 22, 2
 local ROW = HEIGHT + GAP

@@ -301,8 +301,8 @@ end)
 -- Place --------------------------------------------------------------------------------------------------------
 scenario("timers_list_place", function()
     local ns = boot(nil)
-    local root = h.screenFrame("Таймеры")
-    check(root == timers(ns).root and root.parent == UIParent, "one list on the screen, titled Таймеры")
+    local root = h.screenFrame("Timers")
+    check(root == timers(ns).root and root.parent == UIParent, "one list on the screen, titled Timers")
     local p = root._points[1]
     check(p[1] == "TOPRIGHT" and p[3] == "CENTER" and p[4] == -110 and p[5] == -40, "left of the character, a little below")
     check(root.width == 210 and root.height == 9 * ROW, "as big as its rows")
@@ -325,7 +325,7 @@ end)
 scenario("timers_list_place_saved", function()
     boot({ version = 1, theme = "blizzard", locked = true, features = {},
         lists = { timers = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 40, -300 } } } })
-    local p = h.screenFrame("Таймеры")._points[1]
+    local p = h.screenFrame("Timers")._points[1]
     check(p[1] == "TOPLEFT" and p[4] == 40 and p[5] == -300, "placed where it was left")
 end)
 
@@ -438,7 +438,7 @@ scenario("timers_row_height_after_reload", function()
     noErrors("after a reload")
 end)
 
--- The trackers' old "Размер иконок" becomes the list's row height at the same share of its default, on the step.
+-- The trackers' old icon size option becomes the list's row height at the same share of its default, on the step.
 scenario("timers_row_height_from_the_old_icon_size", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { trackers = { size = 40 } } })
     check(timers(ns):RowHeight() == 28 and RogueUIDB.rowHeights.timers == 22 * 40 / 32, "40 px icons: 27.5, so 28")

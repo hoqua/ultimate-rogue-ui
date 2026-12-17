@@ -5,7 +5,7 @@
 local _, ns = ...
 local platform = ns.platform
 
-local Violation = platform.Feature("violation", { title = "Нарушение", defaults = { enabled = true } })
+local Violation = platform.Feature("violation", { title = "Violation", defaults = { enabled = true } })
 function Violation:OnEnable() end
 function Violation:OnDisable() end
 function Violation:OnSettings() end

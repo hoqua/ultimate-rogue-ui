@@ -5,7 +5,7 @@
 local _, ns = ...
 local platform = ns.platform
 
-local Violation = platform.Feature("violation", { title = "Нарушение", defaults = { enabled = true } })
+local Violation = platform.Feature("violation", { title = "Violation", defaults = { enabled = true } })
 function Violation:OnEnable()
     local when = platform.Gate.When
     platform.Gate.When = function(need, fn) return when(need, fn) end

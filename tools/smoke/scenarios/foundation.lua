@@ -92,7 +92,7 @@ end)
 scenario("feature_lifecycle", function()
     local ns, logs = bootWith(function(ns)
         return {
-            on = recorder(ns, "on", { enabled = true, size = 1 }, { { key = "size", kind = "range", label = "Размер", min = 1, max = 3, step = 1 } }),
+            on = recorder(ns, "on", { enabled = true, size = 1 }, { { key = "size", kind = "range", label = "Size", min = 1, max = 3, step = 1 } }),
             off = recorder(ns, "off", { enabled = false }),
         }
     end)
@@ -102,7 +102,7 @@ scenario("feature_lifecycle", function()
     local list = p.Features()
     local resources
     for _, f in ipairs(list) do if f.id == "resources" then resources = f end end
-    check(resources and resources.title == "Ресурсы" and resources.db.enabled == true, "resources listed")
+    check(resources and resources.title == "Resources" and resources.db.enabled == true, "resources listed")
     check(list[#list - 1].id == "on" and list[#list].id == "off", "load order kept")
     check(list[#list - 1].options[1].key == "size", "options exposed")
 
@@ -118,7 +118,7 @@ end)
 
 scenario("feature_option_rules", function()
     local ns, logs = bootWith(function(ns)
-        return { on = recorder(ns, "on", { enabled = true, size = 1 }, { { key = "size", kind = "range", label = "Размер", min = 1, max = 3, step = 1 } }) }
+        return { on = recorder(ns, "on", { enabled = true, size = 1 }, { { key = "size", kind = "range", label = "Size", min = 1, max = 3, step = 1 } }) }
     end)
     local p = ns.platform
     check(throws(p.SetOption, "on", "nope", 1), "undeclared option rejected")
@@ -137,7 +137,7 @@ end)
 
 scenario("feature_toggle_in_combat", function()
     local ns, logs = bootWith(function(ns)
-        return { on = recorder(ns, "on", { enabled = true, size = 1 }, { { key = "size", kind = "toggle", label = "Р" } }) }
+        return { on = recorder(ns, "on", { enabled = true, size = 1 }, { { key = "size", kind = "toggle", label = "S" } }) }
     end)
     local p = ns.platform
     wow.combat = true
@@ -331,9 +331,9 @@ scenario("menu", function()
     local picked
     local owner = ns.ui.ActionButton(UIParent, {})
     check(ns.ui.Menu(owner, {
-        { text = "Мгновенный яд VI", icon = 132273, checked = true, onClick = function() picked = "instant" end },
-        { text = "Смертельный яд IV", icon = 132290, checked = false, onClick = function() picked = "deadly" end },
-        { text = "Снять выбор", onClick = function() picked = "none" end },
+        { text = "Instant Poison VI", icon = 132273, checked = true, onClick = function() picked = "instant" end },
+        { text = "Deadly Poison IV", icon = 132290, checked = false, onClick = function() picked = "deadly" end },
+        { text = "Clear the choice", onClick = function() picked = "none" end },
     }), "menu opened out of combat")
     local root = wow.menus[1].root
     check(root.elements[1].kind == "radio" and root.elements[3].kind == "button", "radio for checked, button otherwise")
@@ -348,10 +348,10 @@ end)
 scenario("screen_unlock", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
-    local bar = h.screenFrame("Ресурсы")
+    local bar = h.screenFrame("Resources")
     check(bar and bar._points[1][1] == "CENTER" and bar.parent == UIParent, "resources frame placed on the screen")
     local overlay = overlayOf(bar)
-    check(overlay and overlay.title.text == "Ресурсы", "overlay titled with the feature")
+    check(overlay and overlay.title.text == "Resources", "overlay titled with the feature")
     check(not overlay.shown, "locked: overlay hidden")
     for _, call in ipairs(bar.calls) do check(call[1] ~= "EnableMouse", "the frame's own mouse is left alone") end
     anchors.SetLocked(false)
@@ -378,7 +378,7 @@ scenario("screen_unlock", function()
     local button = ns.ui.ActionButton(UIParent, { name = "RogueUIScreenButton" })
     local layout = { point = { "CENTER", "UIParent", "CENTER", 100, 0 } }
     wow.combat = true
-    anchors.Screen(button, layout, "Оружие")
+    anchors.Screen(button, layout, "Weapons")
     anchors.SetLocked(true)
     check(#button._points == 0, "secure button waits for combat to end")
     wow.combat = false
@@ -427,7 +427,7 @@ scenario("nameplates", function()
 
     -- Moving a screen frame to a plate takes its overlay away.
     local pips = ns.ui.Pips(UIParent, { count = 5 })
-    ns.ui.anchors.Screen(pips, { point = { "CENTER", "UIParent", "CENTER", 0, 0 } }, "Комбо")
+    ns.ui.anchors.Screen(pips, { point = { "CENTER", "UIParent", "CENTER", 0, 0 } }, "Combo")
     ns.ui.anchors.SetLocked(false)
     check(overlayOf(pips).shown, "on screen: overlay")
     plates.Attach(pips, "nameplate1", "BOTTOM")
@@ -595,8 +595,8 @@ scenario("feature_start_fails_and_retries", function()
     local fails = 2
     local ns, log = bootWith(function(ns)
         local log = {}
-        local f = ns.platform.Feature("flaky", { title = "Тест flaky", defaults = { enabled = true, size = 1 },
-            options = { { key = "size", kind = "range", label = "Размер", min = 1, max = 3, step = 1 } } })
+        local f = ns.platform.Feature("flaky", { title = "Test flaky", defaults = { enabled = true, size = 1 },
+            options = { { key = "size", kind = "range", label = "Size", min = 1, max = 3, step = 1 } } })
         function f:OnEnable()
             log[#log + 1] = "enable"
             if fails > 0 then
@@ -635,7 +635,7 @@ scenario("feature_disable_cleans_up_a_failed_start", function()
     local cleanupFails = 1
     local ns, log = bootWith(function(ns)
         local log = {}
-        local f = ns.platform.Feature("broken", { title = "Тест broken", defaults = { enabled = false } })
+        local f = ns.platform.Feature("broken", { title = "Test broken", defaults = { enabled = false } })
         function f:OnEnable()
             log[#log + 1] = "enable"
             error("broken start")

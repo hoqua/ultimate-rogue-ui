@@ -5,10 +5,10 @@ local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
 
 local Lockpick = platform.Feature("lockpick", {
-    title = "Взлом замков",
+    title = "Lockpicking",
     defaults = { enabled = true, tradeSound = "bell" },
     options = {
-        { key = "tradeSound", kind = "sound", label = "Звук, когда в обмене ящик с замком" },
+        { key = "tradeSound", kind = "sound", label = "Sound when a locked box is in trade" },
     },
 })
 

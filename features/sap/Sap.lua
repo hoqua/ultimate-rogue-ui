@@ -25,8 +25,8 @@ local Sap = platform.Feature("sap", {
         exactTarget = true,
     },
     options = {
-        { key = "sound", kind = "sound", label = "Звук, когда Sap спал" },
-        { key = "exactTarget", kind = "toggle", label = "Точный таймер Sap на цели: время считает клиент" },
+        { key = "sound", kind = "sound", label = "Sound when Sap fades" },
+        { key = "exactTarget", kind = "toggle", label = "Exact Sap timer on the target, timed by the client" },
     },
 })
 
@@ -128,13 +128,13 @@ local function onCast(_, _, spellID)
     if not data.sapDurations[spellID] then return end
     local guid = UnitGUID("target")
     if Secret.Is(guid) then
-        print("|cffffd100RogueUI|r Sap: клиент скрыл GUID цели, таймер не запущен")
+        print("|cffffd100RogueUI|r Sap: the client hides the target's GUID, so no timer started")
         return
     end
     -- Immune: the Sap lands nothing, and a Sap still on the target keeps its slot.
     if not guid or share == 0 then return end
     local name = UnitName("target")
-    if Secret.Is(name) or not name then name = "цель" end
+    if Secret.Is(name) or not name then name = "Target" end
     local duration = data.sapDurations[spellID] * share
     place({ guid = guid, key = key, name = name, spellID = spellID, startedAt = now, expires = now + duration,
         duration = duration })

@@ -10,7 +10,7 @@ local CONTENT_WIDTH = WIDTH - 46
 local LABEL_X, CONTROL_X = 30, 214
 local ROW = 34
 
-local SOUNDS = { { value = false, label = "без звука" } }
+local SOUNDS = { { value = false, label = "No sound" } }
 for _, preset in ipairs(data.sounds) do SOUNDS[#SOUNDS + 1] = { value = preset.id, label = preset.label } end
 
 local window, content, footer, refreshHeader, listSection
@@ -40,7 +40,7 @@ end
 local function dropdown(parent, width, choices, read, write)
     local menu = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
     menu:SetWidth(width)
-    menu:SetDefaultText("—")
+    menu:SetDefaultText("-")
     menu:SetupMenu(function(_, root)
         for _, choice in ipairs(choices) do
             root:CreateRadio(choice.label, function() return read() == choice.value end, function() write(choice.value) end)
@@ -155,13 +155,13 @@ local function newListSection()
     local section = CreateFrame("Frame", nil, content)
     local title = section:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     title:SetPoint("TOPLEFT", 12, -12)
-    title:SetText("Список таймеров")
+    title:SetText("Timer list")
     local row = CreateFrame("Frame", nil, section)
     row:SetPoint("TOPLEFT", 0, -36)
     row:SetSize(CONTENT_WIDTH, ROW)
     local list = ui.TimerList("timers")
     local low, high, step = list:RowHeights()
-    section.Refresh = slider(row, "Высота строки", low, high, step,
+    section.Refresh = slider(row, "Row height", low, high, step,
         function() return list:RowHeight() end,
         function(value) list:SetRowHeight(value) end)
     section:SetSize(CONTENT_WIDTH, 44 + ROW)
@@ -174,7 +174,7 @@ local function newListSection()
 end
 
 local function showCombat(inCombat)
-    footer:SetText(inCombat and "Идёт бой: изменения применятся после боя" or "")
+    footer:SetText(inCombat and "In combat: changes apply after combat" or "")
 end
 
 local function create()
@@ -195,7 +195,7 @@ local function create()
 
     local themeLabel = window:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     themeLabel:SetPoint("TOPLEFT", 66, -36)
-    themeLabel:SetText("Тема")
+    themeLabel:SetText("Theme")
     local themes = {}
     for i, name in ipairs(ui.Theme.Names()) do themes[i] = { value = name, label = name } end
     -- Animations are on or off per theme, so a theme pick rereads the checkbox.
@@ -204,13 +204,13 @@ local function create()
         refreshHeader()
     end)
     theme:SetPoint("LEFT", themeLabel, "RIGHT", 10, 0)
-    local animate = checkbox(window, "Анимация", "GameFontNormal")
+    local animate = checkbox(window, "Animation", "GameFontNormal")
     animate:SetPoint("LEFT", theme, "RIGHT", 12, 0)
     animate:SetScript("OnClick", function(self)
         clickSound(self:GetChecked())
         ui.Theme.SetAnimated(self:GetChecked())
     end)
-    local lock = checkbox(window, "Рамки закреплены", "GameFontNormal")
+    local lock = checkbox(window, "Lock frames", "GameFontNormal")
     lock:SetPoint("LEFT", animate.Text, "RIGHT", 14, 0)
     lock:SetScript("OnClick", function(self)
         clickSound(self:GetChecked())

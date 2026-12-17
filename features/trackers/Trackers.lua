@@ -38,11 +38,11 @@ for _, entry in ipairs(ENTRIES) do
     defaults[entry.id] = true
     options[#options + 1] = { key = entry.id, kind = "toggle", label = entry.label }
 end
-options[#options + 1] = { key = "sound", kind = "sound", label = "Звук, когда спал бафф на тебе" }
-options[#options + 1] = { key = "targetSound", kind = "sound", label = "Звук, когда спал дебафф на цели" }
-options[#options + 1] = { key = "deathMarkSize", kind = "range", label = "Размер Death Mark", min = 32, max = 112, step = 4 }
+options[#options + 1] = { key = "sound", kind = "sound", label = "Sound when a buff on you fades" }
+options[#options + 1] = { key = "targetSound", kind = "sound", label = "Sound when a debuff on the target fades" }
+options[#options + 1] = { key = "deathMarkSize", kind = "range", label = "Death Mark size", min = 32, max = 112, step = 4 }
 
-local Trackers = platform.Feature("trackers", { title = "Таймеры", defaults = defaults, options = options })
+local Trackers = platform.Feature("trackers", { title = "Timers", defaults = defaults, options = options })
 
 -- Timer list rows by entry id, Death Mark's frame and icon.
 local rows = {}

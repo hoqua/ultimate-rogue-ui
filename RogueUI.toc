@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: RogueUI
-## Notes: Интерфейс для разбойника. Команда /rui
+## Notes: An interface for the rogue. Settings: /rui
 ## Version: 0.1.0
 ## SavedVariables: RogueUIDB
 

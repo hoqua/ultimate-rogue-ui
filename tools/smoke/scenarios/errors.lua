@@ -42,7 +42,7 @@ scenario("errors_kept_in_saved_variables", function()
 
     wow.printed = {}
     SlashCmdList.ROGUEUI("errors")
-    check(table.concat(wow.printed, "\n"):find("50 разных ошибок", 1, true), "/rui errors counts them")
+    check(table.concat(wow.printed, "\n"):find("50 distinct errors", 1, true), "/rui errors counts them")
     SlashCmdList.ROGUEUI("errors clear")
     check(#RogueUIDB.errors == 0, "/rui errors clear empties the list")
     wow.errors = {}

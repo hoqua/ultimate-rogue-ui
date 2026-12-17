@@ -31,7 +31,7 @@ local PIPS = {
 local OTHER_SIDE = { TOP = "BOTTOM", BOTTOM = "TOP" }
 
 local Resources = platform.Feature("resources", {
-    title = "Ресурсы",
+    title = "Resources",
     defaults = {
         enabled = true,
         layout = { point = { "CENTER", "UIParent", "CENTER", 0, -184 } },
@@ -45,22 +45,22 @@ local Resources = platform.Feature("resources", {
         comboSize = 14,
     },
     options = {
-        { key = "energy", kind = "select", label = "Полоса энергии", values = {
-            { value = "screen", label = "На экране" },
-            { value = "plate", label = "Под плашкой цели" },
+        { key = "energy", kind = "select", label = "Energy bar", values = {
+            { value = "screen", label = "On screen" },
+            { value = "plate", label = "Below target nameplate" },
         } },
-        { key = "combo", kind = "select", label = "Комбо-точки", values = {
-            { value = "with-energy", label = "Над полосой энергии" },
-            { value = "below-energy", label = "Под полосой энергии" },
-            { value = "separate", label = "Отдельно на экране" },
-            { value = "plate-top", label = "Над плашкой цели" },
-            { value = "plate-bottom", label = "Под плашкой цели" },
+        { key = "combo", kind = "select", label = "Combo points", values = {
+            { value = "with-energy", label = "Above the energy bar" },
+            { value = "below-energy", label = "Below the energy bar" },
+            { value = "separate", label = "Separate on screen" },
+            { value = "plate-top", label = "Above target nameplate" },
+            { value = "plate-bottom", label = "Below target nameplate" },
         } },
-        { key = "costMarks", kind = "toggle", label = "Риски цен приёмов: 25, 35, 40, 60 энергии" },
-        { key = "text", kind = "toggle", label = "Число энергии на полосе" },
-        { key = "width", kind = "range", label = "Ширина энергии", min = 60, max = 400, step = 5 },
-        { key = "height", kind = "range", label = "Высота энергии", min = 6, max = 40, step = 1 },
-        { key = "comboSize", kind = "range", label = "Размер комбо-точек", min = 8, max = 32, step = 1 },
+        { key = "costMarks", kind = "toggle", label = "Ability cost marks: 25, 35, 40, 60 energy" },
+        { key = "text", kind = "toggle", label = "Energy value on the bar" },
+        { key = "width", kind = "range", label = "Energy bar width", min = 60, max = 400, step = 5 },
+        { key = "height", kind = "range", label = "Energy bar height", min = 6, max = 40, step = 1 },
+        { key = "comboSize", kind = "range", label = "Combo point size", min = 8, max = 32, step = 1 },
     },
 })
 
@@ -153,7 +153,7 @@ function Resources:OnSettings(db)
         holder:Show()
     end
     if where == "screen" then
-        ui.anchors.Screen(pips, db.comboLayout, "Комбо-точки")
+        ui.anchors.Screen(pips, db.comboLayout, "Combo Points")
         pips:Show()
     end
     follow()

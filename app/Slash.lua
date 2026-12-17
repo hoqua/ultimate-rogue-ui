@@ -13,14 +13,14 @@ local function say(text)
 end
 
 local function help()
-    say("команды:")
-    print("  /rui или /rui config: окно настроек")
-    print("  /rui theme <тема>: сменить вид, темы: " .. table.concat(ui.Theme.Names(), ", "))
-    print("  /rui unlock: перетаскивать рамки мышью")
-    print("  /rui lock: закрепить рамки")
-    print("  /rui probe: проверить клиент вне боя и сразу в следующем бою")
-    print("  /rui errors: сколько ошибок RogueUI записано, /rui errors clear: очистить")
-    print("  /rui help: этот список")
+    say("commands:")
+    print("  /rui or /rui config: the settings window")
+    print("  /rui theme <name>: change the look; themes: " .. table.concat(ui.Theme.Names(), ", "))
+    print("  /rui unlock: drag frames with the mouse")
+    print("  /rui lock: lock frames")
+    print("  /rui probe: probe the client now, out of combat, and early in the next fight")
+    print("  /rui errors: how many RogueUI errors are saved; /rui errors clear: clear them")
+    print("  /rui help: this list")
 end
 
 -- The window lives in features/settings and listens on EventRegistry; without it /rui lists the commands.
@@ -38,18 +38,18 @@ local commands = {
     help = help,
     theme = function(name)
         if ui.Theme.Set(name) then
-            say("тема: " .. name)
+            say("theme: " .. name)
         else
-            say("нет темы «" .. name .. "». Есть: " .. table.concat(ui.Theme.Names(), ", "))
+            say("no theme \"" .. name .. "\". Themes: " .. table.concat(ui.Theme.Names(), ", "))
         end
     end,
     unlock = function()
         ui.anchors.SetLocked(false)
-        say("рамки можно перетаскивать мышью. Закрепить: /rui lock")
+        say("frames unlocked: drag them with the mouse. To lock: /rui lock")
     end,
     lock = function()
         ui.anchors.SetLocked(true)
-        say("рамки закреплены")
+        say("frames locked")
     end,
     probe = function()
         EventRegistry:TriggerEvent(PROBE)

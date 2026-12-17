@@ -9,7 +9,7 @@ local ICON = 132147
 local GAP = 2
 
 local CombatIndicator = platform.Feature("combat-indicator", {
-    title = "Индикатор боя",
+    title = "Combat Indicator",
     defaults = {
         enabled = true,
         side = "LEFT",
@@ -17,13 +17,13 @@ local CombatIndicator = platform.Feature("combat-indicator", {
         size = 16,
     },
     options = {
-        { key = "side", kind = "select", label = "Сторона плашки", values = {
-            { value = "LEFT", label = "Слева" },
-            { value = "RIGHT", label = "Справа" },
-            { value = "TOP", label = "Сверху" },
+        { key = "side", kind = "select", label = "Nameplate side", values = {
+            { value = "LEFT", label = "Left" },
+            { value = "RIGHT", label = "Right" },
+            { value = "TOP", label = "Top" },
         } },
-        { key = "attackableOnly", kind = "toggle", label = "Только у тех, кого можно атаковать" },
-        { key = "size", kind = "range", label = "Размер значка", min = 10, max = 40, step = 1 },
+        { key = "attackableOnly", kind = "toggle", label = "Only on units you can attack" },
+        { key = "size", kind = "range", label = "Icon size", min = 10, max = 40, step = 1 },
     },
 })
 

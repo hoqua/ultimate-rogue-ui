@@ -295,7 +295,7 @@ armed:SetScript("OnEvent", function(self)
     self:UnregisterEvent("PLAYER_REGEN_DISABLED")
     C_Timer.After(2, function()
         local _, count = snapshot()
-        say("в бою: " .. count .. " проверок записано. Сделай /reload, и всё сохранится")
+        say("in combat: " .. count .. " checks recorded. /reload saves them")
     end)
 end)
 
@@ -306,11 +306,11 @@ EventRegistry:RegisterCallback("RogueUI.Probe", function()
     local apiCount = saveApi()
     local phase, count = snapshot()
     if phase == "combat" then
-        say("в бою: " .. count .. " проверок записано. Повтори /rui probe вне боя")
+        say("in combat: " .. count .. " checks recorded. Run /rui probe again out of combat")
         return
     end
     armed:RegisterEvent("PLAYER_REGEN_DISABLED")
-    say("вне боя: " .. count .. " проверок и " .. apiCount .. " записей документации записано")
+    say("out of combat: " .. count .. " checks and " .. apiCount .. " documentation entries recorded")
     for _, sound in ipairs(auraSounds()) do say(sound[1] .. ": " .. sound[2]) end
-    say("теперь начни бой с любым мобом: через 2 с в бою проба сработает сама")
+    say("now start a fight with any mob: the probe runs by itself 2 s into combat")
 end)

@@ -26,7 +26,7 @@ end
 -- The energy's frame is the frame resources puts on the screen under its title, the bar is the bar in it, and the
 -- pips are the one pips row in the addon, so other features' widgets do not get in the way.
 local function resourcesWidgets()
-    local holder = h.screenFrame("Ресурсы")
+    local holder = h.screenFrame("Resources")
     local bar
     for _, child in ipairs(holder and holder.children or {}) do
         if rawget(child, "status") and rawget(child, "kind") then bar = child end
@@ -332,7 +332,7 @@ scenario("resources_placements", function()
                 check(not overlayOf(pips) or not overlayOf(pips).shown, name .. ": no pips overlay")
             elseif e[4] == "screen" then
                 check(pips.parent == UIParent and pp[1] == "CENTER" and pp[5] == -224, name .. ": pips on their own")
-                check(overlayOf(pips).shown and overlayOf(pips).title.text == "Комбо-точки", name .. ": pips overlay")
+                check(overlayOf(pips).shown and overlayOf(pips).title.text == "Combo Points", name .. ": pips overlay")
                 check(bp[1] == "CENTER" and bp[2] == holder, name .. ": the bar fills its frame")
             else
                 local away = e[4] == "TOP" and "BOTTOM" or "TOP"
@@ -375,7 +375,7 @@ scenario("resources_placements", function()
     noErrors("placements")
 end)
 
--- Combo points under the energy bar, in every theme: the frame «Ресурсы» holds the bar on top and the pips under it,
+-- Combo points under the energy bar, in every theme: the frame "Resources" holds the bar on top and the pips under it,
 -- and its mover covers both. Pips wider than the bar widen the frame to them, through every theme's spacing.
 local function box(frame)
     local l, b, w, hgt = wow.rect(frame)
@@ -392,7 +392,7 @@ local function checkBelow(holder, bar, pips, where)
     check(holder.width == math.max(bar.width, pips.width) and holder.height == bar.height + 2 + pips.height,
         where .. ": the frame as big as both: " .. holder.width .. "x" .. holder.height)
     local mover = overlayOf(holder)
-    check(mover.shown and same(box(mover), hb) and mover.title.text == "Ресурсы", where .. ": the mover covers the frame")
+    check(mover.shown and same(box(mover), hb) and mover.title.text == "Resources", where .. ": the mover covers the frame")
 end
 
 for _, theme in ipairs(THEMES) do

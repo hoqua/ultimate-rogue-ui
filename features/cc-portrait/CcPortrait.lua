@@ -4,7 +4,7 @@ local _, ns = ...
 local ui = ns.ui
 
 local CcPortrait = ns.platform.Feature("cc-portrait", {
-    title = "Контроль на портрете",
+    title = "CC on Portrait",
     defaults = {
         enabled = true,
         onlyMine = false,
@@ -12,10 +12,10 @@ local CcPortrait = ns.platform.Feature("cc-portrait", {
         layout = { point = { "CENTER", "UIParent", "CENTER", 0, 160 } },
     },
     options = {
-        { key = "onlyMine", kind = "toggle", label = "Только мой контроль" },
-        { key = "place", kind = "select", label = "Где показывать", values = {
-            { value = "portrait", label = "На портрете цели" },
-            { value = "screen", label = "Отдельно на экране" },
+        { key = "onlyMine", kind = "toggle", label = "Only my crowd control" },
+        { key = "place", kind = "select", label = "Position", values = {
+            { value = "portrait", label = "On the target portrait" },
+            { value = "screen", label = "Separate on screen" },
         } },
     },
 })
@@ -29,7 +29,7 @@ local function place(db, title)
     ui.anchors.Screen(icon, db.layout, title)
     if db.place == "portrait" and not warned then
         warned = true
-        print("|cffffd100RogueUI|r контроль на портрете: рамки цели нет, иконка стоит отдельно. Подвинуть: /rui unlock")
+        print("|cffffd100RogueUI|r CC on Portrait: no target frame, so the icon stands on its own. To move it: /rui unlock")
     end
 end
 
