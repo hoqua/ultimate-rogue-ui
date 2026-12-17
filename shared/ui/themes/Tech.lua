@@ -111,8 +111,7 @@ local function iconButton(widget, name, button, big)
     button.cooldown:SetDrawSwipe(false)
     button.cooldown:SetDrawEdge(false)
     button.cooldown:SetHideCountdownNumbers(true)
-    -- A round button wears no square frame: the AuraIcon widget shapes it after this skin.
-    if widget.shape ~= "round" then chrome(widget, name, button, button.border, big and 9 or 6) end
+    chrome(widget, name, button, button.border, big and 9 or 6)
     font(button.count, big and 14 or 11)
     button.count:SetTextColor(COLORS.energy[1], COLORS.energy[2], COLORS.energy[3])
     button.count:ClearAllPoints()

@@ -461,44 +461,9 @@ pictures["combat-indicator"].draw = function(scene, read)
     end
 end
 
--- CC on Target. Keep the portrait at the client's size, independent of the two body icons.
+-- CC on Target: the target and another enemy, each with the icon on its body.
 local CC_BODY, CC_ICON = 100, 56
 pictures["cc-portrait"] = { scale = 1 }
-
-local function ccLabel(cc, time, caster)
-    local timer = text(cc, "NumberFontNormalLarge", time)
-    timer:SetPoint("CENTER")
-    cc.caster = text(cc, "GameFontHighlightSmall", caster)
-    cc.caster:SetPoint("TOP", cc, "BOTTOM", 0, -10)
-end
-
--- TargetFrame.xml centres the native atlas. Stretching it to the 232x100 frame moves the ring off the portrait.
-local function ccTarget(world)
-    local frame = CreateFrame("Frame", nil, world)
-    frame:SetSize(232, 100)
-    frame:SetPoint("TOP", 0, -24)
-    local art = frame:CreateTexture(nil, "ARTWORK")
-    art:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn", true)
-    art:SetPoint("CENTER")
-    local health = frame:CreateTexture(nil, "BORDER")
-    health:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn-Bar-Health", true)
-    health:SetPoint("TOPLEFT", 22, -28)
-    local name = text(frame, "GameFontNormalSmall", "Target")
-    name:SetPoint("TOPLEFT", 26, -12)
-    frame.portrait = portrait(frame, 58)
-    frame.portrait:SetPoint("TOPRIGHT", -26, -19)
-    local cc = CreateFrame("Frame", nil, frame.portrait)
-    cc:SetAllPoints(frame.portrait)
-    cc.icon = cc:CreateTexture(nil, "ARTWORK")
-    cc.icon:SetTexture(spellIcon(data.spells.cheapShot))
-    cc.icon:SetAllPoints()
-    local mask = cc:CreateMaskTexture()
-    mask:SetAtlas("CircleMask")
-    mask:SetAllPoints()
-    cc.icon:AddMaskTexture(mask)
-    ccLabel(cc, "3.2", "You")
-    return frame, cc
-end
 
 local function ccEnemy(world, name, spell, time, caster)
     local plate = newPlate(world, name, ENEMY, false)
@@ -510,12 +475,13 @@ local function ccEnemy(world, name, spell, time, caster)
     model:SetCamDistanceScale(1)
     local cc = icon(world, spellIcon(spell), CC_ICON)
     cc:SetFrameLevel(model:GetFrameLevel() + 5)
-    ccLabel(cc, time, caster)
+    text(cc, "NumberFontNormalLarge", time):SetPoint("CENTER")
+    cc.caster = text(cc, "GameFontHighlightSmall", caster)
+    cc.caster:SetPoint("TOP", cc, "BOTTOM", 0, -10)
     return plate, model, cc
 end
 
 pictures["cc-portrait"].build = function(scene)
-    scene.target, scene.portraitCc = ccTarget(scene.world)
     scene.plate, scene.model, scene.cc = ccEnemy(scene.world, "Target", data.spells.cheapShot, "3.2", "You")
     scene.otherPlate, scene.otherModel, scene.otherCc = ccEnemy(scene.world, "Enemy", data.spells.blind, "7.5", "Vale")
     scene.otherModel:SetFacing(0.35)
@@ -525,8 +491,6 @@ pictures["cc-portrait"].draw = function(scene, read)
     local offset, size = read("offset") or STILL, read("size") or CC_ICON
     local both = read("body") and read("everyPlate")
     local caster = read("caster") == true
-    scene.target:SetShown(read("portrait") == true)
-    scene.portraitCc.caster:SetShown(caster)
     scene.otherCc.caster:SetText(read("onlyMine") and "You" or "Vale")
     scene.otherPlate:SetShown(both)
     scene.otherModel:SetShown(both)
@@ -537,7 +501,7 @@ pictures["cc-portrait"].draw = function(scene, read)
     local y = math.max(-90, math.min(38, offset.y))
     local function place(plate, cc, column)
         plate:ClearAllPoints()
-        plate:SetPoint("TOP", column, -184)
+        plate:SetPoint("TOP", column, -120)
         local scale = size / CC_ICON
         cc:SetScale(scale)
         cc:ClearAllPoints()

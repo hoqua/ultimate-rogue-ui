@@ -1231,7 +1231,7 @@ function Object:SetUnit(unit)
     return true
 end
 
--- Blizzard frames the anchors use.
+-- Blizzard frames: the anchors use the backpack and the trade window, the probe reads the target frame's portrait.
 TargetFrame = new("Button", UIParent, "TargetFrame")
 TargetFrame.protected = true
 TargetFrame.TargetFrameContainer = new("Frame", TargetFrame)

@@ -25,17 +25,17 @@ local function ccIcons()
     end
     return found
 end
--- The icon over the target frame's portrait, and the other one, on the enemy's body.
-local function portraitIcon()
-    for _, icon in ipairs(ccIcons()) do if icon.parent == TargetFrame then return icon end end
-end
+-- The icon on the target's body.
 local function bodyIcon()
-    for _, icon in ipairs(ccIcons()) do if icon.parent ~= TargetFrame then return icon end end
+    return ccIcons()[1]
 end
-local function onPortrait(icon)
-    local portrait = TargetFrame.TargetFrameContainer.Portrait
-    return icon and icon.shown and icon.parent == TargetFrame and icon._points[1][1] == "ALL"
-        and icon._points[1][2] == portrait
+-- Whatever the addon hung on the client's target frame.
+local function onTargetFrame()
+    local found = 0
+    for _, f in ipairs(wow.all()) do
+        if f.parent == TargetFrame and f ~= TargetFrame.TargetFrameContainer then found = found + 1 end
+    end
+    return found
 end
 local function candidates(value)
     for _, icon in ipairs(ccIcons()) do
@@ -44,33 +44,27 @@ local function candidates(value)
     return true
 end
 
--- By default both icons: one over the portrait, one on the enemy's body. Each toggle moves only its own icon.
+-- One icon for the target, on its body; nothing on the client's target frame, whose portrait the player often hides.
 scenario("cc_portrait", function()
     local ns = boot(nil)
     local p = ns.platform
-    check(#ccIcons() == 2, "two CC icons on the target, got " .. #ccIcons())
-    local portrait, body = portraitIcon(), bodyIcon()
-    check(portrait.size == "big" and #portrait.buttons == 1 and body.size == "big" and #body.buttons == 1,
-        "each big, with one slot")
-    check(onPortrait(portrait), "one covers the portrait")
-    check(not body.shown, "the other waits for a target with a plate")
+    check(#ccIcons() == 1, "one CC icon on the target, got " .. #ccIcons())
+    local body = bodyIcon()
+    check(body.size == "big" and #body.buttons == 1, "big, with one slot")
+    check(not body.shown, "it waits for a target with a plate")
+    check(onTargetFrame() == 0, "nothing on the target frame")
     check(candidates(nil), "CC from anyone")
-    check(#wow.printed == 1, "no message when the portrait is there")
+    check(#wow.printed == 1, "no message")
 
     p.SetOption("cc-portrait", "onlyMine", true)
     check(candidates(true), "only my control, on both")
     p.SetOption("cc-portrait", "onlyMine", false)
     check(candidates(nil), "anyone's control again")
 
-    p.SetOption("cc-portrait", "portrait", false)
-    check(not portrait.shown, "portrait off: its icon hidden")
-    p.SetOption("cc-portrait", "portrait", true)
-    check(onPortrait(portrait), "portrait on: back over it")
-
     p.SetEnabled("cc-portrait", false)
-    check(not portrait.shown and not body.shown, "disabled: both hidden")
+    check(not body.shown, "disabled: hidden")
     p.SetEnabled("cc-portrait", true)
-    check(#ccIcons() == 2 and portraitIcon() == portrait and onPortrait(portrait), "re-enabled: the same icons")
+    check(#ccIcons() == 1 and bodyIcon() == body, "re-enabled: the same icon")
 
     wow.combat = true
     p.SetOption("cc-portrait", "onlyMine", true)
@@ -82,63 +76,31 @@ scenario("cc_portrait", function()
     noErrors("cc-portrait")
 end)
 
--- The icon over the portrait is round, as the portrait is: in every theme its icon wears a round mask the size of the
--- button, which fills the portrait; the swipe sweeps round; no square border, no bar under it, the time on the middle.
--- The icon on the body stays a square button.
-local function lastCall(obj, name)
-    for i = #obj.calls, 1, -1 do
-        if obj.calls[i][1] == name then return obj.calls[i] end
-    end
-end
-scenario("cc_portrait_icon_is_round", function()
+-- The icon on the body is a square button that wears each theme's border.
+scenario("cc_icon_wears_the_theme", function()
     local ns = boot(nil)
-    local portrait, body = portraitIcon(), bodyIcon()
-    check(portrait.shape == "round" and body.shape == "square", "round over the portrait, square on the body")
-    local function round(icon, theme)
-        local button = icon.buttons[1]
-        local mask = next(button.icon.masks or {})
-        check(mask and mask.texture == "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-            and mask._points[1][1] == "ALL" and (mask._points[1][2] or mask.parent) == button,
-            theme .. ": the icon masked to the circle the button holds")
-        check(button.icon._points[1][1] == "ALL" and button.icon._points[1][2] == button, theme .. ": the icon fills it")
-        local swipe = lastCall(button.cooldown, "SetSwipeTexture")
-        check(swipe and swipe[2] == mask.texture and lastCall(button.cooldown, "SetUseCircularEdge")[2] == true,
-            theme .. ": a round swipe")
-        check(button.border.backdrop == nil, theme .. ": no square border")
-        check(button.bar.alpha == 0, theme .. ": no bar under it")
-        local text = button.text._points[1]
-        check(#button.text._points == 1 and text[1] == "CENTER" and text[2] == button and text[3] == "CENTER"
-            and (text[4] or 0) == 0 and (text[5] or 0) == 0, theme .. ": the time on the middle")
-        for _, child in ipairs(button.children) do
-            check(not (child.objType == "Frame" and child.shown and child ~= button.border and child.backdrop),
-                theme .. ": no frame of the theme around it")
-        end
-    end
+    local body = bodyIcon()
     for _, theme in ipairs(ns.ui.Theme.Names()) do
         ns.ui.Theme.Set(theme)
-        round(portrait, theme)
-        check(next(body.buttons[1].icon.masks or {}) == nil and body.buttons[1].border.backdrop ~= nil,
-            theme .. ": the body icon square, with the theme's border")
+        check(ns.ui.Theme.Applied(body) == theme and next(body.buttons[1].icon.masks or {}) == nil
+            and body.buttons[1].border.backdrop ~= nil, theme .. ": square, with the theme's border")
     end
-    check(onPortrait(portrait), "over the portrait, at its size")
-    noErrors("the round portrait icon")
+    noErrors("the icon in every theme")
 end)
 
 -- A toggle that starts off makes no icon until it is turned on.
 scenario("cc_portrait_icons_made_on_demand", function()
     local ns = boot({ version = 5, theme = "blizzard", locked = true,
-        features = { ["cc-portrait"] = { enabled = true, body = false, portrait = false } } })
-    check(#ccIcons() == 0, "both off: no icon made")
-    ns.platform.SetOption("cc-portrait", "portrait", true)
-    check(#ccIcons() == 1 and onPortrait(portraitIcon()), "portrait on: its icon only")
+        features = { ["cc-portrait"] = { enabled = true, body = false } } })
+    check(#ccIcons() == 0, "off: no icon made")
     ns.platform.SetOption("cc-portrait", "body", true)
-    check(#ccIcons() == 2, "body on: the second icon")
+    check(#ccIcons() == 1, "body on: the icon")
     noErrors("made on demand")
 end)
 
--- Without the client's target frame the portrait icon has nowhere to stand: it hides, said once, and the body icon
--- stays on the enemy's body.
-scenario("cc_portrait_no_target_frame", function()
+-- A unit frame addon can take the client's target frame away: the icon on the body never needed it, so nothing is
+-- said in chat.
+scenario("cc_without_a_target_frame", function()
     TargetFrame = nil
     local ns = boot(nil)
     local plate = wow.platerPlate()
@@ -146,18 +108,10 @@ scenario("cc_portrait_no_target_frame", function()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     wow.target = "nameplate1"
     wow.fire("PLAYER_TARGET_CHANGED")
-    local shown = {}
-    for _, icon in ipairs(ccIcons()) do if icon.shown then shown[#shown + 1] = icon end end
-    check(#ccIcons() == 2 and #shown == 1 and shown[1].parent == plate, "only the body icon shows, on the plate")
-    local said = 0
-    for _, line in ipairs(wow.printed) do if line:find("no target frame", 1, true) then said = said + 1 end end
-    check(said == 1, "said once in chat")
-    ns.platform.SetOption("cc-portrait", "onlyMine", true)
+    check(#ccIcons() == 1 and bodyIcon().shown and bodyIcon().parent == plate, "the body icon on the plate")
     ns.platform.SetEnabled("cc-portrait", false)
     ns.platform.SetEnabled("cc-portrait", true)
-    said = 0
-    for _, line in ipairs(wow.printed) do if line:find("no target frame", 1, true) then said = said + 1 end end
-    check(said == 1, "still said only once after settings and re-enable")
+    for _, line in ipairs(wow.printed) do check(not line:find("target frame", 1, true), "nothing said: " .. line) end
     noErrors("no target frame")
 end)
 
@@ -172,21 +126,14 @@ scenario("cc_portrait_toggled_in_pvp_match", function()
     p.SetEnabled("cc-portrait", true)
     noErrors("toggling in a PvP match")
     check(#ccIcons() == 0, "no slot while auras are secret")
-    local widgets = 0
-    for _, f in ipairs(wow.all()) do if f.objType == "AuraContainer" and f.parent.parent == TargetFrame then widgets = widgets + 1 end end
-    check(widgets == 1, "one widget on the portrait, got " .. widgets)
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
     noErrors("after the match")
-    check(#ccIcons() == 2, "two icons after the match")
-    for _, icon in ipairs(ccIcons()) do
-        check(#icon.buttons == 1, "one slot each after the match")
-    end
-    check(onPortrait(portraitIcon()), "the portrait icon shows")
+    check(#ccIcons() == 1 and #bodyIcon().buttons == 1, "one icon with one slot after the match")
     check(candidates(true), "with the option set during the match")
     p.SetEnabled("cc-portrait", false)
     p.SetEnabled("cc-portrait", true)
-    check(#ccIcons() == 2, "still two after more toggles")
+    check(#ccIcons() == 1, "still one after more toggles")
 end)
 
 -- On the target's body: the icon's centre BODY pixels under the centre of the target's health bar, plus the offset,
@@ -242,7 +189,6 @@ scenario("cc_every_plate", function()
             "icon and timer scale together")
         check(icon._points[1][4] == 4 and icon._points[1][5] == -103, "offset stays in plate pixels")
     end
-    check(onPortrait(portraitIcon()) and portraitIcon().container:GetScale() == 1, "portrait still fits its ring")
     p.SetOption("cc-portrait", "onlyMine", true)
     check(other.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet, "filter follows the setting")
     wow.target = "nameplate2"
@@ -287,7 +233,7 @@ end)
 
 scenario("cc_caster", function()
     local ns = boot(nil)
-    local icon, sap = portraitIcon(), ns.data.spells.sap[1]
+    local icon, sap = bodyIcon(), ns.data.spells.sap[1]
     local button, own = icon.buttons[1], icon.container.slots.RogueUIPlayerCaster
     local label = button.parts.caster
     check(label and label.alpha == 1 and not button.casterOptions.showRealmName, "native name without realm")
@@ -328,7 +274,6 @@ for _, kind in ipairs(PLATE_KINDS) do
         local bar = kind.bar(plate)
         check(onBody(icon, plate, bar, 0, -BODY), "by default on the body, " .. BODY .. " under the plate's centre")
         check(icon.level > bar.level, "above the plate")
-        check(onPortrait(portraitIcon()), "and the portrait icon at the same time")
         p.SetOption("cc-portrait", "offset", { x = 7, y = 30 })
         check(onBody(icon, plate, bar, 7, 30 - BODY), "moved by the offset")
         p.SetOption("cc-portrait", "offset", { x = 0, y = 0 })
@@ -348,15 +293,10 @@ for _, kind in ipairs(PLATE_KINDS) do
         local _, _, iw = wow.rect(icon)
         check(onBody(icon, plate, bar, 0, -BODY) and math.abs(iw - 56 * 0.6) < 1e-6, "a far plate: smaller and closer")
         plate:SetScale(1)
-        -- Each toggle moves only its own icon.
-        p.SetOption("cc-portrait", "portrait", false)
-        check(onBody(icon, plate, bar, 0, -BODY) and not portraitIcon().shown, "portrait off: the body icon stays")
         p.SetOption("cc-portrait", "body", false)
         check(not icon.shown, "body off: hidden")
         target("nameplate1", plate)
         check(not icon.shown, "body off: a target change does not bring it back")
-        p.SetOption("cc-portrait", "portrait", true)
-        check(not icon.shown and onPortrait(portraitIcon()), "portrait only")
         p.SetOption("cc-portrait", "body", true)
         check(onBody(icon, plate, bar, 0, -BODY), "body on: back on the body")
         noErrors("on the " .. kind.name .. " plate")
@@ -448,7 +388,7 @@ scenario("cc_target_off_stays_hidden", function()
     local plate = wow.platerPlate()
     target("nameplate1", plate)
     p.SetEnabled("cc-portrait", false)
-    check(not icon.shown and not portraitIcon().shown, "off: hidden")
+    check(not icon.shown, "off: hidden")
     target("nameplate1", plate)
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     check(not icon.shown, "off: a target change does not bring it back")
@@ -457,8 +397,9 @@ scenario("cc_target_off_stays_hidden", function()
     noErrors("off and on")
 end)
 
--- The one place of before version 5 becomes the two toggles: whatever was saved, plate, portrait or screen, from
--- version 2 or 4, ends with both on. The offset and the rest stay; the screen's place goes.
+-- The one place of before version 5 became two toggles, and version 9 dropped the portrait's: whatever was saved,
+-- plate, portrait or screen, from version 2 or 4, ends on the body. The offset and the rest stay; the screen's place
+-- goes.
 for _, from in ipairs({ { 2, "portrait" }, { 2, "screen" }, { 4, "plate" }, { 4, "portrait" }, { 4, "screen" } }) do
     scenario("cc_target_migrates_v" .. from[1] .. "_" .. from[2], function()
         boot({ version = from[1], theme = "blizzard", locked = true, features = { ["cc-portrait"] = { enabled = true,
@@ -466,11 +407,24 @@ for _, from in ipairs({ { 2, "portrait" }, { 2, "screen" }, { 4, "plate" }, { 4,
             layout = { point = { "CENTER", "UIParent", "CENTER", 40, 200 } } } } })
         local db = RogueUIDB.features["cc-portrait"]
         check(RogueUIDB.version >= 5, "the version moved on")
-        check(db.body == true and db.portrait == true, "both toggles on")
+        check(db.body == true and db.portrait == nil, "on the body, no portrait toggle")
         check(db.place == nil and db.layout == nil, "the old place and the screen's point gone")
         check(db.onlyMine == true and db.offset.x == 3 and db.offset.y == -9, "the rest kept")
-        check(#ccIcons() == 2 and onPortrait(portraitIcon()) and bodyIcon(), "both icons in place")
+        check(#ccIcons() == 1 and onTargetFrame() == 0, "one icon, nothing on the target frame")
         noErrors("migrating")
+    end)
+end
+
+-- Version 9 drops the portrait toggle, on or off; the icon on the body and the rest of the settings stay as saved.
+for _, portrait in ipairs({ true, false }) do
+    scenario("cc_target_migrates_v8_portrait_" .. tostring(portrait), function()
+        boot({ version = 8, theme = "blizzard", locked = true, features = { ["cc-portrait"] = { enabled = true,
+            body = true, portrait = portrait, size = 72, offset = { x = 5, y = 6 } } } })
+        local db = RogueUIDB.features["cc-portrait"]
+        check(RogueUIDB.version >= 9 and db.portrait == nil, "the portrait toggle gone")
+        check(db.body == true and db.size == 72 and db.offset.x == 5 and db.offset.y == 6, "the rest kept")
+        check(#ccIcons() == 1 and onTargetFrame() == 0, "one icon, nothing on the target frame")
+        noErrors("migrating the portrait")
     end)
 end
 

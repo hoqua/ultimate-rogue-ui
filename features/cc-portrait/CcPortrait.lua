@@ -1,4 +1,4 @@
--- Big crowd control icons under enemy nameplates and over the target portrait. The client picks and times the aura.
+-- Big crowd control icons on the bodies of enemies, under their nameplates. The client picks and times the aura.
 local _, ns = ...
 local ui, platform = ns.ui, ns.platform
 
@@ -28,14 +28,12 @@ local CcPortrait = platform.Feature("cc-portrait", {
         caster = true,
         size = 56,
         offset = { x = 0, y = 0 },
-        portrait = true,
     },
     options = {
         { key = "body", kind = "toggle", label = "On the enemy's body" },
         { key = "everyPlate", kind = "toggle", label = "On every enemy nameplate" },
         { key = "size", kind = "range", label = "Icon size", min = 32, max = 96, step = 1 },
         { key = "offset", kind = "offset", label = "Offset on the body", min = -150, max = 150 },
-        { key = "portrait", kind = "toggle", label = "On the target's portrait" },
         { key = "caster", kind = "toggle", label = "Show caster name" },
         { key = "onlyMine", kind = "toggle", label = "Only my crowd control" },
     },
@@ -45,7 +43,6 @@ local CcPortrait = platform.Feature("cc-portrait", {
 -- Index visible plates both ways so changing target only touches the old and new plates.
 local icons, visible, tokens = {}, {}, {}
 local settings, events, plates, targetPlate
-local warned = false
 
 local MINE = { isFromPlayerOrPlayerPet = true }
 local function candidate()
@@ -58,13 +55,14 @@ local function resize(icon)
     icon.container:SetScale(settings.size / 56)
 end
 
+-- place is "body", the target's, or the token of another enemy's plate.
 local function iconFor(place)
     if not icons[place] then
-        local plate = place ~= "portrait" and place ~= "body"
+        local plate = place ~= "body"
         local icon = ui.AuraIcon(UIParent, { unit = plate and place or "target", filter = "HARMFUL|CROWD_CONTROL",
-            size = "big", shape = place == "portrait" and "round" or "square", candidate = candidate(),
-            liveSlot = plate, playerSpells = PLAYER_CC, showCaster = settings.caster })
-        if place ~= "portrait" then resize(icon) end
+            size = "big", candidate = candidate(), liveSlot = plate, playerSpells = PLAYER_CC,
+            showCaster = settings.caster })
+        resize(icon)
         icons[place] = icon
     end
     return icons[place]
@@ -116,19 +114,6 @@ local function removed(unit)
     end
 end
 
--- A unit frame addon can take the client's target frame away; the portrait icon then has nowhere to stand, said once.
-local function placePortrait(title)
-    local icon = iconFor("portrait")
-    icon:Show()
-    if ui.anchors.Portrait(icon) then return end
-    icon:Hide()
-    if not warned then
-        warned = true
-        print("|cffffd100RogueUI|r " .. title .. ": no target frame, so no icon on the portrait. The icon on the"
-            .. " enemy's body shows while \"On the enemy's body\" is on.")
-    end
-end
-
 function CcPortrait:OnEnable(db)
     self:OnSettings(db)
     events = platform.Events.Listen({ PLAYER_TARGET_CHANGED = follow, UNIT_FACTION = showPlate })
@@ -137,21 +122,16 @@ end
 
 function CcPortrait:OnSettings(db)
     settings = db
-    for place, icon in pairs(icons) do
+    for _, icon in pairs(icons) do
         if icon.candidate ~= candidate() then icon:SetCandidate(candidate()) end
         icon:SetCasterShown(db.caster)
-        if place ~= "portrait" then resize(icon) end
+        resize(icon)
     end
     if db.body then
         iconFor("body")
         follow()
     elseif icons.body then
         icons.body:Hide()
-    end
-    if db.portrait then
-        placePortrait(self.title)
-    elseif icons.portrait then
-        icons.portrait:Hide()
     end
     for unit in pairs(visible) do showPlate(unit) end
 end

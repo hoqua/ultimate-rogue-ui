@@ -473,14 +473,9 @@ scenario("nameplates", function()
     check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
 end)
 
-scenario("portrait_bags_trade", function()
+scenario("bags_trade", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
-    local cc = ns.ui.AuraIcon(UIParent, { unit = "target", filter = "HARMFUL|CROWD_CONTROL", size = "big" })
-    check(anchors.Portrait(cc), "portrait found")
-    check(cc.parent == TargetFrame and cc._points[1][1] == "ALL" and cc._points[1][2] == TargetFrame.TargetFrameContainer.Portrait,
-        "over the portrait at its size")
-
     local lockpick = ns.ui.ActionButton(UIParent, { name = "RogueUILockpickBagButton" })
     local trade = ns.ui.ActionButton(UIParent, { name = "RogueUILockpickTradeButton" })
     wow.combat = true
@@ -533,10 +528,10 @@ local function auraCensus(edge)
     end
     return #containers, buttons, dressed
 end
--- Every feature on by default. Containers: the timer list's 3 (player, target and focus), Death Mark 1, cc-portrait 2
--- (on the body and on the portrait), stealth-guard 1. Buttons: 8 timer rows (6 trackers, Sap on the target
--- and on the focus), Death Mark 1, cc-portrait 2, stealth-guard a row of 10.
-local ALL_WIDGETS, ALL_BUTTONS = 7, 21
+-- Every feature on by default. Containers: the timer list's 3 (player, target and focus), Death Mark 1, cc-portrait 1
+-- (on the body), stealth-guard 1. Buttons: 8 timer rows (6 trackers, Sap on the target and on the focus), Death Mark
+-- 1, cc-portrait 1, stealth-guard a row of 10.
+local ALL_WIDGETS, ALL_BUTTONS = 6, 20
 -- Whether a fresh Sap cast on a fresh target gets a row of the timer list, hanging in its chain. The slot's own row
 -- shows once the target is another: for the target the client's row stands in.
 local function sapTracks()

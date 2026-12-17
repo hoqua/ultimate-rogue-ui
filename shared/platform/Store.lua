@@ -84,10 +84,12 @@ local MIGRATIONS = {
         local lockpick = featureIn(db, "lockpick")
         if lockpick then lockpick.tradeSound = nil end
     end,
-    -- 9: Sap Helper's combat mark is always the crossed-out Sap, so the choice of crossed swords goes.
+    -- 9: Sap Helper's combat mark is always the crossed-out Sap, so the choice of crossed swords goes; crowd control
+    -- shows only on the enemy's body, so the portrait toggle goes.
     [9] = function(db)
-        local helper = featureIn(db, "combat-indicator")
+        local helper, cc = featureIn(db, "combat-indicator"), featureIn(db, "cc-portrait")
         if helper then helper.mark = nil end
+        if cc then cc.portrait = nil end
     end,
 }
 
