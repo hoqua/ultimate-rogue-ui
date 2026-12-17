@@ -184,10 +184,10 @@ local function auraRules()
     return found
 end
 
-function ns.Probe()
+-- Saves every check under "rest" or "combat", whichever the player is in now.
+local function snapshot()
     local phase = InCombatLockdown() and "combat" or "rest"
     local lines = {}
-    print("|cffffd100RogueUI probe|r (" .. phase .. ")")
     local all = checks()
     local ok, items = pcall(bagItems)
     if ok then
@@ -200,13 +200,13 @@ function ns.Probe()
     for _, check in ipairs(all) do
         local line = check[1] .. ": " .. check[2]
         lines[#lines + 1] = line
-        print("  " .. line)
     end
     RogueUIDB.probe = RogueUIDB.probe or {}
     RogueUIDB.probe[phase] = lines
+    return phase, #lines
 end
 
--- /rui probe api: saves the client's own API documentation for auras and diminishing returns, so their filters and payloads are known, not guessed.
+-- The client's own API documentation for auras and diminishing returns, so their filters and payloads are known, not guessed.
 local function matches(name)
     name = name:lower()
     return name:find("aura", 1, true) or name:find("filter", 1, true) or name:find("diminish", 1, true)
@@ -222,7 +222,7 @@ local function describe(entry)
     return table.concat(parts, ", ")
 end
 
-function ns.ProbeApi()
+local function saveApi()
     C_AddOns.LoadAddOn("Blizzard_APIDocumentationGenerated")
     local lines = {}
     for _, system in ipairs(APIDocumentation and APIDocumentation.systems or {}) do
@@ -237,5 +237,33 @@ function ns.ProbeApi()
     end
     RogueUIDB.probe = RogueUIDB.probe or {}
     RogueUIDB.probe.api = lines
-    print("|cffffd100RogueUI probe|r api: " .. #lines .. " записей сохранено, сделай /reload")
+    return #lines
+end
+
+local function say(text)
+    print("|cffffd100RogueUI probe|r " .. text)
+end
+
+-- The combat snapshot waits two seconds into the next fight, so the target already carries the player's debuffs.
+local armed = CreateFrame("Frame")
+armed:SetScript("OnEvent", function(self)
+    self:UnregisterEvent("PLAYER_REGEN_DISABLED")
+    C_Timer.After(2, function()
+        local _, count = snapshot()
+        say("в бою: " .. count .. " проверок записано. Сделай /reload, и всё сохранится")
+    end)
+end)
+
+-- /rui probe: one command for everything. Saves the client's API documentation and the checks out of combat
+-- now, then saves the checks again on its own two seconds into the next fight.
+function ns.Probe()
+    local apiCount = saveApi()
+    local phase, count = snapshot()
+    if phase == "combat" then
+        say("в бою: " .. count .. " проверок записано. Повтори /rui probe вне боя")
+        return
+    end
+    armed:RegisterEvent("PLAYER_REGEN_DISABLED")
+    say("вне боя: " .. count .. " проверок и " .. apiCount .. " записей документации записано")
+    say("теперь начни бой с любым мобом: через 2 с в бою проба сработает сама")
 end
