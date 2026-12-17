@@ -113,6 +113,33 @@ local function checks()
     }
 end
 
+-- Every debuff on the player with its tooltip text, to learn which ones block or break stealth.
+local function playerDebuffs()
+    local found = {}
+    for i = 1, 40 do
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HARMFUL")
+        if not ok then
+            found[#found + 1] = { "player debuffs", "error: " .. tostring(aura) }
+            break
+        end
+        if not aura then break end
+        local tooltip = try(function()
+            local lines = {}
+            for _, line in ipairs(C_TooltipInfo.GetUnitDebuffByAuraInstanceID("player", aura.auraInstanceID).lines) do
+                lines[#lines + 1] = line.leftText
+            end
+            return table.concat(lines, " / ")
+        end)
+        found[#found + 1] = { "player debuff " .. try(function() return aura.name end),
+            "spellId " .. try(function() return aura.spellId end)
+            .. ", duration " .. try(function() return aura.duration end)
+            .. ", dispel " .. try(function() return aura.dispelName end)
+            .. ", tooltip " .. tooltip }
+    end
+    if #found == 0 then found[1] = { "player debuffs", "none" } end
+    return found
+end
+
 function ns.Probe()
     local phase = InCombatLockdown() and "combat" or "rest"
     local lines = {}
@@ -124,6 +151,7 @@ function ns.Probe()
     else
         all[#all + 1] = { "bag scan", "error: " .. tostring(items) }
     end
+    for _, debuff in ipairs(playerDebuffs()) do all[#all + 1] = debuff end
     for _, check in ipairs(all) do
         local line = check[1] .. ": " .. check[2]
         lines[#lines + 1] = line
@@ -131,4 +159,38 @@ function ns.Probe()
     end
     RogueUIDB.probe = RogueUIDB.probe or {}
     RogueUIDB.probe[phase] = lines
+end
+
+-- /rui probe api: saves the client's own API documentation for auras, so filters of AuraContainer are known, not guessed.
+local function matches(name)
+    name = name:lower()
+    return name:find("aura", 1, true) or name:find("filter", 1, true)
+end
+
+local function describe(entry)
+    local parts = {}
+    for _, list in ipairs({ entry.Arguments or {}, entry.Fields or {}, entry.Returns or {} }) do
+        for _, field in ipairs(list) do
+            parts[#parts + 1] = tostring(field.Name) .. ":" .. tostring(field.Type)
+        end
+    end
+    return table.concat(parts, ", ")
+end
+
+function ns.ProbeApi()
+    C_AddOns.LoadAddOn("Blizzard_APIDocumentationGenerated")
+    local lines = {}
+    for _, system in ipairs(APIDocumentation and APIDocumentation.systems or {}) do
+        local systemName = tostring(system.Namespace or system.Name)
+        for _, group in ipairs({ system.Functions or {}, system.Tables or {}, system.Events or {} }) do
+            for _, entry in ipairs(group) do
+                if matches(systemName) or matches(tostring(entry.Name)) then
+                    lines[#lines + 1] = systemName .. "." .. tostring(entry.Name) .. "(" .. describe(entry) .. ")"
+                end
+            end
+        end
+    end
+    RogueUIDB.probe = RogueUIDB.probe or {}
+    RogueUIDB.probe.api = lines
+    print("|cffffd100RogueUI probe|r api: " .. #lines .. " записей сохранено, сделай /reload")
 end

@@ -22,8 +22,8 @@ local commands = {
         ui.anchors.SetLocked(true)
         say("рамки закреплены")
     end,
-    probe = function()
-        ns.Probe()
+    probe = function(arg)
+        if arg == "api" then ns.ProbeApi() else ns.Probe() end
     end,
 }
 
@@ -33,6 +33,7 @@ local function help()
     print("  /rui unlock: перетаскивать рамки мышью")
     print("  /rui lock: закрепить рамки")
     print("  /rui probe: показать, какие значения клиент скрывает")
+    print("  /rui probe api: сохранить документацию клиента по аурам")
 end
 
 SLASH_ROGUEUI1 = "/rui"
