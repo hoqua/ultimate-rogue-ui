@@ -1,8 +1,4 @@
--- Sap Check: a mark beside each enemy nameplate whenever Sap cannot land on that unit. By default the mark is Sap's
--- icon crossed out, and it shows for every reason the client tells plainly; the crossed swords of the older combat
--- indicator show for combat alone, as they always did.
--- Each reason reads only where the client answers plainly and counts as false otherwise, so a secret never errors
--- here. The combat flag alone may stay secret: the indicator takes it as it is, so it is the last word.
+-- Sap Helper: combat blocks Sap and Distract. A separate mark warns about Sap alone, even during combat.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret, Diminish = platform.Secret, platform.Diminish
@@ -13,22 +9,14 @@ local CATEGORY = Diminish.Category(data.spells.sap[1])
 -- While a DR window is open, how often the plates are checked for a window that closed.
 local TICK = 1
 
--- The marks a plate can wear: its icon, asked when the mark shows, whether a slash crosses it, and the reasons besides
--- combat that show it.
-local MARKS = {
-    sap = { icon = function() return C_Spell.GetSpellTexture(data.spells.sap[1]) end, crossed = true,
-        reasons = { "creature", "immune" } },
-    -- Interface\Icons\Ability_DualWield.
-    swords = { icon = function() return 132147 end, crossed = false, reasons = {} },
-}
+-- Ability_DualWield, INV_Misc_Bone_Skull_02 and INV_Misc_PocketWatch_01 (Forever's AzerothGPS_WGIcons/IconNames.lua).
+local SWORDS, SKULL, WATCH = 132147, 237274, 134376
 
 local CombatIndicator = platform.Feature("combat-indicator", {
-    title = "Sap Check",
+    title = "Sap Helper",
     icon = { spell = data.spells.sap[1] },
-    description = "Sap fails on an enemy in combat, on a player your Saps and Gouges left immune, and on anything but a"
-        .. " Humanoid, a druid in animal form too; Distract does not turn an enemy in combat. A crossed-out Sap beside"
-        .. " the nameplate marks every enemy you cannot Sap now, so you pick one that will sleep. Crossed swords mark"
-        .. " combat alone: no Sap, no Distract.",
+    description = "Crossed-out Sap or swords mean the enemy is in combat. A skull means Sap never works on this"
+        .. " creature type or form. A watch means temporary immunity after your Saps and Gouges.",
     defaults = {
         enabled = true,
         mark = "sap",
@@ -37,9 +25,9 @@ local CombatIndicator = platform.Feature("combat-indicator", {
         size = 16,
     },
     options = {
-        { key = "mark", kind = "select", label = "Icon", values = {
-            { value = "sap", label = "Crossed-out Sap: can't Sap" },
-            { value = "swords", label = "Crossed swords: in combat only" },
+        { key = "mark", kind = "select", label = "Combat icon", values = {
+            { value = "sap", label = "Crossed-out Sap" },
+            { value = "swords", label = "Crossed swords" },
         } },
         { key = "side", kind = "select", label = "Nameplate side", values = {
             { value = "LEFT", label = "Left" },
@@ -51,34 +39,20 @@ local CombatIndicator = platform.Feature("combat-indicator", {
     },
 })
 
--- One indicator per nameplate unit token, reused as plates come and go; onScreen holds the tokens with a plate now.
+-- One combat indicator per token, with a second icon only when a Sap-specific warning is needed.
 local indicators, onScreen = {}, {}
 local settings, events, casts, plates, tracker, ticker
 
--- Why Sap cannot land on a unit, besides combat: true only when the client says so plainly.
-local REASONS = {
-    -- Sap works on Humanoids alone (ns.data.sapCreatureTypes). A type the client keeps secret or does not give says
-    -- nothing.
-    creature = function(unit)
-        local ok, _, id = pcall(UnitCreatureType, unit)
-        if not ok or Secret.Is(id) or type(id) ~= "number" then return false end
-        return not data.sapCreatureTypes[id]
-    end,
-    -- Your own Saps and Gouges on this player left it immune: the next Sap lands nothing. Mobs have no DR.
-    immune = function(unit)
-        local key = Diminish.Key(unit, false)
-        return key ~= nil and tracker:Share(key, CATEGORY, GetTime()) == 0
-    end,
-}
-
--- Whether the mark shows on unit: a reason that reads true, or else the combat flag, plain or secret. A flag the
--- client refuses says nothing.
-local function blocked(unit, mark)
-    for _, reason in ipairs(mark.reasons) do
-        if REASONS[reason](unit) then return true end
+-- A known incompatible form takes precedence over DR. Unknown types say nothing about eligibility.
+local function sapWarning(unit)
+    local ok, _, id = pcall(UnitCreatureType, unit)
+    if ok and not Secret.Is(id) and type(id) == "number" and id > 0 and not data.sapCreatureTypes[id] then
+        return SKULL
     end
-    local ok, flag = pcall(UnitAffectingCombat, unit)
-    return ok and flag
+    if ticker then
+        local key = Diminish.Key(unit, false)
+        if key and tracker:Share(key, CATEGORY, GetTime()) == 0 then return WATCH end
+    end
 end
 
 -- A unit whose attackability the client will not say gets the indicator.
@@ -89,17 +63,37 @@ local function wanted(unit)
     return attackable
 end
 
+local function hide(pair)
+    pair.combat:Hide()
+    if pair.warning then pair.warning:Hide() end
+end
+
 local function show(unit)
-    local mark = MARKS[settings.mark]
-    local indicator = indicators[unit] or ui.Indicator(UIParent, {})
-    indicators[unit] = indicator
-    indicator:SetIcon(mark.icon())
-    indicator:SetCrossed(mark.crossed)
-    indicator:SetSize(settings.size, settings.size)
-    if wanted(unit) and Nameplates.Attach(indicator, unit, settings.side, GAP) then
-        indicator:SetActive(blocked(unit, mark))
-    else
-        indicator:Hide()
+    local pair = indicators[unit] or { combat = ui.Indicator(UIParent, {}) }
+    indicators[unit] = pair
+    local combat, size, side = pair.combat, settings.size, settings.side
+    local crossed = settings.mark == "sap"
+    combat:SetIcon(crossed and C_Spell.GetSpellTexture(data.spells.sap[1]) or SWORDS)
+    combat:SetCrossed(crossed)
+    combat:SetSize(size, size)
+    if not wanted(unit) then return hide(pair) end
+
+    -- Keep the warning next to the bar. Only the client knows whether the outer combat icon is visible.
+    local offset = GAP
+    local texture = sapWarning(unit)
+    if texture then
+        local warning = pair.warning or ui.Indicator(UIParent, {})
+        pair.warning = warning
+        warning:SetIcon(texture)
+        warning:SetSize(size, size)
+        warning:SetActive(true)
+        if Nameplates.Attach(warning, unit, side, GAP) then offset = size + 2 * GAP end
+    elseif pair.warning then
+        pair.warning:Hide()
+    end
+    if Nameplates.Attach(combat, unit, side, offset) then
+        local ok, flag = pcall(UnitAffectingCombat, unit)
+        combat:SetActive(ok and flag)
     end
 end
 
@@ -139,10 +133,10 @@ function CombatIndicator:OnEnable(db)
         end,
         removed = function(unit)
             onScreen[unit] = nil
-            indicators[unit]:Hide()
+            hide(indicators[unit])
         end,
     })
-    events = platform.Events.Listen({ UNIT_FLAGS = changed, UNIT_FACTION = changed })
+    events = platform.Events.Listen({ UNIT_FLAGS = changed, UNIT_FACTION = changed, UNIT_MODEL_CHANGED = changed })
     casts = platform.Events.Listen({ UNIT_SPELLCAST_SUCCEEDED = onCast }, "player")
 end
 
@@ -159,6 +153,6 @@ function CombatIndicator:OnDisable()
         ticker:Cancel()
         ticker = nil
     end
-    for _, indicator in pairs(indicators) do indicator:Hide() end
+    for _, pair in pairs(indicators) do hide(pair) end
     onScreen = {}
 end

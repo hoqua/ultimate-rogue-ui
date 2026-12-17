@@ -294,7 +294,7 @@ local function sapChecks()
         { "nameplates UnitAffectingCombat", onPlates(UnitAffectingCombat) },
         { "nameplates GUID", onPlates(UnitGUID) },
         { "nameplates name", onPlates(UnitName) },
-        -- Sap Check: Sap's rule as the client states it, and the creature type IDs it reads.
+        -- Sap Helper: Sap's rule as the client states it, and the creature type IDs it reads.
         { "Sap tooltip", try(function()
             local lines = {}
             for _, line in ipairs(C_TooltipInfo.GetSpellByID(ns.data.spells.sap[1]).lines) do

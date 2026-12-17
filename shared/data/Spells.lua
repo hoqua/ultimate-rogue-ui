@@ -41,7 +41,7 @@ data.sapDurations = { [6770] = 25, [2070] = 35, [11297] = 45 }
 
 -- The creature types Sap works on, by the ID UnitCreatureType returns second. On Forever Sap's text says "Only works
 -- on Humanoids that are not in combat" (the client's hotfix cache, Cache/ADB/enUS/DBCache.bin, build 1.60.1); Humanoid
--- is 7 in CreatureType.db2. A druid in an animal form reads as a Beast.
+-- is 7 (ForeverDungeonJournal/Systems/RunLog.lua, CREATURE_TYPE_IDS).
 data.sapCreatureTypes = { [7] = true }
 
 local function concat(...)
