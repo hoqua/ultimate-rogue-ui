@@ -33,6 +33,7 @@ shared\ui\anchors\Trade.lua
 features\resources\Resources.lua
 features\trackers\Trackers.lua
 features\sap\Sap.lua
+features\dr\DR.lua
 dev\Probe.lua
 app\Init.lua
 app\Slash.lua
