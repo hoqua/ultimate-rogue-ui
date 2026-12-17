@@ -505,6 +505,10 @@ end
 
 local Container = {}
 function Container:SetUnit(unit) assert(type(unit) == "string"); self.unit = unit; wow.display(self) end
+-- The client refreshes a container on UNIT_AURA of its unit only; a new target or focus shows once the addon calls
+-- UpdateAllAuras (Blizzard_AuraContainer.lua:50-54: "exposed to allow external events to trigger refreshes").
+function Container:UpdateAllAuras() wow.display(self) end
+function Container:GetUnit() return self.unit end
 function Container:AddAuraSlot(key, filter, options)
     assert(type(key) == "string" and key ~= "", "slotKey must be a non-empty string")
     validFilter(filter)
@@ -607,6 +611,16 @@ function wow.showAura(unit, spellID, side)
     wow.shown[unit] = wow.shown[unit] or {}
     wow.shown[unit][spellID] = side
     displayAll()
+end
+
+-- The player's target or focus becomes another unit, whose auras are auras (spellID -> side), and the client fires
+-- PLAYER_TARGET_CHANGED or PLAYER_FOCUS_CHANGED. No UNIT_AURA comes with it, so containers keep showing the old unit's
+-- auras until something calls their UpdateAllAuras.
+function wow.changeUnit(unit, auras)
+    assert(unit == "target" or unit == "focus", "changeUnit: target or focus")
+    wow.shown = wow.shown or {}
+    wow.shown[unit] = auras or {}
+    wow.fire(unit == "target" and "PLAYER_TARGET_CHANGED" or "PLAYER_FOCUS_CHANGED")
 end
 
 -- C_StringUtil.CreateNumericRuleFormatter, checked the way Plater and DBM call it on this client.

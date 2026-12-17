@@ -49,12 +49,32 @@ local function build(widget, button)
     widget.buttons[#widget.buttons + 1] = button
 end
 
+-- A container refreshes on UNIT_AURA of its unit only, so on "target" or "focus" it keeps the old unit's auras after
+-- the player picks another unit or none. Blizzard leaves the refresh to the addon (Blizzard_AuraContainer.lua:50-54).
+-- Every container on those units is watched here; UpdateAllAuras only marks it dirty, so it is allowed in combat.
+local REFRESH_ON = { PLAYER_TARGET_CHANGED = "target", PLAYER_FOCUS_CHANGED = "focus" }
+local watched = setmetatable({}, { __mode = "k" })
+local refresher = CreateFrame("Frame")
+for event in pairs(REFRESH_ON) do refresher:RegisterEvent(event) end
+refresher:SetScript("OnEvent", function(_, event)
+    local unit = REFRESH_ON[event]
+    for container in pairs(watched) do
+        if container:GetUnit() == unit then container:UpdateAllAuras() end
+    end
+end)
+
+-- For shared/ui widgets that make an AuraContainer: its unit may change under it.
+function ns.ui.WatchAuraContainer(container)
+    watched[container] = true
+end
+
 local function newWidget(parent, size)
     local widget = CreateFrame("Frame", nil, parent)
     widget.size = size or "normal"
     assert(SIZES[widget.size], "size must be normal or big")
     widget.buttons = {}
     widget.container = CreateFrame("AuraContainer", nil, widget, "CustomAuraContainerTemplate")
+    ns.ui.WatchAuraContainer(widget.container)
     return widget, SIZES[widget.size]
 end
 

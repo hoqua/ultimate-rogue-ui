@@ -358,16 +358,16 @@ local function sapShown(ns)
     return table.concat(keys, ",")
 end
 -- A new target, with your Sap on it in the client's eyes or not, as the client shows it on the target's aura row.
+-- As in the client, the change brings no UNIT_AURA: the containers on "target" show the new unit only after RogueUI
+-- refreshes them on PLAYER_TARGET_CHANGED.
 local function sapTarget(unit, sapped)
     wow.units.target = unit
-    wow.showAura("target", 11297, sapped and "HARMFUL" or nil)
-    wow.fire("PLAYER_TARGET_CHANGED")
+    wow.changeUnit("target", sapped and { [11297] = "HARMFUL" } or {})
 end
 -- The same for a new focus.
 local function sapFocus(unit, sapped)
     wow.units.focus = unit
-    wow.showAura("focus", 11297, sapped and "HARMFUL" or nil)
-    wow.fire("PLAYER_FOCUS_CHANGED")
+    wow.changeUnit("focus", sapped and { [11297] = "HARMFUL" } or {})
 end
 
 scenario("sap_slots", function()
@@ -691,7 +691,7 @@ scenario("sap_native_row_for_the_target", function()
     wow.fire("PLAYER_REGEN_DISABLED")
     wow.combat = true
     sapTarget(nil, false)
-    check(sapShown(ns) == "sap1,sap2", "in combat, no target: both slots: " .. sapShown(ns))
+    check(sapShown(ns) == "sap1,sap2", "in combat, no target: both slots, and the client's row is gone: " .. sapShown(ns))
     sapTarget(second, true)
     check(sapShown(ns) == "sapTarget,sap1", "in combat, the second: " .. sapShown(ns))
     wow.advance(1)
@@ -1120,4 +1120,24 @@ scenario("dr_lifecycle", function()
     for _, f in ipairs(wow.all()) do if rawget(f, "alphaFrom") then indicators = indicators + 1 end end
     check(indicators == 4, "cells built once, got " .. indicators)
     noErrors("in the lifecycle")
+end)
+
+-- The client refreshes the target's container on UNIT_AURA only: a new target, or none, shows only because RogueUI
+-- calls UpdateAllAuras on PLAYER_TARGET_CHANGED. The same holds for Death Mark's icon on the target.
+scenario("trackers_target_rows_follow_target_changes", function()
+    local ns = boot(nil)
+    local list = timers(ns)
+    local rupture = list.containers.target.slots.rupture
+    local _, icon = deathMark()
+    local markSlot = { button = icon.buttons[1] }
+    wow.showAura("target", 11275, "HARMFUL")
+    wow.showAura("target", 1316709, "HARMFUL")
+    check(rupture.button.shown and markSlot.button.shown, "Rupture and Death Mark on the target")
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    wow.changeUnit("target", {})
+    check(not rupture.button.shown and not markSlot.button.shown, "target cleared in combat: both gone")
+    wow.changeUnit("target", { [11275] = "HARMFUL" })
+    check(rupture.button.shown and not markSlot.button.shown, "a new target with Rupture alone")
+    noErrors("following the target")
 end)

@@ -170,6 +170,7 @@ local function containerFor(list, unit)
         container = CreateFrame("AuraContainer", nil, list.content, "CustomAuraContainerTemplate")
         container:SetAllPoints()
         container:SetUnit(unit)
+        ns.ui.WatchAuraContainer(container)
         list.containers[unit] = container
     end
     return container
