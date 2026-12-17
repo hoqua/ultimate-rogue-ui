@@ -342,6 +342,29 @@ function List:SetRowHeight(height)
     Gate.When("auraFrames", function() scaleTo(self, self.height) end)
 end
 
+-- Back to the default row height and the default place on the screen.
+function List:Reset()
+    self:SetRowHeight(HEIGHT)
+    ns.ui.anchors.Reset(Store.Get("lists")[self.name], { point = LISTS[self.name].point })
+end
+
+-- A row standing alone, in no list: the parts and the TimerBar look of the list's rows, with a fixed name, time and
+-- fill. For pictures of the list, such as the settings window's preview; it never counts down. opts: kind (its bar
+-- color, from the theme's kinds), icon (a texture), name, time (text) and fill (0 to 1). The frame is a row of the
+-- default height and its gap; SetScale grows it as the list's row height grows the list's rows.
+function ns.ui.TimerRowSample(parent, opts)
+    local kind = Theme.Check("kind", opts.kind, "TimerRowSample")
+    local row = CreateFrame("Frame", nil, parent)
+    addParts(row, kind)
+    row.icon:SetTexture(opts.icon)
+    row.name:SetText(opts.name)
+    row.time:SetText(opts.time)
+    row.bar:SetMinMaxValues(0, 1)
+    row.bar:SetValue(opts.fill or 1)
+    Theme.Track(row, "TimerBar")
+    return row
+end
+
 local lists = {}
 
 -- The list of that name, made and put on the screen at the first call. Its place is saved in RogueUIDB.lists, the

@@ -32,6 +32,9 @@ local OTHER_SIDE = { TOP = "BOTTOM", BOTTOM = "TOP" }
 
 local Resources = platform.Feature("resources", {
     title = "Resources",
+    icon = { atlas = "uf-roguecp-icon-red" },
+    description = "Energy and combo points where your eyes already are: under your character, or on the target's"
+        .. " nameplate under its cast bar. You pool energy and count points without looking away from the fight.",
     defaults = {
         enabled = true,
         layout = { point = { "CENTER", "UIParent", "CENTER", 0, -184 } },

@@ -595,7 +595,7 @@ scenario("feature_start_fails_and_retries", function()
     local fails = 2
     local ns, log = bootWith(function(ns)
         local log = {}
-        local f = ns.platform.Feature("flaky", { title = "Test flaky", defaults = { enabled = true, size = 1 },
+        local f = ns.platform.Feature("flaky", { title = "Test flaky", icon = { file = "Interface\\Icons\\Ability_Stealth" }, description = "Test.", defaults = { enabled = true, size = 1 },
             options = { { key = "size", kind = "range", label = "Size", min = 1, max = 3, step = 1 } } })
         function f:OnEnable()
             log[#log + 1] = "enable"
@@ -635,7 +635,7 @@ scenario("feature_disable_cleans_up_a_failed_start", function()
     local cleanupFails = 1
     local ns, log = bootWith(function(ns)
         local log = {}
-        local f = ns.platform.Feature("broken", { title = "Test broken", defaults = { enabled = false } })
+        local f = ns.platform.Feature("broken", { title = "Test broken", icon = { file = "Interface\\Icons\\Ability_Stealth" }, description = "Test.", defaults = { enabled = false } })
         function f:OnEnable()
             log[#log + 1] = "enable"
             error("broken start")

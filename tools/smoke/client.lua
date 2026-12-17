@@ -273,8 +273,25 @@ function Object:GetSize()
 end
 function Object:GetWidth() return (self:GetSize()) end
 function Object:GetHeight() return select(2, self:GetSize()) end
+-- Scale: SetScale keeps the frame's own scale, and records the call as before. A region's effective scale is the product
+-- of its own and its parents' up to UIParent, as in the client.
+function Object:SetScale(s)
+    assert(type(s) == "number" and s > 0, "SetScale: a positive number")
+    self.calls[#self.calls + 1] = { "SetScale", s }
+    self.scale = s
+end
+function Object:GetScale() return rawget(self, "scale") or 1 end
+local function effectiveScale(obj)
+    local s = 1
+    while obj and obj ~= UIParent do
+        s = s * (rawget(obj, "scale") or 1)
+        obj = rawget(obj, "parent")
+    end
+    return s
+end
 -- Geometry: wow.rect resolves a frame's points into left, bottom, width and height in UIParent units, through the
--- frames it is anchored to. Scale is 1 everywhere. Returns nil for a frame with no points or one it cannot resolve.
+-- frames it is anchored to. A frame's offsets and size count in its own effective scale, as in the client. Returns nil
+-- for a frame with no points or one it cannot resolve.
 local FRACTIONS = { TOPLEFT = { 0, 1 }, TOP = { 0.5, 1 }, TOPRIGHT = { 1, 1 }, LEFT = { 0, 0.5 }, CENTER = { 0.5, 0.5 },
     RIGHT = { 1, 0.5 }, BOTTOMLEFT = { 0, 0 }, BOTTOM = { 0.5, 0 }, BOTTOMRIGHT = { 1, 0 } }
 function wow.rect(obj)
@@ -282,6 +299,7 @@ function wow.rect(obj)
     local points = obj._points
     if #points == 0 then return nil end
     if points[1][1] == "ALL" then return wow.rect(points[1][2] or obj.parent) end
+    local scale = effectiveScale(obj)
     local xs, ys = {}, {}
     for _, p in ipairs(points) do
         local rel = p[2] or obj.parent
@@ -289,10 +307,10 @@ function wow.rect(obj)
         local rl, rb, rw, rh = wow.rect(rel)
         if not rl then return nil end
         local own, at = FRACTIONS[p[1]], FRACTIONS[p[3] or p[1]]
-        xs[own[1]] = rl + at[1] * rw + (p[4] or 0)
-        ys[own[2]] = rb + at[2] * rh + (p[5] or 0)
+        xs[own[1]] = rl + at[1] * rw + (p[4] or 0) * scale
+        ys[own[2]] = rb + at[2] * rh + (p[5] or 0) * scale
     end
-    local w, h = obj.width or 0, obj.height or 0
+    local w, h = (obj.width or 0) * scale, (obj.height or 0) * scale
     local function span(at, size)
         if at[0] and at[1] then return at[0], at[1] - at[0] end
         if at[0] then return at[0], size end
@@ -332,7 +350,7 @@ function Object:SetBackdrop(info)
     end
     self.backdrop = info
 end
-function Object:GetEffectiveScale() return 1 end
+function Object:GetEffectiveScale() return effectiveScale(self) end
 function Object:Show() self.shown = true end
 function Object:Hide() self.shown = false end
 function Object:SetShown(v)
@@ -1104,6 +1122,32 @@ wow.uiSounds = {}
 PlaySound = function(id) assert(type(id) == "number", "PlaySound: kit id"); wow.uiSounds[#wow.uiSounds + 1] = id end
 for _, name in ipairs({ "GameFontRedSmall", "GameFontHighlightHuge" }) do _G[name] = { fontObject = name } end
 
+-- StaticPopup (Blizzard_StaticPopup): a dialog by name from StaticPopupDialogs. wow.popups lists the dialogs shown;
+-- wow.acceptPopup(which) presses the first button of the last one shown, as the client calls OnAccept(dialog, data).
+StaticPopupDialogs = {}
+wow.popups = {}
+StaticPopup_Show = function(which, textArg1, textArg2, data)
+    local info = StaticPopupDialogs[which]
+    assert(info, "StaticPopup_Show: no dialog " .. tostring(which))
+    assert(type(info.text) == "string" and type(info.button1) == "string", "a dialog needs text and button1")
+    local dialog = new("Frame", UIParent)
+    dialog.which, dialog.data = which, data
+    wow.popups[#wow.popups + 1] = dialog
+    return dialog
+end
+function wow.acceptPopup(which)
+    for i = #wow.popups, 1, -1 do
+        local dialog = wow.popups[i]
+        if dialog.which == which and dialog.shown then
+            dialog.shown = false
+            local accept = StaticPopupDialogs[which].OnAccept
+            if accept then accept(dialog, dialog.data) end
+            return true
+        end
+    end
+    return false
+end
+
 -- CallbackRegistryMixin: func(owner, ...) per owner; owners are generated when nil.
 local function registry(target)
     target.callbacks = {}
@@ -1129,6 +1173,8 @@ EventRegistry = registry({})
 local Templates = {}
 function Templates.ButtonFrameTemplate(f)
     f.Inset = new("Frame", f)
+    f.Inset:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -60)
+    f.Inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 26)
     f.CloseButton = new("Button", f)
     f.CloseButton.scripts.OnClick = function() f:Hide() end
     f.TitleText = new("FontString", f)

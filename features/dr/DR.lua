@@ -17,6 +17,10 @@ local ICON, LABEL_HEIGHT, GAP = 22, 14, 4
 
 local DR = platform.Feature("dr", {
     title = "Diminishing Returns",
+    icon = { spell = data.spells.cheapShot[1] },
+    description = "On players, the same kind of control lasts half as long the second time, a quarter the third, and"
+        .. " then not at all until 18 seconds pass. This shows what your next Cheap Shot, Kidney Shot, Gouge, Sap or"
+        .. " Blind will do on your target, counted from your own casts, so you do not waste a stun on an immune player.",
     defaults = {
         enabled = true,
         npcs = false,

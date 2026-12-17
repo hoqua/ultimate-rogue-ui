@@ -6,6 +6,9 @@ local Secret = platform.Secret
 
 local Lockpick = platform.Feature("lockpick", {
     title = "Lockpicking",
+    icon = { spell = data.spells.pickLock[1] },
+    description = "A button over your backpack picks the first locked box in your bags, and one beside the trade window"
+        .. " picks the box another player hands you, with a sound when it arrives. No digging through bags for boxes.",
     defaults = { enabled = true, tradeSound = "bell" },
     options = {
         { key = "tradeSound", kind = "sound", label = "Sound when a locked box is in trade" },

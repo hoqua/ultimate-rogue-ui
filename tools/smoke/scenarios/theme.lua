@@ -284,7 +284,7 @@ scenario("theme_unknown_kind_in_a_feature_fails_its_start", function()
     wow.echoErrors = false
     local ns, made = h.bootWith(function(ns)
         local ui = ns.ui
-        local f = ns.platform.Feature("zz-kind", { title = "Test", defaults = { enabled = true } })
+        local f = ns.platform.Feature("zz-kind", { title = "Test", icon = { file = "Interface\\Icons\\Ability_Stealth" }, description = "Test.", defaults = { enabled = true } })
         local made = {}
         function f:OnEnable() made.bar = made.bar or ui.Bar(UIParent, { kind = "ready" }) end
         function f:OnDisable() end

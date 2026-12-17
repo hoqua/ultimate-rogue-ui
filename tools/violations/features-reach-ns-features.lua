@@ -4,7 +4,7 @@
 -- A feature looks for another feature under ns, and takes the seal off to make room for itself.
 local _, ns = ...
 
-local Violation = ns.platform.Feature("violation", { title = "Violation", defaults = { enabled = true } })
+local Violation = ns.platform.Feature("violation", { title = "Violation", icon = { file = "Interface\\Icons\\Ability_Stealth" }, description = "Test.", defaults = { enabled = true } })
 function Violation:OnEnable() end
 function Violation:OnDisable() end
 function Violation:OnSettings() end

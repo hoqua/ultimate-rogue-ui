@@ -24,6 +24,10 @@ local CATEGORY = Diminish.Category(data.spells.sap[1])
 
 local Sap = platform.Feature("sap", {
     title = "Sap",
+    icon = { spell = data.spells.sap[1] },
+    description = "Sap lasts up to 45 seconds, but the client shows its timer only on your target or focus. This times"
+        .. " up to two Saps from your own casts at the top of the timer list, shortened by diminishing returns, takes the"
+        .. " client's exact time where it has one, and rings when a Sap fades, so you know when the enemy wakes up.",
     defaults = {
         enabled = true,
         sound = "alarm3",

@@ -5,7 +5,7 @@
 local _, ns = ...
 local ui, platform = ns.ui, ns.platform
 
-local Violation = platform.Feature("violation", { title = "Violation", defaults = { enabled = true } })
+local Violation = platform.Feature("violation", { title = "Violation", icon = { file = "Interface\\Icons\\Ability_Stealth" }, description = "Test.", defaults = { enabled = true } })
 function Violation:OnEnable() ui.SapSlots = function() return {} end end
 function Violation:OnDisable() end
 function Violation:OnSettings() end

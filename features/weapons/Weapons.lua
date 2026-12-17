@@ -6,6 +6,10 @@ local Secret = platform.Secret
 
 local Weapons = platform.Feature("weapons", {
     title = "Poisons & Stones",
+    icon = { spell = data.poisons[1].spellID },
+    description = "A button for each hand: left-click applies the poison or stone you picked, right-click picks it from"
+        .. " your bags. The icons show the time and charges left, and a warning comes before it wears off, so you never"
+        .. " fight with bare weapons.",
     defaults = {
         enabled = true,
         warnMinutes = 3,
