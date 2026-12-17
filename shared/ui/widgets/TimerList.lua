@@ -10,6 +10,11 @@
 -- and the next row moves up into its place. Aura buttons forbid untrusted layout scripts
 -- (UntrustedLayoutScriptExecution, Blizzard_AuraButton.xml), and the client lets only frames with that aspect anchor to
 -- them, so the feet and the Lua rows inherit DisableUntrustedLayoutScriptsTemplate.
+-- The access an aura button denies the addon while auras are secret travels down its anchor family: a Lua row that
+-- hung below an aura button turned forbidden in combat, so its timer stopped and it could not hide, and its target's
+-- Sap showed twice. So the Lua rows lead the list, whatever their order: they and their feet hang only from the list's
+-- top and from each other, and the aura rows hang below them. An aura button may hang from the addon's frame; no frame
+-- the addon touches hangs from an aura button.
 -- The rows hang in the list's content, which carries the scale of the list's row height: icon, text and bar grow
 -- together and the width with them, in every skin. The list on the screen stays at scale 1 and takes the scaled size,
 -- so its mover covers the rows and a drag ignores the height. The height is the list's own, saved in
@@ -74,31 +79,32 @@ local function addParts(row, kind)
     row.time:SetJustifyH("RIGHT")
 end
 
--- A list's rows in order: the smaller order first, then by key. Rows without a frame yet stay out of the chain.
+-- A list's rows in order: every Lua row before every aura row, and within each the smaller order first, then by key.
+-- Rows without a frame yet stay out of the chain.
 local function sorted(list)
     table.sort(list.rows, function(a, b)
+        if a.rowKind ~= b.rowKind then return a.rowKind == "Lua" end
         if a.order ~= b.order then return a.order < b.order end
         return a.key < b.key
     end)
 end
 
--- Hangs every built row's foot from the row before it, the first from the list's top edge. Anchoring to an aura
--- button touches it, which the client refuses while auras are secret, so the rest move now and a foot that must hang
--- from one waits for the gate below the list's bottom edge, where it covers no row. That happens only to a Lua row
--- added while a match or a key locks the aura rows already built.
+-- Hangs every built row's foot from the row before it, the first from the list's top edge. A foot that hangs from an
+-- aura button, or must, is the button's to the client while auras are secret, so it moves only once the gate allows
+-- auraFrames; feet that hang from the list's top or a Lua row move at once. With the Lua rows first, only an aura
+-- row's foot ever waits, and aura rows are built only when the gate allows it anyway.
 local function relink(list)
     local top = list.content
+    local function own(frame) return frame == top or list.lua[frame] == true end
     local above, blocked = top, false
     local open = Gate.Allows("auraFrames")
     for _, row in ipairs(list.rows) do
         if row.frame and row.hangsFrom ~= above then
-            row.foot:ClearAllPoints()
-            if open or above == top or list.lua[above] then
+            if open or (own(above) and (row.hangsFrom == nil or own(row.hangsFrom))) then
+                row.foot:ClearAllPoints()
                 row.foot:SetPoint("TOPLEFT", above, above == top and "TOPLEFT" or "BOTTOMLEFT")
                 row.hangsFrom = above
             else
-                row.foot:SetPoint("TOPLEFT", top, "BOTTOMLEFT")
-                row.hangsFrom = nil
                 blocked = true
             end
         end

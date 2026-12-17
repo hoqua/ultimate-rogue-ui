@@ -62,8 +62,9 @@ scenario("trackers_build", function()
     local list = timers(ns)
     local keys = {}
     for _, row in ipairs(list.rows) do keys[#keys + 1] = row.key end
-    check(table.concat(keys, ",") == AURA_ROWS .. ",sapTarget,sap1,sap2",
-        "Slice and Dice, the debuffs, the cooldowns, then Sap: " .. table.concat(keys, ","))
+    check(table.concat(keys, ",") == "sap1,sap2,sapTarget," .. AURA_ROWS,
+        "Sap first, its Lua rows above every aura row, then Slice and Dice, the debuffs, the cooldowns: "
+        .. table.concat(keys, ","))
     for key, want in pairs(ROWS) do
         local row = list.byKey[key]
         local slot = row.container.slots[key]
@@ -108,7 +109,7 @@ scenario("trackers_settings", function()
     check(not frame.shown and root.height == 7 * 24, "Death Mark hidden, the list untouched")
     p.SetOption("trackers", "rupture", true)
     p.SetOption("trackers", "sliceAndDice", true)
-    check(enabledRows(ns) == AURA_ROWS .. ",sapTarget,sap1,sap2", "back in their places: " .. enabledRows(ns))
+    check(enabledRows(ns) == "sap1,sap2,sapTarget," .. AURA_ROWS, "back in their places: " .. enabledRows(ns))
     check(#list.rows == 9 and #containers() == 7, "nothing built twice")
     noErrors("changing settings")
 end)
@@ -117,19 +118,19 @@ scenario("trackers_lifecycle_and_combat", function()
     local ns = boot({ version = 1, theme = "tech", locked = true, features = { trackers = { rupture = false } } })
     local p = ns.platform
     local list = timers(ns)
-    check(enabledRows(ns) == "sliceAndDice,garrote,exposeArmor,adrenalineRush,bladeFlurry,sapTarget,sap1,sap2",
+    check(enabledRows(ns) == "sap1,sap2,sapTarget,sliceAndDice,garrote,exposeArmor,adrenalineRush,bladeFlurry",
         "a hidden entry keeps its row out: " .. enabledRows(ns))
     check(not list.containers.target.slots.rupture.enabled, "its slot built disabled")
     local frame = deathMark()
     p.SetEnabled("trackers", false)
-    check(enabledRows(ns) == "sapTarget,sap1,sap2" and list.root.shown and not frame.shown and #auraSounds() == 0,
+    check(enabledRows(ns) == "sap1,sap2,sapTarget" and list.root.shown and not frame.shown and #auraSounds() == 0,
         "disabled: rows out, Death Mark hidden, silent; Sap keeps the list")
     p.SetEnabled("sap", false)
     check(not list.root.shown, "nothing left: the list hides")
     p.SetEnabled("sap", true)
     p.SetEnabled("trackers", false)
     p.SetEnabled("trackers", true)
-    check(enabledRows(ns) == "sliceAndDice,garrote,exposeArmor,adrenalineRush,bladeFlurry,sapTarget,sap1,sap2" and frame.shown
+    check(enabledRows(ns) == "sap1,sap2,sapTarget,sliceAndDice,garrote,exposeArmor,adrenalineRush,bladeFlurry" and frame.shown
         and #auraSounds("player") == 4, "re-enabled: same rows, sounds back")
     wow.combat = true
     p.SetOption("trackers", "rupture", true)
@@ -141,10 +142,10 @@ scenario("trackers_lifecycle_and_combat", function()
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     noErrors("after combat")
-    check(not frame.shown and #auraSounds() == 0 and enabledRows(ns) == "sapTarget,sap1,sap2", "the last wish wins: disabled")
+    check(not frame.shown and #auraSounds() == 0 and enabledRows(ns) == "sap1,sap2,sapTarget", "the last wish wins: disabled")
     for key in pairs(ROWS) do check(not list.containers[ROWS[key][1]].slots[key].enabled, key .. " slot off") end
     p.SetEnabled("trackers", true)
-    check(enabledRows(ns) == AURA_ROWS .. ",sapTarget,sap1,sap2" and list.containers.target.slots.rupture.enabled,
+    check(enabledRows(ns) == "sap1,sap2,sapTarget," .. AURA_ROWS and list.containers.target.slots.rupture.enabled,
         "the rupture wished in combat is on")
     check(lastCall(frame.content, "SetScale")[2] == 40 / 56, "size set in combat applied")
     check(ns.ui.Theme.Applied(rowOf(ns, "rupture").frame) == "minimal", "rows in the theme set in combat")
@@ -160,16 +161,16 @@ scenario("trackers_enabled_in_key", function()
     noErrors("enabling trackers inside a key")
     check(list.byKey.rupture and not list.containers.target.slots.rupture and next(list.containers.player.slots) == nil,
         "the rows are in the list, their slots wait")
-    check(list.byKey.sapTarget.foot._points[1][2] == list.content and list.byKey.sap1.foot._points[1][2]
-        == list.byKey.sapTarget.frame, "Sap's rows still hang from the top of the list")
+    check(list.byKey.sap1.foot._points[1][2] == list.content and list.byKey.sap2.foot._points[1][2] == list.byKey.sap1
+        and list.byKey.sapTarget.foot._points[1][2] == list.byKey.sap2, "Sap's rows still hang from the top of the list")
     local _, icon = deathMark()
     check(icon == nil, "Death Mark's slot waits")
     wow.restrict("ChallengeMode", false)
     wow.advance(0.05)
     noErrors("after the key")
     check(#list.containers.target.buttons == 4 and #list.containers.player.buttons == 3, "key over: the slots are built")
-    check(list.byKey.sapTarget.foot._points[1][2] == list.byKey.bladeFlurry.frame
-        and list.byKey.sap1.foot._points[1][2] == list.byKey.sapTarget.frame, "Sap hangs below Blade Flurry now")
+    check(list.byKey.sliceAndDice.foot._points[1][2] == list.byKey.sapTarget.frame
+        and list.byKey.sapTarget.foot._points[1][2] == list.byKey.sap2, "the trackers hang below Sap's rows")
     _, icon = deathMark()
     check(icon and #icon.buttons == 1, "and Death Mark's")
     local crop = lastCall(list.byKey.rupture.frame.icon, "SetTexCoord")
@@ -364,7 +365,7 @@ scenario("sap_slots", function()
     local ns = bootSlots()
     local rows = sapRows(ns)
     check(rows[1] and rows[2] and rows[1].rowKind == "Lua" and rows[1].kind == "sap", "two Lua rows in the list")
-    check(rows[1].order == 41 and rows[2].order == 42 and rows[1].icon.texture == 100000 + 6770, "after the trackers, Sap's icon")
+    check(rows[1].order < rows[2].order and rows[1].icon.texture == 100000 + 6770, "the first slot first, Sap's icon")
     check(not rows[1].shown and not rows[2].shown, "empty at start")
     wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [11297] = true, [2070] = true, [6770] = true } }
     cast(11297)
@@ -523,7 +524,9 @@ scenario("sap_enabled_in_pvp_match", function()
     local rows = sapRows(ns)
     check(rows[1] and rows[2] and rows[1].enabled, "rows built at once")
     local foot = rows[1].foot._points[1]
-    check(foot[2] == timers(ns).content and foot[3] == "BOTTOMLEFT", "Blade Flurry's button is locked: below the list for now")
+    local snd = rowOf(ns, "sliceAndDice")
+    check(foot[2] == timers(ns).content and foot[3] == "TOPLEFT" and rows[2].foot._points[1][2] == rows[1]
+        and snd.foot._points[1][2] == rows[2], "at the top of the list at once, in the match too: the trackers below them")
     check(not rowOf(ns, "sapTarget"):Live(), "the client's row for the target waits for the match to end")
     wow.units.target = { guid = "Player-1-00000001", name = "Враг", player = true, auras = { [6770] = true } }
     cast(6770)
@@ -534,9 +537,8 @@ scenario("sap_enabled_in_pvp_match", function()
     local target = rowOf(ns, "sapTarget")
     check(target:Live() and not rows[1].shown, "match over: the client's row for the target, the slot's row hides at once")
     foot = target.foot._points[1]
-    check(foot[2] == rowOf(ns, "bladeFlurry").frame and foot[3] == "BOTTOMLEFT"
-        and rows[1].foot._points[1][2] == target.frame, "match over: under Blade Flurry")
-    check(rows[2].foot._points[1][2] == rows[1], "the second row under the first")
+    check(foot[2] == rows[2] and foot[3] == "BOTTOMLEFT" and snd.foot._points[1][2] == target.frame,
+        "match over: the client's row under the slots, the trackers under it")
 end)
 
 -- A repeated Sap on one player within the DR window lasts a half, then a quarter, then the player is immune; the window
@@ -651,7 +653,7 @@ scenario("sap_native_row_for_the_target", function()
     local rows, native = sapRows(ns), rowOf(ns, "sapTarget")
     local slot = native.container.slots.sapTarget
     check(native.rowKind == "aura" and native.container.unit == "target" and slot.filter == "HARMFUL|PLAYER"
-        and native.kind == "sap" and native.order == 40, "an aura row on the target, above the slots")
+        and native.kind == "sap" and native.order == 1, "an aura row on the target, the first of the aura rows")
     check(slot.candidate.includeSpellIDs[6770] and slot.candidate.includeSpellIDs[11297] and native:Live(),
         "every Sap rank, live")
     wow.showAura("target", 1784, nil)
@@ -687,6 +689,35 @@ scenario("sap_native_row_for_the_target", function()
     check(sapShown(ns) == "sap1,sap2", "a target with a secret GUID hides no slot: " .. sapShown(ns))
     check(wow.auraReads == reads, "no aura read while auras are secret")
     noErrors("with the client's row")
+end)
+
+-- In the game a mob sapped and targeted showed two rows in combat, the client's "Sap 32" and the slot's "Ice Thistle
+-- Matriarch 31": the slot's row hung below the client's row, so in combat it was forbidden to the addon and could not
+-- hide (and kept a dead timer). Now the slot's row hides and shows in combat as the target changes, its timer runs, and
+-- the client's row never shares the screen with it for the same Sap.
+scenario("sap_target_shows_once_in_combat", function()
+    local ns = boot(nil)
+    local rows = sapRows(ns)
+    wow.showAura("target", 1784, nil)
+    local matriarch = { guid = "Creature-0-1-2-3-4-5", name = "Ice Thistle Matriarch" }
+    local wolf = { guid = "Creature-0-1-2-3-4-6", name = "Wolf" }
+    sapTarget(matriarch, true)
+    cast(11297)
+    check(sapShown(ns) == "sapTarget", "the sapped target: the client's row alone: " .. sapShown(ns))
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    wow.advance(13)
+    check(sapShown(ns) == "sapTarget", "in combat, still one row: " .. sapShown(ns))
+    sapTarget(wolf, false)
+    check(sapShown(ns) == "sap1" and textOf(rows[1]) == "Ice Thistle Matriarch 32",
+        "another target in combat: the slot's row, its timer on time: " .. sapShown(ns) .. " " .. textOf(rows[1]))
+    wow.advance(1)
+    sapTarget(matriarch, true)
+    check(sapShown(ns) == "sapTarget", "back on the sapped mob in combat: the slot's row hides: " .. sapShown(ns))
+    ns.ui.Theme.Set("tech")
+    sapTarget(wolf, false)
+    check(sapShown(ns) == "sap1" and textOf(rows[1]) == "Ice Thistle Matriarch 31", "a theme switch in combat changes none of it")
+    noErrors("in combat")
 end)
 
 -- The option turns the client's row for the target off and on; the slot's own row takes over and steps back. A change

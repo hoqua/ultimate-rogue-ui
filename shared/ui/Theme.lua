@@ -3,7 +3,7 @@
 local _, ns = ...
 ns.ui = ns.ui or {}
 
-local Store, Gate = ns.platform.Store, ns.platform.Gate
+local Store, Gate, Secret = ns.platform.Store, ns.platform.Gate, ns.platform.Secret
 
 local Theme = {}
 ns.ui.Theme = Theme
@@ -56,6 +56,8 @@ local derives = setmetatable({}, { __mode = "k" })
 local applied = setmetatable({}, { __mode = "k" })
 -- Regions a theme added to a widget through Extra, by name. A skin starts with all of them hidden.
 local extras = setmetatable({}, { __mode = "k" })
+-- True once a skin running now left a part for later through Backdrop: the restyle then ends without the theme.
+local unfinished = false
 
 -- The name of the theme in use. The saved name can outlive its theme, for one removed in a later version.
 function Theme.Current()
@@ -70,18 +72,21 @@ function Theme.Animated()
 end
 
 -- One restyle of one widget in the current theme: theme extras hidden, the skin, then what the widget derives from it.
--- A failure goes to the error handler and leaves the widget wearing no theme, so the next reconcile runs it again.
+-- A failure goes to the error handler and leaves the widget wearing no theme, so the next reconcile runs it again. A
+-- skin that left a part for later (Backdrop) leaves it wearing no theme as well, without an error.
 local function restyle(widget)
     local name = Theme.Current()
     local theme = themes[name]
     applied[widget] = nil
+    unfinished = false
     local ok = xpcall(function()
         for _, region in pairs(extras[widget] or {}) do region:Hide() end
         theme[live[widget]](widget)
         local derive = derives[widget]
         if derive then derive(widget, theme) end
     end, geterrorhandler())
-    if ok then applied[widget] = name end
+    if ok and not unfinished then applied[widget] = name end
+    unfinished = false
 end
 
 -- Restyles the widget now if the gate allows its need. Otherwise it wears no theme until the reconcile after a gate
@@ -198,6 +203,23 @@ function Theme.SetAnimated(on)
     Store.Set("animations", off)
     for widget in pairs(live) do applied[widget] = nil end
     reconcile()
+end
+
+-- For skins, in place of frame:SetBackdrop(info): the backdrop, or none with nil. A backdrop lays its edge out from the
+-- frame's width and height (Blizzard_SharedXML/Backdrop.lua:221-226), and those read secret while the frame hangs from
+-- an aura button with auras secret, as before login in a key or a match, or from a plate with secret geometry; the
+-- arithmetic then throws. Such a frame goes without a backdrop for now, and the widget wears no theme, without an
+-- error: the reconcile after a later gate event restyles it again, and the backdrop comes once the size reads.
+function Theme.Backdrop(frame, info)
+    if info then
+        local width, height = frame:GetSize()
+        if Secret.Is(width) or Secret.Is(height) then
+            frame:SetBackdrop(nil)
+            unfinished = true
+            return
+        end
+    end
+    frame:SetBackdrop(info)
 end
 
 -- For skins: a region only this theme draws, such as a glow. create() builds it once; Extra shows it and returns it,

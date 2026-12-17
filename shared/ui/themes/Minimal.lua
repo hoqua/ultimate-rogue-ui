@@ -38,7 +38,7 @@ end
 local function blackEdge(frame)
     frame:ClearAllPoints()
     frame:SetAllPoints()
-    frame:SetBackdrop(EDGE)
+    Theme.Backdrop(frame, EDGE)
     frame:SetBackdropBorderColor(0, 0, 0, 1)
 end
 
@@ -145,7 +145,7 @@ local MOVER_IDLE = { shade = { 0, 0, 0, 0.35 }, edge = { 1, 1, 1, 0.35 } }
 local MOVER_LIT = { shade = { 0, 0, 0, 0.5 }, edge = { 1, 1, 1, 0.9 } }
 
 local function mover(m)
-    m.border:SetBackdrop(EDGE)
+    Theme.Backdrop(m.border, EDGE)
     m.idle, m.lit, m.lift, m.glow = MOVER_IDLE, MOVER_LIT, 1, nil
     font(m.title, 11)
     m.tab:SetColorTexture(0, 0, 0, 0.75)
@@ -180,7 +180,7 @@ ns.ui.Theme.Register("minimal", {
             pip.bar:SetStatusBarColor(unpack(COLORS.combo))
             pip.border:ClearAllPoints()
             pip.border:SetAllPoints(pip)
-            pip.border:SetBackdrop(nil)
+            Theme.Backdrop(pip.border, nil)
             pip.border:SetBackdropBorderColor(0, 0, 0, 0)
             drops[pip] = Theme.Extra(pips, "drop" .. i, function() return newDrop(pip) end)
         end

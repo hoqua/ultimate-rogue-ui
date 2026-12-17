@@ -448,6 +448,38 @@ scenario("theme_failed_aura_skin_waits_for_the_gate_again", function()
     check(Theme.Applied(w.row) == "tech" and Theme.Applied(w.slot) == "tech", "both wear tech")
 end)
 
+-- A backdrop lays its edge out from the frame's size (Backdrop.lua:226), and a frame hanging from an aura button reads
+-- its size secret while auras are secret. A /reload in a PvP match builds and skins the aura buttons before login, when
+-- they are still open to the addon but their size is secret: in the game every icon's border threw "arithmetic on
+-- local 'width' (a secret number value)". Now the border waits without an error, the rest of the skin lands, and the
+-- widget wears the theme once the match is over.
+scenario("theme_backdrop_waits_for_a_readable_size", function()
+    wow.restrict("PvPMatch", true)
+    RogueUIDB = nil
+    local ns = wow.load(h.repo)
+    wow.fire("ADDON_LOADED", "RogueUI")
+    noErrors("skinning aura buttons before login in a match")
+    local Theme = ns.ui.Theme
+    local icons = {}
+    for _, f in ipairs(wow.all()) do
+        if f.objType == "AuraContainer" and rawget(f.parent, "buttons") and f.parent.buttons[1] then
+            icons[#icons + 1] = f.parent
+        end
+    end
+    check(#icons > 0, "aura icons built before login")
+    local button = icons[1].buttons[1]
+    check(issecretvalue(button.border:GetWidth()), "the stub reads a secret size inside an aura button now")
+    check(crop(button) == 0 and button.border.backdrop == nil, "skinned, the border left for later")
+    for _, icon in ipairs(icons) do check(Theme.Applied(icon) == nil, "so the icon wears no theme yet") end
+    wow.login()
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    noErrors("after the match")
+    check(button.border.backdrop and button.border.backdrop.edgeFile == "Interface\\Tooltips\\UI-Tooltip-Border",
+        "match over: the border's backdrop")
+    for _, icon in ipairs(icons) do check(Theme.Applied(icon) == "blizzard", "every icon in the theme") end
+end)
+
 -- Layout derived from skins ---------------------------------------------------------------------------------
 -- Pip i's left edge and width in a pips row.
 local function places(pips)

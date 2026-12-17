@@ -1,4 +1,4 @@
--- Sap on up to two targets, as rows of the shared timer list after the trackers' bars. The client hides aura timers in
+-- Sap on up to two targets, as rows at the top of the shared timer list. The client hides aura timers in
 -- combat, so each Sap gets a slot keyed by the target's GUID and a timer from your own cast, as long as diminishing
 -- returns leave it: a Sap or Gouge on the same player within the DR window shortens the next Sap to a half, then a
 -- quarter, and then the player is immune (platform.Diminish; mobs have no DR). Whenever auras are readable, the target
@@ -13,8 +13,9 @@ local MAX_SLOTS = 2
 -- The aura lands a moment after the cast succeeds, so a younger slot is not checked against it yet.
 local SETTLE = 1
 local TICK = 0.1
--- After the trackers' bars in the timer list: the target's aura row, then the slots.
-local ORDER = 40
+-- The timer list puts every Lua row above its aura rows, so the slots' rows lead it; the client's row for the target
+-- comes next, before the trackers' bars (orders 10 and up).
+local ORDER = 1
 local CATEGORY = Diminish.Category(data.spells.sap[1])
 
 local Sap = platform.Feature("sap", {
