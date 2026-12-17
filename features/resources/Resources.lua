@@ -24,7 +24,7 @@ end
 
 function Resources:OnEnable(db)
     bar = bar or ui.Bar(UIParent, { kind = "energy", text = true })
-    ui.anchors.Screen(bar, db.layout)
+    ui.anchors.Screen(bar, db.layout, self.title)
     self:OnSettings(db)
     bar:Show()
     events = platform.Events.Listen({
