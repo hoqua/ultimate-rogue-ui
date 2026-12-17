@@ -27,18 +27,18 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         check(frame == oh.parent and frame.parent == UIParent, "both on one frame on UIParent")
         check(frame._points[1][1] == "CENTER" and frame._points[1][4] == 208 and frame._points[1][5] == -88, "placed at the default layout")
         local overlay = overlayOf(frame)
-        check(overlay and overlay.shown and overlay.title.text == "Poisons & Stones", "unlocked: titled overlay")
-        check(mh.width == 36 and frame.width == 4 * 36 + 3 * 6 and frame.height == 36, "sized from db.size")
+        check(overlay and overlay.shown and overlay.title.text == "Poisons & Buffs", "unlocked: titled overlay")
+        check(mh.width == 36 and frame.width == 2 * (36 + 27) + 20 and frame.height == 36, "sized from db.size")
         check(mh.icon.texture == 136518 and oh.icon.texture == 136524 and mh.count.text == nil,
             "no choice: the hand's empty slot as in the character window, no question mark, no count")
         check(next(mh.attributes) == nil and next(oh.attributes) == nil, "no choice: no attributes")
-        local enchants = 0
+        local buttons = 0
         for _, child in ipairs(frame.children) do
-            if child.container and child.container.enchantments then
-                for slot in pairs(child.container.enchantments) do enchants = enchants + 1; check(slot == 0 or slot == 1, "slot") end
-            end
+            if child.protected and child.objType == "Button" then buttons = buttons + 1 end
+            check(not child.container, "no duplicate enchant display")
         end
-        check(enchants == 2, "an EnchantIcon per hand")
+        check(buttons == 4 and RogueUIWeaponsMainHandBuff.width == 27 and RogueUIWeaponsOffHandBuff.width == 27,
+            "two large weapons and two smaller buffs")
         check(wow.liveTickers("weapons") == 1, "one warning ticker")
     end)
 end
@@ -55,7 +55,7 @@ scenario("weapons_icon_never_a_question_mark", function()
     check(mh.icon.texture == 136518, "an item whose icon the client has not loaded: still the empty hand")
     C_Item.GetItemIconByID = icon
     wow.fire("BAG_UPDATE_DELAYED")
-    check(mh.icon.texture == 1000000 + INSTANT, "its icon once the client has it")
+    check(mh.icon.texture == 136518, "a choice alone is not an applied poison")
     for _, f in ipairs(wow.all()) do check(f.texture ~= 134400, "no question mark anywhere") end
     noErrors("with nothing chosen")
 end)
@@ -66,10 +66,9 @@ scenario("weapons_menu_choose", function()
     wow.click(mh, "RightButton")
     check(#wow.menus == 1, "right click opens one menu, on release only")
     local root = lastMenu().root
-    check(#root.elements == 3, "only what is in the bags: " .. #root.elements)
+    check(#root.elements == 2, "only what is in the bags: " .. #root.elements)
     check(root.elements[1].text == "Instant Poison VI (2)" and root.elements[2].text == "Deadly Poison IV (1)",
         "poisons first with counts: " .. root.elements[1].text)
-    check(root.elements[3].text == "Dense Sharpening Stone (1)", "then stones")
     check(root.elements[1].kind == "radio" and root.elements[1].args[1]() == false, "nothing chosen yet")
     root.elements[2].args[2]()
     check(RogueUIDB.features.weapons.choice[16] == DEADLY, "choice saved by slot")
@@ -79,7 +78,7 @@ scenario("weapons_menu_choose", function()
     check(leftType == "item" and left.item == "item:8985" and left.targetSlot == 16, "left click resolves to the item")
     local rightType = wow.resolve(mh, "RightButton")
     check(rightType == nil, "right click resolves to no action")
-    check(mh.icon.texture == 1000000 + DEADLY and mh.count.text == 1, "icon and count of the choice")
+    check(mh.icon.texture == 136518 and mh.count.text == 1, "bare hand and bag count")
     check(next(oh.attributes) == nil, "off hand untouched")
     wow.click(mh, "RightButton")
     check(lastMenu().root.elements[2].args[1]() == true, "the menu marks the choice")
@@ -95,7 +94,7 @@ scenario("weapons_menu_edges", function()
     wow.combat = false
     wow.bags = {}
     wow.click(mh, "RightButton")
-    check(#wow.menus == 0 and wow.printed[#wow.printed]:find("no poisons or stones"), "empty bags: a chat line, no menu")
+    check(#wow.menus == 0 and wow.printed[#wow.printed]:find("no poisons"), "empty bags: a chat line, no menu")
     noErrors("edges")
 end)
 
@@ -114,10 +113,11 @@ scenario("weapons_bags_change", function()
 end)
 
 scenario("weapons_applied", function()
+    wow.weapons[17] = Enum.ItemWeaponSubclass.Dagger
     weaponsWorld(nil)
     local mh, oh = hands()
     wow.click(mh, "RightButton"); lastMenu().root.elements[2].args[2]()
-    wow.click(oh, "RightButton"); lastMenu().root.elements[3].args[2]()
+    oh = RogueUIWeaponsOffHandBuff
     local applied = RogueUIDB.features.weapons.applied
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 11356)
     check(applied[16] == nil, "a cast with no click before it is not ours")
@@ -130,7 +130,7 @@ scenario("weapons_applied", function()
     check(applied[16] == DEADLY, "deadly remembered on the main hand")
     wow.click(oh, "LeftButton")
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 16138)
-    check(applied[17] == STONE and applied[16] == DEADLY, "the stone's item spell counts for the off hand")
+    check(RogueUIDB.features.weapons.buffApplied[17] == STONE and applied[16] == DEADLY, "the stone's item spell counts for the off hand")
     noErrors("applied")
 end)
 
@@ -160,7 +160,7 @@ scenario("weapons_warning", function()
     wow.enchants[16] = nil
     wow.enchants[17] = { ms = 100000, source = "paperdoll" }
     wow.tick("weapons")
-    check(wow.printed[#wow.printed] == "RogueUI: Poison or stone on your off hand wears off in 2 min.", "paper doll fallback, unknown item")
+    check(wow.printed[#wow.printed] == "RogueUI: Instant Poison VI on your off hand wears off in 2 min.", "paper doll fallback identifies poison")
     local n = #wow.printed
     wow.enchants[16] = { ms = 60000, source = "item" }
     wow.combat = true
@@ -211,7 +211,7 @@ scenario("weapons_lifecycle", function()
     check(frame.shown and wow.liveTickers("weapons") == 1, "enabled after combat, one ticker")
     check(widgets() == objects, "re-enable builds no new widgets")
     check(RogueUIWeaponsMainHand == mh and mh.attributes.item1 == "item:" .. INSTANT, "same button, choice kept")
-    check(mh.width == 48 and frame.width == 4 * 48 + 18, "size applied after combat")
+    check(mh.width == 48 and frame.width == 2 * (48 + 36) + 20, "size applied after combat")
     p.SetEnabled("weapons", true)
     check(wow.liveTickers("weapons") == 1, "enabling twice keeps one ticker")
     wow.fire("BAG_UPDATE_DELAYED")

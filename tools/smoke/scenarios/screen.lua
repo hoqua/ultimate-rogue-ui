@@ -84,7 +84,7 @@ scenario("screen_defaults_do_not_overlap", function()
     for _, theme in ipairs(THEMES) do
         ns.ui.Theme.Set(theme)
         local n = checkApart(theme .. " defaults")
-        -- Resources, Poisons & Stones, Stealth Blockers, Diminishing Returns, Timers (Sap among them) and Death Mark.
+        -- Resources, Poisons & Buffs, Stealth Blockers, Diminishing Returns, Timers (Sap among them) and Death Mark.
         check(n >= 6, theme .. ": every default screen frame counted, got " .. n)
         checkCentred(theme .. ": Timers", timers)
         local low, high = list:RowHeights()
@@ -171,7 +171,7 @@ end)
 scenario("screen_mover_snaps_to_grid", function()
     local ns = boot(nil)
     ns.ui.anchors.SetLocked(false)
-    local frame = h.screenFrame("Poisons & Stones")
+    local frame = h.screenFrame("Poisons & Buffs")
     local mover = overlayOf(frame)
     check(frame._points[1][4] == 208 and frame._points[1][5] == -88, "weapons at their default point")
     wow.cursor = { 700, 300 }
@@ -241,7 +241,7 @@ scenario("screen_mover_right_click_resets", function()
             title .. ": the default point saved")
     end
     -- In combat the saved point changes at once and the frame follows after combat.
-    local frame = h.screenFrame("Poisons & Stones")
+    local frame = h.screenFrame("Poisons & Buffs")
     local mover = overlayOf(frame)
     wow.cursor = { 683, 384 }
     mover.scripts.OnDragStart(mover)

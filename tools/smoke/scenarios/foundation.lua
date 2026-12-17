@@ -530,9 +530,9 @@ local function auraCensus(edge)
     return #containers, buttons, dressed
 end
 -- Every feature on by default. Containers: the timer list's 3 (player, target and focus), Death Mark 1, cc-portrait 2
--- (on the body and on the portrait), stealth-guard 1, weapons 2. Buttons: 8 timer rows (6 trackers, Sap on the target
--- and on the focus), Death Mark 1, cc-portrait 2, stealth-guard a row of 10, weapons 2.
-local ALL_WIDGETS, ALL_BUTTONS = 9, 23
+-- (on the body and on the portrait), stealth-guard 1. Buttons: 8 timer rows (6 trackers, Sap on the target
+-- and on the focus), Death Mark 1, cc-portrait 2, stealth-guard a row of 10.
+local ALL_WIDGETS, ALL_BUTTONS = 7, 21
 -- Whether a fresh Sap cast on a fresh target gets a row of the timer list, hanging in its chain. The slot's own row
 -- shows once the target is another: for the target the client's row stands in.
 local function sapTracks()

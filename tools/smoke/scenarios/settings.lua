@@ -1248,7 +1248,7 @@ scenario("settings_reset_feature_to_defaults", function()
     check(sceneOf(page).bar.width == 180 and sceneOf(page).world.alpha == 1, "the picture shows it")
     check(tabFor("Resources").label.fontObject == "GameFontHighlight", "the tab is lit again")
     -- Weapons: the size goes back, the poisons picked for each hand stay.
-    local weapons = choose("Poisons & Stones")
+    local weapons = choose("Poisons & Buffs")
     local wdb = RogueUIDB.features.weapons
     wdb.choice[16] = 8928
     sliderIn(rowIn(weapons, "Button size")):SetValue(50)
