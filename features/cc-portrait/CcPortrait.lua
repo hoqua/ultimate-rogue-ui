@@ -47,8 +47,9 @@ local icons, visible, tokens = {}, {}, {}
 local settings, events, plates, targetPlate
 local warned = false
 
+local MINE = { isFromPlayerOrPlayerPet = true }
 local function candidate()
-    if settings.onlyMine then return { isFromPlayerOrPlayerPet = true } end
+    if settings.onlyMine then return MINE end
 end
 
 local function resize(icon)
@@ -97,9 +98,10 @@ local function follow()
 end
 
 local function added(unit, plate)
-    if visible[unit] then tokens[visible[unit]] = nil end
+    local previous = visible[unit]
+    if previous then tokens[previous] = nil end
     visible[unit], tokens[plate] = plate, unit
-    if plate == C_NamePlate.GetNamePlateForUnit("target") then follow() end
+    if (previous and previous == targetPlate) or plate == C_NamePlate.GetNamePlateForUnit("target") then follow() end
     showPlate(unit)
 end
 
@@ -136,7 +138,7 @@ end
 function CcPortrait:OnSettings(db)
     settings = db
     for place, icon in pairs(icons) do
-        icon:SetCandidate(candidate())
+        if icon.candidate ~= candidate() then icon:SetCandidate(candidate()) end
         icon:SetCasterShown(db.caster)
         if place ~= "portrait" then resize(icon) end
     end
