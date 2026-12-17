@@ -5,6 +5,8 @@ local ui = ns.ui
 local OPEN_SETTINGS = "RogueUI.OpenSettings"
 -- dev/Probe.lua listens on it: ns is sealed before dev loads, so the probe cannot put itself into ns.
 local PROBE = "RogueUI.Probe"
+-- dev/Errors.lua listens on it the same way.
+local ERRORS = "RogueUI.Errors"
 
 local function say(text)
     print("|cffffd100RogueUI|r " .. text)
@@ -17,6 +19,7 @@ local function help()
     print("  /rui unlock: перетаскивать рамки мышью")
     print("  /rui lock: закрепить рамки")
     print("  /rui probe: проверить клиент вне боя и сразу в следующем бою")
+    print("  /rui errors: сколько ошибок RogueUI записано, /rui errors clear: очистить")
     print("  /rui help: этот список")
 end
 
@@ -50,6 +53,9 @@ local commands = {
     end,
     probe = function()
         EventRegistry:TriggerEvent(PROBE)
+    end,
+    errors = function(arg)
+        EventRegistry:TriggerEvent(ERRORS, arg)
     end,
 }
 

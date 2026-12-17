@@ -45,5 +45,6 @@ features\trackers\Trackers.lua
 features\sap\Sap.lua
 features\dr\DR.lua
 dev\Probe.lua
+dev\Errors.lua
 app\Init.lua
 app\Slash.lua

@@ -41,12 +41,26 @@ end
 -- Globals the addon expects ------------------------------------------------------------------------------
 unpack = table.unpack
 strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
-geterrorhandler = function()
-    return function(err)
-        wow.errors[#wow.errors + 1] = wow.describe(err)
-        if wow.echoErrors ~= false then io.stderr:write("  error handler: " .. wow.describe(err) .. "\n") end
-    end
+-- The client's handler records the error; seterrorhandler replaces it, as in the client, so an addon can chain to it.
+local errorHandler = function(err)
+    wow.errors[#wow.errors + 1] = wow.describe(err)
+    if wow.echoErrors ~= false then io.stderr:write("  error handler: " .. wow.describe(err) .. "\n") end
 end
+geterrorhandler = function() return errorHandler end
+seterrorhandler = function(fn)
+    assert(type(fn) == "function", "seterrorhandler: a function")
+    errorHandler = fn
+end
+-- The client's debugstack names files as Interface/AddOns/<addon>/<path>; so does the stub's for the addon's own files
+-- (shared, features, dev, app), so a stack through the addon reads as RogueUI's. Files under tools/ keep their path.
+debugstack = function()
+    local stack = debug.traceback("", 2)
+    for _, top in ipairs({ "shared", "features", "dev", "app" }) do
+        stack = stack:gsub("[^%s]*/(" .. top .. "/[%w%-/]+%.lua)", "Interface/AddOns/RogueUI/%1")
+    end
+    return stack
+end
+time = function() return math.floor(wow.now) end
 InCombatLockdown = function() return wow.combat end
 print = function(...)
     local parts = {}

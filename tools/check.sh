@@ -156,7 +156,8 @@ for fact in $facts; do
                 *) fail "[globals] $at assigns the global $name; make it local, or add it to allowed_globals in tools/check.sh with the reason" ;;
             esac
             ;;
-        # Rule: RogueUIDB belongs to shared/platform/Store.lua. dev/Probe.lua keeps its results in RogueUIDB.probe.
+        # Rule: RogueUIDB belongs to shared/platform/Store.lua. dev/Probe.lua keeps its results in RogueUIDB.probe, dev/Errors.lua
+        # RogueUI's errors in RogueUIDB.errors.
         use:RogueUIDB)
             case $f in
                 shared/platform/Store.lua | dev/*) ;;
