@@ -1951,3 +1951,23 @@ scenario("settings_lockpick_box_grid", function()
         "reset clears queueing and the types")
     noErrors("lockpick grid")
 end)
+
+-- CC on Target: where its body icons sit and how big, only while they are on. Stealth: the mark's sound only while the
+-- mark warns.
+scenario("settings_rows_follow_body_and_mark", function()
+    boot(nil)
+    open()
+    local page = choose("CC on Target")
+    local body = checkboxIn(page, "On the enemy's body")
+    local rows = { checkboxIn(page, "On every enemy nameplate"), rowIn(page, "Icon size"), rowIn(page, "Offset on the body") }
+    for _, row in ipairs(rows) do check(row:IsVisible(), "body on: shown") end
+    body:Click()
+    for _, row in ipairs(rows) do check(not row:IsVisible(), "body off: hidden") end
+    shownRows(page)
+    body:Click()
+    page = choose("Stealth")
+    checkboxIn(page, "Warn when visible in stealth"):Click()
+    check(not rowIn(page, "Mark applied or removed"):IsVisible(), "no mark warning: no mark sound")
+    shownRows(page)
+    noErrors("rows on the CC and Stealth tabs")
+end)

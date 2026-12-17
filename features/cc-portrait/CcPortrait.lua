@@ -15,6 +15,9 @@ local PLAYER_CC = ns.data.Set(spells.sap, spells.blind, spells.gouge, spells.che
 -- icon is the plate's child, so the client's distance scale of the plate shrinks the icon and this distance alike.
 local BODY = 100
 
+-- The settings of the body icons show while they are on.
+local function onBody(db) return db.body end
+
 local CcPortrait = platform.Feature("cc-portrait", {
     title = "CC on Target",
     icon = { spell = ns.data.spells.kidneyShot[1] },
@@ -32,9 +35,9 @@ local CcPortrait = platform.Feature("cc-portrait", {
     },
     options = {
         { key = "body", kind = "toggle", label = "On the enemy's body" },
-        { key = "everyPlate", kind = "toggle", label = "On every enemy nameplate" },
-        { key = "size", kind = "range", label = "Icon size", min = 32, max = 96, step = 1 },
-        { key = "offset", kind = "offset", label = "Offset on the body", min = -150, max = 150 },
+        { key = "everyPlate", kind = "toggle", label = "On every enemy nameplate", shown = onBody },
+        { key = "size", kind = "range", label = "Icon size", min = 32, max = 96, step = 1, shown = onBody },
+        { key = "offset", kind = "offset", label = "Offset on the body", min = -150, max = 150, shown = onBody },
         { key = "portrait", kind = "toggle", label = "On the target's portrait" },
         { key = "caster", kind = "toggle", label = "Show caster name" },
         { key = "onlyMine", kind = "toggle", label = "Only my crowd control" },

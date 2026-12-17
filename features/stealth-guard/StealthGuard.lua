@@ -17,7 +17,8 @@ local StealthGuard = platform.Feature("stealth-guard", {
         { key = "showVanish", kind = "toggle", label = "Show Vanish" },
         { key = "warnReveal", kind = "toggle", label = "Warn when visible in stealth" },
         { key = "sound", kind = "sound", label = "Stealth back after combat or a debuff" },
-        { key = "revealSound", kind = "sound", label = "Mark applied or removed" },
+        { key = "revealSound", kind = "sound", label = "Mark applied or removed",
+            shown = function(db) return db.warnReveal end },
     },
 })
 
