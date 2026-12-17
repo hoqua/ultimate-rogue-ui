@@ -51,9 +51,10 @@ end
 local Trackers = platform.Feature("trackers", {
     title = "Timers",
     icon = { spell = data.spells.sliceAndDice[1] },
-    description = "Slice and Dice, your bleeds on the target and your cooldowns as bars that run down under your"
-        .. " character, in combat too, with a sound when one falls off, so you refresh them in time. Death Mark gets a"
-        .. " big icon of its own beside them.",
+    description = "Sap, Slice and Dice, your bleeds on the target and your cooldowns as bars that run down under your"
+        .. " character, in combat too, with a sound when one falls off, so you refresh them in time. Sap is timed from"
+        .. " your own casts on up to two enemies and shortened by diminishing returns. Death Mark gets a big icon of its"
+        .. " own beside them.",
     defaults = defaults,
     options = options,
 })

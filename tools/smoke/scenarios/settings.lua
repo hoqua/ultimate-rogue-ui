@@ -77,12 +77,37 @@ local function textIn(root, text)
     return findIn(root, function(o) return o.objType == "FontString" and o.text == text end)
 end
 -- The row that holds a feature option's control: its own, captioned with its label, or the row of the toggle it stands
--- beside.
+-- beside, the feature's enabled checkbox among them, captioned with its title on another feature's tab.
 local function optionRow(page, f, option)
     if not option.beside then return rowIn(page, option.label) end
+    if option.beside == "enabled" then return checkboxIn(page, f.title).parent end
     for _, other in ipairs(f.options) do
         if other.key == option.beside then return checkboxIn(page, other.label).parent end
     end
+end
+-- The title of the tab a feature stands on: its own, or that of the feature whose tab it names.
+local function tabTitleOf(ns, f)
+    for _, other in ipairs(ns.platform.Features()) do
+        if other.id == f.tab then return other.title end
+    end
+end
+-- The tabs after General, in list order: { title, host, features }, one per feature with a tab of its own, where the
+-- first feature on it loads, with every feature on it in load order.
+local function featureTabs(ns)
+    local list, byTab = {}, {}
+    for _, f in ipairs(ns.platform.Features()) do
+        if not byTab[f.tab] then
+            byTab[f.tab] = { features = {} }
+            list[#list + 1] = byTab[f.tab]
+        end
+        local tab = byTab[f.tab]
+        tab.features[#tab.features + 1] = f
+        if f.id == f.tab then
+            tab.host = f
+            tab.title = f.title
+        end
+    end
+    return list
 end
 -- A color option's swatch and its "Theme" button in row.
 local function swatchIn(row)
@@ -128,13 +153,14 @@ scenario("settings_window_every_kind", function()
     check(UISpecialFrames[1] == "RogueUISettingsFrame", "Escape closes it")
     noErrors("opening")
 
-    -- General on top, then a tab per feature in Features() order, each with the feature's icon.
+    -- General on top, then a tab per feature with a tab of its own, where the first feature on it loads.
     local buttons = tabButtons()
-    local features = ns.platform.Features()
-    check(#buttons == #features + 1 and buttons[1].label.text == "General", "General and a tab per feature")
-    for i, f in ipairs(features) do
-        check(buttons[i + 1].label.text == f.title, "tab " .. i + 1 .. " is " .. f.title .. ": " .. tostring(buttons[i + 1].label.text))
+    local tabs = featureTabs(ns)
+    check(#buttons == #tabs + 1 and buttons[1].label.text == "General", "General and a tab per feature with its own")
+    for i, tab in ipairs(tabs) do
+        check(buttons[i + 1].label.text == tab.title, "tab " .. i + 1 .. " is " .. tab.title .. ": " .. tostring(buttons[i + 1].label.text))
     end
+    check(not tabFor("Sap") and tabFor("Timers"), "Sap has no tab: it stands on Timers")
     check(buttons[1]._points[1][5] - buttons[2]._points[1][5] > buttons[2]._points[1][5] - buttons[3]._points[1][5],
         "General stands apart from the features")
     check(textIn(shownPage(), "General"), "it opens on General")
@@ -234,21 +260,25 @@ scenario("settings_window_every_kind", function()
         "only the window's name is new: " .. table.concat(added, ","))
 end)
 
--- Every option of every feature has its control on the feature's own tab, once, and on no other tab.
+-- Every option of every feature has its control on the tab the feature stands on, once, and on no other tab. A
+-- feature on another feature's tab has its enabled checkbox there as a row, captioned with its title.
 scenario("settings_every_option_in_exactly_one_tab", function()
     local ns = boot(nil)
     local w = open()
-    local features = ns.platform.Features()
-    check(#tabButtons() == #features + 1, "a tab per feature and General")
-    for _, f in ipairs(features) do
+    local tabs = featureTabs(ns)
+    check(#tabButtons() == #tabs + 1, "a tab per feature with its own, and General")
+    for _, f in ipairs(ns.platform.Features()) do
         check(type(f.description) == "string" and #f.description > 40, f.id .. " says why it exists")
-        local page = choose(f.title)
-        check(textIn(page, f.title) and textIn(page, f.description), f.id .. ": title and description on its page")
-        check(countIn(page, function(o) return o.objType == "CheckButton" and o.Text.text == "Enabled" end) == 1,
-            f.id .. ": one Enabled checkbox")
     end
-    -- Every page is built now: each feature's page holds a row per option of its own and no other row, but for the
-    -- options beside a toggle, which stand in the toggle's row, and General holds its five.
+    for _, tab in ipairs(tabs) do
+        local page = choose(tab.title)
+        check(textIn(page, tab.title) and textIn(page, tab.host.description), tab.title .. ": title and description on its page")
+        check(countIn(page, function(o) return o.objType == "CheckButton" and o.Text.text == "Enabled" end) == 1,
+            tab.title .. ": one Enabled checkbox")
+    end
+    -- Every page is built now: each feature tab's page holds, for every feature on it in load order, the row of its
+    -- enabled checkbox unless the tab is its own, then a row per option of its own, and no other row, but for the
+    -- options beside a toggle, which stand in the toggle's row. General holds its five.
     local pages, rows = 0, 0
     for _, child in ipairs(w.Inset.children) do
         if child.rows then
@@ -256,36 +286,94 @@ scenario("settings_every_option_in_exactly_one_tab", function()
             rows = rows + #child.rows.children
         end
     end
-    check(pages == #features + 1, "a page per tab")
+    check(pages == #tabs + 1, "a page per tab")
     local options = 5
-    for _, f in ipairs(features) do
-        local page = choose(f.title)
+    for _, tab in ipairs(tabs) do
+        local page = choose(tab.title)
         local own = 0
-        for _, option in ipairs(f.options) do
-            if option.beside then
-                check(not textIn(page, option.label) and optionRow(page, f, option),
-                    f.id .. "." .. option.key .. ": in its toggle's row, without a caption")
-            else
+        for _, f in ipairs(tab.features) do
+            if f ~= tab.host then
                 own = own + 1
-                local row = page.rows.children[own]
-                check(countIn(row, function(o) return o.objType == "FontString" and o.text == option.label end) == 1,
-                    f.id .. "." .. option.key .. ": row " .. own .. " is its control")
+                local box = checkboxIn(page.rows.children[own], f.title)
+                check(box, f.id .. ": row " .. own .. " is its enabled checkbox, captioned " .. f.title)
+                box.scripts.OnEnter(box)
+                check(GameTooltip.shown and GameTooltip.text == f.title, f.id .. ": its checkbox's tooltip names it")
+                box.scripts.OnLeave(box)
+            end
+            for _, option in ipairs(f.options) do
+                if option.beside then
+                    check(not textIn(page, option.label) and optionRow(page, f, option),
+                        f.id .. "." .. option.key .. ": in its toggle's row, without a caption")
+                else
+                    own = own + 1
+                    local row = page.rows.children[own]
+                    check(countIn(row, function(o) return o.objType == "FontString" and o.text == option.label end) == 1,
+                        f.id .. "." .. option.key .. ": row " .. own .. " is its control")
+                end
             end
         end
-        check(#page.rows.children == own, f.id .. ": a row per option")
+        check(#page.rows.children == own, tab.title .. ": a row per option and per other feature")
         options = options + own
     end
     check(rows == options, "no row on any page but these: " .. rows .. " rows for " .. options .. " options")
     noErrors("visiting every tab")
 end)
 
+-- Sap stands on the Timers tab as a timer of its own: its checkbox first, its bar color beside it, its sound under it,
+-- then its exact timer toggle, before the trackers' timers. Its checkbox turns the Sap feature on and off; the tab
+-- greys only once both are off, and the tab's reset brings both back.
+scenario("settings_sap_on_the_timers_tab", function()
+    local ns = boot(nil)
+    open()
+    local page = choose("Timers")
+    local rows = page.rows.children
+    local sap = checkboxIn(rows[1], "Sap")
+    check(sap and sap:GetChecked() == true, "row 1: Sap's checkbox, on")
+    check(swatchIn(rows[1]), "with its bar color beside it")
+    check(textIn(rows[2], "Sap sound") and controlIn(rows[2], "DropdownButton"), "row 2: its sound")
+    check(checkboxIn(rows[3], "Exact Sap timer on target and focus"), "row 3: its exact timer")
+    check(checkboxIn(rows[4], "Slice and Dice"), "then the trackers' timers")
+    local about
+    for _, f in ipairs(ns.platform.Features()) do
+        if f.id == "trackers" then about = textIn(page, f.description) end
+    end
+    check(about and about.text:find("^Sap, ") and about.text:find("diminishing returns", 1, true),
+        "the tab's description tells of Sap and its diminishing returns")
+    local list = ns.ui.TimerList("timers")
+    sap:Click()
+    check(RogueUIDB.features.sap.enabled == false and not list.byKey.sap1.enabled, "unchecked: Sap off, its rows gone")
+    check(RogueUIDB.features.trackers.enabled == true, "the trackers stay on")
+    local tab = tabFor("Timers")
+    check(tab.label.fontObject == "GameFontHighlight", "chosen and lit")
+    choose("General")
+    check(tab.label.fontObject == "GameFontNormal", "Timers not grey while the trackers are on")
+    ns.platform.SetEnabled("trackers", false)
+    check(tab.label.fontObject == "GameFontDisable", "both off: grey")
+    page = choose("Timers")
+    check(not checkboxIn(page, "Enabled"):GetChecked() and not sap:GetChecked(), "both checkboxes show it")
+    check(sceneOf(page).off.shown, "the picture says none of it shows")
+    sap:Click()
+    check(RogueUIDB.features.sap.enabled == true and list.byKey.sap1.enabled, "checked: Sap on again")
+    check(not sceneOf(page).off.shown and sceneOf(page).saps.first:IsShown()
+        and not sceneOf(page).timers.sliceAndDice:IsShown(), "the picture shows Sap's rows alone")
+    ns.platform.SetOption("sap", "exactTarget", false)
+    controlIn(rows[2], "DropdownButton"):Pick("Bell")
+    buttonIn(page, "Reset to defaults"):Click()
+    local db = RogueUIDB.features.sap
+    check(db.enabled and db.exactTarget == true and db.sound == nil and RogueUIDB.features.trackers.enabled,
+        "the tab's reset: Sap and the trackers back to their defaults")
+    check(controlIn(rows[2], "DropdownButton").text == "Same as all timers"
+        and checkboxIn(rows[3], "Exact Sap timer on target and focus"):GetChecked(), "and the page shows it")
+    noErrors("Sap on the Timers tab")
+end)
+
 scenario("settings_tab_switching", function()
     local ns = boot(nil)
     local w = open()
     local general = shownPage()
-    local sapTab, generalTab = tabFor("Sap"), tabFor("General")
+    local sapTab, generalTab = tabFor("Resources"), tabFor("General")
     check(generalTab.back.shown and generalTab.back.texture == "atlas:Options_List_Active", "General lit at first")
-    local page = choose("Sap")
+    local page = choose("Resources")
     check(page ~= general and not general.shown and page.shown, "one page at a time")
     check(sapTab.back.shown and sapTab.back.texture == "atlas:Options_List_Active", "the chosen tab is lit")
     check(not generalTab.back.shown and generalTab.label.fontObject == "GameFontNormal", "the other goes dark")
@@ -296,7 +384,8 @@ scenario("settings_tab_switching", function()
     timers.scripts.OnLeave(timers)
     check(not timers.back.shown, "and goes dark again")
     -- Tab icons: the feature's spell icon, file or atlas.
-    for _, f in ipairs(ns.platform.Features()) do
+    for _, tab in ipairs(featureTabs(ns)) do
+        local f = tab.host
         local icon = tabFor(f.title).icon
         local want = f.icon.atlas and "atlas:" .. f.icon.atlas or f.icon.file or C_Spell.GetSpellTexture(f.icon.spell)
         check(icon.texture == want, f.id .. " tab icon: " .. tostring(icon.texture))
@@ -304,15 +393,15 @@ scenario("settings_tab_switching", function()
     -- Pages are built once.
     local n = #descendants(w)
     choose("General")
-    choose("Sap")
+    choose("Resources")
     check(shownPage() == page and #descendants(w) == n, "switching back reuses the pages")
     -- Closing keeps the tab; a feature turned off elsewhere shows grey.
     w:Hide()
     open()
     check(shownPage() == page, "reopening shows the last tab")
     choose("General")
-    ns.platform.SetEnabled("sap", false)
-    check(sapTab.label.fontObject == "GameFontDisable", "Sap turned off elsewhere: its tab greys at once")
+    ns.platform.SetEnabled("resources", false)
+    check(sapTab.label.fontObject == "GameFontDisable", "Resources turned off elsewhere: its tab greys at once")
     noErrors("switching tabs")
 end)
 
@@ -334,7 +423,7 @@ scenario("settings_window_fits_1366x768", function()
     local listLeft, _, listWidth = wow.rect(tabButtons()[1])
     check(listLeft + listWidth <= insetLeft, "the tab list left of the pages")
     local titles = { "General" }
-    for _, f in ipairs(ns.platform.Features()) do titles[#titles + 1] = f.title end
+    for _, tab in ipairs(featureTabs(ns)) do titles[#titles + 1] = tab.title end
     for _, title in ipairs(titles) do
         local page = choose(title)
         inside(page, title .. " page")
@@ -342,7 +431,14 @@ scenario("settings_window_fits_1366x768", function()
         local sl, sb, sw, sh = inside(scroll, title .. " options")
         local pl, pb = inside(page.picture, title .. " picture")
         check(sl + sw <= pl, title .. ": options left of the picture")
-        check(page.rows.height <= sh, title .. ": every option shows without scrolling")
+        check(page.rows.width <= sw, title .. ": the rows as wide as the column at most")
+        -- A page whose rows are taller than the column scrolls: the scroll bar stands between the rows and the picture.
+        -- Only Timers, with Sap's rows and every tracker's, is that tall.
+        if page.rows.height > sh then
+            check(title == "Timers", title .. ": every option shows without scrolling")
+            local bl, _, bw = inside(scroll.ScrollBar, title .. " scroll bar")
+            check(bl >= sl + sw and bl + bw <= pl, title .. ": the scroll bar between the rows and the picture")
+        end
         local _, rb, _, rh = inside(page.reset, title .. " reset button")
         check(rb + rh <= math.min(sb, pb), title .. ": the reset button under the options and the picture")
     end
@@ -585,16 +681,16 @@ scenario("settings_timer_color_and_sound", function()
     buttonIn(page, "Reset to defaults"):Click()
     check(db.ruptureColor == nil and db.ruptureSound == nil and wears(rupture.bar) == themes(), "reset: both gone")
     check(shows(swatch.Color.vertex) == themes() and sound.text == "Same as all timers", "the page shows it")
-    -- Sap's tab: its color row, captioned, and its reset.
-    local sapPage = choose("Sap")
-    local sapSwatch = swatchIn(rowIn(sapPage, "Bar color"))
+    -- Sap on the same tab: its color beside its checkbox, and the tab's reset covers it.
+    local sapSwatch = swatchIn(checkboxIn(page, "Sap").parent)
     sapSwatch.scripts.OnClick(sapSwatch, "LeftButton")
     wow.pickColor(0, 1, 0)
     wow.colorOkay()
     check(wears(list.byKey.sap1.bar) == "0,1,0" and wears(list.byKey.sapTarget.frame.bar) == "0,1,0", "Sap's rows wear it")
-    buttonIn(sapPage, "Reset to defaults"):Click()
+    check(wears(sceneOf(page).saps.first.bar) == "0,1,0", "and Sap's rows in the picture")
+    buttonIn(page, "Reset to defaults"):Click()
     check(RogueUIDB.features.sap.color == nil and wears(list.byKey.sap1.bar) == shows(ns.ui.Theme.Color("sap")),
-        "Sap's reset: the theme's")
+        "the tab's reset: Sap's color the theme's")
     noErrors("picking colors")
 end)
 
@@ -603,13 +699,19 @@ scenario("settings_preview_knows_every_value", function()
     local ns = boot(nil)
     open()
     for _, f in ipairs(ns.platform.Features()) do
-        local page = choose(f.title)
+        local page = choose(tabTitleOf(ns, f))
         local scene = sceneOf(page)
         check(scene and scene.missing, f.id .. " has a picture")
         local function clean(what)
             check(scene.missing.text == "", f.id .. " " .. what .. ": " .. tostring(scene.missing.text))
         end
         clean("defaults")
+        if f.tab ~= f.id then
+            local box = checkboxIn(page, f.title)
+            box:Click()
+            clean("turned off")
+            box:Click()
+        end
         for _, option in ipairs(f.options) do
             local row = optionRow(page, f, option)
             if option.kind == "select" or option.kind == "sound" or option.kind == "timerSound" then
@@ -683,7 +785,7 @@ scenario("settings_sound_pick_plays_and_speaker_replays", function()
         return findIn(row, function(o) return o.objType == "Button" and o._points[1] and o._points[1][2] == menu end), menu
     end
     for _, f in ipairs(ns.platform.Features()) do
-        local page = choose(f.title)
+        local page = choose(tabTitleOf(ns, f))
         for _, option in ipairs(f.options) do
             if option.kind == "sound" or option.kind == "timerSound" then
                 check(speakerOf(rowIn(page, option.label)), f.id .. "." .. option.key .. ": a speaker beside the dropdown")
@@ -692,8 +794,8 @@ scenario("settings_sound_pick_plays_and_speaker_replays", function()
         end
     end
     check(speakers >= 10, "sound options found: " .. speakers)
-    local page = choose("Sap")
-    local speaker, menu = speakerOf(rowIn(page, "Sound when Sap fades"))
+    local page = choose("Timers")
+    local speaker, menu = speakerOf(rowIn(page, "Sap sound"))
     check(lastCall(speaker, "SetNormalAtlas")[2] == "voicechat-icon-speaker", "the game's speaker icon")
     local played = #wow.sounds
     menu:Pick("Bell")
@@ -718,8 +820,8 @@ scenario("settings_sound_pick_plays_and_speaker_replays", function()
     check(RogueUIDB.listSounds.timers == "flagTaken" and wow.sounds[#wow.sounds].file == 569200, "picked and played")
     listSpeaker.scripts.OnClick(listSpeaker, "LeftButton")
     check(wow.sounds[#wow.sounds].file == 569200 and #wow.sounds == played + 5, "its speaker plays it again")
-    page = choose("Sap")
-    speaker = speakerOf(rowIn(page, "Sound when Sap fades"))
+    page = choose("Timers")
+    speaker = speakerOf(rowIn(page, "Sap sound"))
     speaker.scripts.OnClick(speaker, "LeftButton")
     check(wow.sounds[#wow.sounds].file == 569200, "Sap's speaker plays the list's new sound")
     speaker.scripts.OnEnter(speaker)

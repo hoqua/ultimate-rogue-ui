@@ -680,6 +680,8 @@ C_UnitAuras = {
         assert(type(sound.unitToken) == "string", "sound.unitToken")
         assert(type(sound.spellID) == "number", "sound.spellID")
         assert(sound.soundFileID == nil or type(sound.soundFileID) == "number", "sound.soundFileID")
+        assert(sound.soundFileName == nil or type(sound.soundFileName) == "string", "sound.soundFileName")
+        assert((sound.soundFileID == nil) ~= (sound.soundFileName == nil), "one of soundFileID and soundFileName")
         assert(sound.outputChannel == nil or type(sound.outputChannel) == "string", "sound.outputChannel")
         nextSound = nextSound + 1
         wow.auraSounds[nextSound] = { trigger = trigger, sound = sound }
@@ -1297,8 +1299,12 @@ end
 function Templates.UIPanelButtonTemplate(f)
     function f:Click() if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end end
 end
+-- ScrollFrame_OnLoad puts a MinimalScrollBar, 8 wide, right of the frame (ScrollDefine.lua: 6, 2 and 5).
 function Templates.ScrollFrameTemplate(f)
     f.ScrollBar = new("EventFrame", f)
+    f.ScrollBar:SetWidth(8)
+    f.ScrollBar:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, 2)
+    f.ScrollBar:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 6, 5)
     function f:SetScrollChild(c) self.child = c end
 end
 function Templates.MinimalSliderWithSteppersTemplate(f)
@@ -1339,35 +1345,88 @@ function Templates.ColorSwatchTemplate(f)
     function f:SetColorRGB(r, g, b) self.Color.vertex = { r, g, b } end
 end
 
--- WowStyle1DropdownTemplate: the generator runs on GenerateMenu and on opening; the text joins the selected radios.
+-- WowStyle1DropdownTemplate: the generator runs on GenerateMenu and on opening; the text joins the selected radios,
+-- those in submenus too (MenuUtil.TraverseMenu). A description holds its entries in order: radios, dividers, titles
+-- and buttons, a button with entries of its own being a submenu. radios lists every radio, submenus' included, in
+-- menu order, each with the submenu it is in as group.
+local function menuDescription(radios, group)
+    local d = { entries = {} }
+    local function add(e) d.entries[#d.entries + 1] = e; return e end
+    function d:CreateRadio(text, isSelected, setSelected, data)
+        assert(type(text) == "string", "radio text must be a string, got " .. type(text))
+        local r = add({ kind = "radio", text = text, isSelected = isSelected, setSelected = setSelected, data = data,
+            group = group })
+        radios[#radios + 1] = r
+        return r
+    end
+    function d:CreateDivider() return add({ kind = "divider" }) end
+    function d:CreateTitle(text)
+        assert(type(text) == "string", "title text must be a string")
+        return add({ kind = "title", text = text })
+    end
+    function d:CreateButton(text)
+        assert(type(text) == "string", "button text must be a string")
+        local sub = menuDescription(radios, text)
+        sub.kind, sub.text = "button", text
+        return add(sub)
+    end
+    function d:SetScrollMode(extent) assert(type(extent) == "number"); self.scrollExtent = extent end
+    return d
+end
 function Templates.WowStyle1DropdownTemplate(f)
     function f:SetDefaultText(t) self.defaultText = t end
     function f:SetupMenu(gen) assert(type(gen) == "function"); self.generator = gen; self:GenerateMenu() end
     function f:GenerateMenu()
-        local root = { radios = {} }
-        function root:CreateRadio(text, isSelected, setSelected, data)
-            assert(type(text) == "string", "radio text must be a string, got " .. type(text))
-            self.radios[#self.radios + 1] = { text = text, isSelected = isSelected, setSelected = setSelected, data = data }
-        end
+        local radios = {}
+        local root = menuDescription(radios)
+        root.radios = radios
         self.generator(self, root)
         self.root = root
         local selected = {}
-        for _, r in ipairs(root.radios) do if r.isSelected(r.data) then selected[#selected + 1] = r.text end end
+        for _, r in ipairs(radios) do if r.isSelected(r.data) then selected[#selected + 1] = r.text end end
         self.text = #selected > 0 and table.concat(selected, ", ") or self.defaultText
     end
+    -- text names a radio by its text, or one in a submenu as "submenu > text".
     function f:Pick(text)
         self:GenerateMenu()
         for _, r in ipairs(self.root.radios) do
-            if r.text == text then r.setSelected(r.data); self:GenerateMenu(); return end
+            if r.text == text or (r.group and r.group .. " > " .. r.text == text) then
+                r.setSelected(r.data); self:GenerateMenu(); return
+            end
         end
         error("no choice " .. text .. " in dropdown")
     end
+    -- Every radio's text in menu order; one in a submenu as "submenu > text".
     function f:Choices()
         self:GenerateMenu()
         local out = {}
-        for i, r in ipairs(self.root.radios) do out[i] = r.text end
+        for i, r in ipairs(self.root.radios) do out[i] = r.group and r.group .. " > " .. r.text or r.text end
         return out
     end
+end
+
+-- LibSharedMedia-3.0 as another addon loads it, through LibStub; RogueUI carries neither. The scenario that wants it
+-- calls wow.sharedMedia(), which returns the library with its "None" sound, as the library registers it.
+-- Register(kind, name, file), HashTable(kind) and Fetch(kind, name, noDefault) behave as in LibSharedMedia-3.0.
+function wow.sharedMedia()
+    local media = { sound = { None = "Interface\\Quiet.ogg" } }
+    local lib = {}
+    function lib:Register(kind, name, file)
+        media[kind] = media[kind] or {}
+        media[kind][name] = file
+        return true
+    end
+    function lib:HashTable(kind) return media[kind] end
+    function lib:Fetch(kind, name, noDefault)
+        local file = media[kind] and media[kind][name]
+        if file == nil and not noDefault then file = media[kind] and media[kind].None end
+        return file
+    end
+    LibStub = function(major, silent)
+        if major == "LibSharedMedia-3.0" then return lib end
+        if not silent then error("Cannot find a library instance of " .. tostring(major), 2) end
+    end
+    return lib
 end
 
 Settings = {

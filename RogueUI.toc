@@ -35,8 +35,8 @@ shared\ui\anchors\Bags.lua
 shared\ui\anchors\Trade.lua
 shared\Seal.lua
 features\resources\Resources.lua
-features\trackers\Trackers.lua
 features\sap\Sap.lua
+features\trackers\Trackers.lua
 features\combat-indicator\CombatIndicator.lua
 features\cc-portrait\CcPortrait.lua
 features\dr\DR.lua
