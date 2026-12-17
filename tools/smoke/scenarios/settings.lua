@@ -559,7 +559,7 @@ scenario("settings_preview_follows_offsets", function()
 end)
 
 -- The CC icon's offset arrows move the icon on the target's body a pixel a click, ten with Shift, and the picture with
--- it; "0" and the tab's reset put it back, and the reset turns the body back on.
+-- it; "0" and the tab's reset put it back, and the reset turns the feature back on.
 scenario("settings_cc_offset_arrows_move_the_icon", function()
     local ns = boot(nil)
     local plate = wow.platerPlate()
@@ -604,27 +604,27 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     check(textIn(row, "9, 19"), "the row shows the offset")
     buttonIn(row, "0"):Click()
     check(select(2, at()) == -100 and RogueUIDB.features["cc-portrait"].offset.y == 0, "0: back on the body")
-    -- The tab's reset turns the body back on, with no offset.
-    checkboxIn(page, "On the enemy's body"):Click()
+    -- The tab's reset turns the feature back on, with no offset.
+    checkboxIn(page, "Enabled"):Click()
     arrows[UP].scripts.OnClick(arrows[UP], "LeftButton")
-    check(not icon.shown, "body off: hidden")
+    check(not icon.shown, "off: hidden")
     buttonIn(page, "Reset to defaults"):Click()
     local db = RogueUIDB.features["cc-portrait"]
-    check(db.body and db.offset.x == 0 and db.offset.y == 0, "reset: on the body, no offset")
+    check(db.enabled and db.offset.x == 0 and db.offset.y == 0, "reset: on, no offset")
     check(icon.parent == plate and select(2, at()) == -100 and icon.shown, "reset: the icon back on the body")
     noErrors("moving the CC icon")
 end)
 
 -- The CC picture: an enemy's model in the world with its nameplate over its head and the icon big on the middle of
--- its body, with its time. No target frame and no portrait: the icon shows only on bodies. The body turned off dims
--- its icon. Everything stays inside the picture, and the picture knows every combination.
+-- its body, with its time. No target frame and no portrait: the icon shows only on bodies, and no toggle for the body
+-- repeats "Enabled". Everything stays inside the picture, and the picture knows every combination.
 scenario("settings_cc_picture", function()
     boot(nil)
     open()
     local page = choose("CC on Target")
     local scene = sceneOf(page)
-    local body = checkboxIn(page, "On the enemy's body")
-    check(not checkboxIn(page, "On the target's portrait"), "no portrait toggle")
+    check(not checkboxIn(page, "On the target's portrait") and not checkboxIn(page, "On the enemy's body"),
+        "no portrait or body toggle")
     local function box(obj)
         local l, b, w, hgt = wow.rect(obj)
         return { left = l, bottom = b, right = l + w, top = b + hgt, x = l + w / 2, y = b + hgt / 2 }
@@ -660,16 +660,7 @@ scenario("settings_cc_picture", function()
         check(p.left >= frame.left and p.right <= frame.right and p.bottom >= frame.bottom and p.top <= frame.top,
             name .. " inside the picture")
     end
-    local function shows(bodyOn)
-        local what = "body " .. tostring(bodyOn)
-        check(scene.missing.text == "", what .. ": no missing-picture note: " .. tostring(scene.missing.text))
-        check((scene.cc.alpha == 1) == bodyOn, what .. ": the body icon full or dimmed")
-    end
-    shows(true)
-    body:Click()
-    shows(false)
-    body:Click()
-    shows(true)
+    check(scene.missing.text == "", "no missing-picture note: " .. tostring(scene.missing.text))
     noErrors("the CC picture")
 end)
 
@@ -1969,19 +1960,4 @@ scenario("settings_lockpick_box_grid", function()
     check(not scene.queue:IsVisible() and not db.delete16883 and not db.delete16884 and not db.autoDelete,
         "reset clears queueing and the types")
     noErrors("lockpick grid")
-end)
-
--- CC on Target: where its body icons sit and how big, only while they are on.
-scenario("settings_rows_follow_body", function()
-    boot(nil)
-    open()
-    local page = choose("CC on Target")
-    local body = checkboxIn(page, "On the enemy's body")
-    local rows = { checkboxIn(page, "On every enemy nameplate"), rowIn(page, "Icon size"), rowIn(page, "Offset on the body") }
-    for _, row in ipairs(rows) do check(row:IsVisible(), "body on: shown") end
-    body:Click()
-    for _, row in ipairs(rows) do check(not row:IsVisible(), "body off: hidden") end
-    shownRows(page)
-    body:Click()
-    noErrors("rows on the CC tab")
 end)

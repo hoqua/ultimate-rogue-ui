@@ -492,13 +492,12 @@ end
 
 pictures["cc-portrait"].draw = function(scene, read)
     local offset, size = read("offset") or STILL, read("size") or CC_ICON
-    local both = read("body") and read("everyPlate")
+    local both = read("everyPlate") == true
     local caster = read("caster") == true
     scene.otherCc.caster:SetText(read("onlyMine") and "You" or "Vale")
     scene.otherPlate:SetShown(both)
     scene.otherModel:SetShown(both)
     scene.otherCc:SetShown(both)
-    scene.cc:SetAlpha(read("body") == true and 1 or DIM)
     -- Extreme in-game offsets can leave the mock enemy's column. Keep each sample clear of the other and its plate.
     local x = math.max(-76, math.min(76, offset.x))
     local y = math.max(-90, math.min(38, offset.y))

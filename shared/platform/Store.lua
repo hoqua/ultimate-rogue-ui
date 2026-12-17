@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 11
+local LATEST = 12
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -128,6 +128,14 @@ local MIGRATIONS = {
         if stealth then stealth.layout = nil end
         if sap then sap.layout = nil end
         db.rowHeights, db.lists = nil, nil
+    end,
+    -- 12: with the portrait gone, crowd control shows only on bodies, so the body toggle did what "Enabled" does.
+    -- A player who turned the body off had nothing on screen: the feature turns off instead.
+    [12] = function(db)
+        local cc = featureIn(db, "cc-portrait")
+        if not cc then return end
+        if cc.body == false then cc.enabled = false end
+        cc.body = nil
     end,
 }
 

@@ -88,13 +88,16 @@ scenario("cc_icon_wears_the_theme", function()
     noErrors("the icon in every theme")
 end)
 
--- A toggle that starts off makes no icon until it is turned on.
+-- The body toggle did what "Enabled" does once the portrait went: a save with the body off turns the feature off
+-- (version 12), and no icon is made until it is turned on.
 scenario("cc_portrait_icons_made_on_demand", function()
     local ns = boot({ version = 5, theme = "blizzard", locked = true,
         features = { ["cc-portrait"] = { enabled = true, body = false } } })
+    local db = RogueUIDB.features["cc-portrait"]
+    check(RogueUIDB.version >= 12 and db.body == nil and db.enabled == false, "body off became the feature off")
     check(#ccIcons() == 0, "off: no icon made")
-    ns.platform.SetOption("cc-portrait", "body", true)
-    check(#ccIcons() == 1, "body on: the icon")
+    ns.platform.SetEnabled("cc-portrait", true)
+    check(#ccIcons() == 1, "on: the icon")
     noErrors("made on demand")
 end)
 
@@ -199,8 +202,8 @@ scenario("cc_every_plate", function()
     check(not add("nameplate4", wow.platerPlate()), "off: no new slots")
     p.SetOption("cc-portrait", "everyPlate", true)
     check(auraWidget("nameplate4", filter).shown, "on: existing plates picked up")
-    p.SetOption("cc-portrait", "body", false)
-    check(not auraWidget("nameplate4", filter).shown and not bodyIcon().shown, "body master switch")
+    p.SetEnabled("cc-portrait", false)
+    check(not auraWidget("nameplate4", filter).shown and not bodyIcon().shown, "the feature off hides every icon")
     noErrors("other enemies")
 end)
 
@@ -293,12 +296,12 @@ for _, kind in ipairs(PLATE_KINDS) do
         local _, _, iw = wow.rect(icon)
         check(onBody(icon, plate, bar, 0, -BODY) and math.abs(iw - 56 * 0.6) < 1e-6, "a far plate: smaller and closer")
         plate:SetScale(1)
-        p.SetOption("cc-portrait", "body", false)
-        check(not icon.shown, "body off: hidden")
+        p.SetEnabled("cc-portrait", false)
+        check(not icon.shown, "off: hidden")
         target("nameplate1", plate)
-        check(not icon.shown, "body off: a target change does not bring it back")
-        p.SetOption("cc-portrait", "body", true)
-        check(onBody(icon, plate, bar, 0, -BODY), "body on: back on the body")
+        check(not icon.shown, "off: a target change does not bring it back")
+        p.SetEnabled("cc-portrait", true)
+        check(onBody(icon, plate, bar, 0, -BODY), "on: back on the body")
         noErrors("on the " .. kind.name .. " plate")
     end)
 end
@@ -407,7 +410,7 @@ for _, from in ipairs({ { 2, "portrait" }, { 2, "screen" }, { 4, "plate" }, { 4,
             layout = { point = { "CENTER", "UIParent", "CENTER", 40, 200 } } } } })
         local db = RogueUIDB.features["cc-portrait"]
         check(RogueUIDB.version >= 5, "the version moved on")
-        check(db.body == true and db.portrait == nil, "on the body, no portrait toggle")
+        check(db.enabled == true and db.body == nil and db.portrait == nil, "on, on the body, no toggles")
         check(db.place == nil and db.layout == nil, "the old place and the screen's point gone")
         check(db.onlyMine == true and db.offset.x == 3 and db.offset.y == -9, "the rest kept")
         check(#ccIcons() == 1 and onTargetFrame() == 0, "one icon, nothing on the target frame")
@@ -422,7 +425,7 @@ for _, portrait in ipairs({ true, false }) do
             body = true, portrait = portrait, size = 72, offset = { x = 5, y = 6 } } } })
         local db = RogueUIDB.features["cc-portrait"]
         check(RogueUIDB.version >= 9 and db.portrait == nil, "the portrait toggle gone")
-        check(db.body == true and db.size == 72 and db.offset.x == 5 and db.offset.y == 6, "the rest kept")
+        check(db.body == nil and db.enabled == true and db.size == 72 and db.offset.x == 5 and db.offset.y == 6, "the rest kept")
         check(#ccIcons() == 1 and onTargetFrame() == 0, "one icon, nothing on the target frame")
         noErrors("migrating the portrait")
     end)

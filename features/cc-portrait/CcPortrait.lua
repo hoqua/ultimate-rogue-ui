@@ -15,8 +15,6 @@ local PLAYER_CC = ns.data.Set(spells.sap, spells.blind, spells.gouge, spells.che
 -- icon is the plate's child, so the client's distance scale of the plate shrinks the icon and this distance alike.
 local BODY = 100
 
--- The settings of the body icons show while they are on.
-local function onBody(db) return db.body end
 
 local CcPortrait = platform.Feature("cc-portrait", {
     title = "CC on Target",
@@ -26,17 +24,15 @@ local CcPortrait = platform.Feature("cc-portrait", {
     defaults = {
         enabled = true,
         onlyMine = false,
-        body = true,
         everyPlate = true,
         caster = true,
         size = 56,
         offset = { x = 0, y = 0 },
     },
     options = {
-        { key = "body", kind = "toggle", label = "On the enemy's body" },
-        { key = "everyPlate", kind = "toggle", label = "On every enemy nameplate", shown = onBody },
-        { key = "size", kind = "range", label = "Icon size", min = 32, max = 96, step = 1, shown = onBody },
-        { key = "offset", kind = "offset", label = "Offset on the body", min = -150, max = 150, shown = onBody },
+        { key = "everyPlate", kind = "toggle", label = "On every enemy nameplate" },
+        { key = "size", kind = "range", label = "Icon size", min = 32, max = 96, step = 1 },
+        { key = "offset", kind = "offset", label = "Offset on the body", min = -150, max = 150 },
         { key = "caster", kind = "toggle", label = "Show caster name" },
         { key = "onlyMine", kind = "toggle", label = "Only my crowd control" },
     },
@@ -74,7 +70,7 @@ end
 local function showPlate(unit)
     local plate = visible[unit]
     if not plate then return end
-    if settings.body and settings.everyPlate and plate ~= targetPlate then
+    if settings.everyPlate and plate ~= targetPlate then
         local ok, enemy = pcall(UnitCanAttack, "player", unit)
         if ok and (platform.Secret.Is(enemy) or enemy) then
             local icon = iconFor(unit)
@@ -91,7 +87,7 @@ end
 local function follow()
     local old = targetPlate
     targetPlate = C_NamePlate.GetNamePlateForUnit("target")
-    if settings.body then Nameplates.Attach(icons.body, "target", "CENTER", BODY, settings.offset) end
+    Nameplates.Attach(icons.body, "target", "CENTER", BODY, settings.offset)
     if old ~= targetPlate then
         if tokens[old] then showPlate(tokens[old]) end
         if tokens[targetPlate] then showPlate(tokens[targetPlate]) end
@@ -130,12 +126,8 @@ function CcPortrait:OnSettings(db)
         icon:SetCasterShown(db.caster)
         resize(icon)
     end
-    if db.body then
-        iconFor("body")
-        follow()
-    elseif icons.body then
-        icons.body:Hide()
-    end
+    iconFor("body")
+    follow()
     for unit in pairs(visible) do showPlate(unit) end
 end
 

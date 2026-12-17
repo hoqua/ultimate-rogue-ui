@@ -166,7 +166,7 @@ scenario("column_migration_from_sizes_and_places", function()
             weapons = { size = 50, layout = { point = { "CENTER", "UIParent", "CENTER", 2, 2 } } },
             ["stealth-guard"] = { layout = { point = { "CENTER", "UIParent", "CENTER", 3, 3 } } },
         } })
-    check(RogueUIDB.version == 11, "at version 11")
+    check(RogueUIDB.version >= 11, "at version 11 or later")
     check(ns.ui.anchors.Scale() == 1.5 and h.column().scale == 1.5, "the timer rows' 33 of 22: scale 1.5")
     check(ns.ui.anchors.Column.Width() == 235 and RogueUIDB.columnWidth == 235 and h.column().width == 235,
         "the resources' width the column's")
