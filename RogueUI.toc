@@ -13,6 +13,7 @@ shared\ui\themes\Blizzard.lua
 shared\ui\themes\Minimal.lua
 shared\ui\widgets\Bar.lua
 shared\ui\anchors\Screen.lua
+features\resources\Resources.lua
 dev\Probe.lua
 app\Init.lua
 app\Slash.lua
