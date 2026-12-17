@@ -2,7 +2,7 @@
 local _, ns = ...
 ns.platform = ns.platform or {}
 
-local Combat = ns.platform.Combat
+local Gate = ns.platform.Gate
 
 local Sound = {}
 ns.platform.Sound = Sound
@@ -17,12 +17,12 @@ function Sound.Play(id)
 end
 
 -- The client plays the preset when any of spellIDs falls off unit, in combat too, with no Lua running then.
--- Registering is forbidden in combat, so it happens now or after combat. Stop removes the sounds the same way.
+-- Registering is forbidden in combat, so it waits at the gate for "protected". Stop removes the sounds the same way.
 function Sound.OnAuraRemoved(unit, spellIDs, id)
     local preset = presets[id]
     local registered = {}
     local stopped = false
-    Combat.Run(function()
+    Gate.When("protected", function()
         if stopped or not preset then return end
         for _, spellID in ipairs(spellIDs) do
             registered[#registered + 1] = C_UnitAuras.AddAuraSound(Enum.UnitAuraSoundTrigger.Removed, {
@@ -36,7 +36,7 @@ function Sound.OnAuraRemoved(unit, spellIDs, id)
     return {
         Stop = function()
             stopped = true
-            Combat.Run(function()
+            Gate.When("protected", function()
                 for i = #registered, 1, -1 do
                     C_UnitAuras.RemoveAuraSound(registered[i])
                     registered[i] = nil

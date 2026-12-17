@@ -204,7 +204,7 @@ local function open()
     end
     content:SetHeight(math.max(1, -y))
     refreshHeader()
-    showCombat(InCombatLockdown())
+    showCombat(not platform.Gate.Allows("protected"))
     window:Show()
 end
 

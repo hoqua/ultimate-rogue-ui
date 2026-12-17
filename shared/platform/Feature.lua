@@ -3,7 +3,7 @@
 local _, ns = ...
 ns.platform = ns.platform or {}
 
-local Store, Combat = ns.platform.Store, ns.platform.Combat
+local Store, Gate = ns.platform.Store, ns.platform.Gate
 
 local KINDS = { toggle = true, range = true, select = true, sound = true }
 
@@ -48,7 +48,7 @@ end
 -- Brings the feature to the state db.enabled asks for. Running it again changes nothing, so a toggle repeated in
 -- combat queues harmless extra runs; the last one sees the final wish.
 local function converge(feature)
-    Combat.Run(function()
+    Gate.When("protected", function()
         local want = feature.db.enabled
         if want == feature.active then return end
         if want then feature:OnEnable(feature.db) else feature:OnDisable() end
@@ -88,7 +88,7 @@ function ns.platform.SetOption(id, key, value)
     for _, option in ipairs(feature.options) do declared = declared or option.key == key end
     assert(declared, "feature " .. id .. " has no option " .. tostring(key))
     feature.db[key] = value
-    Combat.Run(function()
+    Gate.When("protected", function()
         if feature.active then feature:OnSettings(feature.db) end
     end)
 end

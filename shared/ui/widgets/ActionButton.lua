@@ -3,14 +3,14 @@
 -- Parts for skins: icon, count, cooldown, border, highlight.
 local _, ns = ...
 
-local Combat = ns.platform.Combat
+local Gate = ns.platform.Gate
 
 local ActionButton = {}
 
 -- attributes maps names to values, such as { type1 = "item", item1 = "item:8928", ["target-slot1"] = 16 }.
 -- Applied now, or after combat. false clears an attribute.
 function ActionButton:SetAttributes(attributes)
-    Combat.Run(function()
+    Gate.When("protected", function()
         for name, value in pairs(attributes) do self:SetAttribute(name, value) end
     end)
 end
@@ -41,6 +41,6 @@ function ns.ui.ActionButton(parent, opts)
     button.border:SetFrameLevel(button.cooldown:GetFrameLevel() + 1)
     button.count = button.border:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     button.highlight = button:CreateTexture(nil, "HIGHLIGHT")
-    ns.ui.Theme.Track(button, "ActionButton", true)
+    ns.ui.Theme.Track(button, "ActionButton", "protected")
     return button
 end

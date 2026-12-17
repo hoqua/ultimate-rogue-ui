@@ -43,7 +43,7 @@ local RULES = {
 
 local faerieFire = data.Set(data.spells.faerieFire)
 
-local settings, events, ticker
+local settings, events, gate, ticker
 local frame, row, list, label
 local problems = {}
 
@@ -118,7 +118,7 @@ end
 
 local function refresh()
     if not settings then return end
-    if not platform.Secret.AurasReadable() then return blind() end
+    if not platform.Gate.Allows("auraRead") then return blind() end
     local had = #problems > 0
     problems = readProblems()
     if had and #problems == 0 then platform.Sound.Play(settings.sound) end
@@ -148,14 +148,12 @@ function StealthGuard:OnEnable(db)
     end
     ui.anchors.Screen(frame, db.layout, self.title)
     frame:Show()
-    -- The restriction event comes before a restriction starts and after it ends, so the read waits a frame.
+    -- Combat starts with PLAYER_REGEN_DISABLED; every other restriction change comes through the gate.
     events = platform.Events.Listen({
         UNIT_AURA = refresh,
-        PLAYER_ENTERING_WORLD = refresh,
         PLAYER_REGEN_DISABLED = blind,
-        PLAYER_REGEN_ENABLED = refresh,
-        ADDON_RESTRICTION_STATE_CHANGED = function() C_Timer.After(0, refresh) end,
     }, "player")
+    gate = platform.Gate.OnChange(refresh)
     self:OnSettings(db)
 end
 
@@ -166,6 +164,7 @@ end
 
 function StealthGuard:OnDisable()
     events.Stop()
+    gate.Stop()
     stopTicker()
     settings = nil
     problems = {}

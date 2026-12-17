@@ -80,7 +80,7 @@ end
 
 local function tick()
     local now = GetTime()
-    local verify = platform.Secret.AurasReadable()
+    local verify = platform.Gate.Allows("auraRead")
     for i = #slots, 1, -1 do
         local slot = slots[i]
         local over = now >= slot.startedAt + slot.duration
