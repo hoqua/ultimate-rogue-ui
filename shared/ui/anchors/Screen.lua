@@ -4,7 +4,7 @@
 local _, ns = ...
 ns.ui.anchors = ns.ui.anchors or {}
 
-local Store, Combat = ns.platform.Store, ns.platform.Combat
+local Store, Gate = ns.platform.Store, ns.platform.Gate
 
 local overlays = setmetatable({}, { __mode = "k" })
 
@@ -21,7 +21,7 @@ local function newOverlay(frame)
     overlay.title = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     overlay.title:SetPoint("CENTER")
     overlay:SetScript("OnDragStart", function()
-        if not InCombatLockdown() then frame:StartMoving() end
+        if Gate.Allows("protected") then frame:StartMoving() end
     end)
     overlay:SetScript("OnDragStop", function()
         frame:StopMovingOrSizing()
@@ -40,7 +40,7 @@ function ns.ui.anchors.Screen(frame, layout, title)
     overlay.pinned = true
     overlay.title:SetText(title)
     overlay:SetShown(not Store.Get("locked"))
-    Combat.Run(function()
+    Gate.When("protected", function()
         frame:SetParent(UIParent)
         frame:ClearAllPoints()
         frame:SetPoint(unpack(layout.point))

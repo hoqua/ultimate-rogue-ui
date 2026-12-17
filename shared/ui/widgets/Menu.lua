@@ -4,7 +4,7 @@ local _, ns = ...
 -- items is a list of { text, icon = texture or nil, checked = boolean or nil, onClick = function }.
 -- An item with checked draws as a radio button. Opens only out of combat and returns whether it opened.
 function ns.ui.Menu(owner, items)
-    if InCombatLockdown() then return false end
+    if not ns.platform.Gate.Allows("protected") then return false end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         for _, item in ipairs(items) do
             local entry

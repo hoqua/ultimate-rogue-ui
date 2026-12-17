@@ -2,10 +2,14 @@
 -- The container reads the aura, secret or not, and fills the parts this file gives each of its buttons: icon,
 -- cooldown swipe, duration bar, countdown text and stack count. No aura value ever reaches Lua.
 -- Parts for skins: size ("normal" or "big"), buttons; each button has icon, cooldown, bar, barBackground,
--- border, text and count. The client locks aura buttons in combat, so these widgets restyle out of combat.
+-- border, text and count.
+-- The client locks an aura button against the addon while auras are secret: in combat, encounters, keys and PvP
+-- matches (DenyTaintedAccessWhenAurasAreSecret, Blizzard_AuraContainerShared.lua:107). So the widget frame and its
+-- container are made at once, but the buttons are made, and later re-skinned, only when the gate allows
+-- "auraFrames". Until then the widget is an empty frame of its final size.
 local _, ns = ...
 
-local Combat = ns.platform.Combat
+local Gate = ns.platform.Gate
 
 local SIZES = { normal = 32, big = 56 }
 local GAP = 2
@@ -21,10 +25,12 @@ local GROW = {
     UP = { axis = "Vertical", point = "BOTTOMLEFT", h = "Right", v = "Up" },
 }
 
--- Runs inside the container for each new button, while the button is still open to the addon.
+-- Runs inside the container for each new button, before the client locks it
+-- (Blizzard_AuraContainerFrameProviders.lua:76-86), so a slot's button is anchored here too.
 local function build(widget, button)
     local px = SIZES[widget.size]
     button:SetSize(px, px)
+    if widget.max == 1 then button:SetAllPoints(widget) end
     button.icon = button:CreateTexture(nil, "ARTWORK")
     button.cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
     button.bar = CreateFrame("StatusBar", nil, button)
@@ -60,43 +66,65 @@ local function candidateFilters(candidate, spellIDs)
     return filters
 end
 
-local AuraIcon = {}
-
-function AuraIcon:SetUnit(unit)
-    Combat.Run(function() self.container:SetUnit(unit) end)
+-- The slot or row of buttons, made from the unit and candidate wished last.
+local function addAuras(widget, filter)
+    local container = widget.container
+    container:SetUnit(widget.unit)
+    local options = {
+        candidateFilters = candidateFilters(widget.candidate, widget.spellIDs),
+        initializeFrame = function(button) build(widget, button) end,
+    }
+    if widget.max == 1 then
+        container:AddAuraSlot(KEY, filter, options)
+    else
+        options.maxFrameCount = widget.max
+        options.layout = { elementSpacing = GAP }
+        container:AddAuraGroup(KEY, filter, options)
+    end
+    widget.built = true
 end
 
--- Replaces the candidate filters; the spellIDs given at creation stay.
+-- Hands the wished unit and candidate to the container. Before the buttons exist addAuras reads them instead.
+local function sync(widget)
+    if not widget.built then return end
+    local container = widget.container
+    container:SetUnit(widget.unit)
+    local filters = candidateFilters(widget.candidate, widget.spellIDs)
+    if widget.max == 1 then
+        container:SetAuraSlotCandidateFilters(KEY, filters)
+    else
+        container:SetAuraGroupCandidateFilters(KEY, filters)
+    end
+end
+
+local AuraIcon = {}
+
+-- Applied now, or after combat.
+function AuraIcon:SetUnit(unit)
+    self.unit = unit
+    Gate.When("protected", function() sync(self) end)
+end
+
+-- Replaces the candidate filters, now or after combat; the spellIDs given at creation stay.
 function AuraIcon:SetCandidate(candidate)
-    Combat.Run(function()
-        local filters = candidateFilters(candidate, self.spellIDs)
-        if self.max == 1 then
-            self.container:SetAuraSlotCandidateFilters(KEY, filters)
-        else
-            self.container:SetAuraGroupCandidateFilters(KEY, filters)
-        end
-    end)
+    self.candidate = candidate
+    Gate.When("protected", function() sync(self) end)
 end
 
 -- opts: unit, filter (such as "HARMFUL|PLAYER"), spellIDs (list or nil), candidate (candidateFilters or nil),
 -- size ("normal" or "big"), max (1 for one aura, up to 10 for a row), grow (RIGHT, LEFT, UP or DOWN for a row).
--- The widget is the size of max icons; anchor it like any frame. Build it out of combat, as OnEnable runs.
+-- The widget is the size of max icons; anchor it like any frame. Build it out of combat, as OnEnable runs. Its
+-- buttons come now, or once auras stop being secret.
 function ns.ui.AuraIcon(parent, opts)
     local widget, px = newWidget(parent, opts.size)
     Mixin(widget, AuraIcon)
     widget.max = opts.max or 1
     assert(widget.max >= 1 and widget.max <= MAX, "max must be 1 to " .. MAX)
-    widget.spellIDs = opts.spellIDs
+    widget.unit, widget.spellIDs, widget.candidate = opts.unit, opts.spellIDs, opts.candidate
     local container = widget.container
-    container:SetUnit(opts.unit)
-    local options = {
-        candidateFilters = candidateFilters(opts.candidate, opts.spellIDs),
-        initializeFrame = function(button) build(widget, button) end,
-    }
     if widget.max == 1 then
         widget:SetSize(px, px)
         container:SetAllPoints()
-        container:AddAuraSlot(KEY, opts.filter, options):SetAllPoints(widget)
     else
         local grow = assert(GROW[opts.grow or "RIGHT"], "grow must be RIGHT, LEFT, UP or DOWN")
         local length = widget.max * px + (widget.max - 1) * GAP
@@ -105,25 +133,25 @@ function ns.ui.AuraIcon(parent, opts)
         container:SetFlowLayoutAxis(AnchorUtil.FlowLayoutAxis[grow.axis])
         container:SetFlowLayoutAnchorPoint(grow.point)
         container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection[grow.h], AnchorUtil.FlowDirection[grow.v])
-        options.maxFrameCount = widget.max
-        options.layout = { elementSpacing = GAP }
-        container:AddAuraGroup(KEY, opts.filter, options)
     end
-    ns.ui.Theme.Track(widget, "AuraIcon", true)
+    Gate.When("auraFrames", function() addAuras(widget, opts.filter) end)
+    ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames")
     return widget
 end
 
 -- The temporary enchantment on a weapon, such as a poison: its icon, time left and charges, in combat too.
--- opts.slot is "MainHand" or "OffHand"; opts.size as for AuraIcon.
+-- opts.slot is "MainHand" or "OffHand"; opts.size as for AuraIcon. Its button comes like AuraIcon's.
 function ns.ui.EnchantIcon(parent, opts)
     local widget, px = newWidget(parent, opts.size)
     local slot = assert(AuraContainerItemEnchantmentSlot[opts.slot], "slot must be MainHand or OffHand")
     widget:SetSize(px, px)
     widget.container:SetUnit("player")
     widget.container:SetPoint("TOPLEFT")
-    widget.container:AddItemEnchantment(slot, {
-        initializeFrame = function(button) build(widget, button) end,
-    })
-    ns.ui.Theme.Track(widget, "AuraIcon", true)
+    Gate.When("auraFrames", function()
+        widget.container:AddItemEnchantment(slot, {
+            initializeFrame = function(button) build(widget, button) end,
+        })
+    end)
+    ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames")
     return widget
 end

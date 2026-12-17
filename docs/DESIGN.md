@@ -13,6 +13,7 @@ RogueUI заменяет набор отдельных аддонов разбо
 	- `StatusBar:SetValue(secret)` для комбо-поинтов и энергии (`ComboPointsOnPlate/ComboPointsOnPlate.lua:803-816`);
 	- `C_UnitAuras.AddAuraSound(Enum.UnitAuraSoundTrigger.Removed, …)` для звука при спадании (`SliceReminder/SliceReminder.lua:357-385`).
 - Защищённые атрибуты кнопок, `AddAuraSound` и перемещение рамок меняются только вне боя.
+- Ауры секретные не только в бою. В бою с боссом, в ключе и в PvP-матче они секретные и вне боя (`C_Secrets.ShouldAurasBeSecret`). Пока ауры секретные, Lua их не читает, а кнопки аур `AuraContainer` отказывают аддону в любом вызове (`Blizzard_AuraContainer/Blizzard_AuraContainerShared.lua:107`, флаг `DenyTaintedAccessWhenAurasAreSecret`). Кнопку, созданную до входа в мир, клиент закрывает только на `PLAYER_ENTERING_WORLD` (`Blizzard_AuraContainer/Blizzard_AuraContainerUtil.lua:403-419`).
 
 Правило для всего кода: в бою аддон ничего не вычисляет сам. Он заранее настраивает виджеты игры и подаёт в них значения. Lua-логика с числами работает только вне боя.
 
@@ -170,5 +171,6 @@ WeakAuras на Forever нет. Набор отдельных аддонов по
 - Повторить пробу в подземелье: комбо-поинты, GUID и `UnitAffectingCombat` там могут стать секретными.
 - Повторить пробу с ядом на оружии, чтобы проверить `GetWeaponEnchantInfo`. В бою это не нужно, там работает `AddItemEnchantment`.
 - Проверить `C_SpellDiminish.IsSystemSupported()` на арене или поле боя.
+- Запустить `/rui probe` в бою с боссом, в ключе и на поле боя вне боя. Строки `restriction` и `gate` покажут, правда ли `ShouldAurasBeSecret` там `true` вне боя и `false` после конца запрета, а в открытом мире `false` сразу после боя.
 - `GetWeaponEnchantInfo` иногда не показывает яды (`SliceReminder/PoisonWatch.lua:7-8`). Нужен запасной путь через подсказку оружия.
 - Геометрия плашек в подземельях бывает секретной (`ComboPointsOnPlate/ComboPointsOnPlate.lua:536-545`). Крепление к плашке нужно проверить в подземелье.

@@ -74,6 +74,31 @@ scenario("cc_portrait_no_target_frame", function()
     noErrors("no target frame")
 end)
 
+scenario("cc_portrait_toggled_in_pvp_match", function()
+    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { ["cc-portrait"] = { enabled = false } } })
+    local p = ns.platform
+    wow.restrict("PvPMatch", true)
+    p.SetEnabled("cc-portrait", true)
+    p.SetOption("cc-portrait", "onlyMine", true)
+    p.SetEnabled("cc-portrait", false)
+    p.SetEnabled("cc-portrait", true)
+    noErrors("toggling in a PvP match")
+    local icon, n = auraWidget("target", "HARMFUL|CROWD_CONTROL")
+    check(icon == nil and n == 0, "no slot while auras are secret")
+    local widgets = 0
+    for _, f in ipairs(wow.all()) do if f.objType == "AuraContainer" and f.parent.parent == TargetFrame then widgets = widgets + 1 end end
+    check(widgets == 1, "one widget on the portrait, got " .. widgets)
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    noErrors("after the match")
+    icon, n = auraWidget("target", "HARMFUL|CROWD_CONTROL")
+    check(icon and n == 1 and #icon.buttons == 1 and icon.shown, "one slot after the match")
+    check(icon.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet == true, "with the option set during the match")
+    p.SetEnabled("cc-portrait", false)
+    p.SetEnabled("cc-portrait", true)
+    check(select(2, auraWidget("target", "HARMFUL|CROWD_CONTROL")) == 1, "still one after more toggles")
+end)
+
 -- AuraList ---------------------------------------------------------------------------------------------------
 for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
     scenario("aura_list_" .. theme, function()

@@ -2,7 +2,7 @@
 local _, ns = ...
 ns.ui = ns.ui or {}
 
-local Store, Combat = ns.platform.Store, ns.platform.Combat
+local Store, Gate = ns.platform.Store, ns.platform.Gate
 
 -- themes[name][kind](widget) applies that theme's look to a widget of that kind, such as "Bar".
 -- A skin sets every part it uses, because the widget may come from another theme's look.
@@ -10,8 +10,10 @@ local Theme = { themes = {} }
 ns.ui.Theme = Theme
 
 local live = setmetatable({}, { __mode = "k" })
--- Widgets the client lets the addon restyle only out of combat, such as aura buttons and secure buttons.
-local outOfCombat = setmetatable({}, { __mode = "k" })
+-- The gate need a widget's skins wait for: "auraFrames" for aura buttons, "protected" for secure buttons.
+local needs = setmetatable({}, { __mode = "k" })
+-- Widgets whose skin waits at the gate; more theme changes meanwhile add nothing, the skin reads the theme when it runs.
+local waiting = setmetatable({}, { __mode = "k" })
 -- Regions a theme added to a widget through Extra, by name. A skin starts with all of them hidden.
 local extras = setmetatable({}, { __mode = "k" })
 
@@ -26,11 +28,14 @@ local function skin(widget)
 end
 
 local function apply(widget)
-    if outOfCombat[widget] then
-        Combat.Run(function() skin(widget) end)
-    else
+    local need = needs[widget]
+    if not need then return skin(widget) end
+    if waiting[widget] then return end
+    waiting[widget] = true
+    Gate.When(need, function()
+        waiting[widget] = nil
         skin(widget)
-    end
+    end)
 end
 
 -- The name of the theme in use, for the settings window.
@@ -45,13 +50,13 @@ function Theme.Names()
     return names
 end
 
--- Widgets call this once when built. restyleOutOfCombat defers every skin of this widget to Combat.
-function Theme.Track(widget, kind, restyleOutOfCombat)
+-- Widgets call this once when built. need, a gate need or nil, makes every skin of this widget wait for it.
+function Theme.Track(widget, kind, need)
     for name, theme in pairs(Theme.themes) do
         assert(theme[kind], "theme " .. name .. " has no skin for " .. kind)
     end
     live[widget] = kind
-    outOfCombat[widget] = restyleOutOfCombat or nil
+    needs[widget] = need
     apply(widget)
 end
 

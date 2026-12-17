@@ -75,8 +75,8 @@ function CombatIndicator:OnSettings(db)
 end
 
 function CombatIndicator:OnDisable()
-    plates.Stop()
-    events.Stop()
+    if plates then plates.Stop() end
+    if events then events.Stop() end
     for _, indicator in pairs(indicators) do indicator:Hide() end
     onScreen = {}
 end

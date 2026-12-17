@@ -33,12 +33,12 @@ end)
 scenario("seal_refuses_writes", function()
     local ns = boot(nil)
     local ui, platform, data = ns.ui, ns.platform, ns.data
-    local run = platform.Combat.Run
+    local when = platform.Gate.When
     refused(function() ns.sapExport = {} end, "ns.sapExport", "a new key in ns")
     refused(function() ns.platform = {} end, "ns.platform", "replacing a layer")
     refused(function() ui.SapSlots = function() end end, "ns.ui.SapSlots", "an export through the ui alias")
     refused(function() platform.sapSlots = function() end end, "ns.platform.sapSlots", "an export through the platform alias")
-    refused(function() platform.Combat.Run = function(fn) return run(fn) end end, "ns.platform.Combat.Run",
+    refused(function() platform.Gate.When = function(need, fn) return when(need, fn) end end, "ns.platform.Gate.When",
         "a wrapper over a shared function")
     refused(function() ui.anchors.Nameplates.Attach = function() end end, "ns.ui.anchors.Nameplates.Attach", "a nested module")
     refused(function() ui.Theme.themes.tech.Bar = function() end end, "ns.ui.Theme.themes.tech.Bar", "a theme")
@@ -46,9 +46,9 @@ scenario("seal_refuses_writes", function()
     refused(function() data.spells.sapExport = {} end, "ns.data.spells.sapExport", "a new key in a data table")
     refused(function() data.sounds[#data.sounds + 1] = {} end, "ns.data.sounds", "a new entry in a data list")
     check(throws(setmetatable, ns, nil) and throws(setmetatable, ui, nil), "the seal cannot be taken off")
-    check(platform.Combat.Run == run, "Combat.Run is still the shared one")
+    check(platform.Gate.When == when, "Gate.When is still the shared one")
     local ran = false
-    platform.Combat.Run(function() ran = true end)
+    platform.Gate.When("protected", function() ran = true end)
     check(ran, "the shared API still works")
     noErrors("after refused writes")
 end)
@@ -98,7 +98,11 @@ scenario("seal_refuses_in_on_enable", function()
         function f:OnDisable() end
         function f:OnSettings() end
     end)
-    check(#wow.errors == 1 and wow.errors[1]:find("sealed: ns.ui.SapSlots cannot be set", 1, true),
-        "the write in OnEnable was refused: " .. table.concat(wow.errors, "; "))
+    -- The registry retries a failed OnEnable at the next gate transition, so the refusal may repeat; every error is it.
+    local refusedOnly = #wow.errors >= 1
+    for _, e in ipairs(wow.errors) do
+        refusedOnly = refusedOnly and e:find("sealed: ns.ui.SapSlots cannot be set", 1, true) ~= nil
+    end
+    check(refusedOnly, "the write in OnEnable was refused: " .. table.concat(wow.errors, "; "))
     wow.errors = {}
 end)

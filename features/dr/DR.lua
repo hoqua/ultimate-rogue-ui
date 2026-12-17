@@ -169,13 +169,13 @@ function DR:OnSettings(db)
 end
 
 function DR:OnDisable()
-    events.Stop()
-    plates.Stop()
+    if events then events.Stop() end
+    if plates then plates.Stop() end
     if ticker then
         ticker:Cancel()
         ticker = nil
     end
     states = {}
-    render()
-    row:Hide()
+    if row and settings then render() end
+    if row then row:Hide() end
 end

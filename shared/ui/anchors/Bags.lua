@@ -2,11 +2,11 @@
 -- scales and hides with the bag bar.
 local _, ns = ...
 
-local Combat = ns.platform.Combat
+local Gate = ns.platform.Gate
 
 function ns.ui.anchors.Bags(frame)
     ns.ui.anchors.Unpin(frame)
-    Combat.Run(function()
+    Gate.When("protected", function()
         frame:SetParent(MainMenuBarBackpackButton)
         frame:ClearAllPoints()
         frame:SetPoint("BOTTOM", MainMenuBarBackpackButton, "TOP", 0, 4)

@@ -62,14 +62,14 @@ end
 local function refreshBags()
     if queued then return end
     queued = true
-    platform.Combat.Run(updateBags)
+    platform.Gate.When("protected", updateBags)
 end
 
 local function updateTrade(closed)
     local box = not closed and knownSpell() ~= nil and pickable(C_TooltipInfo.GetTradeTargetItem(TRADE_SLOT))
     if box and not tradeBox then platform.Sound.Play(db.tradeSound) end
     tradeBox = box
-    platform.Combat.Run(function() tradeButton:SetShown(running and tradeBox) end)
+    platform.Gate.When("protected", function() tradeButton:SetShown(running and tradeBox) end)
 end
 
 local function build()
@@ -107,8 +107,8 @@ function Lockpick:OnSettings() end
 
 function Lockpick:OnDisable()
     running = false
-    bags.Stop()
-    events.Stop()
-    bagButton:Hide()
-    tradeButton:Hide()
+    if bags then bags.Stop() end
+    if events then events.Stop() end
+    if bagButton then bagButton:Hide() end
+    if tradeButton then tradeButton:Hide() end
 end

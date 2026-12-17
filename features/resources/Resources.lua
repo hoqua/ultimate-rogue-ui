@@ -137,8 +137,8 @@ function Resources:OnSettings(db)
 end
 
 function Resources:OnDisable()
-    events.Stop()
-    plates.Stop()
-    bar:Hide()
-    pips:Hide()
+    if events then events.Stop() end
+    if plates then plates.Stop() end
+    if bar then bar:Hide() end
+    if pips then pips:Hide() end
 end

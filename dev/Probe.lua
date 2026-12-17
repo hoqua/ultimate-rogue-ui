@@ -1,8 +1,13 @@
 -- /rui probe: reports which values this client hides from addons, in or out of combat.
--- Each result is "secret", "error: ...", or the readable value, and is kept in RogueUIDB.probe.
+-- Each result is "secret", "error: ...", "skipped: ...", or the readable value, and is kept in RogueUIDB.probe.
+-- Aura data is read only while the gate allows "auraRead": a read while auras are secret throws and taints RogueUI.
 local _, ns = ...
 
 local isSecret = ns.platform.Secret.Is
+local Gate = ns.platform.Gate
+
+local SKIPPED = "skipped: auras are secret now (combat, encounter, key or PvP match)"
+local RESTRICTIONS = { "Combat", "Encounter", "ChallengeMode", "PvPMatch", "Map", "Chat" }
 
 -- Runs fn protected and describes the value it returns.
 local function try(fn)
@@ -25,6 +30,7 @@ local function firstNameplate()
 end
 
 local function targetDebuff(field)
+    if not Gate.Allows("auraRead") then return SKIPPED end
     return try(function()
         local aura = C_UnitAuras.GetAuraDataByIndex("target", 1, "HARMFUL|PLAYER")
         if not aura then return "no debuff" end
@@ -74,6 +80,23 @@ local function bagItems()
     return found
 end
 
+-- What the gate and the client say about restrictions now, to check the gate's needs against the game.
+local function restrictions()
+    local found = {
+        { "gate protected", tostring(Gate.Allows("protected")) },
+        { "gate auraFrames", tostring(Gate.Allows("auraFrames")) },
+        { "gate auraRead", tostring(Gate.Allows("auraRead")) },
+        { "IsLoggedIn", try(IsLoggedIn) },
+        { "C_Secrets.ShouldAurasBeSecret", try(function() return C_Secrets.ShouldAurasBeSecret() end) },
+    }
+    for _, name in ipairs(RESTRICTIONS) do
+        found[#found + 1] = { "restriction " .. name, try(function()
+            return C_RestrictedActions.GetAddOnRestrictionState(Enum.AddOnRestrictionType[name])
+        end) }
+    end
+    return found
+end
+
 local function checks()
     local plate = firstNameplate()
     local function onPlate(fn)
@@ -114,6 +137,7 @@ end
 
 -- Every debuff on the player with its tooltip text, to learn which ones block or break stealth.
 local function playerDebuffs()
+    if not Gate.Allows("auraRead") then return { { "player debuffs", SKIPPED } } end
     local found = {}
     for i = 1, 40 do
         local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HARMFUL")
@@ -156,14 +180,15 @@ local function auraRules()
             .. ", secrecy " .. try(function() return C_Secrets.GetSpellAuraSecrecy(spell[2]) end) }
     end
     for _, filter in ipairs(FILTERS) do
-        found[#found + 1] = { "filter " .. filter, try(function()
+        found[#found + 1] = { "filter " .. filter, Gate.Allows("auraRead") and try(function()
             return select("#", C_UnitAuras.GetAuraSlots("player", filter)) .. " values"
-        end) }
+        end) or SKIPPED }
     end
     local ok, container = pcall(CreateFrame, "AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
     if ok then
         local methods = {}
-        for name in pairs(getmetatable(container).__index) do
+        local index = getmetatable(container).__index
+        for name in pairs(type(index) == "table" and index or {}) do
             local lower = name:lower()
             if lower:find("aura") or lower:find("slot") or lower:find("filter") or lower:find("unit") then
                 methods[#methods + 1] = name
@@ -171,10 +196,10 @@ local function auraRules()
         end
         table.sort(methods)
         found[#found + 1] = { "AuraContainer methods", table.concat(methods, ", ") }
-        found[#found + 1] = { "AuraContainer unknown filter key", try(function()
+        found[#found + 1] = { "AuraContainer unknown filter key", Gate.Allows("auraFrames") and try(function()
             container:AddAuraSlot("RogueUIProbe", "HARMFUL", { candidateFilters = { notAFilterKey = true } })
             return "accepted"
-        end) }
+        end) or SKIPPED }
         container:Hide()
     end
     return found
@@ -185,6 +210,7 @@ local function snapshot()
     local phase = InCombatLockdown() and "combat" or "rest"
     local lines = {}
     local all = checks()
+    for _, check in ipairs(restrictions()) do all[#all + 1] = check end
     local ok, items = pcall(bagItems)
     if ok then
         for _, item in ipairs(items) do all[#all + 1] = item end

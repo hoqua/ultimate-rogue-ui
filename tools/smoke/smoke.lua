@@ -20,13 +20,13 @@ function h.noErrors(where)
     h.check(#wow.errors == 0, "no errors " .. where .. ": " .. table.concat(wow.errors, "; "))
 end
 
--- Loads the addon with saved as RogueUIDB, then fires ADDON_LOADED and PLAYER_LOGIN as the client does at login.
--- Scenarios that need client state before the addon loads (bags, a missing TargetFrame) set it on wow first.
+-- Loads the addon with saved as RogueUIDB, fires ADDON_LOADED and logs in. Scenarios that need client state before
+-- the addon loads (bags, a missing TargetFrame, combat or a restriction) set it on wow first.
 function h.boot(saved)
     RogueUIDB = saved
     local ns = wow.load(repo)
     wow.fire("ADDON_LOADED", "RogueUI")
-    wow.fire("PLAYER_LOGIN")
+    wow.login()
     return ns
 end
 -- Like boot(nil), but register(ns) runs between loading the files and ADDON_LOADED, where a feature file would.
@@ -35,7 +35,7 @@ function h.bootWith(register)
     local ns = wow.load(repo)
     local result = register(ns)
     wow.fire("ADDON_LOADED", "RogueUI")
-    wow.fire("PLAYER_LOGIN")
+    wow.login()
     return ns, result
 end
 -- A test feature that records its lifecycle. Register it through bootWith.

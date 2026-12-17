@@ -132,6 +132,26 @@ scenario("trackers_lifecycle_and_combat", function()
     check(holder.shown and lastCall(iconFor(5171).parent, "SetScale")[2] == 40 / 32, "size set in combat applied")
 end)
 
+scenario("trackers_option_in_key", function()
+    local ns = boot({ version = 1, theme = "tech", locked = true, features = { trackers = { deathMark = false } } })
+    check(not iconFor(1316709), "no Death Mark icon while off")
+    wow.restrict("ChallengeMode", true)
+    ns.platform.SetOption("trackers", "deathMark", true)
+    noErrors("turning Death Mark on inside a key")
+    local dm = iconFor(1316709)
+    check(dm == nil, "its slot waits for the key to end")
+    local waiting = 0
+    for _, c in ipairs(containers()) do if #c.parent.buttons == 0 then waiting = waiting + 1; dm = c.parent end end
+    check(waiting == 1 and dm.size == "big" and dm.shown, "the widget is placed and shown, without buttons")
+    wow.restrict("ChallengeMode", false)
+    wow.advance(0.05)
+    noErrors("after the key")
+    check(iconFor(1316709) == dm and #dm.buttons == 1, "key over: the slot is built")
+    local crop = lastCall(dm.buttons[1].icon, "SetTexCoord")
+    check(crop and crop[2] == 0.1, "in the tech look")
+    check(#trackerIcons() == 7, "no icon built twice")
+end)
+
 -- Sap ----------------------------------------------------------------------------------------------------------
 local function sapRows()
     local list = {}
@@ -300,6 +320,29 @@ scenario("sap_icon_in_combat", function()
     wow.fire("PLAYER_REGEN_ENABLED")
     check(iconFor(11297, "target") and iconFor(11297, "target").shown, "built after combat")
     noErrors("building the icon after combat")
+end)
+
+scenario("sap_enabled_in_pvp_match", function()
+    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { sap = { enabled = false } } })
+    check(#sapRows() == 0 and not iconFor(11297, "target"), "nothing built while off")
+    wow.restrict("PvPMatch", true)
+    ns.platform.SetEnabled("sap", true)
+    noErrors("enabling Sap in a PvP match")
+    local rows = sapRows()
+    check(#rows == 2 and rows[1].parent.shown, "rows built at once")
+    wow.units.target = { guid = "Player-1-00000001", name = "Враг", player = true }
+    cast(6770)
+    check(rows[1].shown and textOf(rows[1]) == "Sap: Враг 25 с", "the timer runs in the match")
+    local icon
+    for _, c in ipairs(containers()) do if c.parent.unit == "target" and #c.parent.buttons == 0 then icon = c.parent end end
+    check(icon and icon.shown, "the target icon waits for its slot")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    noErrors("after the match")
+    check(iconFor(11297, "target") == icon and #icon.buttons == 1, "match over: the target icon is built")
+    local n = 0
+    for _, c in ipairs(containers()) do if c.parent.spellIDs == ns.data.spells.sap then n = n + 1 end end
+    check(n == 1, "one Sap container")
 end)
 
 -- DR -----------------------------------------------------------------------------------------------------------
