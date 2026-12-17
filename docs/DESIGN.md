@@ -42,7 +42,7 @@ WeakAuras на Forever нет. Набор отдельных аддонов по
 |---|---|---|---|
 | 2 | SnD, Garrote, Rupture, Adrenaline Rush, Blade Flurry, звук при спадании | `AuraContainer` на `player` и `target` + `AddAuraSound` | Подтверждено кодом SliceReminder |
 | 2 | Sap на двух целях | Таймер от `UNIT_SPELLCAST_SUCCEEDED` с GUID цели и таблицей длительности по рангам. Вне боя сверка с аурой на плашке. Слоты на `target` и `focus` через `AuraContainer` | Оценка. Свой focus не трогаем |
-| 3 | Цель в бою, значок у плашки | `UnitAffectingCombat("nameplateN")`. Если значение секретное, нужен `SetAlphaFromBoolean` | Не проверено |
+| 3 | Цель в бою, значок у плашки | `UnitAffectingCombat("nameplateN")` отдаёт обычный `true` или `false` и в бою, и вне боя | Измерено пробой в открытом мире |
 | 4 | Комбо-поинты над, под или отдельно от плашки, вместе с энергией или отдельно | Точки на `StatusBar` с `SetMinMaxValues(i-1, i)`. Положение задаёт настройка якоря | Подтверждено кодом CPOnPlate |
 | 5 | Отмычка у сумки и в окне обмена | Защищённая кнопка `type=spell`, `target-bag`, `target-slot`. В обмене макрос с `ClickTargetTradeButton(7)` у `TradeRecipientItem7` | Подтверждено кодом EasyLockpick |
 | 6 | Три темы: Blizzard, tech, minimal | Таблица тем, см. «Устройство» | Своя работа |
@@ -78,8 +78,25 @@ WeakAuras на Forever нет. Набор отдельных аддонов по
 8. **Отмычка.**
 9. **Тема tech и окно настроек.**
 
+## Результаты пробы
+
+`/rui probe` запущена 2026-12-17 в открытом мире, вне боя и в бою. Результаты лежат в `WTF/Account/*/SavedVariables/RogueUI.lua`.
+
+| Что | Вне боя | В бою | Вывод |
+|---|---|---|---|
+| Ауры цели через `C_UnitAuras.GetAuraDataByIndex` | дебаффа не было | ошибка: «Auras cannot be accessed when secret while tainted by 'RogueUI'» | В бою ауры читает только `AuraContainer`. Сама попытка чтения из Lua бросает ошибку |
+| Энергия `UnitPower("player", 3)` | секретная | секретная | Энергию показывает только `StatusBar`. Метки рисуются слоями, без сравнений |
+| Комбо `GetComboPoints("player", "target")` | `0` | `4` | В открытом мире читаются. В подземелье нужно проверить |
+| GUID цели и плашки | читается | читается | Sap на двух целях можно вести по GUID |
+| `UnitAffectingCombat` на плашке | `false` | `true` | Значок боя делается простым `if` |
+| `SetAlphaFromBoolean`, `AuraContainer`, `AddAuraSound`, `GetAuraDuration`, портрет цели | есть | есть | Всё нужное для архитектуры на месте |
+| `C_Item.GetWeaponEnchantInfo(0)` | нули | нули | Не ясно: на оружии, похоже, не было яда |
+| Shank, Poised | 1329549, 1328825 | | ID найдены |
+| Thistle Tea | не найден | | Это предмет, а не заклинание. Искать по ID предмета |
+
 ## Открытые вопросы
 
-- ID Shank, Poised и Thistle Tea в коде других аддонов не встречаются. Их надо найти в игре.
+- Повторить пробу в подземелье: комбо-поинты, GUID и `UnitAffectingCombat` там могут стать секретными.
+- Повторить пробу с ядом на оружии, чтобы проверить `GetWeaponEnchantInfo`.
 - `GetWeaponEnchantInfo` иногда не показывает яды (`SliceReminder/PoisonWatch.lua:7-8`). Нужен запасной путь через подсказку оружия.
 - Геометрия плашек в подземельях бывает секретной (`ComboPointsOnPlate/ComboPointsOnPlate.lua:536-545`). Крепление к плашке нужно проверить в подземелье.
