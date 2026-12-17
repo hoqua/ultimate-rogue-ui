@@ -33,6 +33,7 @@ shared\ui\anchors\Bags.lua
 shared\ui\anchors\Trade.lua
 features\resources\Resources.lua
 features\cc-portrait\CcPortrait.lua
+features\stealth-guard\StealthGuard.lua
 dev\Probe.lua
 app\Init.lua
 app\Slash.lua
