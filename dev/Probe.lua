@@ -294,6 +294,18 @@ local function sapChecks()
         { "nameplates UnitAffectingCombat", onPlates(UnitAffectingCombat) },
         { "nameplates GUID", onPlates(UnitGUID) },
         { "nameplates name", onPlates(UnitName) },
+        -- Sap Check: Sap's rule as the client states it, and the creature type IDs it reads.
+        { "Sap tooltip", try(function()
+            local lines = {}
+            for _, line in ipairs(C_TooltipInfo.GetSpellByID(ns.data.spells.sap[1]).lines) do
+                lines[#lines + 1] = line.leftText
+            end
+            return table.concat(lines, " / ")
+        end) },
+        { "creature type 7", try(function() return C_CreatureInfo.GetCreatureTypeInfo(7).name end) },
+        { "target creature type", try(function() return (UnitCreatureType("target")) end) },
+        { "target creature type ID", try(function() return select(2, UnitCreatureType("target")) end) },
+        { "nameplates creature type ID", onPlates(function(unit) return select(2, UnitCreatureType(unit)) end) },
     }
 end
 

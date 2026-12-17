@@ -404,22 +404,36 @@ function pictures.trackers.draw(scene, read)
         .. " A Sap that fades " .. timerSoundText(read("sound", "sap")) .. ".")
 end
 
--- Combat Indicator: an enemy in combat, one out of combat, and a friend in combat. TOP puts the swords over the name.
+-- Sap Check: enemies in two columns, each with the reason it shows the mark or not, and a friend in combat. The
+-- crossed-out Sap marks combat, immunity and a creature that is no Humanoid; the swords mark combat alone. TOP puts
+-- the mark over the name.
 local SIDES = {
     LEFT = { "RIGHT", "LEFT", -4, 0 },
     RIGHT = { "LEFT", "RIGHT", 4, 0 },
     TOP = { "BOTTOM", "TOP", 0, 2, name = true },
 }
+-- reason: what shows the mark on the plate, "combat" for every mark, the others for the crossed-out Sap alone.
 local PLATES = {
-    { name = "Defias Pillager", color = ENEMY, combat = true, note = "In combat" },
-    { name = "Defias Mystic", color = ENEMY, combat = false, note = "Out of combat: you can still Sap it" },
-    { name = "Your party member", color = FRIEND, combat = true, friend = true, note = "A friend in combat" },
+    { name = "Defias Pillager", color = ENEMY, reason = "combat", note = "In combat" },
+    { name = "Defias Mystic", color = ENEMY, note = "Out of combat: Sap it" },
+    { name = "Prowling Wolf", color = ENEMY, reason = "creature", note = "A Beast: Sap fails" },
+    { name = "Enemy Mage", color = ENEMY, reason = "immune", note = "Immune: Sap, Gouge, Sap" },
+    { name = "Your party member", color = FRIEND, reason = "combat", friend = true, note = "A friend in combat" },
+}
+-- Each mark: its icon, a spell's or a file, its slash, the reasons that show it, and the line under the plates that
+-- says what it means.
+local MARKS = {
+    sap = { spell = data.spells.sap, crossed = true, reasons = { combat = true, creature = true, immune = true },
+        legend = "Crossed-out Sap: you cannot Sap it now. It is in combat, immune after your Saps and Gouges,"
+            .. " or no Humanoid." },
+    swords = { file = SWORDS, crossed = false, reasons = { combat = true },
+        legend = "Crossed swords: in combat. Immunity and creature type do not show." },
 }
 
--- The skills that fail on a target in combat, which the swords warn of, then the ones that fail while you are in
+-- The skills that fail on a target in combat, which the mark warns of, then the ones that fail while you are in
 -- combat. A row with several spells shows their icons side by side and names them in its note.
 local NEEDS_CALM = {
-    { title = "Need the target out of combat: the swords say no", rows = {
+    { title = "Need the target out of combat: the mark says no", rows = {
         { spells = { data.spells.sap }, name = "Sap", note = "Fails on a target in combat" },
         { spells = { data.spells.distract }, name = "Distract", note = "Does not turn a target in combat" },
     } },
@@ -429,7 +443,7 @@ local NEEDS_CALM = {
             note = "Ambush, Garrote, Cheap Shot: from Stealth only" },
     } },
 }
-local PLATE_TOP, PLATE_STEP = -44, 58
+local PLATE_TOP, PLATE_STEP, PLATE_COLUMN = -44, 50, 86
 local SKILL_ICON, SKILL_ROW, SKILL_NOTE = 20, 24, 110
 
 pictures["combat-indicator"] = { scale = 1 }
@@ -440,14 +454,17 @@ pictures["combat-indicator"].build = function(scene)
     scene.plates = {}
     for i, spec in ipairs(PLATES) do
         local plate = newPlate(world, spec.name, spec.color, false)
-        plate:SetPoint("TOP", 0, PLATE_TOP - (i - 1) * PLATE_STEP)
+        local column = (i - 1) % 2
+        plate:SetPoint("TOP", (column * 2 - 1) * PLATE_COLUMN, PLATE_TOP - math.floor((i - 1) / 2) * PLATE_STEP)
         plate.spec = spec
         local note = text(plate, "GameFontHighlightSmall", spec.note)
         note:SetPoint("TOP", plate, "BOTTOM", 0, -6)
-        plate.swords = icon(world, SWORDS, 16)
+        plate.mark = icon(world, SWORDS, 16)
         scene.plates[i] = plate
     end
-    local y = PLATE_TOP - #PLATES * PLATE_STEP - 4
+    local y = PLATE_TOP - math.ceil(#PLATES / 2) * PLATE_STEP - 4
+    scene.legend = caption(scene, "", y)
+    y = y - 34
     for _, group in ipairs(NEEDS_CALM) do
         caption(scene, group.title, y)
         y = y - 18
@@ -476,17 +493,24 @@ pictures["combat-indicator"].build = function(scene)
 end
 
 pictures["combat-indicator"].draw = function(scene, read)
+    local mark = scene:Pick("mark", MARKS, read("mark"))
     local side = scene:Pick("side", SIDES, read("side"))
     local size = read("size") or 16
     local attackableOnly = read("attackableOnly") == true
+    scene.legend:SetText(mark and mark.legend or "")
     for _, plate in ipairs(scene.plates) do
-        local swords = plate.swords
-        swords:SetSize(size, size)
-        swords:ClearAllPoints()
-        if side then
-            swords:SetPoint(side[1], side.name and plate.name or plate, side[2], side[3], side[4])
+        local spec, indicator = plate.spec, plate.mark
+        indicator:SetSize(size, size)
+        indicator:ClearAllPoints()
+        if mark then
+            indicator:SetIcon(mark.file or spellIcon(mark.spell))
+            indicator:SetCrossed(mark.crossed)
         end
-        swords:SetShown(side ~= nil and plate.spec.combat and not (plate.spec.friend and attackableOnly))
+        if side then
+            indicator:SetPoint(side[1], side.name and plate.name or plate, side[2], side[3], side[4])
+        end
+        indicator:SetShown(mark ~= nil and side ~= nil and mark.reasons[spec.reason] == true
+            and not (spec.friend and attackableOnly))
     end
 end
 
