@@ -2,17 +2,35 @@
 local _, ns = ...
 ns.ui = ns.ui or {}
 
-local Store = ns.platform.Store
+local Store, Combat = ns.platform.Store, ns.platform.Combat
 
 -- themes[name][kind](widget) applies that theme's look to a widget of that kind, such as "Bar".
+-- A skin sets every part it uses, because the widget may come from another theme's look.
 local Theme = { themes = {} }
 ns.ui.Theme = Theme
 
 local live = setmetatable({}, { __mode = "k" })
+-- Widgets the client lets the addon restyle only out of combat, such as aura buttons and secure buttons.
+local outOfCombat = setmetatable({}, { __mode = "k" })
+-- Regions a theme added to a widget through Extra, by name. A skin starts with all of them hidden.
+local extras = setmetatable({}, { __mode = "k" })
 
 -- The saved name can outlive its theme, for one removed in a later version.
 local function current()
     return Theme.themes[Store.Get("theme")] or Theme.themes.blizzard
+end
+
+local function skin(widget)
+    for _, region in pairs(extras[widget] or {}) do region:Hide() end
+    current()[live[widget]](widget)
+end
+
+local function apply(widget)
+    if outOfCombat[widget] then
+        Combat.Run(function() skin(widget) end)
+    else
+        skin(widget)
+    end
 end
 
 function Theme.Names()
@@ -22,14 +40,32 @@ function Theme.Names()
     return names
 end
 
-function Theme.Track(widget, kind)
+-- Widgets call this once when built. restyleOutOfCombat defers every skin of this widget to Combat.
+function Theme.Track(widget, kind, restyleOutOfCombat)
+    for name, theme in pairs(Theme.themes) do
+        assert(theme[kind], "theme " .. name .. " has no skin for " .. kind)
+    end
     live[widget] = kind
-    current()[kind](widget)
+    outOfCombat[widget] = restyleOutOfCombat or nil
+    apply(widget)
 end
+
+-- Re-skins one widget after it grew new parts, such as more marks on a bar.
+Theme.Refresh = apply
 
 function Theme.Set(name)
     if not Theme.themes[name] then return false end
     Store.Set("theme", name)
-    for widget, kind in pairs(live) do current()[kind](widget) end
+    for widget in pairs(live) do apply(widget) end
     return true
+end
+
+-- For skins: a region only this theme draws, such as a glow. create() builds it once; Extra shows it and returns it,
+-- and the next skin of the widget hides it again unless that theme asks for it too.
+function Theme.Extra(widget, name, create)
+    local own = extras[widget] or {}
+    extras[widget] = own
+    own[name] = own[name] or create()
+    own[name]:Show()
+    return own[name]
 end

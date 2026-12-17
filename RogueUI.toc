@@ -17,7 +17,13 @@ shared\platform\Sound.lua
 shared\ui\Theme.lua
 shared\ui\themes\Blizzard.lua
 shared\ui\themes\Minimal.lua
+shared\ui\themes\Tech.lua
 shared\ui\widgets\Bar.lua
+shared\ui\widgets\Pips.lua
+shared\ui\widgets\AuraIcon.lua
+shared\ui\widgets\Indicator.lua
+shared\ui\widgets\ActionButton.lua
+shared\ui\widgets\Menu.lua
 shared\ui\anchors\Screen.lua
 features\resources\Resources.lua
 dev\Probe.lua
