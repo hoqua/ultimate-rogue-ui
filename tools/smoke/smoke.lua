@@ -6,7 +6,7 @@ local here = arg[0]:match("^(.*)/[^/]*$") or "."
 package.path = here .. "/?.lua;" .. package.path
 
 -- One file per feature group, in RogueUI.toc order of the features they cover.
-local GROUPS = { "foundation", "resources", "settings" }
+local GROUPS = { "foundation", "resources", "settings", "weapons" }
 
 local wow = require("client")
 local S, order = {}, {}
