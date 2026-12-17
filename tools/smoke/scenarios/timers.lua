@@ -295,10 +295,16 @@ scenario("timers_list_place", function()
     ns.ui.anchors.SetLocked(false)
     local overlay = h.overlayOf(root)
     check(overlay.shown, "unlocked: the overlay")
+    -- The mover drags the list's centre along the cursor on the screen grid and saves it as a point from UIParent's centre.
+    wow.cursor = { 700, 300 }
     overlay.scripts.OnDragStart(overlay)
-    root._points = { { "TOPLEFT", UIParent, "TOPLEFT", 40, -300 } }
+    wow.cursor = { 740, 260 }
+    wow.advance(0.05)
     overlay.scripts.OnDragStop(overlay)
-    check(RogueUIDB.lists.timers.point[1] == "TOPLEFT" and RogueUIDB.lists.timers.point[4] == 40, "the drop saved")
+    local saved = RogueUIDB.lists.timers.point
+    check(saved[1] == "CENTER" and saved[2] == "UIParent" and saved[3] == "CENTER" and saved[4] % 8 == 0
+        and saved[5] % 8 == 0, "the drop saved on the grid")
+    check(root._points[1][4] == saved[4] and root._points[1][5] == saved[5], "the list stands where it was dropped")
     noErrors("moving the list")
 end)
 
@@ -339,10 +345,13 @@ scenario("death_mark_under_the_character", function()
     ns.ui.anchors.SetLocked(false)
     local overlay = h.overlayOf(frame)
     check(overlay.shown and overlay.title.text == "Death Mark", "movable in unlock mode")
+    wow.cursor = { 700, 300 }
     overlay.scripts.OnDragStart(overlay)
-    frame._points = { { "CENTER", UIParent, "CENTER", 30, -90 } }
+    wow.cursor = { 732, 276 }
+    wow.advance(0.05)
     overlay.scripts.OnDragStop(overlay)
     local saved = RogueUIDB.features.trackers.markLayout.point
-    check(saved[4] == 30 and saved[5] == -90, "the drop saved in markLayout")
+    check(saved[1] == "CENTER" and saved[4] == 32 and saved[5] == -96, "the drop saved in markLayout: "
+        .. tostring(saved[4]) .. "," .. tostring(saved[5]))
     noErrors("with Death Mark")
 end)

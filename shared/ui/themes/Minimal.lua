@@ -1,5 +1,8 @@
--- Minimal theme: flat fills on dark backgrounds, 1px black borders, cropped icons and no swipes.
+-- Minimal theme: flat fills on dark backgrounds, 1px black borders, cropped icons and no swipes; combo points as
+-- dots in dark rings.
 local _, ns = ...
+
+local Theme = ns.ui.Theme
 
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 local EDGE = { edgeFile = FLAT, edgeSize = 1 }
@@ -83,9 +86,75 @@ local function timerBar(row)
     row.time:SetPoint("BOTTOMRIGHT", row.bar, "TOPRIGHT", 0, 3)
 end
 
+-- Combo point effects -------------------------------------------------------------------------------------------
+-- A disc of the combo color over each dot, clear at rest: it swells and fades when the point comes, and shrinks
+-- away when it goes. Pip -> its disc frame.
+local drops = setmetatable({}, { __mode = "k" })
+local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+
+local function effect(drop, scaleFrom, scaleTo, alphaFrom, seconds)
+    local group = drop:CreateAnimationGroup()
+    group:SetToFinalAlpha(true)
+    local scale = group:CreateAnimation("Scale")
+    scale:SetScaleFrom(scaleFrom, scaleFrom)
+    scale:SetScaleTo(scaleTo, scaleTo)
+    scale:SetDuration(seconds)
+    scale:SetSmoothing("OUT")
+    local alpha = group:CreateAnimation("Alpha")
+    alpha:SetFromAlpha(alphaFrom)
+    alpha:SetToAlpha(0)
+    alpha:SetDuration(seconds)
+    alpha:SetSmoothing("OUT")
+    return group
+end
+
+local function newDrop(pip)
+    local drop = CreateFrame("Frame", nil, pip)
+    drop:SetAllPoints(pip.bar)
+    drop:SetFrameLevel(pip.bar:GetFrameLevel() + 2)
+    drop:SetAlpha(0)
+    local disc = drop:CreateTexture(nil, "OVERLAY")
+    disc:SetAllPoints()
+    disc:SetColorTexture(COLORS.combo[1], COLORS.combo[2], COLORS.combo[3], 1)
+    local mask = drop:CreateMaskTexture()
+    mask:SetAllPoints()
+    mask:SetTexture(ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    disc:AddMaskTexture(mask)
+    drop.gain = effect(drop, 1, 1.9, 0.8, 0.35)
+    drop.spend = effect(drop, 1, 0.3, 0.9, 0.25)
+    return drop
+end
+
+local function play(drop, group, other)
+    if not (drop and drop:IsShown()) then return end
+    other:Stop()
+    group:Restart()
+end
+local function ripple(pips, pip)
+    local drop = drops[pip]
+    if drop then play(drop, drop.gain, drop.spend) end
+end
+local function drain(pips, pip)
+    local drop = drops[pip]
+    if drop then play(drop, drop.spend, drop.gain) end
+end
+
+-- Movers -----------------------------------------------------------------------------------------------------
+-- A dim box in a thin white line that brightens under the mouse; the title in a black tab right above it.
+local MOVER_IDLE = { shade = { 0, 0, 0, 0.35 }, edge = { 1, 1, 1, 0.35 } }
+local MOVER_LIT = { shade = { 0, 0, 0, 0.5 }, edge = { 1, 1, 1, 0.9 } }
+
+local function mover(m)
+    m.border:SetBackdrop(EDGE)
+    m.idle, m.lit, m.lift, m.glow = MOVER_IDLE, MOVER_LIT, 1, nil
+    font(m.title, 11)
+    m.tab:SetColorTexture(0, 0, 0, 0.75)
+end
+
 ns.ui.Theme.Register("minimal", {
     colors = COLORS,
     tones = TONES,
+    Mover = mover,
 
     Bar = function(bar)
         inset(bar.status, bar, 1)
@@ -93,20 +162,27 @@ ns.ui.Theme.Register("minimal", {
         bar.status:SetStatusBarColor(unpack(COLORS[bar.kind]))
         bar.background:SetColorTexture(0.08, 0.08, 0.08, 0.9)
         blackEdge(bar.border)
-        if bar.text then font(bar.text, 10) end
+        if bar.text then font(bar.text, 11) end
         for _, mark in ipairs(bar.marks) do
             mark:SetColorTexture(0, 0, 0, 0.9)
-            mark:SetWidth(1)
+            mark:SetSize(1, 5)
         end
+        bar.glint = { 1, 1, 1, 0.18, width = 28, seconds = 1.8, pause = 2.6 }
     end,
 
+    -- A dot in a dark ring that fills like paint; a ripple of its color when it comes, a shrinking drop when it goes.
     Pips = function(pips)
-        pips.spacing = 2
-        for _, pip in ipairs(pips.pips) do
-            pip:SetStatusBarTexture(FLAT)
-            pip:SetStatusBarColor(unpack(COLORS.combo))
+        pips.spacing, pips.shape, pips.inset, pips.flow, pips.cascade = 3, "round", 0.16, true, 0.06
+        pips.gain, pips.spend = ripple, drain
+        for i, pip in ipairs(pips.pips) do
             pip.background:SetColorTexture(0.08, 0.08, 0.08, 0.9)
-            blackEdge(pip.border)
+            pip.bar:SetStatusBarTexture(FLAT)
+            pip.bar:SetStatusBarColor(unpack(COLORS.combo))
+            pip.border:ClearAllPoints()
+            pip.border:SetAllPoints(pip)
+            pip.border:SetBackdrop(nil)
+            pip.border:SetBackdropBorderColor(0, 0, 0, 0)
+            drops[pip] = Theme.Extra(pips, "drop" .. i, function() return newDrop(pip) end)
         end
     end,
 

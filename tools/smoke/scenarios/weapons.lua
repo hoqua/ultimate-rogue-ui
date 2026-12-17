@@ -25,7 +25,7 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         check(mh and oh and mh.protected and oh.protected, "two named secure buttons")
         local frame = mh.parent
         check(frame == oh.parent and frame.parent == UIParent, "both on one frame on UIParent")
-        check(frame._points[1][1] == "CENTER" and frame._points[1][5] == -230, "placed at the default layout")
+        check(frame._points[1][1] == "CENTER" and frame._points[1][4] == 240 and frame._points[1][5] == -184, "placed at the default layout")
         local overlay = overlayOf(frame)
         check(overlay and overlay.shown and overlay.title.text == "Яды и камни", "unlocked: titled overlay")
         check(mh.width == 36 and frame.width == 4 * 36 + 3 * 6 and frame.height == 36, "sized from db.size")

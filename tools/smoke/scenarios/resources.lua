@@ -3,192 +3,437 @@ local h = ...
 local wow, scenario, check, throws, noErrors, boot = h.wow, h.scenario, h.check, h.throws, h.noErrors, h.boot
 local overlayOf = h.overlayOf
 
+local THEMES = { "blizzard", "minimal", "tech" }
+local EASE, NOW = Enum.StatusBarInterpolation.ExponentialEaseOut, Enum.StatusBarInterpolation.Immediate
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local COSTS = { 25, 35, 40, 60 }
+
 local function findAll(pred)
     local list = {}
     for _, f in ipairs(wow.all()) do if pred(f) then list[#list + 1] = f end end
     return list
 end
--- The energy bar is the frame resources puts on the screen under its title, so other bars the feature or other
--- features add do not get in the way.
+local function lastCall(frame, name)
+    for i = #frame.calls, 1, -1 do
+        if frame.calls[i][1] == name then return frame.calls[i] end
+    end
+end
+local function count(set)
+    local n = 0
+    for _ in pairs(set or {}) do n = n + 1 end
+    return n
+end
+-- The energy's frame is the frame resources puts on the screen under its title, the bar is the bar in it, and the
+-- pips are the one pips row in the addon, so other features' widgets do not get in the way.
 local function resourcesWidgets()
-    local bar = h.screenFrame("Ресурсы")
+    local holder = h.screenFrame("Ресурсы")
+    local bar
+    for _, child in ipairs(holder and holder.children or {}) do
+        if rawget(child, "status") and rawget(child, "kind") then bar = child end
+    end
     local pipsList = findAll(function(f) return rawget(f, "pips") and rawget(f, "spacing") end)
-    check(bar and bar.kind == "energy" and #pipsList == 1, "the energy bar and one pips row, got " .. #pipsList .. " rows")
-    local label
-    for _, child in ipairs(bar.children) do if rawget(child, "palette") then label = child end end
-    return bar, pipsList[1], label
+    check(bar and bar.kind == "energy" and #pipsList == 1,
+        "the energy's frame with its bar, and one pips row, got " .. #pipsList .. " rows")
+    return holder, bar, pipsList[1]
 end
 local function healthBar(token) return wow.plates[token].UnitFrame.HealthBarsContainer.healthBar end
+local function setCombo(points)
+    wow.combo = points
+    wow.fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+end
+
+-- Effects: every animation group under each pip, with how often it played; then which pips played which groups since.
+local function groupsUnder(frame, into)
+    into = into or {}
+    for _, child in ipairs(frame.children) do
+        if child.objType == "AnimationGroup" then into[child] = child.plays or 0 end
+        groupsUnder(child, into)
+    end
+    return into
+end
+local function snapshot(pips)
+    local taken = {}
+    for i, pip in ipairs(pips.pips) do taken[i] = groupsUnder(pip) end
+    return taken
+end
+local function playedSince(pips, taken)
+    local played = {}
+    for i, pip in ipairs(pips.pips) do
+        for group, plays in pairs(groupsUnder(pip)) do
+            if plays > ((taken[i] or {})[group] or 0) then
+                played[i] = played[i] or {}
+                played[i][group] = true
+            end
+        end
+    end
+    return played
+end
+local function which(played)
+    local list = {}
+    for i in pairs(played) do list[#list + 1] = i end
+    table.sort(list)
+    return table.concat(list, ",")
+end
 
 scenario("resources_default", function()
-    local ns = boot(nil)
-    local bar, pips, label = resourcesWidgets()
-    check(bar.parent == UIParent and bar._points[1][1] == "CENTER" and bar.shown, "energy on the screen")
-    check(bar.width == 180 and bar.height == 14, "energy size")
-    check(pips.parent == bar and pips._points[1][1] == "BOTTOM" and pips._points[1][2] == bar and pips._points[1][3] == "TOP",
-        "pips just above the energy bar")
-    check(pips.width == 180 and pips.height == 8 and pips.shown, "pips as wide as the bar")
-    check(#bar.marks == 4 and bar.tracks[1].value == 25 and bar.tracks[4].value == 60 and bar.tracks[4].max == 100, "marks 25..60 of 100")
-    for i = 1, 4 do check(bar.marks[i].shown, "mark " .. i .. " shown") end
-    check(label and label.shown and issecretvalue(label.text.text), "energy number shows the secret energy")
-    check(issecretvalue(bar.status.value) and issecretvalue(bar.status.max), "secret energy and max go to the bar")
-    check(pips.pips[1].value == 0, "no combo points yet")
-    wow.combo = wow.secret("cp")
-    wow.fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
-    check(issecretvalue(pips.pips[5].value), "secret combo points reach every pip")
+    boot(nil)
+    local holder, bar, pips = resourcesWidgets()
+    check(holder.parent == UIParent and holder._points[1][1] == "CENTER" and holder._points[1][5] == -184 and holder.shown,
+        "the energy's frame on the screen")
+    check(holder.width == 180 and holder.height == 16 + 2 + 14, "the frame holds the bar and the pips: "
+        .. holder.width .. "x" .. holder.height)
+    local bp = bar._points[1]
+    check(bar.parent == holder and bar.width == 180 and bar.height == 16 and bp[1] == "BOTTOM" and bp[2] == holder,
+        "the bar at the bottom of the frame")
+    local pp = pips._points[1]
+    check(pips.parent == holder and pp[1] == "TOP" and pp[2] == holder and pp[3] == "TOP", "the pips above the bar")
+    check(pips.height == 14 and pips.width == 5 * 14 + 4 * pips.spacing and pips.shown, "five 14px pips, the theme's spacing apart")
+    check(#bar.marks == 0, "no cost marks unless asked for")
+    check(bar.text and bar.text.shown and issecretvalue(bar.text.text), "energy number shows the secret energy")
+    check(issecretvalue(bar.status.value) and issecretvalue(bar.status.max) and bar.status.min == 0, "secret energy and max go to the bar")
+    check(bar.status.interpolation == EASE, "the energy eases to each value")
+    check(bar.clip.shown and bar.sheen.loop.playing, "a sheen glides in the fill")
+    check(pips.pips[1].bar.value == 0, "no combo points yet")
+    setCombo(wow.secret("cp"))
+    check(issecretvalue(pips.pips[5].bar.value), "secret combo points reach every pip")
     wow.combo = 3
     wow.fire("COMBO_TARGET_CHANGED")
-    check(pips.pips[2].value == 3, "combo target change refreshes")
+    check(pips.pips[2].bar.value == 3, "combo target change refreshes")
     noErrors("default resources")
 end)
 
--- Every energy x combo placement, with the target's plate on screen.
+-- The stray ticks were cost marks on a fixed 100 while the bar ran to the real cap, drawn through the text; the text
+-- sat on a 1px frame, half a pixel off. Now: no marks unless asked, notches on the bar's own range at the top edge,
+-- and one text on the bar's centre in the theme's outlined font.
+for _, theme in ipairs(THEMES) do
+    scenario("resources_text_and_marks_" .. theme, function()
+        -- A player who had the old marks on: that key is no option now, so the bar starts clean.
+        local ns = boot({ version = 1, theme = theme, locked = true, features = { resources = { marks = true, comboHeight = 8 } } })
+        local p = ns.platform
+        local holder, bar = resourcesWidgets()
+        check(#bar.marks == 0, "the old marks key shows no marks")
+        check(RogueUIDB.features.resources.comboSize == 14, "the pip size starts from its default")
+        local text = bar.text
+        local tp = text._points[1]
+        check(#text._points == 1 and tp[1] == "CENTER" and tp[2] == bar and tp[3] == "CENTER" and not tp[4] and not tp[5],
+            "the text on the bar's own centre, no offset")
+        check(text.parent == bar.border and lastCall(text, "SetJustifyH")[2] == "CENTER", "centred over the border")
+        check(lastCall(text, "SetWordWrap")[2] == false, "one line")
+        check(text.fontObject == "TextStatusBarText" or (text.font and text.font[3] == "OUTLINE"),
+            "an outlined status bar font: " .. tostring(text.fontObject))
+        local labels = findAll(function(f) return rawget(f, "palette") and f.parent == bar end)
+        check(#labels == 0, "no second number over the bar")
+
+        p.SetOption("resources", "costMarks", true)
+        check(#bar.marks == 4, "four cost marks")
+        for i, mark in ipairs(bar.marks) do
+            local track = bar.tracks[i]
+            check(mark.shown and track.value == COSTS[i], "mark " .. i .. " at " .. COSTS[i])
+            check(rawequal(track.max, bar.status.max) and track.min == 0, "mark " .. i .. " on the bar's own range")
+            local mp = mark._points[1]
+            check(mp[1] == "TOP" and mp[2] == track.fill and mp[3] == "TOPRIGHT", "mark " .. i .. " hangs from the top edge")
+            check(mark.width <= 2 and mark.height <= 5, "mark " .. i .. " is a short notch, clear of the text: "
+                .. mark.width .. "x" .. mark.height)
+        end
+        wow.fire("UNIT_MAXPOWER", "player", "ENERGY")
+        check(rawequal(bar.tracks[3].max, bar.status.max), "a new cap moves the marks with the fill")
+        p.SetOption("resources", "costMarks", false)
+        for i = 1, 4 do check(not bar.marks[i].shown, "marks off") end
+        p.SetOption("resources", "text", false)
+        check(not text.shown, "energy number hidden")
+        noErrors("text and marks")
+    end)
+end
+
+-- Blizzard and Minimal draw round pips, Tech square ones; a pip is a square box either way, masked to a circle when
+-- round, through every theme switch.
+scenario("resources_pip_shapes", function()
+    local ns = boot(nil)
+    local _, _, pips = resourcesWidgets()
+    local SHAPE = { blizzard = "round", minimal = "round", tech = "square" }
+    for _, theme in ipairs({ "blizzard", "tech", "minimal", "tech", "blizzard", "minimal" }) do
+        ns.ui.Theme.Set(theme)
+        check(pips.shape == SHAPE[theme], theme .. " draws " .. SHAPE[theme] .. " pips")
+        for i, pip in ipairs(pips.pips) do
+            local fill = pip.bar:GetStatusBarTexture()
+            check(pip.width == 14 and pip.height == 14, theme .. ": pip " .. i .. " is a 14px square box")
+            check(lastCall(pip.bar, "SetOrientation")[2] == "VERTICAL", "pip " .. i .. " fills from the bottom")
+            if SHAPE[theme] == "round" then
+                check(count(pip.background.masks) == 1 and pip.background.masks[pip.backMask], theme .. ": round socket " .. i)
+                check(count(fill.masks) == 1 and fill.masks[pip.fillMask], theme .. ": round fill " .. i)
+                check(pip.backMask.texture == CIRCLE and pip.fillMask.texture == CIRCLE, "masked to a circle")
+            else
+                check(count(pip.background.masks) == 0 and count(fill.masks) == 0, theme .. ": square pip " .. i .. ", no mask")
+            end
+        end
+    end
+    ns.ui.Theme.Set("blizzard")
+    local pip = pips.pips[1]
+    check(pip.background.texture == "atlas:uf-roguecp-bg-dis" and lastCall(pip.bar, "SetStatusBarTexture")[2] == "uf-roguecp-icon-red",
+        "blizzard: the client's rogue socket and gem")
+    noErrors("pip shapes")
+end)
+
+-- A readable gain plays each new pip's effect along the change, a spend each emptied pip's own; the fill eases in
+-- Blizzard and Minimal and switches on in Tech. A new target, a secret count or animations off play nothing.
+for _, theme in ipairs(THEMES) do
+    scenario("resources_pip_fill_animation_" .. theme, function()
+        local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
+        local Theme = ns.ui.Theme
+        local _, bar, pips = resourcesWidgets()
+        local eased = theme ~= "tech"
+        local taken = snapshot(pips)
+        setCombo(1)
+        check(which(playedSince(pips, taken)) == "1", "the first point plays at once")
+        check(pips.pips[1].bar.interpolation == (eased and EASE or NOW), "the fill eases like paint, or switches on")
+
+        taken = snapshot(pips)
+        setCombo(3)
+        check(which(playedSince(pips, taken)) == "2", "point 2 plays at once, point 3 waits its turn")
+        wow.advance(0.5)
+        local gained = playedSince(pips, taken)
+        check(which(gained) == "2,3", "points 2 and 3 played: " .. which(gained))
+
+        taken = snapshot(pips)
+        setCombo(1)
+        check(which(playedSince(pips, taken)) == "3", "spending starts from the last point")
+        wow.advance(0.5)
+        local spent = playedSince(pips, taken)
+        check(which(spent) == "2,3", "points 3 and 2 spent: " .. which(spent))
+        for group in pairs(spent[2]) do check(not gained[2][group], "spending plays an effect of its own") end
+
+        taken = snapshot(pips)
+        wow.combo = 4
+        wow.fire("PLAYER_TARGET_CHANGED")
+        wow.advance(0.5)
+        check(which(playedSince(pips, taken)) == "" and pips.pips[4].bar.value == 4, "a new target's points show with no effect")
+        check(pips.pips[4].bar.interpolation == NOW, "and at once")
+
+        taken = snapshot(pips)
+        setCombo(wow.secret("cp"))
+        setCombo(5)
+        wow.advance(0.5)
+        check(which(playedSince(pips, taken)) == "" and pips.pips[5].bar.value == 5, "no effect from or to a secret count")
+
+        Theme.SetAnimated(false)
+        check(not Theme.Animated() and RogueUIDB.animations[theme] == false, "animations off, saved for " .. theme)
+        check(not bar.clip.shown, "animations off: no sheen")
+        taken = snapshot(pips)
+        setCombo(2)
+        wow.advance(0.5)
+        check(which(playedSince(pips, taken)) == "", "animations off: no effects")
+        check(pips.pips[3].bar.interpolation == NOW, "animations off: the fill switches at once")
+        wow.fire("UNIT_POWER_FREQUENT", "player", "ENERGY")
+        check(bar.status.interpolation == NOW, "animations off: the energy jumps")
+        local other = theme == "tech" and "minimal" or "tech"
+        Theme.Set(other)
+        check(Theme.Animated() and bar.clip.shown, other .. " still animates")
+        Theme.Set(theme)
+        check(not Theme.Animated() and not bar.clip.shown, theme .. " is still off")
+        Theme.SetAnimated(true)
+        check(RogueUIDB.animations[theme] == nil and bar.clip.shown, "back on")
+        taken = snapshot(pips)
+        setCombo(3)
+        check(which(playedSince(pips, taken)) == "3", "back on: effects again")
+        noErrors("pip fill animation in " .. theme)
+    end)
+end
+
+-- An effect waiting its turn plays only in the theme that asked for it.
+scenario("resources_pip_effect_waits_for_its_theme", function()
+    local ns = boot(nil)
+    local _, _, pips = resourcesWidgets()
+    local taken = snapshot(pips)
+    setCombo(2)
+    ns.ui.Theme.Set("tech")
+    wow.advance(0.5)
+    check(which(playedSince(pips, taken)) == "1", "point 2's blizzard effect dropped with the theme")
+    noErrors("effect across a theme switch")
+end)
+
+-- The energy, its cap and every value derived from them stay the client's: nothing reads, compares or prints them.
+scenario("resources_energy_stays_secret", function()
+    local energy, cap = wow.secret("energy"), wow.secret("maxEnergy")
+    UnitPower = function() return energy end
+    UnitPowerMax = function() return cap end
+    local ns = boot(nil)
+    local p = ns.platform
+    local _, bar = resourcesWidgets()
+    p.SetOption("resources", "costMarks", true)
+    for _, theme in ipairs(THEMES) do
+        ns.ui.Theme.Set(theme)
+        for _, on in ipairs({ false, true }) do
+            ns.ui.Theme.SetAnimated(on)
+            wow.fire("UNIT_POWER_FREQUENT", "player", "ENERGY")
+            wow.fire("UNIT_MAXPOWER", "player", "ENERGY")
+            wow.advance(0.1)
+        end
+    end
+    p.SetOption("resources", "width", 240)
+    p.SetOption("resources", "height", 22)
+    p.SetOption("resources", "text", false)
+    p.SetOption("resources", "text", true)
+    check(rawequal(bar.status.value, energy) and rawequal(bar.text.text, energy), "the client's energy, untouched")
+    check(rawequal(bar.status.max, cap), "the client's cap, untouched")
+    for i, track in ipairs(bar.tracks) do check(rawequal(track.max, cap), "mark " .. i .. " on the client's cap") end
+    noErrors("secret energy")
+end)
+
+-- Every energy x combo placement: where the energy's frame goes, and where the pips go: the top or bottom of the
+-- energy's frame, a frame of their own on the screen, or a side of the target's plate.
 local EXPECT = {
-    -- energy, combo, bar on plate?, bar offset below plate, pips parent kind, pips point, pips relative point, pips y
-    { "screen", "with-energy", false, nil, "bar", "BOTTOM", "TOP", 2 },
-    { "screen", "separate", false, nil, "screen" },
-    { "screen", "plate-top", false, nil, "plate", "BOTTOM", "TOP", 2 },
-    { "screen", "plate-bottom", false, nil, "plate", "TOP", "BOTTOM", -2 },
-    { "plate", "with-energy", true, -12, "bar", "BOTTOM", "TOP", 2 },
-    { "plate", "separate", true, -2, "screen" },
-    { "plate", "plate-top", true, -2, "plate", "BOTTOM", "TOP", 2 },
-    { "plate", "plate-bottom", true, -2, "bar", "TOP", "BOTTOM", -2 },
+    { "screen", "with-energy", "screen", "top" },
+    { "screen", "separate", "screen", "screen" },
+    { "screen", "plate-top", "screen", "TOP" },
+    { "screen", "plate-bottom", "screen", "BOTTOM" },
+    { "plate", "with-energy", "plate", "top" },
+    { "plate", "separate", "plate", "screen" },
+    { "plate", "plate-top", "plate", "TOP" },
+    { "plate", "plate-bottom", "plate", "bottom" },
 }
 
 scenario("resources_placements", function()
     local ns = boot(nil)
     local p = ns.platform
-    local bar, pips = resourcesWidgets()
+    local holder, bar, pips = resourcesWidgets()
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     wow.target = "nameplate1"
     wow.fire("PLAYER_TARGET_CHANGED")
     ns.ui.anchors.SetLocked(false)
     local plate, hb = wow.plates.nameplate1, healthBar("nameplate1")
-    for _, e in ipairs(EXPECT) do
-        local name = e[1] .. "/" .. e[2]
-        p.SetOption("resources", "energy", e[1])
-        p.SetOption("resources", "combo", e[2])
-        if e[3] then
-            check(bar.parent == plate and bar._points[1][1] == "TOP" and bar._points[1][2] == hb and bar._points[1][5] == e[4],
-                name .. ": energy under the plate at " .. tostring(e[4]) .. ", got " .. tostring(bar._points[1][5]))
-            check(not overlayOf(bar).shown, name .. ": no overlay on a plate")
-        else
-            check(bar.parent == UIParent and bar._points[1][1] == "CENTER" and overlayOf(bar).shown, name .. ": energy on the screen")
-        end
-        check(bar.shown and pips.shown, name .. ": both shown")
-        if e[5] == "screen" then
-            check(pips.parent == UIParent and pips._points[1][5] == -150 and pips.width == 100, name .. ": pips on their own")
-            check(overlayOf(pips).shown and overlayOf(pips).title.text == "Комбо-точки", name .. ": pips overlay")
-        else
-            local parent, rel = bar, bar
-            if e[5] == "plate" then parent, rel = plate, hb end
-            local pt = pips._points[1]
-            check(pips.parent == parent and #pips._points == 1 and pt[1] == e[6] and pt[2] == rel and pt[3] == e[7] and pt[5] == e[8],
-                name .. ": pips at " .. e[6] .. " of " .. e[5] .. ", got " .. tostring(pt[1]) .. " " .. tostring(pt[5]))
-            check(not overlayOf(pips) or not overlayOf(pips).shown, name .. ": no pips overlay")
+    for _, theme in ipairs(THEMES) do
+        ns.ui.Theme.Set(theme)
+        for _, e in ipairs(EXPECT) do
+            local name = theme .. " " .. e[1] .. "/" .. e[2]
+            p.SetOption("resources", "energy", e[1])
+            p.SetOption("resources", "combo", e[2])
+            local hp = holder._points[1]
+            if e[3] == "plate" then
+                check(holder.parent == plate and hp[1] == "TOP" and hp[2] == hb and hp[3] == "BOTTOM" and hp[5] == -2,
+                    name .. ": energy under the plate, got " .. tostring(hp[1]) .. " " .. tostring(hp[5]))
+                check(not overlayOf(holder).shown, name .. ": no overlay on a plate")
+            else
+                check(holder.parent == UIParent and hp[1] == "CENTER" and overlayOf(holder).shown, name .. ": energy on the screen")
+            end
+            check(holder.shown and pips.shown, name .. ": both shown")
+            local inside = e[4] == "top" or e[4] == "bottom"
+            check(holder.height == (inside and 32 or 16), name .. ": the frame fits what it holds: " .. holder.height)
+            check(pips.height == 14 and pips.width == 5 * 14 + 4 * pips.spacing, name .. ": the pips keep their size")
+            local pp, bp = pips._points[1], bar._points[1]
+            if inside then
+                local side = e[4]:upper()
+                local other = side == "TOP" and "BOTTOM" or "TOP"
+                check(pips.parent == holder and pp[1] == side and pp[2] == holder and pp[3] == side,
+                    name .. ": pips at the " .. e[4] .. " of the energy's frame")
+                check(bp[1] == other and bp[2] == holder, name .. ": the bar at the other side")
+                check(not overlayOf(pips) or not overlayOf(pips).shown, name .. ": no pips overlay")
+            elseif e[4] == "screen" then
+                check(pips.parent == UIParent and pp[1] == "CENTER" and pp[5] == -224, name .. ": pips on their own")
+                check(overlayOf(pips).shown and overlayOf(pips).title.text == "Комбо-точки", name .. ": pips overlay")
+                check(bp[1] == "CENTER" and bp[2] == holder, name .. ": the bar fills its frame")
+            else
+                local away = e[4] == "TOP" and "BOTTOM" or "TOP"
+                check(pips.parent == plate and #pips._points == 1 and pp[1] == away and pp[2] == hb and pp[3] == e[4]
+                    and pp[5] == (e[4] == "TOP" and 2 or -2), name .. ": pips at the " .. e[4] .. " of the plate")
+                check(not overlayOf(pips).shown, name .. ": no pips overlay")
+            end
         end
     end
 
     -- Energy and pips both on the plate follow the target, and hide without one.
+    p.SetOption("resources", "energy", "plate")
     p.SetOption("resources", "combo", "plate-top")
     wow.target = nil
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(not bar.shown and not pips.shown, "no target: plate frames hidden")
+    check(not holder.shown and not pips.shown, "no target: plate frames hidden")
     wow.plates.nameplate2 = wow.platerPlate()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
     wow.target = "nameplate2"
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(bar.shown and bar.parent == wow.plates.nameplate2 and bar._points[1][2] == wow.plates.nameplate2.unitFrame.healthBar,
+    check(holder.shown and holder.parent == wow.plates.nameplate2 and holder._points[1][2] == wow.plates.nameplate2.unitFrame.healthBar,
         "new target: energy moved to its Plater plate")
     check(pips.parent == wow.plates.nameplate2, "pips moved too")
     -- The target walks out of plate range: the plate goes away, then returns.
     wow.plates.nameplate2 = nil
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate2")
-    check(not bar.shown and not pips.shown, "target plate removed: hidden")
+    check(not holder.shown and not pips.shown, "target plate removed: hidden")
     wow.plates.nameplate2 = wow.blizzardPlate()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
-    check(bar.shown and pips.shown and bar.parent == wow.plates.nameplate2, "target plate back: shown on it")
+    check(holder.shown and pips.shown and holder.parent == wow.plates.nameplate2, "target plate back: shown on it")
     -- A plate with secret geometry refuses the anchor.
     wow.plates.nameplate3 = wow.forbiddenPlate()
     wow.target = "nameplate3"
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(not bar.shown and not pips.shown, "unreadable plate: hidden")
+    check(not holder.shown and not pips.shown, "unreadable plate: hidden")
     -- Back to the screen: shown again even with no target.
     p.SetOption("resources", "energy", "screen")
     p.SetOption("resources", "combo", "with-energy")
-    check(bar.shown and pips.shown and bar.parent == UIParent and pips.parent == bar, "back on the screen")
+    check(holder.shown and pips.shown and holder.parent == UIParent and pips.parent == holder, "back on the screen")
     noErrors("placements")
 end)
 
 scenario("resources_options", function()
     local ns = boot(nil)
     local p = ns.platform
-    local bar, pips, label = resourcesWidgets()
-    p.SetOption("resources", "marks", false)
-    for i = 1, 4 do check(not bar.marks[i].shown, "marks off") end
-    p.SetOption("resources", "marks", true)
-    check(bar.marks[3].shown and bar.tracks[3].value == 40, "marks back")
-    p.SetOption("resources", "text", false)
-    check(not label.shown, "energy number hidden")
+    local holder, bar, pips = resourcesWidgets()
     p.SetOption("resources", "width", 250)
     p.SetOption("resources", "height", 20)
-    p.SetOption("resources", "comboHeight", 12)
-    check(bar.width == 250 and bar.height == 20 and pips.width == 250 and pips.height == 12, "sizes with pips on the bar")
+    p.SetOption("resources", "comboSize", 18)
+    check(holder.width == 250 and holder.height == 20 + 2 + 18, "the frame follows the sizes")
+    check(bar.width == 250 and bar.height == 20, "bar size")
+    check(pips.height == 18 and pips.width == 5 * 18 + 4 * pips.spacing and pips.pips[5].width == 18, "pip size")
     p.SetOption("resources", "combo", "separate")
-    p.SetOption("resources", "comboWidth", 120)
-    check(pips.width == 120 and pips.height == 12, "separate pips use their own width")
-    check(#pips.pips == 5 and pips.pips[5].width > 0, "pips laid out")
+    check(holder.height == 20 and pips.height == 18, "separate pips keep their size, the frame holds the bar alone")
     noErrors("options")
 end)
 
 scenario("resources_lifecycle", function()
     local ns = boot(nil)
     local p = ns.platform
-    local bar, pips, label = resourcesWidgets()
+    local holder, bar, pips = resourcesWidgets()
     p.SetEnabled("resources", false)
-    check(not bar.shown and not pips.shown, "disabled: hidden")
-    wow.combo = 4
-    wow.fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
-    check(pips.pips[1].value == 0, "disabled: events stopped")
+    check(not holder.shown and not pips.shown, "disabled: hidden")
+    setCombo(4)
+    check(pips.pips[1].bar.value == 0, "disabled: events stopped")
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.target = "nameplate1"
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(not bar.shown and not pips.shown, "disabled: plate events ignored")
+    check(not holder.shown and not pips.shown, "disabled: plate events ignored")
     p.SetOption("resources", "combo", "plate-bottom")
     p.SetOption("resources", "text", false)
     p.SetEnabled("resources", true)
     p.SetEnabled("resources", true)
     resourcesWidgets()
     check(pips.shown and pips.parent == wow.plates.nameplate1 and pips._points[1][1] == "TOP", "re-enabled: option from while off applied")
-    check(pips.pips[1].value == 4 and not label.shown, "re-enabled: values and text refreshed")
+    check(pips.pips[1].bar.value == 4 and not bar.text.shown, "re-enabled: values and text refreshed")
     p.SetEnabled("resources", false)
     p.SetEnabled("resources", true)
     wow.combo = 2
-    wow.fire("UNIT_POWER_FREQUENT", "player", "ENERGY")
-    check(pips.pips[1].value == 2, "one live subscription after cycles")
+    wow.fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    check(pips.pips[1].bar.value == 2, "one live subscription after cycles")
     noErrors("lifecycle")
 end)
 
 scenario("resources_in_combat", function()
     local ns = boot(nil)
     local p = ns.platform
-    local bar, pips = resourcesWidgets()
+    local holder, bar, pips = resourcesWidgets()
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     p.SetOption("resources", "energy", "plate")
     wow.combat = true
     wow.combo = wow.secret("cp")
     p.SetOption("resources", "combo", "plate-top")
-    check(pips.parent == bar, "option waits for combat to end")
+    check(pips.parent == holder, "option waits for combat to end")
     wow.target = "nameplate1"
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(bar.shown and bar.parent == wow.plates.nameplate1, "target change in combat moves the energy to the plate")
-    check(issecretvalue(pips.pips[3].value), "secret combo in combat")
+    check(holder.shown and holder.parent == wow.plates.nameplate1, "target change in combat moves the energy to the plate")
+    check(issecretvalue(pips.pips[3].bar.value), "secret combo in combat")
     wow.target = nil
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(not bar.shown, "target lost in combat: hidden")
+    check(not holder.shown, "target lost in combat: hidden")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     wow.target = "nameplate1"

@@ -1,10 +1,10 @@
--- The settings window: theme and frame lock on top, then one section per feature drawn from its options.
+-- The settings window: theme, its animations and frame lock on top, then one section per feature drawn from its options.
 -- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment send.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
 local NAME = "RogueUISettingsFrame"
-local WIDTH, HEIGHT = 460, 600
+local WIDTH, HEIGHT = 540, 600
 local CONTENT_WIDTH = WIDTH - 46
 local LABEL_X, CONTROL_X = 30, 214
 local ROW = 34
@@ -166,16 +166,27 @@ local function create()
     themeLabel:SetText("Тема")
     local themes = {}
     for i, name in ipairs(ui.Theme.Names()) do themes[i] = { value = name, label = name } end
-    local theme = dropdown(window, 120, themes, ui.Theme.Current, ui.Theme.Set)
+    -- Animations are on or off per theme, so a theme pick rereads the checkbox.
+    local theme = dropdown(window, 120, themes, ui.Theme.Current, function(name)
+        ui.Theme.Set(name)
+        refreshHeader()
+    end)
     theme:SetPoint("LEFT", themeLabel, "RIGHT", 10, 0)
+    local animate = checkbox(window, "Анимация", "GameFontNormal")
+    animate:SetPoint("LEFT", theme, "RIGHT", 12, 0)
+    animate:SetScript("OnClick", function(self)
+        clickSound(self:GetChecked())
+        ui.Theme.SetAnimated(self:GetChecked())
+    end)
     local lock = checkbox(window, "Рамки закреплены", "GameFontNormal")
-    lock:SetPoint("LEFT", theme, "RIGHT", 18, 0)
+    lock:SetPoint("LEFT", animate.Text, "RIGHT", 14, 0)
     lock:SetScript("OnClick", function(self)
         clickSound(self:GetChecked())
         ui.anchors.SetLocked(self:GetChecked())
     end)
     refreshHeader = function()
         theme:GenerateMenu()
+        animate:SetChecked(ui.Theme.Animated())
         lock:SetChecked(ui.anchors.IsLocked())
     end
 

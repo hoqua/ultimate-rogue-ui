@@ -14,7 +14,7 @@ local Weapons = platform.Feature("weapons", {
         -- By inventory slot: the item a left click applies, and the item RogueUI last saw applied.
         choice = {},
         applied = {},
-        layout = { point = { "CENTER", "UIParent", "CENTER", 0, -230 } },
+        layout = { point = { "CENTER", "UIParent", "CENTER", 240, -184 } },
     },
     options = {
         { key = "warnMinutes", kind = "range", label = "За сколько минут до конца предупредить (0 — не предупреждать)",

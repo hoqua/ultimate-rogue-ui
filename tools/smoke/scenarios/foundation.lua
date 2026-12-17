@@ -166,7 +166,7 @@ local function buildAll(ns)
     w.bar:SetSize(180, 14)
     w.bar:SetRange(0, wow.secret("max"))
     w.bar:SetValue(wow.secret("energy"))
-    w.bar:SetMarks({ 35, 40, 60 }, 100)
+    w.bar:SetMarks({ 35, 40, 60 })
     w.pips = ui.Pips(UIParent, { count = 5 })
     w.pips:SetSize(100, 8)
     w.pips:SetValue(wow.secret("cp"))
@@ -212,13 +212,14 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         check(w.indicator.alphaFrom[2] == 1 and w.indicator.alphaFrom[3] == 0, "indicator alpha from boolean")
         check(issecretvalue(w.indicator.alphaFrom[1]), "the secret boolean reaches the client untouched")
         check(issecretvalue(w.bar.status.value) and issecretvalue(w.bar.text.text), "secret energy in bar and text")
-        check(issecretvalue(w.pips.pips[1].value) and issecretvalue(w.button.count.text), "secret points and count")
+        check(issecretvalue(w.pips.pips[1].bar.value) and issecretvalue(w.button.count.text), "secret points and count")
         -- A frame pinned to a dungeon nameplate may report secret geometry: layout must not do arithmetic on it.
         w.pips.width = wow.secret("width")
         w.pips:SetCount(4)
         check(#wow.errors == 0, "secret width left the last layout")
-        check(#w.bar.marks == 3 and w.bar.tracks[2].value == 40 and w.bar.tracks[2].max == 100, "marks ride their tracks")
-        check(#w.pips.pips == 5 and w.pips.pips[3].min == 2 and w.pips.pips[3].max == 3, "pip i spans i-1..i")
+        check(#w.bar.marks == 3 and w.bar.tracks[2].value == 40 and issecretvalue(w.bar.tracks[2].max),
+            "marks ride their tracks, on the bar's own secret range")
+        check(#w.pips.pips == 5 and w.pips.pips[3].bar.min == 2 and w.pips.pips[3].bar.max == 3, "pip i spans i-1..i")
         check(w.pips.pips[5].width and w.pips.pips[5].width > 0, "pips laid out")
         check(RogueUISmokeButton == w.button and w.button.protected, "named secure button")
         local clicks = w.button.calls[1]
@@ -254,7 +255,7 @@ scenario("theme_switch_in_combat", function()
     -- Aura buttons and secure buttons refuse restyling now; the stub throws if the theme touches them.
     check(throws(function() w.slot.buttons[1].icon:SetTexCoord(0, 1, 0, 1) end), "stub locks aura buttons in combat")
     ns.ui.Theme.Set("tech")
-    w.bar:SetMarks({ 20 }, 100)
+    w.bar:SetMarks({ 20 })
     w.pips:SetCount(6)
     w.pips:SetValue(wow.secret("cp"))
     w.indicator:SetActive(true)
@@ -299,7 +300,7 @@ scenario("screen_unlock", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
     local bar = h.screenFrame("Ресурсы")
-    check(bar and bar._points[1][1] == "CENTER" and bar.parent == UIParent, "resources bar placed on the screen")
+    check(bar and bar._points[1][1] == "CENTER" and bar.parent == UIParent, "resources frame placed on the screen")
     local overlay = overlayOf(bar)
     check(overlay and overlay.title.text == "Ресурсы", "overlay titled with the feature")
     check(not overlay.shown, "locked: overlay hidden")
@@ -307,17 +308,22 @@ scenario("screen_unlock", function()
     anchors.SetLocked(false)
     check(overlay.shown and RogueUIDB.locked == false, "unlocked: overlay shown and saved")
     check(anchors.IsLocked() == false, "lock state reported")
+    -- The cursor drags the frame's centre along, on the grid, and the drop is saved.
     overlay.scripts.OnDragStart(overlay)
-    check(bar.moving, "dragging the overlay moves the frame")
-    bar._points = { { "TOPLEFT", UIParent, "TOPLEFT", 10, -20 } }
+    wow.cursor = { 683 + 37, 384 - 13 }
+    wow.advance(0.05)
+    check(bar._points[1][1] == "CENTER" and bar._points[1][4] == 40, "dragging the overlay moves the frame")
     overlay.scripts.OnDragStop(overlay)
     local point = RogueUIDB.features.resources.layout.point
-    check(point[1] == "TOPLEFT" and point[2] == "UIParent" and point[4] == 10 and point[5] == -20, "drop saved to layout")
+    check(point[1] == "CENTER" and point[2] == "UIParent" and point[4] == 40 and point[5] == -200, "drop saved to layout")
+    wow.cursor = { 683, 384 }
     wow.combat = true
-    bar.moving = false
     overlay.scripts.OnDragStart(overlay)
-    check(not bar.moving, "no drag in combat")
+    wow.cursor = { 900, 100 }
+    wow.advance(0.05)
+    check(bar._points[1][4] == 40 and not overlay.scripts.OnUpdate, "no drag in combat")
     wow.combat = false
+    wow.cursor = { 683, 384 }
 
     -- A secure button on the screen: placed after combat, and clicks stay enabled while locked.
     local button = ns.ui.ActionButton(UIParent, { name = "RogueUIScreenButton" })

@@ -11,7 +11,7 @@ local StealthGuard = platform.Feature("stealth-guard", {
         onlyProblems = true,
         label = true,
         sound = "bell",
-        layout = { point = { "CENTER", "UIParent", "CENTER", 0, -235 } },
+        layout = { point = { "CENTER", "UIParent", "CENTER", 0, -280 } },
     },
     options = {
         { key = "onlyProblems", kind = "toggle", label = "Вне боя показывать только помехи стелсу" },

@@ -283,7 +283,7 @@ function ns.ui.TimerList(name)
     list.root:Hide()
     local saved = Store.Get("lists")
     saved[name] = saved[name] or { point = { unpack(spec.point) } }
-    ns.ui.anchors.Screen(list.root, saved[name], spec.title)
+    ns.ui.anchors.Screen(list.root, saved[name], spec.title, { point = spec.point })
     lists[name] = list
     return list
 end
