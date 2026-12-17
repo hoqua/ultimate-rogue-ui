@@ -92,7 +92,9 @@ WeakAuras на Forever нет. Набор отдельных аддонов по
 | `SetAlphaFromBoolean`, `AuraContainer`, `AddAuraSound`, `GetAuraDuration`, портрет цели | есть | есть | Всё нужное для архитектуры на месте |
 | `C_Item.GetWeaponEnchantInfo(0)` | нули | нули | Не ясно: на оружии, похоже, не было яда |
 | Shank, Poised | 1329549, 1328825 | | ID найдены |
-| Thistle Tea | не найден | | Это предмет, а не заклинание. Искать по ID предмета |
+| Thistle Tea | предмет 7676, заклинание Restore Energy 9512 | | Найден в сумке второй пробой |
+| Яды в сумке | Instant Poison VI: предмет 8928, заклинание 11340. Deadly Poison IV: предмет 8985, заклинание 11356 | | Совпадает с таблицей GlowingBars |
+| Flash Powder | предмет 5140 | | |
 
 ## Открытые вопросы
 
