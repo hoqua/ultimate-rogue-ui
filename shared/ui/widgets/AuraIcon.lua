@@ -107,6 +107,19 @@ function ns.ui.WatchAuraContainer(container)
     watched[container] = true
 end
 
+-- Whether frame holds aura buttons: a container from WatchAuraContainer stands in it, at any depth. What changes the
+-- frame's scale reaches those buttons.
+function ns.ui.HoldsAuras(frame)
+    for container in pairs(watched) do
+        local up = container
+        while up do
+            if up == frame then return true end
+            up = up:GetParent()
+        end
+    end
+    return false
+end
+
 local function newWidget(parent, size)
     local widget = CreateFrame("Frame", nil, parent)
     widget.size = size or "normal"

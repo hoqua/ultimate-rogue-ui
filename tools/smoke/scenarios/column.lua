@@ -149,6 +149,104 @@ scenario("column_scale_applies_to_the_screen", function()
     noErrors("scaling the screen")
 end)
 
+-- The energy bar and the one pips row in the addon.
+local function energyAndPips()
+    local bar, pips
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "status") and rawget(f, "kind") == "energy" then bar = f end
+        if rawget(f, "pips") and rawget(f, "spacing") then pips = f end
+    end
+    check(bar and pips, "the energy bar and the pips")
+    return bar, pips
+end
+
+-- The timer list keeps room for one row, not for every row it may show: the column's frame, which the client keeps on
+-- the screen, stays on a 1366x768 screen at the highest scale, so the client never pushes it up. Rows that come and go
+-- move neither the frame nor the parts above and beside the list.
+scenario("column_timer_rows_never_lift_the_column", function()
+    local ns = boot(nil)
+    local anchors, p = ns.ui.anchors, ns.platform
+    local _, high = anchors.Scales()
+    anchors.SetScale(high)
+    local column = h.column()
+    local frame = box(column)
+    check(frame[2] >= 0 and frame[4] <= UIParent.height, "the column's frame on the screen at scale " .. high .. ": "
+        .. show(frame))
+    local before = {}
+    for slot, part in pairs(parts(ns)) do before[slot] = box(part) end
+    for _, option in ipairs({ "rupture", "sliceAndDice", "garrote" }) do
+        p.SetOption("trackers", option, false)
+        check(near(box(column)[2], frame[2]) and near(box(column)[4], frame[4]), option .. " off: the column's frame stays at "
+            .. show(box(column)))
+        for slot, part in pairs(parts(ns)) do
+            local now, was = box(part), before[slot]
+            check(near(now[2], was[2]) and near(now[4], was[4]), option .. " off: " .. slot .. " stays at " .. show(now))
+        end
+    end
+    noErrors("rows that come and go")
+end)
+
+-- A width saved in a match reaches the resources, the column and the timer rows together, once the match is over:
+-- no part draws at a width another part does not have yet, whatever setting changes meanwhile.
+scenario("column_width_reaches_every_part_at_once", function()
+    wow.instanceType = "pvp"
+    local ns = boot(nil)
+    local Column, p = ns.ui.anchors.Column, ns.platform
+    local list = ns.ui.TimerList("timers")
+    local bar = energyAndPips()
+    local function widths()
+        return ("column %s, resources %s, energy %s, list %s, rupture %s, sap %s"):format(h.column().width,
+            parts(ns).resources.width, bar.width, list.root.width, list.byKey.rupture.frame.width, list.byKey.sap1.width)
+    end
+    local function all(width)
+        return h.column().width == width and parts(ns).resources.width == width and bar.width == width
+            and list.root.width == width and list.byKey.rupture.frame.width == width and list.byKey.sap1.width == width
+    end
+    check(all(120), "every part 120 wide: " .. widths())
+    wow.restrict("PvPMatch", true)
+    Column.SetWidth(200)
+    check(RogueUIDB.columnWidth == 200 and Column.Width() == 200, "in a match: saved")
+    check(all(120), "in a match: every part keeps 120: " .. widths())
+    p.SetOption("resources", "text", false)
+    check(all(120), "a resources setting in a match keeps 120 too: " .. widths())
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    check(all(200), "match over: every part 200 wide: " .. widths())
+    noErrors("the width in a match")
+end)
+
+-- A frame carries the screen's scale once: combo points that join the energy drop their own at once and take the
+-- column's through it, and on a plate they carry none, in a match too. A frame that comes to the screen in a match
+-- takes the scale the other frames carry, and the saved one reaches them all when the match is over.
+scenario("column_scale_carried_once", function()
+    wow.instanceType = "pvp"
+    local ns = boot(nil)
+    local anchors, p = ns.ui.anchors, ns.platform
+    local _, pips = energyAndPips()
+    anchors.SetScale(1.5)
+    p.SetOption("resources", "combo", "separate")
+    check(pips.scale == 1.5 and pips:GetEffectiveScale() == 1.5, "separate: the screen's scale")
+    wow.restrict("PvPMatch", true)
+    p.SetOption("resources", "combo", "with-energy")
+    check(pips:GetEffectiveScale() == 1.5 and pips.scale == 1,
+        "in a match, with the energy: the column's scale alone, got " .. pips:GetEffectiveScale())
+    p.SetOption("resources", "combo", "separate")
+    check(pips.scale == 1.5, "separate again: the screen's scale")
+    wow.plates.nameplate1 = wow.blizzardPlate()
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    wow.target = "nameplate1"
+    wow.fire("PLAYER_TARGET_CHANGED")
+    p.SetOption("resources", "combo", "plate-top")
+    check(pips.scale == 1, "in a match, on the plate: no screen scale, got " .. pips.scale)
+    anchors.SetScale(0.7)
+    p.SetOption("resources", "combo", "separate")
+    check(pips.scale == 1.5 and h.column().scale == 1.5, "a new scale in a match: back on the screen with the column's 1.5")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    check(pips.scale == 0.7 and h.column().scale == 0.7, "match over: both 0.7")
+    noErrors("the scale carried once")
+end)
+
 scenario("column_scale_after_reload", function()
     boot({ version = 11, theme = "blizzard", locked = true, features = {}, scale = 1.3, columnWidth = 200 })
     check(h.column().scale == 1.3 and h.column().width == 200, "the saved scale and width at once")

@@ -16,7 +16,9 @@
 -- top and from each other, and the aura rows hang below them. An aura button may hang from the addon's frame; no frame
 -- the addon touches hangs from an aura button.
 -- The list stands in the column under the character (anchors.Column), as wide as the column, and takes the screen's
--- scale from it: icon, text and bar grow together in every skin.
+-- scale from it: icon, text and bar grow together in every skin. Its frame keeps room for one row: which rows show is
+-- the client's to know while auras are secret, and room for every row would grow the column past the screen's bottom,
+-- where the client would push the whole column up. The rows below the first hang under the frame.
 -- Parts for skins, on every row: size (the height the skin may draw in; the row is GAP taller, the gap below), kind,
 -- icon, bar (a StatusBar that drains from the right towards the icon), back (the bar's background), name and time.
 local _, ns = ...
@@ -24,9 +26,9 @@ local _, ns = ...
 local Store, Gate = ns.platform.Store, ns.platform.Gate
 local Theme = ns.ui.Theme
 
--- The width of every row: the column's.
+-- The width of every row: the one the column has now.
 local function width()
-    return ns.ui.anchors.Column.Width()
+    return ns.ui.anchors.Column.DrawnWidth()
 end
 
 -- The lists there are, by name: their slot in the column, and the sound their timers ring until the player picks
@@ -136,24 +138,23 @@ local function relink(list)
     end
 end
 
--- The list is as tall as its enabled rows, for the column and its mover, and hidden with none.
+-- The list is one row tall, for the column and its mover, and hidden with no row enabled.
 local function resize(list)
-    local n = 0
+    local any = false
     for _, row in ipairs(list.rows) do
-        if row.enabled then n = n + 1 end
+        any = any or row.enabled
     end
-    list.root:SetSize(width(), math.max(n, 1) * ROW)
-    list.root:SetShown(n > 0)
+    list.root:SetSize(width(), ROW)
+    list.root:SetShown(any)
 end
 
--- Every built row at the column's width, once aura buttons are open to the addon: the width reaches them.
+-- Every built row at the column's width. The column calls it with aura buttons open to the addon, since the width
+-- reaches them.
 local function widen(list)
-    Gate.When("auraFrames", function()
-        for _, row in ipairs(list.rows) do
-            if row.frame then row.frame:SetWidth(width()) end
-        end
-        resize(list)
-    end)
+    for _, row in ipairs(list.rows) do
+        if row.frame then row.frame:SetWidth(width()) end
+    end
+    resize(list)
 end
 
 local function newFoot(list)

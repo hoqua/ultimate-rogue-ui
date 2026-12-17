@@ -370,7 +370,7 @@ scenario("timers_list_in_the_column", function()
     local root, column = timers(ns).root, h.column()
     check(h.screenFrame("Timers") == nil and ns.ui.anchors.Column.Parts().timers == root and root.parent == column,
         "the list in the column, no mover of its own")
-    check(root.width == 120 and root.height == 10 * ROW, "as wide as the column, as tall as its rows")
+    check(root.width == 120 and root.height == ROW, "as wide as the column, room for one row")
     local list, resources = box(root), box(ns.ui.anchors.Column.Parts().resources)
     check(math.abs((list[1] + list[3]) / 2 - 683) < 0.01 and math.abs(list[4] - (resources[2] - 8)) < 0.01,
         "centred across the screen, 8 px under the resources")

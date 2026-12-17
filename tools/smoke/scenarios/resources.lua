@@ -131,8 +131,8 @@ for _, only in ipairs({ "health", "energy", "combo", "none" }) do
         if only == "combo" then
             ns.platform.SetOption("resources", "comboOffset", { x = 5, y = -10 })
             local x, y = pips:GetCenter()
-            check(x == 688 and y == 384 - 56 - 10 - 7 and holder.height == 14 and holder.width == 120,
-                "solo points move as one")
+            check(x == 683 and y == 384 - 56 - 7 and holder.height == 14 and holder.width == 120,
+                "solo points on the screen: a saved offset leaves them in place")
         end
         noErrors("only " .. only)
     end)
