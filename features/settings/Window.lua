@@ -1,16 +1,16 @@
--- The settings window: a list of tabs on the left, General first and then one tab per feature with a tab of its own,
--- and the chosen tab's page on the right. A feature's page shows its icon, its title, an "Enabled" checkbox and the
--- description of why the feature exists, then a row per option and beside them a picture of what the options change;
--- Preview.lua draws it. A feature that names another's tab, as Sap names the Timers tab, stands on that page among the
--- tab's own options, in load order: its enabled checkbox is a row captioned with its title, then its options. An
--- option with a shown condition shows only while its feature's settings meet it, and the rows close up around it.
--- General holds what belongs to RogueUI rather than to a feature: the theme, its animation, the frame lock, the scale
--- of every frame on the screen, the width of the column under the character, the timer list's sound, and the reset of
--- everything. Every page puts its own settings back to their defaults.
+-- The settings window: a list of tabs on the left, General first and then one tab per place on the screen, and the
+-- chosen tab's page on the right. A page is a column of sections, one per feature on the tab, in load order: each with
+-- its icon, its title, its own "Enabled" and the sentence of why the feature exists, and, while it is open, its option
+-- rows and its own reset. One section is open at a time; a click on another's head opens that one. Beside the column
+-- stands the stage, one picture of every frame RogueUI draws, which Preview.lua lights for the section under the mouse
+-- or the open one. An option with a shown condition shows only while its feature's settings meet it, and the rows
+-- close up around it. General holds what belongs to RogueUI rather than to a feature: the theme, its animation, the
+-- frame lock, the scale of every frame on the screen, the width of the column under the character, the timer list's
+-- sound, and the reset of everything.
 -- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment
--- send. After every change it sends "RogueUI.SettingsPreview" with the page's picture frame and the tab's id.
+-- send. After every change it sends "RogueUI.SettingsPreview" with the page's picture frame and the lit feature's id.
 local _, ns = ...
-local ui, platform = ns.ui, ns.platform
+local ui, platform, data = ns.ui, ns.platform, ns.data
 
 local NAME = "RogueUISettingsFrame"
 local RESET_ALL = "ROGUEUI_RESET_ALL"
@@ -23,13 +23,14 @@ local LIST_X, LIST_TOP, LIST_WIDTH, TAB_HEIGHT, TAB_GAP = 10, -66, 180, 26, 8
 -- The page area is the window's inset, moved right of the list: PAGE_WIDTH by PAGE_HEIGHT.
 local PAGE_X, PAGE_TOP, PAGE_BOTTOM = LIST_X + LIST_WIDTH + 6, -28, 26
 local PAGE_WIDTH, PAGE_HEIGHT = WIDTH - PAGE_X - 6, HEIGHT + PAGE_TOP - PAGE_BOTTOM
--- On a page: the header with icon, title and description down to BODY_TOP, then the options and the picture side by
--- side down to FOOT above the page's bottom, where the reset buttons sit.
-local ICON, BODY_TOP, FOOT = 40, -130, 44
-local BODY_HEIGHT = PAGE_HEIGHT + BODY_TOP - FOOT
-local OPTIONS_X, OPTIONS_WIDTH = 6, 400
-local PICTURE_X = OPTIONS_X + OPTIONS_WIDTH + 26
-local PICTURE_WIDTH = PAGE_WIDTH - PICTURE_X - 10
+-- On a page: the column of sections from OPTIONS_X, OPTIONS_WIDTH wide, and the stage right of it, MARGIN in from
+-- the page's edges.
+local MARGIN, OPTIONS_X, OPTIONS_WIDTH = 8, 6, 400
+local PICTURE_X = OPTIONS_X + OPTIONS_WIDTH + 14
+local PICTURE_WIDTH, PICTURE_HEIGHT = PAGE_WIDTH - PICTURE_X - MARGIN, PAGE_HEIGHT - 2 * MARGIN
+-- A section's head: the icon and the title on its first line, LINE tall, the sentence of why under them; HEAD in all.
+-- Under the open section's rows, FOOT for its reset; SECTION_GAP between sections.
+local ICON, LINE, HEAD, FOOT, SECTION_GAP = 24, 30, 66, 36, 6
 -- An option row: its caption from LABEL_X, its control from CONTROL_X.
 local LABEL_X, CONTROL_X, ROW = 12, 190, 30
 
@@ -53,15 +54,23 @@ local GENERAL_TAB = {
     id = GENERAL,
     title = "General",
     icon = { file = "Interface\\Icons\\Ability_Stealth" },
-    description = "What every RogueUI frame shares: the theme that draws them, whether they animate, whether you can"
-        .. " drag them around the screen, their scale, the width of the column under your character, and the sound a"
-        .. " timer rings when it runs out, unless the timer has a sound of its own.",
+    description = "What every RogueUI frame shares, so one change restyles all of them at once.",
+}
+
+-- The places on the screen, in the list's order: a feature names one as its tab. A feature that names none has a tab
+-- of its own after them.
+local PLACES = {
+    { id = "under-you", title = "Under You", icon = { atlas = "uf-roguecp-icon-red" } },
+    { id = "on-enemies", title = "On Enemies", icon = { spell = data.spells.kidneyShot[1] } },
+    { id = "stealth", title = "Stealth", icon = { spell = data.spells.stealth[1] } },
+    { id = "bags", title = "Bags & Weapons", icon = { spell = data.poisons[1].spellID } },
 }
 
 local window, list, footer
 -- tabs: in list order; byId: tab id -> tab; tabOf: feature id -> the tab it stands on. A tab is { id, title, icon,
--- description, host, features, button, page }: host is the feature whose tab it is, features every feature on it in
--- load order, the host among them; both nil for General.
+-- features, button, page }: features is every feature on it in load order, nil for General. A page is { column,
+-- picture, sections, open, hovered }, a section { feature, head, line, enable, caret, body, reset, parts, refreshers },
+-- its feature nil on General.
 local tabs, byId, tabOf = {}, {}, {}
 local current = GENERAL
 
@@ -391,90 +400,66 @@ local function paintTab(tab)
     button.icon:SetDesaturated(off)
 end
 
--- Tells Preview.lua to draw the tab's picture from what is saved now.
+-- Tells Preview.lua to draw the stage from what is saved now, lit for the section under the mouse, else the open
+-- one; on General, whose section is no feature's, for every feature.
 local function picture(tab)
-    if tab.page then EventRegistry:TriggerEvent("RogueUI.SettingsPreview", tab.page.picture, tab.id) end
+    local page = tab.page
+    if not page then return end
+    local section = page.hovered or page.open
+    EventRegistry:TriggerEvent("RogueUI.SettingsPreview", page.picture, section and section.feature and section.feature.id)
 end
 
--- A page's frame: the header, a scrolling column for the rows, the picture beside it and the reset button below.
--- Returns the page and its title.
-local function newPage(tab)
-    local page = CreateFrame("Frame", nil, window.Inset)
-    page:SetAllPoints()
-    page:Hide()
-    page.refreshers = {}
-    local icon = page:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(ICON, ICON)
-    icon:SetPoint("TOPLEFT", 14, -12)
-    setIcon(icon, tab.icon)
-    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -2)
-    title:SetText(tab.title)
-    local about = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    about:SetPoint("TOPLEFT", icon, "BOTTOMLEFT", 0, -10)
-    about:SetWidth(PAGE_WIDTH - 30)
-    about:SetJustifyH("LEFT")
-    about:SetJustifyV("TOP")
-    about:SetText(tab.description)
-    local line = page:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(1, 1, 1, 0.12)
-    line:SetHeight(1)
-    line:SetPoint("TOPLEFT", 12, BODY_TOP + 6)
-    line:SetPoint("TOPRIGHT", -12, BODY_TOP + 6)
-
-    local scroll = CreateFrame("ScrollFrame", nil, page, "ScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", OPTIONS_X, BODY_TOP)
-    scroll:SetSize(OPTIONS_WIDTH, BODY_HEIGHT)
-    scroll.ScrollBar:SetHideIfUnscrollable(true)
-    page.rows = CreateFrame("Frame", nil, scroll)
-    page.rows:SetSize(OPTIONS_WIDTH, 1)
-    scroll:SetScrollChild(page.rows)
-    -- Every control's frame on the page, top down: { frame, height, feature, shown }. A row of the column has its
-    -- height; a control beside a toggle has none, its frame stands in the toggle's row. shown is the option's
-    -- condition on feature.db, nil for always.
-    page.parts = {}
-
-    page.picture = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
-    page.picture:SetPoint("TOPLEFT", PICTURE_X, BODY_TOP)
-    page.picture:SetSize(PICTURE_WIDTH, BODY_HEIGHT)
-
-    page.reset = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
-    page.reset:SetSize(160, 22)
-    page.reset:SetPoint("BOTTOMLEFT", 12, 12)
-    page.reset:SetText("Reset to defaults")
-    return page, title
-end
-
--- Adds a row to the page's column and returns it. fill(row) draws it and returns its refresher and, if taller than
+-- Adds a row to the section's body and returns it. fill(row) draws it and returns its refresher and, if taller than
 -- ROW, its height. The row shows while shown(feature.db) holds, always without shown; layout places it.
-local function addRow(page, fill, feature, shown)
-    local row = CreateFrame("Frame", nil, page.rows)
+local function addRow(section, fill, feature, shown)
+    local row = CreateFrame("Frame", nil, section.body)
     row:SetSize(OPTIONS_WIDTH, ROW)
     local refresh, height = fill(row)
     row:SetHeight(height or ROW)
-    page.parts[#page.parts + 1] = { frame = row, height = height or ROW, feature = feature, shown = shown }
-    page.refreshers[#page.refreshers + 1] = refresh
+    section.parts[#section.parts + 1] = { frame = row, height = height or ROW, feature = feature, shown = shown }
+    section.refreshers[#section.refreshers + 1] = refresh
     return row
 end
 
--- Shows the controls whose condition holds and stacks the rows shown from the top, with no gap for a hidden one.
+-- Stacks the page's sections from the top: each head, and under the open one its rows shown, with no gap for a hidden
+-- row, then its buttons.
 local function layout(page)
     local y = 0
-    for _, part in ipairs(page.parts) do
-        local shown = part.shown == nil or part.shown(part.feature.db) and true or false
-        part.frame:SetShown(shown)
-        if shown and part.height then
-            part.frame:ClearAllPoints()
-            part.frame:SetPoint("TOPLEFT", 0, y)
-            y = y - part.height
+    for _, section in ipairs(page.sections) do
+        section.head:ClearAllPoints()
+        section.head:SetPoint("TOPLEFT", 0, y)
+        y = y - HEAD
+        local open = section == page.open
+        section.body:SetShown(open)
+        if section.caret then
+            section.caret:SetAtlas(open and "Options_ListExpand_Right_Expanded" or "Options_ListExpand_Right")
         end
+        if open then
+            local rows = 0
+            for _, part in ipairs(section.parts) do
+                local shown = part.shown == nil or part.shown(part.feature.db) and true or false
+                part.frame:SetShown(shown)
+                if shown and part.height then
+                    part.frame:ClearAllPoints()
+                    part.frame:SetPoint("TOPLEFT", 0, rows)
+                    rows = rows - part.height
+                end
+            end
+            section.body:ClearAllPoints()
+            section.body:SetPoint("TOPLEFT", 0, y)
+            section.body:SetHeight(-rows + FOOT)
+            y = y + rows - FOOT
+        end
+        y = y - SECTION_GAP
     end
-    page.rows:SetHeight(math.max(1, -y))
+    page.column:SetHeight(-y)
 end
 
 local function refreshPage(tab)
     layout(tab.page)
-    for _, refresh in ipairs(tab.page.refreshers) do refresh() end
+    for _, section in ipairs(tab.page.sections) do
+        for _, refresh in ipairs(section.refreshers) do refresh() end
+    end
 end
 
 -- Back to the feature's defaults: every place it keeps on the screen, then enabled and every option. The screen
@@ -512,80 +497,137 @@ local function resetAll()
     refreshAll()
 end
 
--- The enabled checkbox of a feature that stands on another feature's tab: a row captioned with its title, and its
--- description as the tooltip.
-local function enabledRow(row, feature)
-    local box = checkbox(row, feature.title, "GameFontHighlightSmall")
-    box:SetPoint("LEFT", LABEL_X - 4, 0)
-    box:SetScript("OnClick", function(self)
+local function button(parent, text, width)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(width, 22)
+    b:SetText(text)
+    return b
+end
+
+-- A section of a page: the head with the icon, the title and the sentence of why, then the body under it, shown while
+-- the section is open. A feature's head holds its "Enabled", and a click on it opens the section; under the mouse
+-- the stage lights the feature's parts. The body ends in the section's reset. what is the tab for General, else the
+-- feature.
+local function newSection(tab, what)
+    local page = tab.page
+    local feature = tab.features and what
+    local section = { feature = feature, parts = {}, refreshers = {} }
+    local head = CreateFrame("Button", nil, page.column)
+    head:SetSize(OPTIONS_WIDTH, HEAD)
+    section.head = head
+    local icon = head:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(ICON, ICON)
+    icon:SetPoint("TOPLEFT", 6, -3)
+    setIcon(icon, what.icon)
+    local title = head:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+    title:SetText(what.title)
+    local about = head:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    about:SetPoint("TOPLEFT", 6, -LINE - 2)
+    about:SetSize(OPTIONS_WIDTH - 12, HEAD - LINE - 8)
+    about:SetJustifyH("LEFT")
+    about:SetJustifyV("TOP")
+    about:SetText(what.description)
+    section.body = CreateFrame("Frame", nil, page.column)
+    section.body:SetWidth(OPTIONS_WIDTH)
+    section.reset = button(section.body, "Reset to defaults", 160)
+    section.reset:SetPoint("BOTTOMLEFT", LABEL_X - 4, 6)
+    page.sections[#page.sections + 1] = section
+    if not feature then return section end
+
+    -- The head's first line is the row of the feature's own checkbox: an option beside "enabled" stands in it.
+    section.line = CreateFrame("Frame", nil, head)
+    section.line:SetPoint("TOPLEFT")
+    section.line:SetSize(OPTIONS_WIDTH, LINE)
+    section.enable = checkbox(section.line, "Enabled", "GameFontHighlightSmall")
+    section.enable:SetPoint("LEFT", title, "RIGHT", 10, 0)
+    section.enable:SetScript("OnClick", function(self)
         clickSound(self:GetChecked())
         platform.SetEnabled(feature.id, self:GetChecked())
     end)
-    box:HookScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(feature.title, 1, 1, 1)
-        GameTooltip:AddLine(feature.description, nil, nil, nil, true)
-        GameTooltip:Show()
+    section.refreshers[1] = function() section.enable:SetChecked(feature.db.enabled) end
+    if #tab.features > 1 then
+        section.caret = head:CreateTexture(nil, "ARTWORK")
+        section.caret:SetSize(16, 16)
+        section.caret:SetPoint("TOPRIGHT", -8, -8)
+    end
+    head:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    head:SetScript("OnClick", function()
+        if page.open == section then return end
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        page.open = section
+        layout(page)
+        picture(tab)
     end)
-    box:HookScript("OnLeave", function() GameTooltip:Hide() end)
-    return function() box:SetChecked(feature.db.enabled) end
-end
+    -- The checkbox and the controls in the head take the mouse from it, so the light follows the mouse over them too.
+    local function enter()
+        page.hovered = section
+        picture(tab)
+    end
+    local function leave()
+        if page.hovered ~= section then return end
+        page.hovered = nil
+        picture(tab)
+    end
+    head:SetScript("OnEnter", enter)
+    head:SetScript("OnLeave", leave)
+    section.enable:HookScript("OnEnter", enter)
+    section.enable:HookScript("OnLeave", leave)
+    section.reset:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        resetFeature(feature)
+        refreshPage(tab)
+        picture(tab)
+    end)
 
--- A feature's rows on the page: its options, after its enabled checkbox when the tab is another feature's. An option
--- beside a toggle draws in a frame of its own over the toggle's row, so it can hide on its own condition. An option on
--- the picture has no row.
-local function addFeature(page, feature, host)
-    -- option key -> its row, for the options drawn beside a toggle; "enabled" for the enabled checkbox's row.
-    local rowOf = {}
-    if feature ~= host then rowOf.enabled = addRow(page, function(row) return enabledRow(row, feature) end) end
+    -- option key -> its row, for the options drawn beside a toggle. An option beside a toggle draws in a frame of its
+    -- own over the toggle's row, so it can hide on its own condition. An option on the picture has no row.
+    local rowOf = { enabled = section.line }
     for _, option in ipairs(feature.options) do
         local builder = build[option.kind]
         assert(builder, "the settings window has no control for option kind " .. tostring(option.kind))
         if option.beside then
             local control = CreateFrame("Frame", nil, rowOf[option.beside])
             control:SetAllPoints()
-            page.refreshers[#page.refreshers + 1] = builder(control, feature, option)
-            page.parts[#page.parts + 1] = { frame = control, feature = feature, shown = option.shown }
+            section.refreshers[#section.refreshers + 1] = builder(control, feature, option)
+            section.parts[#section.parts + 1] = { frame = control, feature = feature, shown = option.shown }
         elseif not option.onPicture then
-            rowOf[option.key] = addRow(page, function(row) return builder(row, feature, option) end, feature, option.shown)
+            rowOf[option.key] = addRow(section, function(row) return builder(row, feature, option) end, feature,
+                option.shown)
         end
     end
+    return section
 end
 
--- The header's "Enabled" is the host's; each other feature on the tab has its own checkbox among the rows. The reset
--- puts every feature on the tab back to its defaults.
-local function newFeaturePage(tab)
-    local host = tab.host
-    local page, title = newPage(tab)
-    -- A drop on the picture can change a setting without clicking its control.
-    function page.picture:SetOption(key, value)
-        platform.SetOption(host.id, key, value)
-        refreshPage(tab)
-    end
-    local enable = checkbox(page, "Enabled", "GameFontHighlightSmall")
-    enable:SetPoint("TOPLEFT", title, "BOTTOMLEFT", -4, -2)
-    enable:SetScript("OnClick", function(self)
-        clickSound(self:GetChecked())
-        platform.SetEnabled(host.id, self:GetChecked())
-    end)
-    page.refreshers[1] = function() enable:SetChecked(host.db.enabled) end
-    for _, feature in ipairs(tab.features) do addFeature(page, feature, host) end
-    page.reset:SetScript("OnClick", function()
-        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-        for _, feature in ipairs(tab.features) do resetFeature(feature) end
-        refreshPage(tab)
-        picture(tab)
-    end)
+-- A page: the column of sections, and beside it the stage that Preview.lua draws. A feature's tab has a section per
+-- feature on it, in load order, the first one open.
+local function newPage(tab)
+    local page = CreateFrame("Frame", nil, window.Inset)
+    page:SetAllPoints()
+    page:Hide()
+    page.sections = {}
+    page.column = CreateFrame("Frame", nil, page)
+    page.column:SetPoint("TOPLEFT", OPTIONS_X, -MARGIN)
+    page.column:SetWidth(OPTIONS_WIDTH)
+    page.picture = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
+    page.picture:SetPoint("TOPLEFT", PICTURE_X, -MARGIN)
+    page.picture:SetSize(PICTURE_WIDTH, PICTURE_HEIGHT)
+    tab.page = page
+    for _, feature in ipairs(tab.features or {}) do newSection(tab, feature) end
+    page.open = page.sections[1]
     return page
 end
 
--- The general page's controls call the ui layer, which tells no watcher, so each redraws the picture itself.
+-- General: one section, always open, for what belongs to RogueUI rather than to a feature. Its controls call the ui
+-- layer, which tells no watcher, so each redraws the picture itself.
 local function newGeneralPage(tab)
     local page = newPage(tab)
+    local section = newSection(tab, tab)
+    page.open = section
     local themes = {}
     for i, name in ipairs(ui.Theme.Names()) do themes[i] = { value = name, label = name } end
     local animate
-    addRow(page, function(row)
+    addRow(section, function(row)
         caption(row, "Theme")
         -- Animations are on or off per theme, so a theme pick rereads the animation checkbox.
         local menu = dropdown(row, 150, themes, ui.Theme.Current, function(name)
@@ -596,7 +638,7 @@ local function newGeneralPage(tab)
         menu:SetPoint("LEFT", CONTROL_X, 0)
         return function() menu:GenerateMenu() end
     end)
-    addRow(page, function(row)
+    addRow(section, function(row)
         animate = checkbox(row, "Animation", "GameFontHighlightSmall")
         animate:SetPoint("LEFT", LABEL_X - 4, 0)
         animate:SetScript("OnClick", function(self)
@@ -606,7 +648,7 @@ local function newGeneralPage(tab)
         end)
         return function() animate:SetChecked(ui.Theme.Animated()) end
     end)
-    addRow(page, function(row)
+    addRow(section, function(row)
         local lock = checkbox(row, "Lock frames", "GameFontHighlightSmall")
         lock:SetPoint("LEFT", LABEL_X - 4, 0)
         lock:SetScript("OnClick", function(self)
@@ -619,7 +661,7 @@ local function newGeneralPage(tab)
     -- The scale and the column's width belong to the screen and the column, not to a feature: the column holds the
     -- parts of several features.
     local low, high, step = ui.anchors.Scales()
-    addRow(page, function(row)
+    addRow(section, function(row)
         return slider(row, "Scale", low, high, step, ui.anchors.Scale, function(value)
             ui.anchors.SetScale(value)
             picture(tab)
@@ -627,7 +669,7 @@ local function newGeneralPage(tab)
     end)
     local Column = ui.anchors.Column
     low, high, step = Column.Widths()
-    addRow(page, function(row)
+    addRow(section, function(row)
         return slider(row, "Column width", low, high, step, Column.Width, function(value)
             Column.SetWidth(value)
             picture(tab)
@@ -636,7 +678,7 @@ local function newGeneralPage(tab)
     -- The timer list's sound is the list's own: trackers and Sap both put rows in it. A timer whose own sound is
     -- "Same as all timers" rings the list's.
     local timers = ui.TimerList("timers")
-    addRow(page, function(row)
+    addRow(section, function(row)
         return soundControl(row, "Timer sound", SOUNDS,
             function() return timers:Sound() end,
             function(value)
@@ -645,15 +687,13 @@ local function newGeneralPage(tab)
             end,
             itself)
     end)
-    page.reset:SetScript("OnClick", function()
+    section.reset:SetScript("OnClick", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
         resetGeneral()
         refreshAll()
     end)
-    local everything = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
-    everything:SetSize(160, 22)
-    everything:SetPoint("LEFT", page.reset, "RIGHT", 8, 0)
-    everything:SetText("Reset everything...")
+    local everything = button(section.body, "Reset everything...", 160)
+    everything:SetPoint("LEFT", section.reset, "RIGHT", 8, 0)
     everything:SetScript("OnClick", function() StaticPopup_Show(RESET_ALL) end)
     return page
 end
@@ -662,7 +702,7 @@ local function choose(id)
     current = id
     for _, tab in ipairs(tabs) do
         if tab.id == id and not tab.page then
-            tab.page = tab.host and newFeaturePage(tab) or newGeneralPage(tab)
+            if tab.features then newPage(tab) else newGeneralPage(tab) end
         end
         if tab.page then tab.page:SetShown(tab.id == id) end
         paintTab(tab)
@@ -674,7 +714,7 @@ end
 
 local function newTab(tab)
     local index = #tabs + 1
-    -- General stands apart from the features below it.
+    -- General stands apart from the places below it.
     local y = -(index - 1) * TAB_HEIGHT - (index > 1 and TAB_GAP or 0)
     local button = CreateFrame("Button", nil, list)
     button:SetSize(LIST_WIDTH, TAB_HEIGHT)
@@ -754,36 +794,37 @@ local function create()
     }
 
     -- Every saved change of a feature, from a control of any kind or from elsewhere: the tab shows whether the
-    -- features on it are on, and the rows and the picture follow.
+    -- features on it are on, and the rows and the stage follow.
     platform.WatchSettings(function(id)
         local tab = tabOf[id]
         if not (tab and window:IsShown()) then return end
         paintTab(tab)
-        if tab.id == current then
-            layout(tab.page)
-            picture(tab)
-        end
+        local shown = byId[current]
+        layout(shown.page)
+        picture(shown)
     end)
 end
 
--- Features registered later than the last opening get their places now: a tab stands in the list where the first
--- feature on it loads. The page shown rereads every saved value.
+-- Features registered later than the last opening get their places now; a tab of its own stands where its feature
+-- loads. The page shown rereads every saved value.
 local function open()
-    if not window then create() end
-    local features = platform.Features()
-    local hosts = {}
-    for _, feature in ipairs(features) do hosts[feature.id] = feature end
-    for _, feature in ipairs(features) do
+    if not window then
+        create()
+        for _, place in ipairs(PLACES) do
+            newTab({ id = place.id, title = place.title, icon = place.icon, features = {} })
+        end
+    end
+    for _, feature in ipairs(platform.Features()) do
         if not tabOf[feature.id] then
             local tab = byId[feature.tab]
             if not tab then
-                local host = hosts[feature.tab]
-                tab = { id = host.id, title = host.title, icon = host.icon, description = host.description, host = host,
-                    features = {} }
+                assert(feature.tab == feature.id, "feature " .. feature.id .. ": no place " .. feature.tab)
+                tab = { id = feature.id, title = feature.title, icon = feature.icon, features = {} }
                 newTab(tab)
             end
             tab.features[#tab.features + 1] = feature
             tabOf[feature.id] = tab
+            if tab.page then newSection(tab, feature) end
         end
     end
     list:SetHeight(#tabs * TAB_HEIGHT + TAB_GAP)

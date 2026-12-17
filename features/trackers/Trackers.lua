@@ -43,9 +43,9 @@ end
 
 local Trackers = platform.Feature("trackers", {
     title = "Timers",
+    tab = "under-you",
     icon = { spell = data.spells.sliceAndDice[1] },
-    description = "Track Sap, bleeds and buffs below your character and choose a sound for when each ends.\n"
-        .. "Sap timers account for diminishing returns. Death Mark has its own icon.",
+    description = "Buffs and bleeds count down under you, so you renew them before they drop.",
     defaults = defaults,
     options = options,
 })

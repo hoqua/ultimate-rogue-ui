@@ -36,9 +36,9 @@ end
 
 local Resources = platform.Feature("resources", {
     title = "Resources",
+    tab = "under-you",
     icon = { atlas = "uf-roguecp-icon-red" },
-    description = "Keep health, energy and combo points under your character. Move energy or points to your target"
-        .. " or hide any part. With energy hidden, points above or below it stay on screen.",
+    description = "Health, energy and points under you, so you never look away to the unit frames.",
     defaults = {
         enabled = true,
         -- The health, energy and combo points on the screen stand at the top of the column under the character, as

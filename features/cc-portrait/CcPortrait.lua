@@ -18,9 +18,9 @@ local BODY = 100
 
 local CcPortrait = platform.Feature("cc-portrait", {
     title = "CC on Target",
+    tab = "on-enemies",
     icon = { spell = ns.data.spells.kidneyShot[1] },
-    description = "See who is crowd controlled and for how long before you hit and break it. Follow your target"
-        .. " or watch every enemy with a visible nameplate.",
+    description = "Shows crowd control on enemies' bodies, so you do not break it with a hit.",
     defaults = {
         enabled = true,
         onlyMine = false,
