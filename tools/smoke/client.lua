@@ -4,7 +4,10 @@
 --   * protected frames (secure templates) refuse layout, attributes and visibility changes in combat;
 --   * auras are secret in combat, and out of combat with wow.restricted (an encounter, a key, a PvP match);
 --   * aura buttons and their regions deny access whenever auras are secret (DenyTaintedAccessWhenAurasAreSecret),
---     from their creation once PLAYER_LOGIN began, and from PLAYER_ENTERING_WORLD for buttons made before it;
+--     from their creation once PLAYER_LOGIN began, and from PLAYER_ENTERING_WORLD for buttons made before it; anchoring
+--     to one is refused then too;
+--   * aura buttons, and containers with an aura group, forbid untrusted layout scripts: a frame may anchor to them, or
+--     to anything inside them, only if it forbids them too (DisableUntrustedLayoutScriptsTemplate, or a parent that does);
 --   * AuraContainer and AuraButton calls validate their arguments the way Blizzard_CustomAuraContainer.lua does;
 --   * C_UnitAuras.AddAuraSound refuses calls in combat and checks the UnitAuraSoundInfo shape;
 --   * aura reads from Lua throw while auras are secret.
@@ -98,12 +101,29 @@ local KINDS = {
 -- Calls the client refuses on a protected frame in combat.
 local PROTECTED_IN_COMBAT = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, SetSize = true, SetWidth = true,
     SetHeight = true, Show = true, Hide = true, SetShown = true, SetParent = true, SetAttribute = true, EnableMouse = true,
-    SetMovable = true, RegisterForClicks = true, SetScale = true }
+    SetMovable = true, RegisterForClicks = true, SetScale = true, SetCollapsesLayout = true }
 
 local function restricted(obj)
     while obj do
         if obj.auraRestricted then return true end
         obj = obj.parent
+    end
+end
+-- UntrustedLayoutScriptExecution: on the frame, or on a parent it inherits it from.
+local function layoutForbidden(obj)
+    while obj do
+        if rawget(obj, "layoutForbidden") then return true end
+        obj = rawget(obj, "parent")
+    end
+    return false
+end
+-- What the client checks when self anchors to rel.
+local function anchorable(self, rel)
+    if not rel or type(rel) ~= "table" then return end
+    if restricted(rel) and aurasSecret() then error("access denied: anchoring to an aura frame while auras are secret", 3) end
+    if KINDS[self.objType].Frame and layoutForbidden(rel) and not layoutForbidden(self) then
+        error("a frame without UntrustedLayoutScriptExecution anchored to one with it; inherit "
+            .. "DisableUntrustedLayoutScriptsTemplate", 3)
     end
 end
 
@@ -156,10 +176,20 @@ function Object:SetPoint(point, rel, relPoint, x, y)
     if type(rel) == "number" then rel, relPoint, x, y = nil, nil, rel, relPoint end
     if type(rel) == "string" then rel = _G[rel] end
     if rel and rel.secretGeometry then error("anchoring to a frame with secret geometry", 2) end
+    anchorable(self, rel)
     self._points[#self._points + 1] = { point, rel, relPoint, x, y }
 end
 function Object:ClearAllPoints() self._points = {} end
-function Object:SetAllPoints(rel) self._points = { { "ALL", rel or self.parent } } end
+function Object:SetAllPoints(rel)
+    if type(rel) == "string" then rel = _G[rel] end
+    anchorable(self, rel)
+    self._points = { { "ALL", rel or self.parent } }
+end
+-- A hidden frame that collapses lends its own anchor to the frames anchored to it (SimpleScriptRegionAPI).
+function Object:SetCollapsesLayout(v)
+    assert(type(v) == "boolean", "SetCollapsesLayout: a boolean")
+    self.collapses = v
+end
 function Object:GetPoint(i)
     local p = self._points[i or 1]
     return p[1], p[2], p[3], p[4], p[5]
@@ -202,6 +232,10 @@ function Object:SetText(v) self.text = v end
 function Object:GetText() return self.text end
 -- A texture shows a file or a solid color, whichever was set last.
 function Object:SetTexture(t) self.texture, self.color = t, nil end
+function Object:SetAtlas(name, useAtlasSize)
+    assert(type(name) == "string" and name ~= "", "SetAtlas: an atlas name")
+    self.texture, self.color = "atlas:" .. name, nil
+end
 function Object:SetColorTexture(r, g, b, a) self.texture, self.color = nil, { r, g, b, a } end
 function Object:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
 function Object:SetValue(v) self.value = v end
@@ -226,6 +260,7 @@ CreateFrame = function(kind, name, parent, template)
     local frame = new(kind, parent, name)
     frame.template = template
     if template and template:find("SecureActionButtonTemplate", 1, true) then frame.protected = true end
+    if template and template:find("DisableUntrustedLayoutScriptsTemplate", 1, true) then frame.layoutForbidden = true end
     if kind == "AuraContainer" then
         assert(template == "CustomAuraContainerTemplate", "AuraContainer needs CustomAuraContainerTemplate")
         wow.setupContainer(frame)
@@ -259,8 +294,13 @@ end
 function Button:SetDurationText(fs, options)
     inbound(self, fs, "FontString")
     assert(options == nil or type(options) == "table", "options must be a table")
+    if options and options.textFormatter ~= nil then
+        assert(wow.formatters[options.textFormatter], "textFormatter must be a NumericRuleFormatter")
+    end
     self.parts.text = fs
+    self.textOptions = options
 end
+function Button:SetSpellName(fs) inbound(self, fs, "FontString"); self.parts.name = fs end
 function Button:SetApplicationCount(fs, options)
     inbound(self, fs, "FontString")
     self.parts.count = fs
@@ -298,6 +338,7 @@ end
 local function makeButton(container, options)
     local b = new("Button", container)
     b.template = "CustomAuraButtonTemplate"
+    b.layoutForbidden = true
     b.parts = {}
     for k, v in pairs(Button) do rawset(b, k, v) end
     -- The callback runs before the restriction (Blizzard_AuraContainerFrameProviders.lua:76-86).
@@ -308,7 +349,7 @@ local function makeButton(container, options)
 end
 
 local Container = {}
-function Container:SetUnit(unit) assert(type(unit) == "string"); self.unit = unit end
+function Container:SetUnit(unit) assert(type(unit) == "string"); self.unit = unit; wow.display(self) end
 function Container:AddAuraSlot(key, filter, options)
     assert(type(key) == "string" and key ~= "", "slotKey must be a non-empty string")
     validFilter(filter)
@@ -316,7 +357,8 @@ function Container:AddAuraSlot(key, filter, options)
     options = options or {}
     validCandidate(options.candidateFilters)
     local b = makeButton(self, options)
-    self.slots[key] = { filter = filter, candidate = options.candidateFilters, button = b }
+    self.slots[key] = { filter = filter, candidate = options.candidateFilters, button = b, enabled = true }
+    wow.display(self)
     return b
 end
 function Container:AddAuraGroup(key, filter, options)
@@ -330,10 +372,27 @@ function Container:AddAuraGroup(key, filter, options)
     assert(options.layout == nil or type(options.layout) == "table", "layout must be a table or nil")
     local group = { filter = filter, candidate = options.candidateFilters, buttons = {} }
     for _ = 1, 10 do group.buttons[#group.buttons + 1] = makeButton(self, options) end
+    group.enabled = true
     self.groups[key] = group
+    self.layoutForbidden = true
+    wow.display(self)
 end
 function Container:SetAuraSlotCandidateFilters(key, c)
     assert(self.slots[key], "aura slot not found"); validCandidate(c); self.slots[key].candidate = c
+    wow.display(self)
+end
+function Container:SetAuraSlotEnabled(key, enabled)
+    assert(type(enabled) == "boolean", "enabled must be a boolean.")
+    assert(self.slots[key], "aura slot not found")
+    self.slots[key].enabled = enabled
+    wow.display(self)
+end
+function Container:IsAuraSlotEnabled(key) return assert(self.slots[key], "aura slot not found").enabled end
+function Container:SetAuraGroupEnabled(key, enabled)
+    assert(type(enabled) == "boolean", "enabled must be a boolean.")
+    assert(self.groups[key], "aura group not found")
+    self.groups[key].enabled = enabled
+    wow.display(self)
 end
 function Container:SetAuraGroupCandidateFilters(key, c)
     assert(self.groups[key], "aura group not found"); validCandidate(c); self.groups[key].candidate = c
@@ -359,6 +418,58 @@ function wow.setupContainer(c)
     c.auraRestricted = false
     for k, v in pairs(Container) do rawset(c, k, v) end
 end
+
+-- What the client shows. Off until a scenario calls wow.showAura: until then every aura button stays as it was made.
+-- Once on, wow.shown[unit][spellID] is "HELPFUL" or "HARMFUL" for each aura on the unit, and a slot's button, or a
+-- group's first, shows while its unit has an aura its filter and spell IDs admit and it is enabled.
+wow.shown = nil
+local function admits(filter, candidate, unit)
+    for spellID, side in pairs(wow.shown[unit] or {}) do
+        local ids = candidate and candidate.includeSpellIDs
+        if filter:find(side, 1, true) and (not ids or ids[spellID]) then return true end
+    end
+    return false
+end
+function wow.display(container)
+    if not wow.shown then return end
+    for _, slot in pairs(container.slots) do
+        slot.button.shown = slot.enabled and container.unit ~= nil and admits(slot.filter, slot.candidate, container.unit)
+    end
+    for _, group in pairs(container.groups) do
+        local on = group.enabled and container.unit ~= nil and admits(group.filter, group.candidate, container.unit)
+        for i, b in ipairs(group.buttons) do b.shown = on and i == 1 end
+    end
+end
+local function displayAll()
+    for _, f in ipairs(wow.everything) do
+        if f.objType == "AuraContainer" then wow.display(f) end
+    end
+end
+-- Puts an aura on unit, or takes it off with side nil, and shows what the client would.
+function wow.showAura(unit, spellID, side)
+    assert(side == nil or side == "HELPFUL" or side == "HARMFUL", "side is HELPFUL, HARMFUL or nil")
+    wow.shown = wow.shown or {}
+    wow.shown[unit] = wow.shown[unit] or {}
+    wow.shown[unit][spellID] = side
+    displayAll()
+end
+
+-- C_StringUtil.CreateNumericRuleFormatter, checked the way Plater and DBM call it on this client.
+wow.formatters = setmetatable({}, { __mode = "k" })
+C_StringUtil = {
+    CreateNumericRuleFormatter = function()
+        local formatter = { breakpoints = {} }
+        function formatter:AddBreakpoint(rule)
+            assert(type(rule) == "table" and type(rule.threshold) == "number" and type(rule.format) == "string",
+                "AddBreakpoint({ threshold, format, step?, components? })")
+            assert(rule.step == nil or type(rule.step) == "number", "step must be a number")
+            assert(rule.components == nil or type(rule.components) == "table", "components must be a table")
+            self.breakpoints[#self.breakpoints + 1] = rule
+        end
+        wow.formatters[formatter] = true
+        return formatter
+    end,
+}
 
 -- C_ namespaces --------------------------------------------------------------------------------------------
 local nextSound = 0
@@ -647,6 +758,12 @@ C_Item = {
             charges = 0, enchantID = 323, enchantIconID = 1 } }
     end,
 }
+-- The character window's slots: inventory slot and the empty-slot picture.
+GetInventorySlotInfo = function(name)
+    local slots = { MAINHANDSLOT = { 16, 136518 }, SECONDARYHANDSLOT = { 17, 136524 } }
+    local slot = assert(slots[name], "GetInventorySlotInfo: no slot " .. tostring(name))
+    return slot[1], slot[2], false
+end
 C_PaperDollInfo = {
     GetTemporaryEnchantmentInfo = function(slot)
         assert(slot == 16 or slot == 17 or slot == 18, "GetTemporaryEnchantmentInfo: slot")

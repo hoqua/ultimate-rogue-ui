@@ -16,15 +16,6 @@ local function iconFor(spellID, unit)
         if ids and ids[spellID] and (not unit or c.unit == unit) then return c.parent end
     end
 end
-local TRACKED = { 5171, 13750, 13877, 1943, 703, 8647, 1316709 }
-local function trackerIcons()
-    local list = {}
-    for _, c in ipairs(containers()) do
-        local ids = c.slots.RogueUI and c.slots.RogueUI.candidate.includeSpellIDs or {}
-        for _, id in ipairs(TRACKED) do if ids[id] then list[#list + 1] = c; break end end
-    end
-    return list
-end
 local function lastCall(frame, name)
     for i = #frame.calls, 1, -1 do
         if frame.calls[i][1] == name then return frame.calls[i] end
@@ -38,38 +29,53 @@ local function auraSounds(unit)
     end
     return list
 end
+-- The shared timer list and its rows by key.
+local function timers(ns) return ns.ui.TimerList("timers") end
+local function rowOf(ns, key) return timers(ns).byKey[key] end
+local function enabledRows(ns)
+    local keys = {}
+    for _, row in ipairs(timers(ns).rows) do if row.enabled then keys[#keys + 1] = row.key end end
+    return table.concat(keys, ",")
+end
+-- Death Mark's frame on the screen, its AuraIcon and the icon's slot.
+local function deathMark()
+    local frame = h.screenFrame("Death Mark")
+    local icon = iconFor(1316709, "target")
+    return frame, icon
+end
 
 -- Trackers ---------------------------------------------------------------------------------------------------
-local ROW_ORDER = { 5171, 13750, 13877, 1943, 703, 8647 }
+local AURA_ROWS = "sliceAndDice,rupture,garrote,exposeArmor,adrenalineRush,bladeFlurry"
+-- The rank each row must admit, among the others, on its unit and filter.
+local ROWS = {
+    sliceAndDice = { "player", "HELPFUL|PLAYER", 6774 },
+    rupture = { "target", "HARMFUL|PLAYER", 11275 },
+    garrote = { "target", "HARMFUL|PLAYER", 11290 },
+    exposeArmor = { "target", "HARMFUL|PLAYER", 11198 },
+    adrenalineRush = { "player", "HELPFUL|PLAYER", 13750 },
+    bladeFlurry = { "player", "HELPFUL|PLAYER", 13877 },
+}
 
 scenario("trackers_build", function()
     local ns = boot(nil)
     local d = ns.data
-    check(#trackerIcons() == 7, "one AuraIcon per entry, got " .. #trackerIcons())
-    local snd, rup, dm = iconFor(5171, "player"), iconFor(1943, "target"), iconFor(1316709, "target")
-    check(snd and iconFor(13750, "player") and iconFor(13877, "player") and rup and iconFor(703, "target")
-        and iconFor(8647, "target") and dm, "each entry on its unit")
-    check(snd.container.slots.RogueUI.candidate.includeSpellIDs[6774], "every rank tracked")
-    check(snd.container.slots.RogueUI.filter == "HELPFUL|PLAYER" and rup.container.slots.RogueUI.filter == "HARMFUL|PLAYER",
-        "filters")
-    check(dm.width == 56 and snd.width == 32, "Death Mark big, the rest normal")
-    local row, top = snd.parent, dm.parent
-    check(row ~= top, "Death Mark has its own frame")
-    for i, id in ipairs(ROW_ORDER) do
-        local icon = iconFor(id)
-        local p = icon._points[1]
-        check(icon.parent == row and p[1] == "TOPLEFT" and p[4] == (i - 1) * 36, "entry " .. i .. " in table order")
+    local list = timers(ns)
+    local keys = {}
+    for _, row in ipairs(list.rows) do keys[#keys + 1] = row.key end
+    check(table.concat(keys, ",") == AURA_ROWS .. ",sap1,sap2", "Slice and Dice, the debuffs, the cooldowns, then Sap: "
+        .. table.concat(keys, ","))
+    for key, want in pairs(ROWS) do
+        local row = list.byKey[key]
+        local slot = row.container.slots[key]
+        check(row.rowKind == "aura" and row.container.unit == want[1] and slot.filter == want[2], key .. " on its unit")
+        check(slot.candidate.includeSpellIDs[want[3]] and row.kind == key, key .. ": every rank, its own color")
+        check(row.enabled and slot.enabled and row.frame.parent == row.container, key .. " enabled, in its slot")
     end
-    local holder, topHolder = row.parent, top.parent
-    check(holder.parent == UIParent and holder._points[1][1] == "CENTER" and holder._points[1][5] == -120, "row on the screen")
-    check(holder.width == 6 * 36 - 4 and holder.height == 32 and holder.shown, "holder sized for six icons")
-    check(topHolder._points[1][1] == "TOP" and topHolder._points[1][3] == "TOP" and topHolder._points[1][4] == 0,
-        "Death Mark at the top centre")
-    local titles = {}
-    for _, f in ipairs({ holder, topHolder }) do
-        for _, child in ipairs(f.children) do if child.title then titles[#titles + 1] = child.title.text end end
-    end
-    check(titles[1] == "Таймеры" and titles[2] == "Death Mark", "unlock overlays titled")
+    check(#list.containers.player.buttons == 3 and #list.containers.target.buttons == 3,
+        "one container per unit, one button per row")
+    local frame, icon = deathMark()
+    check(frame and icon and icon.parent == frame.content and icon.size == "big", "Death Mark: one big icon in a frame of its own")
+    check(icon.container.slots.RogueUI.filter == "HARMFUL|PLAYER" and not list.byKey.deathMark, "on the target, not in the list")
     for _, s in ipairs(auraSounds("player")) do check(s.sound.soundFileID == 567458, "buffs ring alarm3") end
     check(#auraSounds("player") == #d.spells.sliceAndDice + #d.spells.adrenalineRush + #d.spells.bladeFlurry,
         "one sound per player buff rank, got " .. #auraSounds("player"))
@@ -81,78 +87,91 @@ end)
 scenario("trackers_settings", function()
     local ns = boot(nil)
     local p = ns.platform
-    local row = iconFor(5171).parent
-    local holder, top = row.parent, iconFor(1316709).parent
+    local list = timers(ns)
+    local root = list.root
+    check(root.height == 8 * 24 and root.shown, "the list as tall as its eight rows")
     p.SetOption("trackers", "rupture", false)
-    check(not iconFor(1943).shown, "rupture hidden")
-    check(iconFor(703)._points[1][4] == 3 * 36 and iconFor(8647)._points[1][4] == 4 * 36, "the rest close the gap")
-    check(holder.width == 5 * 36 - 4, "row shrinks")
+    check(not rowOf(ns, "rupture").enabled and not list.containers.target.slots.rupture.enabled, "Rupture's slot off")
+    check(root.height == 7 * 24, "the list one row shorter")
     p.SetOption("trackers", "sliceAndDice", false)
-    check(#auraSounds("player") == 2, "SnD sound gone with its icon, got " .. #auraSounds("player"))
+    check(#auraSounds("player") == 2, "SnD sound gone with its row, got " .. #auraSounds("player"))
     p.SetOption("trackers", "sound", "bell")
     for _, s in ipairs(auraSounds("player")) do check(s.sound.soundFileID == 566558, "new preset") end
     check(#auraSounds("player") == 2, "sounds replaced, not added")
     p.SetOption("trackers", "sound", false)
     check(#auraSounds("player") == 0, "no sound")
-    p.SetOption("trackers", "size", 48)
-    check(lastCall(row, "SetScale")[2] == 1.5, "row content scaled to 48 px")
-    check(holder.width == (4 * 36 - 4) * 1.5 and holder.height == 48, "holder covers the scaled row")
-    check(holder._points[1][5] == -120, "scaling keeps the saved point")
+    local frame = deathMark()
     p.SetOption("trackers", "deathMarkSize", 84)
-    check(lastCall(top, "SetScale")[2] == 1.5 and top.parent.width == 84, "Death Mark scaled")
+    check(lastCall(frame.content, "SetScale")[2] == 1.5 and frame.width == 84 and frame.height == 84, "Death Mark scaled")
+    check(frame._points[1][5] == -70, "scaling keeps the saved point")
     p.SetOption("trackers", "deathMark", false)
-    check(not top.parent.shown, "Death Mark frame hidden with its only entry")
+    check(not frame.shown and root.height == 6 * 24, "Death Mark hidden, the list untouched")
     p.SetOption("trackers", "rupture", true)
-    check(iconFor(1943).shown and iconFor(1943)._points[1][4] == 36 * 2, "rupture back at its place")
-    check(#trackerIcons() == 7, "no icon built twice")
+    p.SetOption("trackers", "sliceAndDice", true)
+    check(enabledRows(ns) == AURA_ROWS .. ",sap1,sap2", "back in their places: " .. enabledRows(ns))
+    check(#list.rows == 8 and #containers() == 7, "nothing built twice")
     noErrors("changing settings")
 end)
 
 scenario("trackers_lifecycle_and_combat", function()
     local ns = boot({ version = 1, theme = "tech", locked = true, features = { trackers = { rupture = false } } })
     local p = ns.platform
-    check(#trackerIcons() == 6 and not iconFor(1943), "a hidden entry builds no icon")
-    local holder = iconFor(5171).parent.parent
+    local list = timers(ns)
+    check(enabledRows(ns) == "sliceAndDice,garrote,exposeArmor,adrenalineRush,bladeFlurry,sap1,sap2",
+        "a hidden entry keeps its row out: " .. enabledRows(ns))
+    check(not list.containers.target.slots.rupture.enabled, "its slot built disabled")
+    local frame = deathMark()
     p.SetEnabled("trackers", false)
-    check(not holder.shown and #auraSounds() == 0, "disabled: hidden and silent")
+    check(enabledRows(ns) == "sap1,sap2" and list.root.shown and not frame.shown and #auraSounds() == 0,
+        "disabled: rows out, Death Mark hidden, silent; Sap keeps the list")
+    p.SetEnabled("sap", false)
+    check(not list.root.shown, "nothing left: the list hides")
+    p.SetEnabled("sap", true)
     p.SetEnabled("trackers", false)
     p.SetEnabled("trackers", true)
-    check(holder.shown and #auraSounds("player") == 4 and #trackerIcons() == 6, "re-enabled: same icons, sounds back")
+    check(enabledRows(ns) == "sliceAndDice,garrote,exposeArmor,adrenalineRush,bladeFlurry,sap1,sap2" and frame.shown
+        and #auraSounds("player") == 4, "re-enabled: same rows, sounds back")
     wow.combat = true
     p.SetOption("trackers", "rupture", true)
-    p.SetOption("trackers", "size", 40)
+    p.SetOption("trackers", "deathMarkSize", 40)
     ns.ui.Theme.Set("minimal")
-    check(#trackerIcons() == 6, "no AuraIcon built in combat")
     p.SetEnabled("trackers", false)
-    check(holder.shown, "still shown in combat")
+    check(frame.shown and list.containers.target.slots.garrote.enabled, "nothing changes in combat")
     noErrors("in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     noErrors("after combat")
-    check(#trackerIcons() == 7 and iconFor(1943)._points[1][4] == 3 * 36, "rupture built after combat")
-    check(not holder.shown and #auraSounds() == 0, "the last wish wins: disabled")
+    check(not frame.shown and #auraSounds() == 0 and enabledRows(ns) == "sap1,sap2", "the last wish wins: disabled")
+    for key in pairs(ROWS) do check(not list.containers[ROWS[key][1]].slots[key].enabled, key .. " slot off") end
     p.SetEnabled("trackers", true)
-    check(holder.shown and lastCall(iconFor(5171).parent, "SetScale")[2] == 40 / 32, "size set in combat applied")
+    check(enabledRows(ns) == AURA_ROWS .. ",sap1,sap2" and list.containers.target.slots.rupture.enabled,
+        "the rupture wished in combat is on")
+    check(lastCall(frame.content, "SetScale")[2] == 40 / 56, "size set in combat applied")
+    check(ns.ui.Theme.Applied(rowOf(ns, "rupture").frame) == "minimal", "rows in the theme set in combat")
 end)
 
-scenario("trackers_option_in_key", function()
-    local ns = boot({ version = 1, theme = "tech", locked = true, features = { trackers = { deathMark = false } } })
-    check(not iconFor(1316709), "no Death Mark icon while off")
+-- Enabled inside a key: the rows wait for the key to end to be built, Death Mark too; Sap's rows show at once.
+scenario("trackers_enabled_in_key", function()
+    local ns = boot({ version = 1, theme = "tech", locked = true, features = { trackers = { enabled = false } } })
+    local list = timers(ns)
+    check(list.byKey.sap1 and not list.byKey.rupture and not iconFor(1316709), "trackers off: only Sap's rows")
     wow.restrict("ChallengeMode", true)
-    ns.platform.SetOption("trackers", "deathMark", true)
-    noErrors("turning Death Mark on inside a key")
-    local dm = iconFor(1316709)
-    check(dm == nil, "its slot waits for the key to end")
-    local waiting = 0
-    for _, c in ipairs(containers()) do if #c.parent.buttons == 0 then waiting = waiting + 1; dm = c.parent end end
-    check(waiting == 1 and dm.size == "big" and dm.shown, "the widget is placed and shown, without buttons")
+    ns.platform.SetEnabled("trackers", true)
+    noErrors("enabling trackers inside a key")
+    check(list.byKey.rupture and next(list.containers.target.slots) == nil and next(list.containers.player.slots) == nil,
+        "the rows are in the list, their slots wait")
+    check(list.byKey.sap1.foot._points[1][2] == list.root, "Sap's rows still hang from the top of the list")
+    local _, icon = deathMark()
+    check(icon == nil, "Death Mark's slot waits")
     wow.restrict("ChallengeMode", false)
     wow.advance(0.05)
     noErrors("after the key")
-    check(iconFor(1316709) == dm and #dm.buttons == 1, "key over: the slot is built")
-    local crop = lastCall(dm.buttons[1].icon, "SetTexCoord")
-    check(crop and crop[2] == 0.1, "in the tech look")
-    check(#trackerIcons() == 7, "no icon built twice")
+    check(#list.containers.target.buttons == 3 and #list.containers.player.buttons == 3, "key over: the slots are built")
+    check(list.byKey.sap1.foot._points[1][2] == list.byKey.bladeFlurry.frame, "Sap hangs below Blade Flurry now")
+    _, icon = deathMark()
+    check(icon and #icon.buttons == 1, "and Death Mark's")
+    local crop = lastCall(list.byKey.rupture.frame.icon, "SetTexCoord")
+    check(crop and crop[2] == 0.1 and lastCall(icon.buttons[1].icon, "SetTexCoord")[2] == 0.1, "in the tech look")
 end)
 
 -- Fall-off sounds on the target ----------------------------------------------------------------------------------
@@ -250,7 +269,7 @@ scenario("trackers_sound_toggles_no_duplicates", function()
     check(adds.player == 8 and adds.target == 12, "the buff preset re-registers the buffs only")
     p.SetOption("trackers", "targetSound", "flagTaken")
     check(adds.player == 8 and adds.target == 24, "the target preset re-registers the bleeds only")
-    p.SetOption("trackers", "size", 40)
+    p.SetOption("trackers", "deathMarkSize", 40)
     p.SetOption("trackers", "exposeArmor", false)
     check(adds.player == 8 and adds.target == 24, "other options register nothing")
     p.SetOption("trackers", "garrote", false)
@@ -290,22 +309,22 @@ scenario("trackers_sound_retries", function()
     local adds = countAdds()
     local ns = boot(nil)
     local p = ns.platform
-    local holder = h.screenFrame("Таймеры")
+    local mark = h.screenFrame("Death Mark")
     -- OnDisable fails after the sounds went: the registry retries it, and nothing rings meanwhile.
-    holder.Hide = function() error("stub: hide refused") end
+    mark.Hide = function() error("stub: hide refused") end
     p.SetEnabled("trackers", false)
     check(#wow.errors == 1 and #auraSounds() == 0, "OnDisable failed, the sounds are gone already")
     wow.fire("PLAYER_REGEN_ENABLED")
     check(#auraSounds() == 0 and adds.target == 12, "the retried OnDisable registers nothing")
-    holder.Hide = nil
+    mark.Hide = nil
     wow.fire("PLAYER_REGEN_ENABLED")
     -- OnEnable fails in layout, twice: no sound stays behind, and the start that succeeds registers each sound once.
-    holder.SetSize = function() error("stub: size refused") end
+    mark.SetSize = function() error("stub: size refused") end
     wow.errors = {}
     p.SetEnabled("trackers", true)
     wow.fire("PLAYER_REGEN_ENABLED")
     check(#wow.errors == 2 and #auraSounds() == 0, "two failed starts leave no sound: " .. table.concat(wow.errors, "; "))
-    holder.SetSize = nil
+    mark.SetSize = nil
     wow.errors = {}
     wow.fire("PLAYER_REGEN_ENABLED")
     noErrors("after the retry")
@@ -314,59 +333,53 @@ scenario("trackers_sound_retries", function()
 end)
 
 -- Sap ----------------------------------------------------------------------------------------------------------
-local function sapRows()
-    local list = {}
-    for _, f in ipairs(wow.all()) do
-        if rawget(f, "bar") and rawget(f, "label") then list[#list + 1] = f end
-    end
-    return list
-end
-local function textOf(row) return row.label.text.text end
+-- Sap's two rows of the timer list.
+local function sapRows(ns) return { rowOf(ns, "sap1"), rowOf(ns, "sap2") } end
+local function textOf(row) return tostring(row.name.text) .. " " .. tostring(row.time.text) end
 local function cast(id) wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-" .. tostring(id), id) end
 
 scenario("sap_slots", function()
-    boot(nil)
-    local rows = sapRows()
-    check(#rows == 2, "two rows, got " .. #rows)
-    local root = rows[1].parent
-    check(root.parent == UIParent and root._points[1][4] == -220 and root.shown, "root on the screen")
+    local ns = boot(nil)
+    local rows = sapRows(ns)
+    check(rows[1] and rows[2] and rows[1].rowKind == "Lua" and rows[1].kind == "sap", "two Lua rows in the list")
+    check(rows[1].order == 41 and rows[2].order == 42 and rows[1].icon.texture == 100000 + 6770, "after the trackers, Sap's icon")
     check(not rows[1].shown and not rows[2].shown, "empty at start")
     wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [11297] = true, [2070] = true, [6770] = true } }
     cast(11297)
-    check(rows[1].shown and textOf(rows[1]) == "Sap: Стражник 45 с", "slot 1: " .. tostring(textOf(rows[1])))
-    local bar = rows[1].bar.status
-    check(bar.min == 0 and bar.max == 45 and bar.value == 45 and rows[1].label.tone == "normal", "bar full, normal tone")
+    check(rows[1].shown and textOf(rows[1]) == "Стражник 45", "slot 1: " .. textOf(rows[1]))
+    local bar = rows[1].bar
+    check(bar.min == 0 and bar.max == 45 and bar.value == 45, "bar full")
     wow.advance(10)
-    check(textOf(rows[1]) == "Sap: Стражник 35 с" and math.abs(bar.value - 35) < 0.11, "counts down: " .. textOf(rows[1]))
+    check(textOf(rows[1]) == "Стражник 35" and math.abs(bar.value - 35) < 0.06, "counts down: " .. textOf(rows[1]))
     wow.units.target = { guid = "Creature-2", name = "Маг", auras = { [2070] = true, [6770] = true } }
     cast(2070)
-    check(rows[2].shown and textOf(rows[2]) == "Sap: Маг 35 с", "slot 2 for a second GUID")
+    check(rows[2].shown and textOf(rows[2]) == "Маг 35", "slot 2 for a second GUID")
     wow.advance(5)
     wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [11297] = true } }
     cast(11297)
-    check(textOf(rows[1]) == "Sap: Стражник 45 с" and textOf(rows[2]) == "Sap: Маг 30 с", "re-Sap refreshes its own slot")
+    check(textOf(rows[1]) == "Стражник 45" and textOf(rows[2]) == "Маг 30", "re-Sap refreshes its own slot")
     wow.units.target = { guid = "Creature-3", name = "Жрец", auras = { [6770] = true } }
     cast(6770)
-    check(textOf(rows[1]) == "Sap: Стражник 45 с" and textOf(rows[2]) == "Sap: Жрец 25 с",
+    check(textOf(rows[1]) == "Стражник 45" and textOf(rows[2]) == "Жрец 25",
         "a third Sap takes the oldest slot: " .. textOf(rows[1]) .. " / " .. textOf(rows[2]))
     wow.advance(1)
     cast(6770)
-    check(textOf(rows[1]) == "Sap: Стражник 44 с" and textOf(rows[2]) == "Sap: Жрец 25 с",
+    check(textOf(rows[1]) == "Стражник 44" and textOf(rows[2]) == "Жрец 25",
         "re-Sap on the newer slot refreshes it, not the oldest: " .. textOf(rows[1]) .. " / " .. textOf(rows[2]))
     cast(1752)
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "target", "Cast-x", 11297)
-    check(textOf(rows[2]) == "Sap: Жрец 25 с", "other spells and other units ignored")
+    check(textOf(rows[2]) == "Жрец 25", "other spells and other units ignored")
     check(#wow.sounds == 0, "no sound for refresh or replace")
     noErrors("with two Saps")
 end)
 
 scenario("sap_expiry", function()
-    boot(nil)
-    local rows = sapRows()
+    local ns = boot(nil)
+    local rows = sapRows(ns)
     wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
     cast(6770)
     wow.advance(20.5)
-    check(textOf(rows[1]) == "Sap: Стражник 5 с" and rows[1].label.tone == "warn", "under 5 s: warn, " .. textOf(rows[1]))
+    check(textOf(rows[1]) == "Стражник 4.5", "tenths under 5 s: " .. textOf(rows[1]))
     check(#wow.sounds == 0, "silent while it lasts")
     wow.advance(5)
     check(not rows[1].shown, "slot gone at 25 s")
@@ -376,8 +389,8 @@ scenario("sap_expiry", function()
 end)
 
 scenario("sap_breaks_early", function()
-    boot(nil)
-    local rows = sapRows()
+    local ns = boot(nil)
+    local rows = sapRows(ns)
     wow.units.target = { guid = "Creature-1", name = "Стражник" }
     cast(11297)
     wow.advance(0.5)
@@ -402,7 +415,7 @@ scenario("sap_breaks_early", function()
     cast(11297)
     wow.advance(3)
     check(rows[1].shown and wow.auraReads == reads, "in combat: no aura read, slot kept")
-    check(textOf(rows[1]) == "Sap: Маг 42 с", "the timer runs in combat: " .. textOf(rows[1]))
+    check(textOf(rows[1]) == "Маг 42", "the timer runs in combat: " .. textOf(rows[1]))
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     wow.advance(0.1)
@@ -413,13 +426,13 @@ scenario("sap_breaks_early", function()
     wow.units.target = nil
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate3")
     wow.advance(10)
-    check(rows[1].shown and textOf(rows[1]) == "Sap: Жрец 15 с", "out of sight: the timer decides")
+    check(rows[1].shown and textOf(rows[1]) == "Жрец 15", "out of sight: the timer decides")
     noErrors("checking auras")
 end)
 
 scenario("sap_secret", function()
-    boot(nil)
-    local rows = sapRows()
+    local ns = boot(nil)
+    local rows = sapRows(ns)
     wow.units.target = { guid = wow.secret("guid"), name = "Х" }
     cast(11297)
     check(not rows[1].shown, "secret GUID: no slot")
@@ -429,7 +442,7 @@ scenario("sap_secret", function()
     check(#wow.printed == printed and not rows[1].shown, "secret spell ID: silent")
     wow.units.target = { guid = "Creature-1", name = wow.secret("name"), auras = { [11297] = true } }
     cast(11297)
-    check(textOf(rows[1]) == "Sap: цель 45 с", "secret name: generic label")
+    check(textOf(rows[1]) == "цель 45", "secret name: generic name")
     wow.units.nameplate1 = { guid = wow.secret("plate guid") }
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
@@ -444,66 +457,58 @@ end)
 scenario("sap_settings_lifecycle", function()
     local ns = boot(nil)
     local p = ns.platform
-    local rows = sapRows()
-    local root = rows[1].parent
-    local icon = iconFor(11297, "target")
-    check(icon and icon.parent == root and icon.shown and icon.container.slots.RogueUI.filter == "HARMFUL|PLAYER",
-        "native Sap icon on the target")
-    check(icon.container.slots.RogueUI.candidate.includeSpellIDs[6770], "every Sap rank")
-    local built = #containers()
-    p.SetOption("sap", "targetIcon", false)
-    check(not icon.shown, "icon hidden")
-    p.SetOption("sap", "targetIcon", true)
-    check(icon.shown and #containers() == built, "shown again, not rebuilt")
+    local rows = sapRows(ns)
     p.SetOption("sap", "sound", "bell")
     wow.units.target = { guid = "Creature-1", name = "А", auras = { [6770] = true } }
     cast(6770)
     p.SetEnabled("sap", false)
-    check(not root.shown and not rows[1].shown and wow.liveTimers("sap") == 0, "disabled: hidden, ticker stopped")
+    check(not rows[1].enabled and not rows[1].shown and wow.liveTimers("sap") == 0, "disabled: out of the list, ticker stopped")
+    check(timers(ns).root.height == 6 * 24, "the list keeps the trackers' rows")
     cast(6770)
     check(not rows[1].shown and wow.liveTimers("sap") == 0, "no slot while disabled")
     p.SetEnabled("sap", true)
-    check(root.shown and not rows[1].shown, "re-enabled: empty")
+    check(rows[1].enabled and not rows[1].shown, "re-enabled: empty")
     cast(6770)
+    check(rows[1].shown, "shown on the next cast")
     wow.advance(26)
     check(wow.sounds[#wow.sounds].file == 566558, "the chosen sound on expiry")
-    check(#sapRows() == 2, "rows built once")
+    check(rowOf(ns, "sap1") == rows[1] and #timers(ns).rows == 8, "rows built once")
     noErrors("in the lifecycle")
 end)
 
-scenario("sap_icon_in_combat", function()
-    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { sap = { targetIcon = false } } })
-    check(not iconFor(11297, "target"), "no icon while off")
-    wow.combat = true
-    ns.platform.SetOption("sap", "targetIcon", true)
-    check(not iconFor(11297, "target"), "not built in combat")
-    wow.combat = false
-    wow.fire("PLAYER_REGEN_ENABLED")
-    check(iconFor(11297, "target") and iconFor(11297, "target").shown, "built after combat")
-    noErrors("building the icon after combat")
+-- Settings saved before the timer list: Sap's own frame and its target icon are gone.
+scenario("sap_old_settings_ignored", function()
+    local ns = boot({ version = 1, theme = "blizzard", locked = false, features = { sap = {
+        targetIcon = true, layout = { point = { "CENTER", "UIParent", "CENTER", -220, 40 } } } } })
+    check(not iconFor(11297, "target") and not h.screenFrame("Sap"), "no target icon, no frame of its own")
+    check(rowOf(ns, "sap1").enabled and h.screenFrame("Таймеры") == timers(ns).root, "its rows in the timer list")
+    for _, option in ipairs(ns.platform.Features()) do
+        if option.id == "sap" then
+            check(#option.options == 1 and option.options[1].key == "sound", "one option left: the sound")
+        end
+    end
+    noErrors("with old settings")
 end)
 
 scenario("sap_enabled_in_pvp_match", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { sap = { enabled = false } } })
-    check(#sapRows() == 0 and not iconFor(11297, "target"), "nothing built while off")
+    check(not rowOf(ns, "sap1"), "nothing built while off")
     wow.restrict("PvPMatch", true)
     ns.platform.SetEnabled("sap", true)
     noErrors("enabling Sap in a PvP match")
-    local rows = sapRows()
-    check(#rows == 2 and rows[1].parent.shown, "rows built at once")
+    local rows = sapRows(ns)
+    check(rows[1] and rows[2] and rows[1].enabled, "rows built at once")
+    local foot = rows[1].foot._points[1]
+    check(foot[2] == timers(ns).root and foot[3] == "BOTTOMLEFT", "Blade Flurry's button is locked: below the list for now")
     wow.units.target = { guid = "Player-1-00000001", name = "Враг", player = true }
     cast(6770)
-    check(rows[1].shown and textOf(rows[1]) == "Sap: Враг 25 с", "the timer runs in the match")
-    local icon
-    for _, c in ipairs(containers()) do if c.parent.unit == "target" and #c.parent.buttons == 0 then icon = c.parent end end
-    check(icon and icon.shown, "the target icon waits for its slot")
+    check(rows[1].shown and textOf(rows[1]) == "Враг 25", "the timer runs in the match")
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
     noErrors("after the match")
-    check(iconFor(11297, "target") == icon and #icon.buttons == 1, "match over: the target icon is built")
-    local n = 0
-    for _, c in ipairs(containers()) do if c.parent.spellIDs == ns.data.spells.sap then n = n + 1 end end
-    check(n == 1, "one Sap container")
+    foot = rows[1].foot._points[1]
+    check(foot[2] == rowOf(ns, "bladeFlurry").frame and foot[3] == "BOTTOMLEFT", "match over: under Blade Flurry")
+    check(rows[2].foot._points[1][2] == rows[1], "the second row under the first")
 end)
 
 -- DR -----------------------------------------------------------------------------------------------------------

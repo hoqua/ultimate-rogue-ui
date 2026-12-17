@@ -1,27 +1,25 @@
 -- Sap on up to two targets: the client hides aura timers in combat, so each Sap gets a slot keyed by the target's GUID
--- and a timer from your own cast. Out of combat the aura is readable again, and a slot whose Sap broke early leaves.
+-- and a timer from your own cast, shown as a row of the shared timer list after the trackers' bars. Out of combat the
+-- aura is readable again, and a slot whose Sap broke early leaves.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
 
 local MAX_SLOTS = 2
-local WARN_BELOW = 5
 -- The aura lands a moment after the cast succeeds, so a younger slot is not checked against it yet.
 local SETTLE = 1
 local TICK = 0.1
-local WIDTH, ROW_HEIGHT, BAR_HEIGHT = 160, 26, 6
+-- After the trackers' bars in the timer list.
+local ORDER = 40
 
 local Sap = platform.Feature("sap", {
     title = "Sap",
     defaults = {
         enabled = true,
         sound = "alarm3",
-        targetIcon = true,
-        layout = { point = { "CENTER", "UIParent", "CENTER", -220, 40 } },
     },
     options = {
         { key = "sound", kind = "sound", label = "Звук, когда Sap спал" },
-        { key = "targetIcon", kind = "toggle", label = "Иконка Sap на цели с точным таймером" },
     },
 })
 
@@ -29,7 +27,7 @@ local Sap = platform.Feature("sap", {
 local slots = {}
 -- Units that can show a sapped target out of combat: the target and every nameplate on screen.
 local units = { target = true }
-local settings, root, rows, targetIcon, events, plates, ticker
+local settings, rows, events, plates, ticker
 
 -- A new Sap on a sapped GUID refreshes its slot; on a third GUID it takes the oldest slot.
 local function place(slot)
@@ -62,17 +60,10 @@ local function broke(slot)
     return ok and not Secret.Is(aura) and aura == nil
 end
 
-local function render(now)
+local function render()
     for i, row in ipairs(rows) do
         local slot = slots[i]
-        row:SetShown(slot ~= nil)
-        if slot then
-            local left = slot.startedAt + slot.duration - now
-            row.label:SetText(("Sap: %s %d с"):format(slot.name, math.ceil(left)))
-            row.label:SetTone(left < WARN_BELOW and "warn" or "normal")
-            row.bar:SetRange(0, slot.duration)
-            row.bar:SetValue(left)
-        end
+        if slot then row:SetTimer(slot.name, slot.startedAt + slot.duration, slot.duration) else row:Clear() end
     end
 end
 
@@ -87,7 +78,7 @@ local function tick()
             platform.Sound.Play(settings.sound)
         end
     end
-    render(now)
+    render()
     if #slots == 0 then
         ticker:Cancel()
         ticker = nil
@@ -108,33 +99,23 @@ local function onCast(_, _, spellID)
     local now = GetTime()
     place({ guid = guid, name = name, spellID = spellID, startedAt = now, duration = data.sapDurations[spellID] })
     ticker = ticker or C_Timer.NewTicker(TICK, tick)
-    render(now)
+    render()
 end
 
-local function newRoot()
-    local frame = CreateFrame("Frame", nil, UIParent)
-    frame:SetSize(WIDTH, MAX_SLOTS * ROW_HEIGHT)
-    rows = {}
+-- Two rows of the timer list, one per slot, with Sap's icon; the name on a row is its target's.
+local function newRows()
+    local list = ui.TimerList("timers")
+    local icon = C_Spell.GetSpellTexture(data.spells.sap[1])
+    local made = {}
     for i = 1, MAX_SLOTS do
-        local row = CreateFrame("Frame", nil, frame)
-        row:SetSize(WIDTH, ROW_HEIGHT)
-        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
-        -- A timer, so it wears the theme's duration color, as aura timers do.
-        row.bar = ui.Bar(row, { kind = "duration" })
-        row.bar:SetSize(WIDTH, BAR_HEIGHT)
-        row.bar:SetPoint("BOTTOMLEFT")
-        row.label = ui.Label(row, {})
-        row.label:SetPoint("CENTER", row.bar, "TOP", 0, 9)
-        row:Hide()
-        rows[i] = row
+        made[i] = list:Row("sap" .. i, { order = ORDER + i, kind = "sap", icon = icon })
     end
-    return frame
+    return made
 end
 
 function Sap:OnEnable(db)
-    root = root or newRoot()
-    ui.anchors.Screen(root, db.layout, self.title)
-    root:Show()
+    rows = rows or newRows()
+    for _, row in ipairs(rows) do row:SetEnabled(true) end
     self:OnSettings(db)
     events = platform.Events.Listen({ UNIT_SPELLCAST_SUCCEEDED = onCast }, "player")
     plates = ui.anchors.Nameplates.Watch({
@@ -145,11 +126,6 @@ end
 
 function Sap:OnSettings(db)
     settings = db
-    if db.targetIcon and not targetIcon then
-        targetIcon = ui.AuraIcon(root, { unit = "target", filter = "HARMFUL|PLAYER", spellIDs = data.spells.sap })
-        targetIcon:SetPoint("TOPRIGHT", root, "TOPLEFT", -6, 0)
-    end
-    if targetIcon then targetIcon:SetShown(db.targetIcon) end
 end
 
 function Sap:OnDisable()
@@ -160,8 +136,8 @@ function Sap:OnDisable()
         ticker = nil
     end
     slots, units = {}, { target = true }
-    if root then
-        render(GetTime())
-        root:Hide()
+    if rows then
+        render()
+        for _, row in ipairs(rows) do row:SetEnabled(false) end
     end
 end

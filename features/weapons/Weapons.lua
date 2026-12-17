@@ -24,12 +24,12 @@ local Weapons = platform.Feature("weapons", {
     },
 })
 
--- key is the hand's name in EnchantIcon and Enum.WeaponSlot; id is its inventory slot.
+-- key is the hand's name in EnchantIcon and Enum.WeaponSlot; id is its inventory slot; slotName names it for
+-- GetInventorySlotInfo, which gives the character window's empty-slot picture for the hand.
 local SLOTS = {
-    { id = 16, key = "MainHand", hand = "правой руке", buttonName = "RogueUIWeaponsMainHand" },
-    { id = 17, key = "OffHand", hand = "левой руке", buttonName = "RogueUIWeaponsOffHand" },
+    { id = 16, key = "MainHand", slotName = "MAINHANDSLOT", hand = "правой руке", buttonName = "RogueUIWeaponsMainHand" },
+    { id = 17, key = "OffHand", slotName = "SECONDARYHANDSLOT", hand = "левой руке", buttonName = "RogueUIWeaponsOffHand" },
 }
-local QUESTION_MARK = 134400
 local ICON_SIZE = 32
 local GAP = 6
 local CHECK_SECONDS = 10
@@ -53,9 +53,12 @@ local function spellOf(itemID)
     return POISON_SPELL[itemID] or select(2, C_Item.GetItemSpell(itemID))
 end
 
+-- With nothing chosen, or an item whose icon the client has not loaded, the button shows the hand's empty slot, as the
+-- character window does, not a question mark.
 local function show(slot)
     local itemID = db.choice[slot.id]
-    buttons[slot.id]:SetIcon(itemID and C_Item.GetItemIconByID(itemID) or QUESTION_MARK)
+    local icon = itemID and C_Item.GetItemIconByID(itemID)
+    buttons[slot.id]:SetIcon(icon or select(2, GetInventorySlotInfo(slot.slotName)))
     buttons[slot.id]:SetCount(itemID and C_Item.GetItemCount(itemID) or nil)
 end
 

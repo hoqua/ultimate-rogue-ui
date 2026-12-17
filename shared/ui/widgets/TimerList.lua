@@ -1,0 +1,289 @@
+-- TimerList: a column of timer bars on the screen that several features fill. A list is known by its name: every
+-- feature that asks for "timers" gets the same list and adds its rows with an order. The list keeps the rows in that
+-- order, shows a row only while its timer runs, and the rows below move up to close the gap.
+-- Two kinds of row wear one look, the theme's TimerBar skin. An aura row is a slot of the client's AuraContainer: the
+-- client shows it while the aura is up and fills its icon, spell name, countdown and draining bar itself, secret or
+-- not. A Lua row is a frame the feature sets from a timer of its own, as Sap does from its cast.
+-- No row's place or height reaches Lua while auras are secret, so the rows stack the way Plater stacks aura slots on
+-- this client: each row hangs from a foot, a 1x1 frame that never hides, and the next foot hangs from the row's
+-- bottom. A hidden row collapses (SetCollapsesLayout): the foot below it takes the row's own anchor, the foot above,
+-- and the next row moves up into its place. Aura buttons forbid untrusted layout scripts
+-- (UntrustedLayoutScriptExecution, Blizzard_AuraButton.xml), and the client lets only frames with that aspect anchor to
+-- them, so the feet and the Lua rows inherit DisableUntrustedLayoutScriptsTemplate.
+-- Parts for skins, on every row: size (the height the skin may draw in; the row is GAP taller, the gap below), kind,
+-- icon, bar (a StatusBar that drains from the right towards the icon), back (the bar's background), name and time.
+local _, ns = ...
+
+local Store, Gate = ns.platform.Store, ns.platform.Gate
+local Theme = ns.ui.Theme
+
+-- The lists there are, by name: the title on their unlock overlay and where they sit until moved, left of the
+-- character and a little below it.
+local LISTS = {
+    timers = { title = "Таймеры", point = { "TOPRIGHT", "UIParent", "CENTER", -110, -40 } },
+}
+local WIDTH, HEIGHT, GAP = 210, 22, 2
+local ROW = HEIGHT + GAP
+local LAYOUT = "DisableUntrustedLayoutScriptsTemplate"
+
+-- The countdown: tenths under 5 s, whole seconds under a minute, then m:ss. Aura rows get it as the client's numeric
+-- rule formatter, which Plater builds the same way on this client; Lua rows format their own time alike.
+local formatter
+local function durationText()
+    if formatter == nil then
+        formatter = false
+        if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter then
+            local ok, made = pcall(function()
+                local f = C_StringUtil.CreateNumericRuleFormatter()
+                f:AddBreakpoint({ threshold = 0, step = 0.1, format = "%.1f" })
+                f:AddBreakpoint({ threshold = 5, step = 1, format = "%d" })
+                f:AddBreakpoint({ threshold = 60, format = "%d:%02d", components = { { div = 60 }, { mod = 60 } } })
+                return f
+            end)
+            formatter = ok and made or false
+        end
+    end
+    -- Without the formatter the client counts down in its own default format.
+    return formatter and { textFormatter = formatter } or {}
+end
+
+local function clock(left)
+    if left >= 60 then return ("%d:%02d"):format(math.floor(left / 60), math.floor(left % 60)) end
+    if left >= 5 then return ("%d"):format(math.floor(left)) end
+    return ("%.1f"):format(left)
+end
+
+local function addParts(row, kind)
+    row.kind, row.size = kind, HEIGHT
+    row:SetSize(WIDTH, ROW)
+    row:SetCollapsesLayout(true)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.bar = CreateFrame("StatusBar", nil, row, LAYOUT)
+    row.back = row.bar:CreateTexture(nil, "BACKGROUND")
+    -- On the bar, so the text draws above its fill.
+    row.name = row.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
+    row.time = row.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.time:SetJustifyH("RIGHT")
+end
+
+-- A list's rows in order: the smaller order first, then by key. Rows without a frame yet stay out of the chain.
+local function sorted(list)
+    table.sort(list.rows, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        return a.key < b.key
+    end)
+end
+
+-- Hangs every built row's foot from the row before it, the first from the list's top edge. Anchoring to an aura
+-- button touches it, which the client refuses while auras are secret, so the rest move now and a foot that must hang
+-- from one waits for the gate below the list's bottom edge, where it covers no row. That happens only to a Lua row
+-- added while a match or a key locks the aura rows already built.
+local function relink(list)
+    local above, blocked = list.root, false
+    local open = Gate.Allows("auraFrames")
+    for _, row in ipairs(list.rows) do
+        if row.frame and row.hangsFrom ~= above then
+            row.foot:ClearAllPoints()
+            if open or above == list.root or list.lua[above] then
+                row.foot:SetPoint("TOPLEFT", above, above == list.root and "TOPLEFT" or "BOTTOMLEFT")
+                row.hangsFrom = above
+            else
+                row.foot:SetPoint("TOPLEFT", list.root, "BOTTOMLEFT")
+                row.hangsFrom = nil
+                blocked = true
+            end
+        end
+        if row.frame then above = row.frame end
+    end
+    if blocked and not list.waiting then
+        list.waiting = true
+        Gate.When("auraFrames", function()
+            list.waiting = false
+            relink(list)
+        end)
+    end
+end
+
+-- The list is as tall as its enabled rows, for the unlock overlay, and hidden with none.
+local function resize(list)
+    local n = 0
+    for _, row in ipairs(list.rows) do
+        if row.enabled then n = n + 1 end
+    end
+    list.root:SetSize(WIDTH, math.max(n, 1) * ROW)
+    list.root:SetShown(n > 0)
+end
+
+local function newFoot(list)
+    local foot = CreateFrame("Frame", nil, list.root, LAYOUT)
+    foot:SetSize(1, 1)
+    return foot
+end
+
+local function add(list, row)
+    assert(type(row.key) == "string" and row.key ~= "", "a row needs a key")
+    assert(type(row.order) == "number", "a row needs an order")
+    row.enabled = false
+    row.foot = newFoot(list)
+    list.byKey[row.key] = row
+    list.rows[#list.rows + 1] = row
+    sorted(list)
+end
+
+-- Aura rows -----------------------------------------------------------------------------------------------------
+local AuraRow = {}
+
+local function containerFor(list, unit)
+    local container = list.containers[unit]
+    if not container then
+        container = CreateFrame("AuraContainer", nil, list.root, "CustomAuraContainerTemplate")
+        container:SetAllPoints()
+        container:SetUnit(unit)
+        list.containers[unit] = container
+    end
+    return container
+end
+
+-- The slot and its button, out of combat with auras open to the addon. Everything the button needs happens in
+-- initializeFrame, before the client locks it (Blizzard_AuraContainerFrameProviders.lua:76-86).
+local function build(row)
+    if row.frame then return end
+    local container = row.container
+    container:AddAuraSlot(row.key, row.filter, {
+        candidateFilters = { includeSpellIDs = ns.data.Set(row.spellIDs) },
+        initializeFrame = function(button)
+            addParts(button, row.kind)
+            -- Click-through, as Plater's slots: the list sits beside the character, where the mouse turns the camera.
+            button:SetMouseClickEnabled(false)
+            button:SetMouseMotionEnabled(false)
+            button:SetPoint("TOPLEFT", row.foot, "TOPLEFT")
+            button:SetIcon(button.icon)
+            button:SetSpellName(button.name)
+            button:SetDurationText(button.time, durationText())
+            button:SetDurationBar(button.bar, { direction = Enum.StatusBarTimerDirection.RemainingTime })
+            row.frame = button
+        end,
+    })
+    if not row.enabled then container:SetAuraSlotEnabled(row.key, false) end
+    Theme.Track(row.frame, "TimerBar", "auraFrames")
+end
+
+-- Shows or hides the row in the list; the client's slot follows now, or after combat.
+function AuraRow:SetEnabled(on)
+    self.enabled = on and true or false
+    resize(self.list)
+    Gate.When("protected", function()
+        if self.frame then self.container:SetAuraSlotEnabled(self.key, self.enabled) end
+    end)
+end
+
+-- Lua rows --------------------------------------------------------------------------------------------------------
+local LuaRow = {}
+
+local function tick(row)
+    local left = math.max(row.expires - GetTime(), 0)
+    row.bar:SetValue(left)
+    local text = clock(left)
+    if text ~= row.shownTime then
+        row.time:SetText(text)
+        row.shownTime = text
+    end
+end
+
+-- Shows the row counting down from expires, a GetTime() second, over a bar of duration seconds, named name.
+function LuaRow:SetTimer(name, expires, duration)
+    self.expires = expires
+    self.name:SetText(name)
+    self.bar:SetMinMaxValues(0, duration)
+    tick(self)
+    self:SetShown(self.enabled)
+end
+
+function LuaRow:Clear()
+    self.expires = nil
+    self:Hide()
+end
+
+function LuaRow:SetEnabled(on)
+    self.enabled = on and true or false
+    self:SetShown(self.enabled and self.expires ~= nil)
+    resize(self.list)
+end
+
+-- Lists -------------------------------------------------------------------------------------------------------------
+local List = {}
+
+local function existing(list, key, kind)
+    local row = list.byKey[key]
+    if row and row.rowKind ~= kind then error(("TimerList: row %q is no %s row"):format(key, kind), 3) end
+    return row
+end
+
+-- A row that shows the aura while the client sees it. opts: order (smaller first), unit, filter (such as
+-- "HELPFUL|PLAYER"), spellIDs (every rank) and kind (its bar color, from the theme's kinds). The same key returns the
+-- same row. It starts disabled: SetEnabled(true) puts it in the list. Its slot comes now, or once auras stop being
+-- secret.
+function List:AuraRow(key, opts)
+    local row = existing(self, key, "aura")
+    if row then return row end
+    row = Mixin({ list = self, rowKind = "aura", key = key, order = opts.order, unit = opts.unit, filter = opts.filter,
+        spellIDs = opts.spellIDs, kind = Theme.Check("kind", opts.kind, "TimerList:AuraRow") }, AuraRow)
+    assert(type(opts.unit) == "string" and type(opts.filter) == "string" and type(opts.spellIDs) == "table",
+        "an aura row needs unit, filter and spellIDs")
+    row.container = containerFor(self, opts.unit)
+    add(self, row)
+    Gate.When("auraFrames", function()
+        build(row)
+        relink(self)
+    end)
+    return row
+end
+
+-- A row the feature sets itself through SetTimer and Clear. opts: order, kind and icon (a texture). The same key
+-- returns the same row; it starts disabled.
+function List:Row(key, opts)
+    local row = existing(self, key, "Lua")
+    if row then return row end
+    local kind = Theme.Check("kind", opts.kind, "TimerList:Row")
+    row = CreateFrame("Frame", nil, self.root, LAYOUT)
+    Mixin(row, LuaRow)
+    row.list, row.rowKind, row.key, row.order = self, "Lua", key, opts.order
+    addParts(row, kind)
+    row.icon:SetTexture(opts.icon)
+    row:Hide()
+    row:SetScript("OnUpdate", tick)
+    add(self, row)
+    row.frame = row
+    self.lua[row] = true
+    row:SetPoint("TOPLEFT", row.foot, "TOPLEFT")
+    relink(self)
+    Theme.Track(row, "TimerBar")
+    return row
+end
+
+local lists = {}
+
+-- The list of that name, made and put on the screen at the first call. Its place is saved in RogueUIDB.lists.
+function ns.ui.TimerList(name)
+    local list = lists[name]
+    if list then return list end
+    local spec = LISTS[name]
+    if not spec then
+        local names = {}
+        for known in pairs(LISTS) do names[#names + 1] = known end
+        table.sort(names)
+        error(("TimerList: unknown list %s; the lists are %s"):format(tostring(name), table.concat(names, ", ")), 2)
+    end
+    -- rows in order; byKey: key -> row; containers: unit -> AuraContainer; lua: the Lua rows' frames.
+    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {} }, List)
+    list.root = CreateFrame("Frame", nil, UIParent)
+    list.root:SetSize(WIDTH, ROW)
+    list.root:Hide()
+    local saved = Store.Get("lists")
+    saved[name] = saved[name] or { point = { unpack(spec.point) } }
+    ns.ui.anchors.Screen(list.root, saved[name], spec.title)
+    lists[name] = list
+    return list
+end

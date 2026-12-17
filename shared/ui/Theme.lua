@@ -17,6 +17,14 @@ local SKINS = { "Bar", "Pips", "AuraIcon", "Label", "Indicator", "ActionButton" 
 local KINDS = { "energy", "combo", "duration" }
 -- TONES: the colors a theme gives a Label's text, by what the text means.
 local TONES = { "normal", "good", "warn", "bad" }
+
+-- The timer list (widgets/TimerList.lua): its rows wear TimerBar, and each row's bar the kind of the timer it shows,
+-- so every timer keeps a color of its own in every theme.
+SKINS[#SKINS + 1] = "TimerBar"
+for _, kind in ipairs({ "sliceAndDice", "rupture", "garrote", "exposeArmor", "adrenalineRush", "bladeFlurry", "sap" }) do
+    KINDS[#KINDS + 1] = kind
+end
+
 local LISTS = { skin = SKINS, kind = KINDS, tone = TONES }
 
 local function listed(list, value)
