@@ -1,18 +1,22 @@
 -- Trackers: the client's own timer for each buff and bleed the rogue keeps up, in one row on the screen, and Death Mark
--- alone and big at the top of the screen. The client rings when a tracked buff falls off the player.
+-- alone and big at the top of the screen. The client rings when a tracked buff falls off the player, and, with its own
+-- option, when Garrote or Rupture falls off the target.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
--- size picks the AuraIcon size and the screen group. sound marks the auras whose fall-off rings: player buffs only.
--- AddAuraSound keys a sound by unit token and spell ID (UnitConstantsDocumentation.lua, UnitAuraSoundInfo), and the
--- client source never says whether "Removed" on "target" fires when the target changes or when the old target's
--- debuff ends, so a bleed sound could ring on every target switch or never.
+-- size picks the AuraIcon size and the screen group. sound names the option whose preset rings when the aura falls
+-- off: "sound" for the buffs on the player, "targetSound" for the bleeds on the target.
+-- AddAuraSound keys a sound by unit token and spell ID alone (UnitAuraSoundInfo in UnitConstantsDocumentation.lua of
+-- the live client; the Forever docs name the type without its fields). It has no caster or aura filter, so another
+-- rogue's Garrote falling off the target rings too, while the icon shows only the player's. Nothing in the client
+-- source says whether "Removed" on "target" fires when the target changes, so the target sound has an option of its
+-- own, apart from the buff sound: a target switch may ring it, or it may never ring. See DESIGN.md, "Звук спадания".
 local ENTRIES = {
-    { id = "sliceAndDice", label = "Slice and Dice", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.sliceAndDice, sound = true },
-    { id = "adrenalineRush", label = "Adrenaline Rush", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.adrenalineRush, sound = true },
-    { id = "bladeFlurry", label = "Blade Flurry", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.bladeFlurry, sound = true },
-    { id = "rupture", label = "Rupture", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.rupture },
-    { id = "garrote", label = "Garrote", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.garrote },
+    { id = "sliceAndDice", label = "Slice and Dice", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.sliceAndDice, sound = "sound" },
+    { id = "adrenalineRush", label = "Adrenaline Rush", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.adrenalineRush, sound = "sound" },
+    { id = "bladeFlurry", label = "Blade Flurry", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.bladeFlurry, sound = "sound" },
+    { id = "rupture", label = "Rupture", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.rupture, sound = "targetSound" },
+    { id = "garrote", label = "Garrote", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.garrote, sound = "targetSound" },
     { id = "exposeArmor", label = "Expose Armor", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.exposeArmor },
     { id = "deathMark", label = "Death Mark", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.deathMark, size = "big" },
 }
@@ -27,6 +31,7 @@ local GAP = 4
 local defaults = {
     enabled = true,
     sound = "alarm3",
+    targetSound = "raidWarning",
     size = 32,
     deathMarkSize = 56,
     layout = { point = { "CENTER", "UIParent", "CENTER", 0, -120 } },
@@ -38,12 +43,15 @@ for _, entry in ipairs(ENTRIES) do
     options[#options + 1] = { key = entry.id, kind = "toggle", label = entry.label }
 end
 options[#options + 1] = { key = "sound", kind = "sound", label = "Звук, когда спал бафф на тебе" }
+options[#options + 1] = { key = "targetSound", kind = "sound", label = "Звук, когда спал дебафф на цели" }
 options[#options + 1] = { key = "size", kind = "range", label = "Размер иконок", min = 20, max = 64, step = 2 }
 options[#options + 1] = { key = "deathMarkSize", kind = "range", label = "Размер Death Mark", min = 32, max = 112, step = 4 }
 
 local Trackers = platform.Feature("trackers", { title = "Таймеры", defaults = defaults, options = options })
 
-local holders, icons, sounds = {}, {}, {}
+local holders, icons = {}, {}
+-- Fall-off sounds by entry id: { preset, handle }.
+local sounds = {}
 
 -- The holder sits on the screen at scale 1, so dragging and the saved point ignore the size setting; its content
 -- carries the scale.
@@ -90,9 +98,20 @@ local function layout(db)
     end
 end
 
-local function stopSounds()
-    for _, handle in ipairs(sounds) do handle.Stop() end
-    sounds = {}
+-- Brings the fall-off sounds to what db asks for, or to none without db. Only an entry whose preset changed is
+-- registered again, so one option leaves the other sounds alone, and an entry never holds two registrations.
+local function syncSounds(db)
+    for _, entry in ipairs(ENTRIES) do
+        local preset = db and entry.sound and db[entry.id] and db[entry.sound] or false
+        local held = sounds[entry.id]
+        if held and held.preset ~= preset then
+            held.handle.Stop()
+            sounds[entry.id] = nil
+        end
+        if preset and not sounds[entry.id] then
+            sounds[entry.id] = { preset = preset, handle = platform.Sound.OnAuraRemoved(entry.unit, entry.spells, preset) }
+        end
+    end
 end
 
 function Trackers:OnEnable(db)
@@ -104,15 +123,10 @@ end
 
 function Trackers:OnSettings(db)
     layout(db)
-    stopSounds()
-    for _, entry in ipairs(ENTRIES) do
-        if entry.sound and db[entry.id] then
-            sounds[#sounds + 1] = platform.Sound.OnAuraRemoved(entry.unit, entry.spells, db.sound)
-        end
-    end
+    syncSounds(db)
 end
 
 function Trackers:OnDisable()
-    stopSounds()
+    syncSounds(nil)
     for _, frame in pairs(holders) do frame:Hide() end
 end

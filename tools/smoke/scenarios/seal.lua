@@ -66,6 +66,14 @@ scenario("seal_hides_store", function()
     noErrors("with Store hidden")
 end)
 
+-- Own hands widget parts to the registry. ActionButton took it before the seal; a feature has no use for it.
+scenario("seal_hides_own", function()
+    local ns = boot(nil)
+    refused(function() return ns.platform.Own end, "ns.platform.Own", "Own above the shared layers")
+    check(type(ns.platform.Feature) == "function" and type(ns.ui.ActionButton) == "function", "the rest of the API reads as before")
+    noErrors("with Own hidden")
+end)
+
 -- rawset goes around the seal, so the seal looks for keys rawset left after the files load and after the features start.
 scenario("seal_rawset_on_load", function()
     local err = errorOf(function()

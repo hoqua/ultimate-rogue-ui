@@ -453,7 +453,9 @@ local function sapTracks()
 end
 local function playerSounds()
     local n = 0
-    for _ in pairs(wow.auraSounds) do n = n + 1 end
+    for _, s in pairs(wow.auraSounds) do
+        if s.sound.unitToken == "player" then n = n + 1 end
+    end
     return n
 end
 

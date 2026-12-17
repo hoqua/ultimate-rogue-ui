@@ -1,6 +1,7 @@
 -- The feature registry: features register when their file loads, app/Init.lua starts them once RogueUIDB is loaded,
 -- and the settings window turns them on and off and changes their options. The registry brings each feature to what
--- the player wants, out of combat, and tries again after the gate's next event until it gets there.
+-- the player wants, out of combat, and tries again after the gate's next event until it gets there. Parts of widgets
+-- that act on their own, such as a secure button's action, follow their feature: live only while it is active.
 local _, ns = ...
 ns.platform = ns.platform or {}
 
@@ -35,7 +36,8 @@ function ns.platform.Feature(id, spec)
     assert(type(spec.defaults.enabled) == "boolean", "feature " .. id .. ": defaults.enabled must be a boolean")
     local options = spec.options or {}
     for _, option in ipairs(options) do checkOption(id, spec.defaults, option) end
-    local feature = { id = id, title = spec.title, defaults = spec.defaults, options = options, active = false, dirty = false }
+    local feature = { id = id, title = spec.title, defaults = spec.defaults, options = options, active = false, dirty = false,
+        parts = {} }
     features[#features + 1] = feature
     byId[id] = feature
     return feature
@@ -59,16 +61,40 @@ local function try(fn)
     return xpcall(fn, geterrorhandler())
 end
 
-local function stop(feature)
-    feature.active = false
-    if try(function() feature:OnDisable() end) then feature.dirty = false end
+-- The feature whose OnEnable, OnSettings or OnDisable runs now, or nil. Parts handed to Own meanwhile are its own.
+local running
+
+local function within(feature, fn)
+    local outer = running
+    running = feature
+    local ok = try(fn)
+    running = outer
+    return ok
 end
 
--- An OnEnable that fails is cleaned up by OnDisable at once, and the feature stays inactive.
+-- Arms or disarms every part the feature owns; one that fails does not stop the rest.
+local function arm(feature, on)
+    for _, part in ipairs(feature.parts) do
+        try(function()
+            if on then part.Arm() else part.Disarm() end
+        end)
+    end
+end
+
+-- The parts go dead first, so a feature whose OnDisable fails still leaves nothing that acts.
+local function stop(feature)
+    feature.active = false
+    arm(feature, false)
+    if within(feature, function() feature:OnDisable() end) then feature.dirty = false end
+end
+
+-- An OnEnable that fails is cleaned up by OnDisable at once, and the feature stays inactive with its parts disarmed.
+-- The parts come alive only once OnEnable got to the end.
 local function start(feature)
     feature.dirty = true
-    if try(function() feature:OnEnable(feature.db) end) then
+    if within(feature, function() feature:OnEnable(feature.db) end) then
         feature.active = true
+        arm(feature, true)
     else
         stop(feature)
     end
@@ -135,6 +161,16 @@ function ns.platform.SetOption(id, key, value)
     assert(declared, "feature " .. id .. " has no option " .. tostring(key))
     feature.db[key] = value
     Gate.When("protected", function()
-        if feature.active then feature:OnSettings(feature.db) end
+        if feature.active then within(feature, function() feature:OnSettings(feature.db) end) end
     end)
+end
+
+-- part.Arm() and part.Disarm() turn on and off what a widget does by itself, such as the action of a secure button.
+-- The feature whose OnEnable or OnSettings runs now owns the part: the registry arms it once that feature is active and
+-- disarms it whenever the feature stops or fails to start, so the feature never thinks of it. Both come out of combat.
+-- A part made outside every feature's code has no owner and is armed at once. For shared/ui: the seal hides it above.
+function ns.platform.Own(part)
+    local feature = running
+    if feature then feature.parts[#feature.parts + 1] = part end
+    if not feature or feature.active then part.Arm() end
 end
