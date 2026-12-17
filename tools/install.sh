@@ -3,6 +3,7 @@
 # The client ignores a symlinked addon folder, so the files are copied.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
+"$root/tools/check.sh" || { echo "install.sh: check.sh failed, nothing copied" >&2; exit 1; }
 dest="/Applications/World of Warcraft/_forever_/Interface/AddOns/RogueUI"
 [ -L "$dest" ] && rm "$dest"
 mkdir -p "$dest"
