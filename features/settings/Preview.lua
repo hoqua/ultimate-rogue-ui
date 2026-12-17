@@ -14,8 +14,6 @@ local ui, platform, data = ns.ui, ns.platform, ns.data
 local DIM, CONTEXT = 0.3, 0.45
 local PLATE_WIDTH, HEALTH_HEIGHT, CAST_HEIGHT, GAP = 110, 12, 10, 2
 local ENEMY, FRIEND = { 0.85, 0.1, 0.1 }, { 0.1, 0.8, 0.1 }
-local PORTRAIT = "Interface\\CharacterFrame\\TempPortrait"
-local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local SWORDS = "Interface\\Icons\\Ability_DualWield"
 -- The timer list's rows: 22 pixels tall at scale 1, with a gap of 2 below.
 local ROW_HEIGHT, ROW = 22, 24
@@ -47,16 +45,13 @@ local function caption(scene, value, y)
     return label
 end
 
-local function round(parent, texture, size)
+-- Your character's round portrait, as the client draws it on the unit frames.
+local function portrait(parent, size)
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetSize(size, size)
     frame.face = frame:CreateTexture(nil, "ARTWORK")
-    frame.face:SetTexture(texture)
     frame.face:SetAllPoints()
-    local mask = frame:CreateMaskTexture()
-    mask:SetTexture(ROUND)
-    mask:SetAllPoints(frame.face)
-    frame.face:AddMaskTexture(mask)
+    SetPortraitTexture(frame.face, "player")
     return frame
 end
 
@@ -91,19 +86,20 @@ local function newPlate(parent, name, color, cast)
     return plate
 end
 
--- You on the screen: a round portrait with "You" under it.
+-- You on the screen: your portrait with "You" under it.
 local function newCharacter(parent)
-    local you = round(parent, PORTRAIT, 40)
+    local you = portrait(parent, 40)
     local name = text(you, "GameFontHighlightSmall", "You")
     name:SetPoint("TOP", you, "BOTTOM", 0, -2)
     return you
 end
 
--- The game's target frame: its art, the round portrait on the right, the health and mana bars on the left.
+-- The game's target frame: its art, the round portrait on the right, the health and mana bars on the left. Your own
+-- portrait stands in for the target's.
 local function newTargetFrame(parent, name)
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetSize(232, 100)
-    frame.portrait = round(frame, PORTRAIT, 58)
+    frame.portrait = portrait(frame, 58)
     frame.portrait:SetPoint("TOPRIGHT", -26, -19)
     local health = frame:CreateTexture(nil, "BORDER")
     health:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn-Bar-Health")
@@ -494,49 +490,52 @@ pictures["combat-indicator"].draw = function(scene, read)
     end
 end
 
--- CC on Target: the target's nameplate with its body under it, the target frame, and you below with the icon's own
--- place on the screen above you.
-local CC_PLACES = { plate = true, portrait = true, screen = true }
--- How far under the centre of the plate's health bar the icon sits before its offset, as cc-portrait puts it.
+-- CC on Target: an enemy standing in the game world, its nameplate over its head and the icon big on the middle of
+-- its body, and the target frame with the icon on its portrait while that toggle is on. Your own character stands in
+-- for the enemy. The icon's centre stands CC_BODY under the centre of the plate's health bar, moved by the offset, as
+-- cc-portrait puts it, and the model's middle stands there too, so the picture shows the place the icon aims at.
 local CC_BODY = 100
+local CC_ICON, CC_TIME = 56, "3.2"
+local MODEL_WIDTH = 150
 
-pictures["cc-portrait"] = { scale = 0.8 }
+pictures["cc-portrait"] = { scale = 1 }
+
+-- The icon the client shows for a crowd control: Cheap Shot with its time left.
+local function ccIcon(parent)
+    local cc = icon(parent, spellIcon(data.spells.cheapShot), CC_ICON)
+    local time = text(cc, "NumberFontNormalLarge", CC_TIME)
+    time:SetPoint("CENTER")
+    return cc
+end
 
 pictures["cc-portrait"].build = function(scene)
     local world = scene.world
-    caption(scene, "Target frame and nameplate", -10)
-    scene.target = newTargetFrame(world, "Defias Pillager")
-    scene.target:SetPoint("TOP", 0, -30)
-    scene.plate = newPlate(world, "Defias Pillager", ENEMY, true)
-    scene.plate:SetPoint("TOP", -110, -170)
-    scene.body = round(world, PORTRAIT, 64)
-    scene.body:SetPoint("CENTER", scene.plate, "CENTER", 0, -CC_BODY)
-    scene.body:SetAlpha(CONTEXT)
-    scene.you = newCharacter(world)
-    scene.you:SetPoint("CENTER", world, "TOP", 0, -420)
-    scene.cc = icon(world, spellIcon(data.spells.kidneyShot), 58)
-    scene.whose = caption(scene, "", -372)
+    scene.target = newTargetFrame(world, "Enemy")
+    scene.target:SetPoint("TOP", 0, -6)
+    scene.portraitCc = ccIcon(scene.target)
+    scene.portraitCc:SetPoint("CENTER", scene.target.portrait, "CENTER")
+    scene.plate = newPlate(world, "Enemy", ENEMY, false)
+    scene.plate:SetPoint("TOP", 0, -136)
+    -- The model from just under the plate down, its middle CC_BODY under the plate's centre.
+    local top = HEALTH_HEIGHT / 2 + 8
+    scene.model = CreateFrame("PlayerModel", nil, world)
+    scene.model:SetSize(MODEL_WIDTH, 2 * (CC_BODY - top))
+    scene.model:SetPoint("CENTER", scene.plate, "CENTER", 0, -CC_BODY)
+    scene.model:SetUnit("player")
+    scene.model:SetPortraitZoom(0)
+    scene.model:SetCamDistanceScale(1)
+    scene.cc = ccIcon(world)
+    scene.cc:SetFrameLevel(scene.model:GetFrameLevel() + 5)
+    scene.whose = caption(scene, "", -346)
 end
 
 pictures["cc-portrait"].draw = function(scene, read)
-    local place = read("place")
+    local offset = read("offset") or STILL
     scene.cc:ClearAllPoints()
-    if scene:Pick("place", CC_PLACES, place) then
-        if place == "plate" then
-            local offset = read("offset") or STILL
-            scene.cc:SetSize(56, 56)
-            scene.cc:SetPoint("CENTER", scene.plate, "CENTER", offset.x, offset.y - CC_BODY)
-        elseif place == "portrait" then
-            scene.cc:SetSize(58, 58)
-            scene.cc:SetPoint("CENTER", scene.target.portrait, "CENTER")
-        else
-            scene.cc:SetSize(48, 48)
-            scene.cc:SetPoint("CENTER", scene.you, "CENTER", 0, 160)
-        end
-    end
-    scene.cc:SetShown(CC_PLACES[place] == true)
-    scene.whose:SetText(read("onlyMine") and "Only your own crowd control shows: your Sap, Gouge, Blind or stun."
-        or "Crowd control from anyone shows, yours and other players'.")
+    scene.cc:SetPoint("CENTER", scene.plate, "CENTER", offset.x, offset.y - CC_BODY)
+    scene.cc:SetAlpha(read("body") == true and 1 or DIM)
+    scene.target:SetShown(read("portrait") == true)
+    scene.whose:SetText(read("onlyMine") and "Shows only your own crowd control." or "Shows crowd control from anyone.")
 end
 
 -- Diminishing Returns: a cell per kind of control, under the target frame or beside the target's nameplate.

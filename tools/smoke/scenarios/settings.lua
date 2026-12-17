@@ -541,7 +541,7 @@ scenario("settings_preview_follows_offsets", function()
 end)
 
 -- The CC icon's offset arrows move the icon on the target's body a pixel a click, ten with Shift, and the picture with
--- it; "0" and the tab's reset put it back, and the reset brings back the body as the place.
+-- it; "0" and the tab's reset put it back, and the reset turns both places back on.
 scenario("settings_cc_offset_arrows_move_the_icon", function()
     local ns = boot(nil)
     local plate = wow.platerPlate()
@@ -552,14 +552,14 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     local icon
     for _, f in ipairs(wow.all()) do
         if f.objType == "AuraContainer" and f.unit == "target" and f.slots.RogueUI
-            and f.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL" then icon = f.parent end
+            and f.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL" and f.parent.parent == plate then icon = f.parent end
     end
     local function at() local p = icon._points[1]; return p[4], p[5] end
-    check(icon.shown and icon.parent == plate and select(2, at()) == -100, "on the target's body")
+    check(icon and icon.shown and select(2, at()) == -100, "on the target's body")
     open()
     local page = choose("CC on Target")
     local scene = sceneOf(page)
-    local row = rowIn(page, "Offset on the nameplate")
+    local row = rowIn(page, "Offset on the body")
     local arrows = {}
     for _, o in ipairs(descendants(row)) do
         if o.objType == "Button" and o.text ~= "0" then arrows[#arrows + 1] = o end
@@ -586,15 +586,66 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     check(textIn(row, "9, 19"), "the row shows the offset")
     buttonIn(row, "0"):Click()
     check(select(2, at()) == -100 and RogueUIDB.features["cc-portrait"].offset.y == 0, "0: back on the body")
-    -- The tab's reset brings back the body as the place and no offset.
-    controlIn(rowIn(page, "Position"), "DropdownButton"):Pick("On the target portrait")
+    -- The tab's reset turns both places back on, with no offset.
+    checkboxIn(page, "On the enemy's body"):Click()
+    checkboxIn(page, "On the target's portrait"):Click()
     arrows[UP].scripts.OnClick(arrows[UP], "LeftButton")
-    check(icon.parent == TargetFrame, "on the portrait")
+    check(not icon.shown, "body off: hidden")
     buttonIn(page, "Reset to defaults"):Click()
     local db = RogueUIDB.features["cc-portrait"]
-    check(db.place == "plate" and db.offset.x == 0 and db.offset.y == 0, "reset: the body, no offset")
+    check(db.body and db.portrait and db.offset.x == 0 and db.offset.y == 0, "reset: both places, no offset")
     check(icon.parent == plate and select(2, at()) == -100 and icon.shown, "reset: the icon back on the body")
     noErrors("moving the CC icon")
+end)
+
+-- The CC picture: an enemy's model in the world with its nameplate over its head and the icon big on the middle of
+-- its body, with its time; the target frame with the icon on its portrait while that toggle is on, with a real
+-- portrait. A place turned off dims its icon or hides the target frame. Everything stays inside the picture, and the
+-- picture knows every combination.
+scenario("settings_cc_picture", function()
+    boot(nil)
+    open()
+    local page = choose("CC on Target")
+    local scene = sceneOf(page)
+    local body, portrait = checkboxIn(page, "On the enemy's body"), checkboxIn(page, "On the target's portrait")
+    local function box(obj)
+        local l, b, w, hgt = wow.rect(obj)
+        return { left = l, bottom = b, right = l + w, top = b + hgt, x = l + w / 2, y = b + hgt / 2 }
+    end
+    local model, plate, cc = box(scene.model), box(scene.plate), box(scene.cc)
+    check(scene.model.objType == "PlayerModel" and scene.model.unit == "player", "a character's 3D model")
+    check(plate.bottom > model.top and math.abs(plate.x - model.x) < 0.01, "the nameplate over its head")
+    check(math.abs(cc.x - model.x) < 0.01 and math.abs(cc.y - model.y) < 0.01, "the icon on the middle of the model")
+    check(cc.right - cc.left == 56, "big, as in the game")
+    local time = findIn(scene.cc, function(o) return o.objType == "FontString" and o.text == "3.2" end)
+    check(time and time.shown, "with its time")
+    local face = scene.target.portrait.face
+    check(face.texture == "portrait:player", "a real portrait, not the question mark: " .. tostring(face.texture))
+    for _, o in ipairs(descendants(page.picture)) do
+        check(not (type(o.texture) == "string" and o.texture:find("TempPortrait", 1, true)), "no question mark")
+    end
+    local frame = box(page.picture)
+    for name, part in pairs({ model = scene.model, plate = scene.plate, cc = scene.cc, target = scene.target }) do
+        local p = box(part)
+        check(p.left >= frame.left and p.right <= frame.right and p.bottom >= frame.bottom and p.top <= frame.top,
+            name .. " inside the picture")
+    end
+    local function shows(bodyOn, portraitOn)
+        local what = ("body %s, portrait %s"):format(tostring(bodyOn), tostring(portraitOn))
+        check(scene.missing.text == "", what .. ": no missing-picture note: " .. tostring(scene.missing.text))
+        check((scene.cc.alpha == 1) == bodyOn, what .. ": the body icon full or dimmed")
+        check(scene.target.shown == portraitOn, what .. ": the target frame shown or not")
+    end
+    shows(true, true)
+    body:Click()
+    shows(false, true)
+    portrait:Click()
+    shows(false, false)
+    body:Click()
+    shows(true, false)
+    portrait:Click()
+    shows(true, true)
+    noErrors("the CC picture")
 end)
 
 -- The pictures put the frames where they stand on the screen by default: the timer list centred under you, Death
