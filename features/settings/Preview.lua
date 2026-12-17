@@ -258,8 +258,18 @@ function pictures.resources.build(scene)
     scene.bar:SetRange(0, 100)
     scene.bar:SetValue(65)
     scene.pips = ui.Pips(world, { count = 5 })
-    scene.pips:SetValue(3, true)
     scene.parts = { energy = scene.bar, combo = scene.pips }
+    -- While the page shows, a point comes every second, up to the full row, and then the finisher spends them, so the
+    -- chosen animation and the full glow show.
+    local points, since = 3, 0
+    scene.pips:SetValue(points, true)
+    scene:SetScript("OnUpdate", function(_, elapsed)
+        since = since + elapsed
+        if since < 1 then return end
+        since = 0
+        points = points % 5 + 1
+        scene.pips:SetValue(points)
+    end)
 end
 
 function pictures.resources.draw(scene, read)
@@ -267,6 +277,8 @@ function pictures.resources.draw(scene, read)
     scene.bar:SetTextShown(read("text") == true)
     scene.bar:SetMarks(read("costMarks") and COST_MARKS or {})
     scene.pips:SetPipSize(read("comboSize") or 14)
+    scene.pips:SetEffect(read("comboEffect") or "theme")
+    scene.pips:SetFullGlow(read("comboFullGlow") == true)
     local byEnergy = scene:Pick("energy", RESOURCES, read("energy"))
     local place = byEnergy and scene:Pick("combo", byEnergy, read("combo"))
     if not place then

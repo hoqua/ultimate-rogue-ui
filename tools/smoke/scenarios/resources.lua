@@ -252,6 +252,178 @@ scenario("resources_pip_effect_waits_for_its_theme", function()
     noErrors("effect across a theme switch")
 end)
 
+-- The combo animation the player picks: every choice the option offers plays on a gain and, with an effect of its own,
+-- on a spend, in every theme; each choice but the theme's own draws something other than the theme's effect and other
+-- than every other choice; None plays nothing.
+local function comboChoices(ns)
+    for _, feature in ipairs(ns.platform.Features()) do
+        if feature.id == "resources" then
+            for _, option in ipairs(feature.options) do
+                if option.key == "comboEffect" then
+                    local list = {}
+                    for i, v in ipairs(option.values) do list[i] = v.value end
+                    return list
+                end
+            end
+        end
+    end
+end
+-- What a set of animation groups does, as text: each animation's kind and the calls that set it up, a target by its
+-- type. Two effects that move the same way read the same, whichever objects they play on.
+local function motion(groups)
+    local lines = {}
+    for group in pairs(groups or {}) do
+        for _, anim in ipairs(group.children) do
+            local parts = { anim.animType }
+            for _, call in ipairs(anim.calls) do
+                local args = {}
+                for i = 2, #call do
+                    local v = call[i]
+                    args[#args + 1] = type(v) == "table" and tostring(v.objType) or tostring(v)
+                end
+                parts[#parts + 1] = call[1] .. "(" .. table.concat(args, ",") .. ")"
+            end
+            lines[#lines + 1] = table.concat(parts, " ")
+        end
+    end
+    table.sort(lines)
+    return table.concat(lines, "; ")
+end
+for _, theme in ipairs(THEMES) do
+    scenario("resources_combo_animation_" .. theme, function()
+        local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
+        local p = ns.platform
+        local _, _, pips = resourcesWidgets()
+        local choices = comboChoices(ns)
+        check(choices and choices[1] == "theme" and RogueUIDB.features.resources.comboEffect == "theme",
+            "the theme's own animation comes first and by default")
+        local seen = {}
+        for _, choice in ipairs(choices) do
+            p.SetOption("resources", "comboEffect", choice)
+            wow.combo = 0
+            wow.fire("PLAYER_TARGET_CHANGED")
+            local taken = snapshot(pips)
+            setCombo(1)
+            local gained = playedSince(pips, taken)
+            taken = snapshot(pips)
+            setCombo(0)
+            local spent = playedSince(pips, taken)
+            if choice == "none" then
+                check(which(gained) == "" and which(spent) == "", theme .. ": None plays nothing")
+            else
+                check(which(gained) == "1" and which(spent) == "1", theme .. " " .. choice .. ": plays on gain and spend")
+                local gain, spend = motion(gained[1]), motion(spent[1])
+                check(gain ~= spend, theme .. " " .. choice .. ": spending plays an effect of its own")
+                for _, move in ipairs({ gain, spend }) do
+                    check(seen[move] == nil, theme .. " " .. choice .. ": moves the same as " .. tostring(seen[move]))
+                    seen[move] = choice
+                end
+            end
+        end
+        -- The widget's own effects work in any theme: one waiting its turn still plays after a theme switch.
+        p.SetOption("resources", "comboEffect", "sparks")
+        wow.combo = 0
+        wow.fire("PLAYER_TARGET_CHANGED")
+        local taken = snapshot(pips)
+        setCombo(3)
+        ns.ui.Theme.Set(theme == "tech" and "blizzard" or "tech")
+        wow.advance(0.5)
+        check(which(playedSince(pips, taken)) == "1,2,3", "sparks play on through a theme switch")
+        noErrors("combo animations in " .. theme)
+    end)
+end
+
+-- An unknown animation fails where it is asked for, and leaves the one in use.
+scenario("resources_combo_animation_unknown", function()
+    boot(nil)
+    local _, _, pips = resourcesWidgets()
+    check(throws(pips.SetEffect, pips, "confetti"), "an unknown animation errors")
+    local taken = snapshot(pips)
+    setCombo(1)
+    check(which(playedSince(pips, taken)) == "1", "the theme's own still plays")
+    noErrors("unknown animation")
+end)
+
+-- The full glow: lit on every pip while the count stands at the last pip, dark below it, through a StatusBar per pip
+-- from count-1 to count, so a secret count lights it without Lua comparing; it breathes while the theme animates.
+local function glowLit(pips)
+    if not (pips.ready.shown and pips.shown) then return false end
+    for i = 1, pips.count do
+        local full = pips.pips[i].full
+        if not (full.shown and full.parent == pips.ready and full.min == pips.count - 1 and full.max == pips.count) then
+            return false
+        end
+        -- The client clamps a value past the top to a full bar.
+        if full.value < full.max then return false end
+    end
+    return true
+end
+scenario("resources_full_combo_glow", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local _, _, pips = resourcesWidgets()
+    check(RogueUIDB.features.resources.comboFullGlow == true and pips.ready.shown, "the full glow is on by default")
+    for _, theme in ipairs(THEMES) do
+        ns.ui.Theme.Set(theme)
+        setCombo(4)
+        check(not glowLit(pips), theme .. ": four points, no glow")
+        setCombo(5)
+        check(glowLit(pips) and pips.ready.pulse.playing, theme .. ": five points, the row glows and breathes")
+        setCombo(2)
+        check(not glowLit(pips), theme .. ": spent, the glow leaves")
+    end
+    setCombo(wow.secret("cp"))
+    for i = 1, 5 do
+        local full = pips.pips[i].full
+        check(issecretvalue(full.value) and full.min == 4 and full.max == 5, "a secret count reaches the glow of pip " .. i)
+    end
+    setCombo(5)
+    ns.ui.Theme.SetAnimated(false)
+    check(glowLit(pips) and not pips.ready.pulse.playing, "animations off: the glow stays lit, still")
+    ns.ui.Theme.SetAnimated(true)
+    check(pips.ready.pulse.playing, "animations on: it breathes again")
+    p.SetOption("resources", "comboFullGlow", false)
+    check(not pips.ready.shown and not pips.ready.pulse.playing, "turned off: no glow at five points")
+    p.SetOption("resources", "comboFullGlow", true)
+    check(glowLit(pips), "turned on again")
+    pips:SetCount(4)
+    check(glowLit(pips) and not pips.pips[5].full.shown, "four pips: five points still fill the last one")
+    setCombo(3)
+    check(not glowLit(pips), "four pips: three points, no glow")
+    noErrors("full combo glow")
+end)
+
+-- On a plate with secret geometry every animation and the full glow play without reading or passing a secret size.
+scenario("resources_combo_animation_on_secret_plate", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local _, _, pips = resourcesWidgets()
+    wow.plates.nameplate1 = wow.blizzardPlate({ secret = true })
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    wow.target = "nameplate1"
+    p.SetOption("resources", "combo", "plate-top")
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(pips.parent == wow.plates.nameplate1 and issecretvalue(pips.pips[1]:GetWidth()), "the pips read secret sizes")
+    for _, theme in ipairs(THEMES) do
+        ns.ui.Theme.Set(theme)
+        for _, choice in ipairs(comboChoices(ns)) do
+            p.SetOption("resources", "comboEffect", choice)
+            local taken = snapshot(pips)
+            setCombo(1)
+            setCombo(5)
+            wow.advance(0.5)
+            setCombo(0)
+            wow.advance(0.5)
+            local played = which(playedSince(pips, taken))
+            check(played == (choice == "none" and "" or "1,2,3,4,5"), theme .. " " .. choice .. " on the plate: " .. played)
+        end
+    end
+    wow.combat = true
+    setCombo(wow.secret("cp"))
+    check(issecretvalue(pips.pips[5].full.value), "a secret count in combat reaches the glow")
+    noErrors("animations on a secret plate")
+end)
+
 -- The energy, its cap and every value derived from them stay the client's: nothing reads, compares or prints them.
 scenario("resources_energy_stays_secret", function()
     local energy, cap = wow.secret("energy"), wow.secret("maxEnergy")

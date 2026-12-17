@@ -237,11 +237,15 @@ function Object:HookScript(name, fn)
     local old = self.scripts[name]
     self.scripts[name] = function(...) if old then old(...) end fn(...) end
 end
+-- The client takes no secret size from an addon, and no secret offset.
+local function plain(v, what) assert(not isSecret(v), what .. " does not accept secret values from addons") end
 function Object:SetPoint(point, rel, relPoint, x, y)
     assert(type(point) == "string", "SetPoint: point must be a string")
     if type(rel) == "number" then rel, relPoint, x, y = nil, nil, rel, relPoint end
     if type(rel) == "string" then rel = _G[rel] end
     if rel and rel.secretGeometry then error("anchoring to a frame with secret geometry", 2) end
+    plain(x, "SetPoint")
+    plain(y, "SetPoint")
     anchorable(self, rel)
     self._points[#self._points + 1] = { point, rel, relPoint, x, y }
 end
@@ -260,9 +264,10 @@ function Object:GetPoint(i)
     local p = self._points[i or 1]
     return p[1], p[2], p[3], p[4], p[5]
 end
-function Object:SetSize(w, h) self.width, self.height = w, h; self:fireSize() end
-function Object:SetWidth(w) self.width = w; self:fireSize() end
-function Object:SetHeight(h) self.height = h; self:fireSize() end
+function Object:SetSize(w, h) plain(w, "SetSize"); plain(h, "SetSize"); self.width, self.height = w, h; self:fireSize() end
+function Object:SetWidth(w) plain(w, "SetWidth"); self.width = w; self:fireSize() end
+function Object:SetHeight(h) plain(h, "SetHeight"); self.height = h; self:fireSize() end
+function Object:SetOffset(x, y) plain(x, "SetOffset"); plain(y, "SetOffset"); self.calls[#self.calls + 1] = { "SetOffset", x, y } end
 function Object:fireSize()
     local onSize = self.scripts.OnSizeChanged
     if onSize and self.width and self.height then onSize(self, self.width, self.height) end

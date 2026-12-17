@@ -2,7 +2,6 @@
 -- player frame's energy fill and the client's own rogue combo point art.
 local _, ns = ...
 
-local Secret = ns.platform.Secret
 local Theme = ns.ui.Theme
 
 local BAR = "Interface\\TargetingFrame\\UI-StatusBar"
@@ -163,9 +162,9 @@ end
 local function rogueGain(pips, pip)
     local art = arts[pip]
     if not (art and art:IsShown()) then return end
-    -- The slash outgrows the point by the client's own ratio; a pip on a nameplate may not tell its size.
-    local size = pip:GetWidth()
-    if not Secret.Is(size) then art.slash:SetSize(size * SLASH, size * SLASH) end
+    -- The slash outgrows the point by the client's own ratio, from the side the row laid out: a pip on a nameplate may
+    -- not tell its size.
+    art.slash:SetSize(pips.side * SLASH, pips.side * SLASH)
     art.spend:Stop()
     art.gain:Restart()
 end
@@ -243,6 +242,8 @@ ns.ui.Theme.Register("blizzard", {
     Pips = function(pips)
         pips.spacing, pips.shape, pips.inset, pips.flow, pips.cascade = 4, "round", 0.1, true, 0.08
         pips.gain, pips.spend = rogueGain, rogueSpend
+        -- The red-orange of the gem's own light, for the widget's effects and the full glow.
+        pips.tint = { 1, 0.4, 0.15 }
         for i, pip in ipairs(pips.pips) do
             pip.background:SetAtlas("uf-roguecp-bg-dis")
             pip.bar:SetStatusBarTexture("uf-roguecp-icon-red")
