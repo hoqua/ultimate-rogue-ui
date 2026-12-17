@@ -40,12 +40,18 @@ end
 -- range needs min, max and step, select needs values as a list of { value = ..., label = ... }, offset needs min and
 -- max for both x and y, color needs themeKind, the theme's kind whose color it replaces. beside, the key of a toggle
 -- declared before it, draws the option in that toggle's row. Each toggle can take one control or a color and a
--- timerSound. A feature on another feature's tab may use "enabled" for its checkbox there.
+-- timerSound. A feature on another feature's tab may use "enabled" for its checkbox there. shown, a function of the
+-- feature's saved settings, shows the option's control only while it returns true: a row that would do nothing in the
+-- current setup goes, and the rows under it move up. A toggle's row hides with what stands beside it. onPicture, true,
+-- gives the option no row: the tab's picture draws its control.
 local function checkOption(id, defaults, option)
     local where = "feature " .. id .. " option " .. tostring(option.key)
     assert(type(option.key) == "string", where .. ": key must be a string")
     assert(KINDS[option.kind], where .. ": kind must be toggle, range, select, sound, offset, color or timerSound")
     assert(type(option.label) == "string", where .. ": label must be a string")
+    assert(option.shown == nil or type(option.shown) == "function", where .. ": shown must be a function of db")
+    assert(option.onPicture == nil or option.onPicture == true and option.beside == nil,
+        where .. ": onPicture is true or nil, and an option on the picture stands beside nothing")
     assert(defaults[option.key] ~= nil or DEFERS[option.kind], where .. ": defaults has no value for it")
     if option.kind == "range" then
         assert(type(option.min) == "number" and type(option.max) == "number" and type(option.step) == "number",
@@ -111,7 +117,7 @@ function ns.platform.Feature(id, spec)
             assert(first == false or pair, where .. " needs an earlier toggle with room for this control")
             toggles[option.beside] = pair or option.kind
         end
-        if option.kind == "toggle" then toggles[option.key] = false end
+        if option.kind == "toggle" and not option.onPicture then toggles[option.key] = false end
     end
     local feature = { id = id, title = spec.title, icon = spec.icon, description = spec.description,
         tab = spec.tab or id, defaults = spec.defaults, options = options, active = false, dirty = false, parts = {} }

@@ -24,6 +24,8 @@ local CATEGORY = Diminish.Category(data.spells.sap[1])
 
 -- Sap's rows lead the timer list, so its settings stand on the Timers tab with the other timers, first, as a timer of
 -- theirs does: its checkbox with its bar color beside it, then its sound.
+local function on(db) return db.enabled end
+
 local Sap = platform.Feature("sap", {
     title = "Sap",
     tab = "trackers",
@@ -33,11 +35,12 @@ local Sap = platform.Feature("sap", {
         enabled = true,
         exactTarget = true,
     },
+    -- Sap's options show while Sap is on: they do nothing while it is off.
     options = {
-        { key = "color", kind = "color", label = "Sap bar color", themeKind = "sap", beside = "enabled" },
-        { key = "sound", kind = "timerSound", label = "Sap sound", beside = "enabled" },
+        { key = "color", kind = "color", label = "Sap bar color", themeKind = "sap", beside = "enabled", shown = on },
+        { key = "sound", kind = "timerSound", label = "Sap sound", beside = "enabled", shown = on },
         -- The saved key keeps its name from when the option covered the target alone.
-        { key = "exactTarget", kind = "toggle", label = "Exact Sap timer on target and focus" },
+        { key = "exactTarget", kind = "toggle", label = "Exact Sap timer on target and focus", shown = on },
     },
 })
 

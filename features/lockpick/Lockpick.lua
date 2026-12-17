@@ -22,23 +22,25 @@ local boxes = {
     { 4632, "Ornate Bronze Lockbox" },
 }
 local defaults = { enabled = true, autoDelete = false, deleteSound = false }
+local function queueing(db) return db.autoDelete end
 local options = {
     { key = "autoDelete", kind = "toggle", label = "Queue new boxes for deletion" },
-    { key = "deleteSound", kind = "sound", label = "Sound after deletion" },
+    { key = "deleteSound", kind = "sound", label = "Sound after deletion", shown = queueing },
 }
+-- A toggle per box type, its item's icon on the tab's picture while queueing is on.
 local keyByID = {}
 for _, box in ipairs(boxes) do
     local key = "delete" .. box[1]
     keyByID[box[1]] = key
     defaults[key] = false
-    options[#options + 1] = { key = key, kind = "toggle", label = box[2], itemID = box[1] }
+    options[#options + 1] = { key = key, kind = "toggle", label = box[2], itemID = box[1], onPicture = true }
 end
 
 local Lockpick = platform.Feature("lockpick", {
     title = "Lockpicking",
     icon = { spell = data.spells.pickLock[1] },
-    description = "Pick locks above your backpack or beside the trade window. Queue new locked boxes of the checked"
-        .. " types automatically. Click Delete above your bags to destroy all queued boxes and their contents.",
+    description = "Pick locks above your backpack or beside the trade window. Queue new locked boxes of the types"
+        .. " you click in the picture. Click Delete above your bags to destroy all queued boxes and their contents.",
     defaults = defaults,
     options = options,
 })

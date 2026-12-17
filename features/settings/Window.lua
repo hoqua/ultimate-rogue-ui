@@ -2,7 +2,8 @@
 -- and the chosen tab's page on the right. A feature's page shows its icon, its title, an "Enabled" checkbox and the
 -- description of why the feature exists, then a row per option and beside them a picture of what the options change;
 -- Preview.lua draws it. A feature that names another's tab, as Sap names the Timers tab, stands on that page among the
--- tab's own options, in load order: its enabled checkbox is a row captioned with its title, then its options.
+-- tab's own options, in load order: its enabled checkbox is a row captioned with its title, then its options. An
+-- option with a shown condition shows only while its feature's settings meet it, and the rows close up around it.
 -- General holds what belongs to RogueUI rather than to a feature: the theme, its animation, the frame lock and the
 -- timer list's row height and sound, and the reset of everything. Every page puts its own settings back to their defaults.
 -- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment
@@ -427,7 +428,10 @@ local function newPage(tab)
     page.rows = CreateFrame("Frame", nil, scroll)
     page.rows:SetSize(OPTIONS_WIDTH, 1)
     scroll:SetScrollChild(page.rows)
-    page.y = 0
+    -- Every control's frame on the page, top down: { frame, height, feature, shown }. A row of the column has its
+    -- height; a control beside a toggle has none, its frame stands in the toggle's row. shown is the option's
+    -- condition on feature.db, nil for always.
+    page.parts = {}
 
     page.picture = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
     page.picture:SetPoint("TOPLEFT", PICTURE_X, BODY_TOP)
@@ -441,20 +445,34 @@ local function newPage(tab)
 end
 
 -- Adds a row to the page's column and returns it. fill(row) draws it and returns its refresher and, if taller than
--- ROW, its height.
-local function addRow(page, fill)
+-- ROW, its height. The row shows while shown(feature.db) holds, always without shown; layout places it.
+local function addRow(page, fill, feature, shown)
     local row = CreateFrame("Frame", nil, page.rows)
-    row:SetPoint("TOPLEFT", 0, page.y)
     row:SetSize(OPTIONS_WIDTH, ROW)
     local refresh, height = fill(row)
     row:SetHeight(height or ROW)
-    page.y = page.y - (height or ROW)
-    page.rows:SetHeight(math.max(1, -page.y))
+    page.parts[#page.parts + 1] = { frame = row, height = height or ROW, feature = feature, shown = shown }
     page.refreshers[#page.refreshers + 1] = refresh
     return row
 end
 
+-- Shows the controls whose condition holds and stacks the rows shown from the top, with no gap for a hidden one.
+local function layout(page)
+    local y = 0
+    for _, part in ipairs(page.parts) do
+        local shown = part.shown == nil or part.shown(part.feature.db) and true or false
+        part.frame:SetShown(shown)
+        if shown and part.height then
+            part.frame:ClearAllPoints()
+            part.frame:SetPoint("TOPLEFT", 0, y)
+            y = y - part.height
+        end
+    end
+    page.rows:SetHeight(math.max(1, -y))
+end
+
 local function refreshPage(tab)
+    layout(tab.page)
     for _, refresh in ipairs(tab.page.refreshers) do refresh() end
 end
 
@@ -510,7 +528,9 @@ local function enabledRow(row, feature)
     return function() box:SetChecked(feature.db.enabled) end
 end
 
--- A feature's rows on the page: its options, after its enabled checkbox when the tab is another feature's.
+-- A feature's rows on the page: its options, after its enabled checkbox when the tab is another feature's. An option
+-- beside a toggle draws in a frame of its own over the toggle's row, so it can hide on its own condition. An option on
+-- the picture has no row.
 local function addFeature(page, feature, host)
     -- option key -> its row, for the options drawn beside a toggle; "enabled" for the enabled checkbox's row.
     local rowOf = {}
@@ -519,9 +539,12 @@ local function addFeature(page, feature, host)
         local builder = build[option.kind]
         assert(builder, "the settings window has no control for option kind " .. tostring(option.kind))
         if option.beside then
-            page.refreshers[#page.refreshers + 1] = builder(rowOf[option.beside], feature, option)
-        else
-            rowOf[option.key] = addRow(page, function(row) return builder(row, feature, option) end)
+            local control = CreateFrame("Frame", nil, rowOf[option.beside])
+            control:SetAllPoints()
+            page.refreshers[#page.refreshers + 1] = builder(control, feature, option)
+            page.parts[#page.parts + 1] = { frame = control, feature = feature, shown = option.shown }
+        elseif not option.onPicture then
+            rowOf[option.key] = addRow(page, function(row) return builder(row, feature, option) end, feature, option.shown)
         end
     end
 end
@@ -720,12 +743,15 @@ local function create()
     }
 
     -- Every saved change of a feature, from a control of any kind or from elsewhere: the tab shows whether the
-    -- features on it are on, and the picture follows.
+    -- features on it are on, and the rows and the picture follow.
     platform.WatchSettings(function(id)
         local tab = tabOf[id]
         if not (tab and window:IsShown()) then return end
         paintTab(tab)
-        if tab.id == current then picture(tab) end
+        if tab.id == current then
+            layout(tab.page)
+            picture(tab)
+        end
     end)
 end
 

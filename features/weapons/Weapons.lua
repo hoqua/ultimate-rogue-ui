@@ -24,7 +24,7 @@ local Weapons = platform.Feature("weapons", {
     options = {
         { key = "warnMinutes", kind = "range", label = "Warn minutes before it ends (0: never)",
             min = 0, max = 15, step = 1 },
-        { key = "sound", kind = "sound", label = "Warning sound" },
+        { key = "sound", kind = "sound", label = "Warning sound", shown = function(db) return db.warnMinutes > 0 end },
         { key = "size", kind = "range", label = "Button size", min = 24, max = 64, step = 2 },
     },
 })

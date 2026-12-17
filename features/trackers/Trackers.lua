@@ -33,17 +33,20 @@ local defaults = {
     markLayout = { point = { "CENTER", "UIParent", "CENTER", -168, -160 } },
 }
 local options = {}
--- Each toggle shares a row with its color and sound, or with the size slider for Death Mark.
+-- Each toggle shares a row with its color and sound, or with the size slider for Death Mark. A timer's color and sound
+-- show while its toggle is on.
 for _, entry in ipairs(ENTRIES) do
     defaults[entry.id] = true
+    local function on(db) return db[entry.id] end
     options[#options + 1] = { key = entry.id, kind = "toggle", label = entry.label }
     if entry.big then
         options[#options + 1] = { key = "deathMarkSize", kind = "range", label = "Death Mark size", min = 32, max = 112,
             step = 4, beside = entry.id }
     else
         options[#options + 1] = { key = entry.id .. "Color", kind = "color", label = entry.label .. " bar color",
-            themeKind = entry.id, beside = entry.id }
-        options[#options + 1] = { key = entry.id .. "Sound", kind = "timerSound", label = entry.label .. " sound", beside = entry.id }
+            themeKind = entry.id, beside = entry.id, shown = on }
+        options[#options + 1] = { key = entry.id .. "Sound", kind = "timerSound", label = entry.label .. " sound", beside = entry.id,
+            shown = on }
     end
 end
 

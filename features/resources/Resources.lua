@@ -29,6 +29,17 @@ local SHARES = {
 }
 local NO_OFFSET = { x = 0, y = 0 }
 
+-- When the settings window shows a row: a part's settings while the part shows, an offset while its part stands on
+-- the target's nameplate. On the screen the player drags the frame instead.
+local function healthShown(db) return db.health ~= "hidden" end
+local function energyShown(db) return db.energy ~= "hidden" end
+local function energyOnPlate(db) return db.energy == "plate" end
+local function comboShown(db) return db.combo ~= "hidden" end
+local function comboOnPlate(db)
+    local where = PIPS[db.combo][1]
+    return where == "plate" or where == "below" or where == "energy" and db.energy == "plate"
+end
+
 local Resources = platform.Feature("resources", {
     title = "Resources",
     icon = { atlas = "uf-roguecp-icon-red" },
@@ -60,17 +71,18 @@ local Resources = platform.Feature("resources", {
             { value = "screen", label = "On screen" },
             { value = "hidden", label = "Hidden" },
         } },
-        { key = "healthText", kind = "toggle", label = "Show health value" },
+        { key = "healthText", kind = "toggle", label = "Show health value", shown = healthShown },
         { key = "healthHeight", kind = "range", label = "Health bar height", min = 8, max = 40, step = 1, beside = "healthText", shortLabel = "Height" },
         { key = "energy", kind = "select", label = "Energy bar", values = {
             { value = "screen", label = "On screen" },
             { value = "plate", label = "Below target nameplate" },
             { value = "hidden", label = "Hidden" },
         } },
-        { key = "text", kind = "toggle", label = "Show energy value" },
+        { key = "text", kind = "toggle", label = "Show energy value", shown = energyShown },
         { key = "height", kind = "range", label = "Energy bar height", min = 6, max = 40, step = 1, beside = "text", shortLabel = "Height" },
-        { key = "costMarks", kind = "toggle", label = "Energy cost marks" },
-        { key = "energyOffset", kind = "offset", label = "Energy bar offset", min = -100, max = 100, beside = "costMarks" },
+        { key = "costMarks", kind = "toggle", label = "Energy cost marks", shown = energyShown },
+        { key = "energyOffset", kind = "offset", label = "Energy bar offset", min = -100, max = 100, beside = "costMarks",
+            shown = energyOnPlate },
         { key = "combo", kind = "select", label = "Combo points", values = {
             { value = "with-energy", label = "Above the energy bar" },
             { value = "below-energy", label = "Below the energy bar" },
@@ -79,10 +91,11 @@ local Resources = platform.Feature("resources", {
             { value = "plate-bottom", label = "Below target nameplate" },
             { value = "hidden", label = "Hidden" },
         } },
-        { key = "comboFullGlow", kind = "toggle", label = "Glow at full combo points" },
+        { key = "comboFullGlow", kind = "toggle", label = "Glow at full combo points", shown = comboShown },
         { key = "comboSize", kind = "range", label = "Combo point size", min = 8, max = 32, step = 1, beside = "comboFullGlow", shortLabel = "Size" },
-        { key = "comboOffset", kind = "offset", label = "Combo points offset", min = -100, max = 100 },
-        { key = "comboEffect", kind = "select", label = "Combo animation", values = {
+        { key = "comboOffset", kind = "offset", label = "Combo points offset", min = -100, max = 100,
+            shown = comboOnPlate },
+        { key = "comboEffect", kind = "select", label = "Combo animation", shown = comboShown, values = {
             { value = "theme", label = "Theme's own" },
             { value = "pop", label = "Pop" },
             { value = "flash", label = "Flash" },
