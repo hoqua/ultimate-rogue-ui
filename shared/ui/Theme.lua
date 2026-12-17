@@ -14,7 +14,7 @@ ns.ui.Theme = Theme
 local SKINS = { "Bar", "Pips", "AuraIcon", "Label", "Indicator", "ActionButton" }
 -- KINDS: the colors a theme gives, by what they show. A Bar's kind is one of them; the theme also paints combo pips
 -- in combo and aura timers in duration.
-local KINDS = { "energy", "combo", "duration" }
+local KINDS = { "energy", "combo", "duration", "health" }
 -- TONES: the colors a theme gives a Label's text, by what the text means.
 local TONES = { "normal", "good", "warn", "bad" }
 

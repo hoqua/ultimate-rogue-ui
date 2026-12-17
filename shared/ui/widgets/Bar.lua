@@ -113,7 +113,7 @@ local function newSheen(bar)
     bar.clip, bar.sheen = clip, sheen
 end
 
--- opts.kind is the color the theme paints the fill in, one of Theme.Kinds(): energy, combo or duration. An unknown
+-- opts.kind is the color the theme paints the fill in, one of Theme.Kinds(): for example health or energy. An unknown
 -- kind errors here, at the caller. opts.text shows the value as text, centred on the bar in the theme's font.
 -- opts.flow makes the bar flow: it eases to each value and carries the theme's sheen, while the theme animates.
 function ns.ui.Bar(parent, opts)

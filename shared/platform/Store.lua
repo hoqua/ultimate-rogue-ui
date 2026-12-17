@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 5
+local LATEST = 6
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -61,6 +61,11 @@ local MIGRATIONS = {
         if not cc then return end
         cc.place, cc.layout = nil, nil
         cc.body, cc.portrait = true, true
+    end,
+    -- 6: the old energy width now sizes all three resources. Adopt the compact default for the old default only.
+    [6] = function(db)
+        local resources = featureIn(db, "resources")
+        if resources and resources.width == 180 then resources.width = nil end
     end,
 }
 
