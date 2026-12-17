@@ -183,6 +183,88 @@ scenario("weapons_warning", function()
     noErrors("warning")
 end)
 
+scenario("weapons_four_live_slots", function()
+    wow.weapons[16], wow.weapons[17] = Enum.ItemWeaponSubclass.Dagger, Enum.ItemWeaponSubclass.Sword1H
+    weaponsWorld(nil)
+    local mh, oh = hands()
+    local small, other = RogueUIWeaponsMainHandBuff, RogueUIWeaponsOffHandBuff
+    check(mh.icon.texture == 2000016 and oh.icon.texture == 2000017, "equipped weapon art before application")
+    local poison = { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 240, ms = 1800000 }
+    local stone = { kind = Enum.ItemEnchantType.Temporary, id = 1, icon = 1000000 + STONE, ms = 60000 }
+    wow.enchants[16] = { source = "item", rows = { stone, poison } }
+    wow.enchants[17] = { source = "item", rows = {
+        { kind = Enum.ItemEnchantType.Imbue, id = 625, charges = 80, ms = 1200000 },
+        { kind = Enum.ItemEnchantType.Temporary, id = 2, icon = 1003829, ms = 900000 },
+    } }
+    wow.fire("WEAPON_SLOT_CHANGED")
+    check(mh.icon.texture == 1000000 + DEADLY and mh.count.text == 240, "poison replaces weapon, with charges")
+    check(oh.icon.texture == 1000000 + INSTANT and oh.count.text == 80, "independent off-hand poison")
+    check(small.icon.texture == stone.icon and other.icon.texture == 1003829, "live buffs even without a menu click")
+    local function timer(button)
+        for _, child in ipairs(button.children) do
+            if child.objType == "FontString" then return child.text end
+        end
+    end
+    check(timer(mh) == "30m" and timer(small) == "60s" and timer(oh) == "20m" and timer(other) == "15m", "four timers")
+    check(#wow.sounds == 1 and wow.printed[#wow.printed]:find("Weapon buff on your main hand"), "only the stone is low")
+    wow.combat = true
+    wow.now = wow.now + 5
+    wow.tick("weapons")
+    check(timer(small) == "55s" and mh.count.text == 240, "secret read keeps last charges and advances the timer")
+    wow.combat = false
+    poison.ms = 90000
+    wow.fire("PLAYER_REGEN_ENABLED")
+    wow.tick("weapons")
+    check(#wow.sounds == 2 and wow.printed[#wow.printed]:find("Deadly Poison IV"), "one warning per effect")
+    wow.enchants[16].rows = { stone }
+    wow.tick("weapons")
+    check(mh.icon.texture == 2000016 and not timer(mh) and timer(small), "poison ends independently")
+    noErrors("four live slots")
+end)
+
+scenario("weapons_auto_and_oil", function()
+    local elemental, weight, oil = 18262, 12643, 3829
+    wow.weapons[16], wow.weapons[17] = Enum.ItemWeaponSubclass.Dagger, Enum.ItemWeaponSubclass.Mace1H
+    wow.bags[2] = { weight, elemental, 2862, 3239, oil, 23122 }
+    wow.itemNames[oil] = "Frost Oil"
+    weaponsWorld(nil)
+    local main, off = RogueUIWeaponsMainHandBuff, RogueUIWeaponsOffHandBuff
+    check(main.attributes.item1 == "item:18262" and off.attributes.item1 == "item:12643", "best ordinary stone by weapon")
+    wow.click(main, "RightButton")
+    local menu = lastMenu().root.elements
+    check(menu[1].args[1]() and #menu == 6, "auto, four sharp stones and oil, no weightstones")
+    check(menu[6].text == "Frost Oil (1)", "available oil")
+    menu[6].args[2]()
+    local kind, action = wow.resolve(main, "LeftButton")
+    check(kind == "item" and action.item == "item:3829" and action.targetSlot == 16, "oil targets main hand")
+    wow.bags[2] = { 2862, oil }
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(main.attributes.item1 == "item:3829" and not wow.resolve(off, "LeftButton"), "oil persists, missing stone disarmed")
+    wow.click(main, "RightButton")
+    lastMenu().root.elements[1].args[2]()
+    check(main.attributes.item1 == "item:12404", "back to auto uses Dense")
+    wow.combat = true
+    wow.bags[2] = { elemental, weight }
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(main.attributes.item1 == "item:12404", "binding frozen through combat")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(main.attributes.item1 == "item:18262", "best stone restored after combat")
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Mace1H
+    wow.fire("PLAYER_EQUIPMENT_CHANGED", 16)
+    check(main.attributes.item1 == "item:12643", "switch to blunt weapon")
+    noErrors("stone selection")
+end)
+
+scenario("weapons_old_stone_choice", function()
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Sword1H
+    weaponsWorld({ version = 5, features = { weapons = { choice = { [16] = STONE, [17] = DEADLY } } } })
+    check(not wow.resolve(RogueUIWeaponsMainHand, "LeftButton") and RogueUIWeaponsMainHandBuff.attributes.item1 == "item:12404",
+        "old stone moves to the smaller button")
+    check(RogueUIWeaponsOffHand.attributes.item1 == "item:8985", "poison stays on the large button")
+    noErrors("legacy choices")
+end)
+
 scenario("weapons_lifecycle", function()
     local ns = weaponsWorld(nil)
     local p = ns.platform

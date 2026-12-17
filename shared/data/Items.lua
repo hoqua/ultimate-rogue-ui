@@ -1,9 +1,9 @@
--- Poisons, weapon stones and oils and other rogue items.
+-- Poisons, stones, oils and other rogue items.
 local _, ns = ...
 ns.data = ns.data or {}
 local data = ns.data
 
--- spellID is the spell the item casts on use. Item, spell and enchant IDs are GlowingBars' weapon-buff table for rogues.
+-- spellID is the spell the item casts on use. Classic ranks and enchant IDs come from GlowingBars' rogue table.
 data.poisons = {
     { itemID = 6947, spellID = 8679, enchantID = 323, kind = "instant", rank = 1 },
     { itemID = 6949, spellID = 8686, enchantID = 324, kind = "instant", rank = 2 },

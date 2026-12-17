@@ -33,7 +33,7 @@ local hands = {
     { id = 16, key = "MainHand", slotName = "MAINHANDSLOT", name = "main hand" },
     { id = 17, key = "OffHand", slotName = "SECONDARYHANDSLOT", name = "off hand" },
 }
-local poisonSpell, poisonByEnchant, buffs, stoneKind = {}, {}, {}, {}
+local poisonSpell, poisonByEnchant, buffs, stoneKind, sample = {}, {}, {}, {}, {}
 for _, poison in ipairs(data.poisons) do
     poisonSpell[poison.itemID] = poison.spellID
     if poison.enchantID then poisonByEnchant[poison.enchantID] = poison.itemID end
@@ -41,6 +41,7 @@ end
 for _, stone in ipairs(data.stones) do
     buffs[#buffs + 1] = stone
     stoneKind[stone.itemID] = stone.kind
+    if not stone.manual then sample[stone.kind] = stone.itemID end
 end
 for _, oil in ipairs(data.oils) do buffs[#buffs + 1] = oil end
 
@@ -77,7 +78,6 @@ local function bind(slot, item)
 end
 
 local function selectItems(hand, items)
-    if InCombatLockdown() then return end
     local id = hand.id
     hand.kind = weaponKind(id)
     local choice = db.buffChoice[id]
@@ -93,7 +93,8 @@ end
 -- Read both rows, even in combat when available. Do not replace a known timer with a secret or a failed read.
 local function readHand(hand)
     local ok, list = pcall(C_Item.GetWeaponEnchantInfo, Enum.WeaponSlot[hand.key])
-    if not ok or Secret.Is(list) or type(list) ~= "table" then return false end
+    if ok and Secret.Is(list) then return false end
+    if not ok or type(list) ~= "table" then list = {} end
     local poison, buff
     for _, e in ipairs(list) do
         if Secret.Is(e) or Secret.Is(e.hasEnchant) or Secret.Is(e.enchantType) then return false end
@@ -106,6 +107,7 @@ local function readHand(hand)
     -- even alongside a stone. Never count the same effect twice.
     if not poison then
         local found, info = pcall(C_PaperDollInfo.GetTemporaryEnchantmentInfo, hand.id)
+        if not found and not ok then return false end
         if found and not Secret.Is(info) and info and not Secret.Is(info.enchantID) then
             local e = { enchantID = info.enchantID, timeLeft = info.remainingTimeMs, charges = info.chargesRemaining }
             if poisonByEnchant[e.enchantID] then poison = e
@@ -115,42 +117,49 @@ local function readHand(hand)
     return true, poison, buff
 end
 
+-- The enchant ID identifies classic poison ranks even after /reload or a cast outside RogueUI.
+-- Other effects use the live enchant texture. Ignore saved names that disagree with it.
+local function remember(slot, e)
+    if not e or e.timeLeft <= 0 then
+        slot.ends, slot.warned = nil, false
+        return
+    end
+    local enchant = not Secret.Is(e.enchantID) and e.enchantID
+    local icon = not Secret.Is(e.enchantIconID) and e.enchantIconID
+    local item = slot.poison and poisonByEnchant[enchant]
+    if not item then
+        local applied = db[slot.applied][slot.hand.id]
+        if not icon or icon == 0 or icon == itemIcon(applied) then item = applied end
+    end
+    if slot.enchant ~= enchant then slot.warned, slot.charges = false, nil end
+    slot.enchant, slot.active = enchant, item
+    slot.ends = GetTime() + e.timeLeft / 1000
+    slot.icon = itemIcon(item) or (icon and icon > 0 and icon)
+    if not Secret.Is(e.charges) then slot.charges = e.charges and e.charges > 0 and e.charges or nil end
+end
+
 local function update(slot, readable, e)
     local hand, button = slot.hand, slot.button
-    local id, now = hand.id, GetTime()
-    if readable and (not e or not Secret.Is(e.timeLeft)) then
-        slot.ends = e and e.timeLeft > 0 and now + e.timeLeft / 1000 or nil
-        if e then
-            local enchant = not Secret.Is(e.enchantID) and e.enchantID
-            local icon = not Secret.Is(e.enchantIconID) and e.enchantIconID
-            local item = slot.poison and poisonByEnchant[enchant]
-            if not item then
-                local applied = db[slot.applied][id]
-                if not icon or icon == 0 or icon == itemIcon(applied) then item = applied end
-            end
-            slot.active = item
-            slot.icon = itemIcon(item) or (icon and icon > 0 and icon)
-            slot.charges = not Secret.Is(e.charges) and e.charges and e.charges > 0 and e.charges
-            if slot.enchant ~= enchant then slot.warned = false end
-            slot.enchant = enchant
-        end
-    end
-    local seconds = slot.ends and math.ceil(slot.ends - now) or 0
+    readable = readable and (not e or not Secret.Is(e.timeLeft))
+    if readable then remember(slot, e) end
+    local seconds = slot.ends and math.ceil(slot.ends - GetTime()) or 0
     local active = seconds > 0
-    local weapon = GetInventoryItemTexture("player", id)
-    local bare = slot.poison and weapon or nil
-    if not slot.poison then bare = itemIcon(slot.item) or itemIcon(data.stones[1].itemID) end
-    button:SetIcon(active and slot.icon or bare or select(2, GetInventorySlotInfo(hand.slotName)))
+    local icon = active and slot.icon
+    if not icon then
+        if slot.poison then icon = GetInventoryItemTexture("player", hand.id)
+        else icon = itemIcon(slot.item or sample[hand.kind or "sharpening"]) end
+    end
+    button:SetIcon(icon or select(2, GetInventorySlotInfo(hand.slotName)))
     local count
     if active then
-        if slot.poison then count = slot.charges or nil end
+        if slot.poison then count = slot.charges end
     elseif slot.item then
         count = C_Item.GetItemCount(slot.item)
     end
     button:SetCount(count)
     button.icon:SetAlpha((active or slot.poison) and 1 or (slot.item and 0.6 or 0.25))
     slot.time:SetText(active and (seconds > 60 and math.ceil(seconds / 60) .. "m" or seconds .. "s") or nil)
-    if InCombatLockdown() or not readable or (e and Secret.Is(e.timeLeft)) then return end
+    if InCombatLockdown() or not readable then return end
     local low = active and seconds < db.warnMinutes * 60
     if low and not slot.warned then
         local name = slot.active and C_Item.GetItemNameByID(slot.active) or (slot.poison and "Poison" or "Weapon buff")
@@ -185,6 +194,7 @@ local function openMenu(slot)
     end
     local selected = db[slot.choice][hand.id]
     if not slot.poison then
+        if selected and stoneKind[selected] and stoneKind[selected] ~= hand.kind then selected = nil end
         menu[1] = { text = "Auto (best stone)", checked = not selected, onClick = function() choose(nil) end }
     end
     for _, entry in ipairs(slot.poison and data.poisons or buffs) do
@@ -196,7 +206,13 @@ local function openMenu(slot)
             }
         end
     end
-    if #menu == 0 then print("RogueUI: no poisons in your bags.") else ui.Menu(slot.button, menu) end
+    if #menu == 0 then
+        print("RogueUI: no poisons in your bags.")
+    elseif not slot.poison and #menu == 1 and not selected then
+        print("RogueUI: no matching stones or oils in your bags.")
+    else
+        ui.Menu(slot.button, menu)
+    end
 end
 
 local function onCast(_, _, spellID)
