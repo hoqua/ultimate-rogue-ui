@@ -217,11 +217,17 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
     scenario("timers_look_" .. theme, function()
         local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
         local rows = rowsByKind(ns)
-        local colors = {}
+        -- Three hues: buffs on you, your debuffs on the target, Sap.
+        local groups = { sliceAndDice = "buff", adrenalineRush = "buff", bladeFlurry = "buff",
+            rupture = "debuff", garrote = "debuff", exposeArmor = "debuff", sap = "sap" }
+        local colorOf, groupOf = {}, {}
         for kind, row in pairs(rows) do
             check(ns.ui.Theme.Applied(row) == theme, kind .. " row wears " .. theme)
-            check(rgb(row.bar) and not colors[rgb(row.bar)], kind .. " has a color of its own in " .. theme)
-            colors[rgb(row.bar)] = kind
+            local color, group = rgb(row.bar), groups[kind]
+            check(color and group, kind .. " has a color and a group in " .. theme)
+            check(colorOf[group] == nil or colorOf[group] == color, kind .. " shares its group's color in " .. theme)
+            check(groupOf[color] == nil or groupOf[color] == group, kind .. " differs from the other groups in " .. theme)
+            colorOf[group], groupOf[color] = color, group
         end
         local snd = rows.sliceAndDice
         local texture = lastCall(snd.bar, "SetStatusBarTexture")[2]

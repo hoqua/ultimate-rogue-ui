@@ -23,14 +23,15 @@ local TONES = {
     bad = { 1, 0.1, 0.1 },
 }
 
--- Timer kinds: one color per timer in the timer list, saturated as the client's own bars.
+-- Timer kinds by what the timer watches: buffs on you, your debuffs on the target, Sap. Each timer can still get its own color.
+local BUFF, DEBUFF = { 1, 0.62, 0.12 }, { 0.85, 0.15, 0.15 }
 local TIMERS = {
-    sliceAndDice = { 1, 0.78, 0.1 },
-    rupture = { 0.85, 0.12, 0.12 },
-    garrote = { 0.8, 0.3, 0.45 },
-    exposeArmor = { 0.62, 0.4, 0.95 },
-    adrenalineRush = { 1, 0.5, 0.12 },
-    bladeFlurry = { 0.25, 0.8, 0.85 },
+    sliceAndDice = BUFF,
+    adrenalineRush = BUFF,
+    bladeFlurry = BUFF,
+    rupture = DEBUFF,
+    garrote = DEBUFF,
+    exposeArmor = DEBUFF,
     sap = { 0.35, 0.6, 1 },
 }
 for kind, color in pairs(TIMERS) do COLORS[kind] = color end

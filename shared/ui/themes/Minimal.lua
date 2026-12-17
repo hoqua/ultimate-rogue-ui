@@ -19,14 +19,15 @@ local TONES = {
     bad = { 0.95, 0.35, 0.3 },
 }
 
--- Timer kinds: one muted color per timer in the timer list.
+-- Timer kinds by what the timer watches: buffs on you, your debuffs on the target, Sap.
+local BUFF, DEBUFF = { 0.9, 0.6, 0.3 }, { 0.8, 0.3, 0.28 }
 local TIMERS = {
-    sliceAndDice = { 0.9, 0.75, 0.3 },
-    rupture = { 0.8, 0.3, 0.28 },
-    garrote = { 0.75, 0.4, 0.5 },
-    exposeArmor = { 0.6, 0.5, 0.85 },
-    adrenalineRush = { 0.9, 0.55, 0.3 },
-    bladeFlurry = { 0.4, 0.75, 0.78 },
+    sliceAndDice = BUFF,
+    adrenalineRush = BUFF,
+    bladeFlurry = BUFF,
+    rupture = DEBUFF,
+    garrote = DEBUFF,
+    exposeArmor = DEBUFF,
     sap = { 0.5, 0.65, 0.9 },
 }
 for kind, color in pairs(TIMERS) do COLORS[kind] = color end

@@ -22,14 +22,15 @@ local TONES = {
     bad = { 1, 0.25, 0.35 },
 }
 
--- Timer kinds: one neon color per timer in the timer list.
+-- Timer kinds by what the timer watches: buffs on you, your debuffs on the target, Sap.
+local BUFF, DEBUFF = { 1, 0.6, 0.1 }, { 1, 0.2, 0.35 }
 local TIMERS = {
-    sliceAndDice = { 1, 0.85, 0.1 },
-    rupture = { 1, 0.2, 0.35 },
-    garrote = { 1, 0.35, 0.75 },
-    exposeArmor = { 0.7, 0.45, 1 },
-    adrenalineRush = { 1, 0.55, 0.1 },
-    bladeFlurry = { 0, 0.85, 1 },
+    sliceAndDice = BUFF,
+    adrenalineRush = BUFF,
+    bladeFlurry = BUFF,
+    rupture = DEBUFF,
+    garrote = DEBUFF,
+    exposeArmor = DEBUFF,
     sap = { 0.3, 0.55, 1 },
 }
 for kind, color in pairs(TIMERS) do COLORS[kind] = color end
