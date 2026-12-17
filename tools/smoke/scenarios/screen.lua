@@ -67,8 +67,10 @@ end
 
 -- Defaults ------------------------------------------------------------------------------------------------------
 -- Each feature declares the default point of every frame it puts on the screen. In every theme, by default and with
--- any one select option changed, the frames on the screen and their titles keep apart.
+-- any one select option changed, the frames on the screen and their titles keep apart. In a battleground, where
+-- every frame shows: Diminishing Returns shows nowhere else.
 scenario("screen_defaults_do_not_overlap", function()
+    wow.instanceType = "pvp"
     local ns = boot(nil)
     local p = ns.platform
     ns.ui.anchors.SetLocked(false)
@@ -197,8 +199,10 @@ scenario("screen_mover_snaps_to_grid", function()
     noErrors("snapping")
 end)
 
--- A right click puts any screen frame back at its feature's default point; a left click does nothing.
+-- A right click puts any screen frame back at its feature's default point; a left click does nothing. In a
+-- battleground, so the Diminishing Returns frame shows and drags too.
 scenario("screen_mover_right_click_resets", function()
+    wow.instanceType = "pvp"
     local ns = boot(nil)
     ns.ui.anchors.SetLocked(false)
     local frames = pinned()

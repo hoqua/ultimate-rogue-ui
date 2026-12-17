@@ -1,0 +1,301 @@
+-- Scenarios for the stack under a nameplate's cast bar (shared/ui/anchors/Nameplates.lua) and what resources puts
+-- there: under the target's plate come the health bar, the cast bar, whose room stays kept while the enemy is not
+-- casting, then the combo points, then the energy bar, each only if it is set to go there. The stub's plates are laid
+-- out as Plater and the client lay theirs out, so wow.rect places everything that hangs on them.
+local h = ...
+local wow, scenario, check, throws, noErrors, boot = h.wow, h.scenario, h.check, h.throws, h.noErrors, h.boot
+
+-- The two kinds of plate: where the health bar is, and the bottom-most part of the cast bar the stack hangs from.
+-- The client's CastBarsContainer holds the cast bar and, under it, the spell's icon and name.
+local KINDS = {
+    {
+        name = "blizzard", make = wow.blizzardPlate,
+        bar = function(plate) return plate.UnitFrame.healthBar end,
+        cast = function(plate) return plate.UnitFrame.CastBarsContainer end,
+        castBar = function(plate) return plate.UnitFrame.CastBarsContainer.castBar end,
+    },
+    {
+        name = "plater", make = wow.platerPlate,
+        bar = function(plate) return plate.unitFrame.healthBar end,
+        cast = function(plate) return plate.unitFrame.castBar end,
+        castBar = function(plate) return plate.unitFrame.castBar end,
+    },
+}
+local RESERVE = 16
+
+-- The energy's frame and the one pips row in the addon.
+local function widgets()
+    local holder = h.screenFrame("Resources")
+    local pips
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "pips") and rawget(f, "spacing") then
+            check(not pips, "one pips row")
+            pips = f
+        end
+    end
+    check(holder and pips, "the energy's frame and the pips")
+    return holder, pips
+end
+local function target(token, plate)
+    wow.plates[token] = plate
+    wow.fire("NAME_PLATE_UNIT_ADDED", token)
+    wow.target = token
+    wow.fire("PLAYER_TARGET_CHANGED")
+end
+
+-- left, bottom, right, top in UIParent units.
+local function box(frame)
+    local l, b, w, hgt = wow.rect(frame)
+    check(l, "a frame with a place")
+    return { l, b, l + w, b + hgt }
+end
+local function overlaps(a, b) return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] end
+local function same(a, b) return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4] end
+local function centre(r) return (r[1] + r[3]) / 2 end
+local function show(r) return ("%.1f..%.1f x %.1f..%.1f"):format(r[1], r[3], r[2], r[4]) end
+-- frame hangs from the bottom edge of above, centred, gap pixels under it, and shows.
+local function hangs(frame, above, gap)
+    local p = frame._points[1]
+    return frame.shown and #frame._points == 1 and p[1] == "TOP" and p[2] == above and p[3] == "BOTTOM"
+        and (p[4] or 0) == 0 and p[5] == -gap
+end
+-- Top to bottom on the screen, each gap pixels under the one before, all centred on the first.
+local function column(where, frames, gap)
+    local first = box(frames[1])
+    for i = 2, #frames do
+        local over, under = box(frames[i - 1]), box(frames[i])
+        check(under[4] == over[2] - (gap[i] or 0), where .. ": part " .. i .. " at " .. show(under) .. " right under "
+            .. show(over))
+        check(math.abs(centre(under) - centre(first)) < 1e-6, where .. ": part " .. i .. " centred")
+    end
+end
+
+for _, kind in ipairs(KINDS) do
+    -- Combo points alone under the plate: under the cast bar, whose room stays kept while the enemy is not casting,
+    -- so a cast moves nothing.
+    scenario("plates_combo_under_the_cast_bar_" .. kind.name, function()
+        local ns = boot(nil)
+        local holder, pips = widgets()
+        local plate = kind.make()
+        target("nameplate1", plate)
+        ns.platform.SetOption("resources", "combo", "plate-bottom")
+        local bar, cast, castBar = kind.bar(plate), kind.cast(plate), kind.castBar(plate)
+        check(not castBar.shown, "the enemy is not casting")
+        check(pips.parent == plate and hangs(pips, cast, 2), "the pips hang 2 under the cast bar")
+        column(kind.name, { bar, cast, pips }, { nil, kind.name == "blizzard" and 2 or 0, 2 })
+        local before = box(pips)
+        check(not overlaps(before, box(cast)) and not overlaps(before, box(bar)), "clear of the cast bar and the health bar")
+        castBar:Show()
+        wow.fire("UNIT_SPELLCAST_START", "nameplate1")
+        check(same(box(pips), before) and hangs(pips, cast, 2), "the enemy casts: nothing moves")
+        castBar:Hide()
+        check(same(box(pips), before), "the cast ends: nothing moves")
+        check(holder.parent == UIParent and holder.shown, "the energy stays on the screen")
+        noErrors("pips under the " .. kind.name .. " cast bar")
+    end)
+
+    -- Combo points and energy both under the plate: health bar, cast bar, combo points, energy bar.
+    scenario("plates_energy_under_the_combo_" .. kind.name, function()
+        local ns = boot(nil)
+        local p = ns.platform
+        local holder, pips = widgets()
+        local plate = kind.make()
+        target("nameplate1", plate)
+        p.SetOption("resources", "energy", "plate")
+        p.SetOption("resources", "combo", "plate-bottom")
+        local bar, cast = kind.bar(plate), kind.cast(plate)
+        check(hangs(pips, cast, 2) and hangs(holder, pips, 2), "the pips under the cast bar, the energy under the pips")
+        check(holder.parent == plate and pips.parent == plate, "both the plate's children")
+        check(holder.height == 16 and holder.width == 180, "the energy's frame holds the bar alone")
+        column(kind.name, { bar, cast, pips, holder }, { nil, kind.name == "blizzard" and 2 or 0, 2, 2 })
+        -- Another target and back: the same order, whichever the feature placed first.
+        target("nameplate2", kind.make({ x = -300 }))
+        check(hangs(pips, kind.cast(wow.plates.nameplate2), 2) and hangs(holder, pips, 2), "the next target: same order")
+        wow.target = "nameplate1"
+        wow.fire("PLAYER_TARGET_CHANGED")
+        check(hangs(pips, cast, 2) and hangs(holder, pips, 2), "back: same order")
+        -- Sizes change, the column follows.
+        p.SetOption("resources", "comboSize", 24)
+        p.SetOption("resources", "height", 30)
+        column(kind.name .. ", bigger", { bar, cast, pips, holder }, { nil, kind.name == "blizzard" and 2 or 0, 2, 2 })
+        noErrors("energy under the pips under the " .. kind.name .. " cast bar")
+    end)
+
+    -- A plate whose cast bar is not found keeps the client's default cast bar height free under the health bar.
+    scenario("plates_no_cast_bar_keeps_its_room_" .. kind.name, function()
+        local ns = boot(nil)
+        local p = ns.platform
+        local holder, pips = widgets()
+        local plate = kind.make({ castBar = false })
+        target("nameplate1", plate)
+        p.SetOption("resources", "energy", "plate")
+        p.SetOption("resources", "combo", "plate-bottom")
+        local bar = kind.bar(plate)
+        check(hangs(pips, bar, RESERVE + 2) and hangs(holder, pips, 2), "room for a cast bar, then the pips and the energy")
+        column(kind.name, { bar, pips, holder }, { nil, RESERVE + 2, 2 })
+        if kind.name == "plater" then
+            check(pips._points[1][2] ~= plate.UnitFrame.CastBarsContainer, "never the hidden client cast bar under Plater")
+        end
+        noErrors("no cast bar on a " .. kind.name .. " plate")
+    end)
+end
+
+-- The energy alone under the plate sits right under the cast bar, wherever the pips are; when the pips leave the
+-- stack the energy moves up, and when they come back it goes under them again.
+scenario("plates_energy_alone_under_the_cast_bar", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local holder, pips = widgets()
+    local plate = wow.platerPlate()
+    target("nameplate1", plate)
+    local cast = plate.unitFrame.castBar
+    p.SetOption("resources", "energy", "plate")
+    for _, combo in ipairs({ "with-energy", "below-energy", "separate", "plate-top" }) do
+        p.SetOption("resources", "combo", combo)
+        check(hangs(holder, cast, 2), combo .. ": the energy right under the cast bar")
+        check(not overlaps(box(holder), box(cast)), combo .. ": clear of the cast bar")
+    end
+    p.SetOption("resources", "combo", "plate-bottom")
+    check(hangs(pips, cast, 2) and hangs(holder, pips, 2), "pips back under the plate: first again")
+    p.SetOption("resources", "combo", "separate")
+    check(hangs(holder, cast, 2) and pips.parent == UIParent, "pips to the screen: the energy moves up")
+    p.SetOption("resources", "combo", "plate-bottom")
+    p.SetOption("resources", "energy", "screen")
+    check(hangs(pips, cast, 2) and holder.parent == UIParent, "energy to the screen: the pips stay right under the cast bar")
+    noErrors("the energy alone under the plate")
+end)
+
+-- Dungeon plates may have secret geometry: the stack only sets anchors and reads nothing, and a plate whose fields
+-- refuse to be read takes nothing.
+scenario("plates_secret_geometry", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local plates = ns.ui.anchors.Nameplates
+    local holder, pips = widgets()
+    p.SetOption("resources", "energy", "plate")
+    p.SetOption("resources", "combo", "plate-bottom")
+    target("nameplate3", wow.forbiddenPlate())
+    check(not holder.shown and not pips.shown, "a plate that refuses to be read: both hidden")
+    local loose = CreateFrame("Frame", nil, UIParent)
+    check(not plates.Below(loose, "nameplate3", 1, 2) and not loose.shown, "Below says false and hides")
+    for _, kind in ipairs(KINDS) do
+        local plate = kind.make({ secret = true })
+        target("nameplate1", plate)
+        local cast = kind.cast(plate)
+        check(hangs(pips, cast, 2) and hangs(holder, pips, 2), kind.name .. ", secret: both placed")
+        check(issecretvalue(holder:GetWidth()) and issecretvalue(pips:GetHeight()), kind.name .. ": their size reads secret")
+        for _, combo in ipairs({ "with-energy", "below-energy", "plate-top", "plate-bottom" }) do
+            p.SetOption("resources", "combo", combo)
+            p.SetOption("resources", "comboSize", combo == "with-energy" and 20 or 14)
+            check(holder.shown and pips.shown, kind.name .. ", secret, " .. combo .. ": shown")
+        end
+        wow.combat = true
+        target("nameplate2", kind.make({ secret = true, x = 200 }))
+        check(hangs(pips, kind.cast(wow.plates.nameplate2), 2) and hangs(holder, pips, 2), kind.name .. ": in combat too")
+        wow.combat = false
+        wow.fire("PLAYER_REGEN_ENABLED")
+    end
+    noErrors("on plates with secret geometry")
+end)
+
+-- The stack itself, with plain frames: order, gaps, leaving by any anchor, plates coming and going.
+scenario("plates_stack", function()
+    local ns = boot(nil)
+    local anchors = ns.ui.anchors
+    local plates = anchors.Nameplates
+    local one, two = wow.platerPlate(), wow.blizzardPlate({ x = 300 })
+    wow.plates.nameplate1, wow.plates.nameplate2 = one, two
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    local cast1, cast2 = one.unitFrame.castBar, two.UnitFrame.CastBarsContainer
+    local function frame(height)
+        local f = CreateFrame("Frame", nil, UIParent)
+        f:SetSize(60, height)
+        return f
+    end
+    local a, b, c, d = frame(10), frame(14), frame(8), frame(6)
+    check(plates.Below(c, "nameplate1", 3, 1) and plates.Below(a, "nameplate1", 1, 2) and plates.Below(b, "nameplate1", 2, 4),
+        "placed")
+    check(hangs(a, cast1, 2) and hangs(b, a, 4) and hangs(c, b, 1), "by order, not by call, each with its own gap")
+    check(a.parent == one and b.parent == one and c.parent == one, "the plate's children")
+    column("stack", { a, b, c }, { nil, 4, 1 })
+    plates.Below(d, "nameplate1", 2, 0)
+    check(hangs(d, b, 0) and hangs(c, d, 1), "equal order: the one that joined first stays first")
+    plates.Below(b, "nameplate1", 2, 4)
+    check(hangs(b, a, 4) and hangs(d, b, 0), "placed again: it keeps its place")
+    -- Any other anchor takes a frame out, and the frames under it move up.
+    plates.Attach(b, "nameplate1", "RIGHT", 2)
+    check(hangs(d, a, 0) and hangs(c, d, 1) and b._points[1][1] == "BOTTOMLEFT", "Attach: out of the stack")
+    anchors.Screen(d, { point = { "CENTER", "UIParent", "CENTER", 0, 0 } }, "D")
+    check(hangs(c, a, 1) and d.parent == UIParent, "Screen: out of the stack")
+    anchors.Unpin(a)
+    check(hangs(c, cast1, 1), "Unpin: out of the stack")
+    -- Another plate has a stack of its own.
+    plates.Below(a, "nameplate1", 1, 2)
+    plates.Below(c, "nameplate2", 1, 2)
+    check(hangs(a, cast1, 2) and hangs(c, cast2, 2) and c.parent == two, "a frame moves to another plate's stack")
+    check(not plates.Below(c, "nameplate9", 1, 2) and not c.shown, "no plate: false, hidden")
+    plates.Below(b, "nameplate2", 1, 2)
+    check(hangs(b, cast2, 2), "the frame that had no plate left that stack")
+    check(throws(plates.Below, b, "nameplate2"), "order is a number")
+    -- The plate goes away: its stack hides and is let go, so the plate, back for another unit, starts empty.
+    plates.Below(b, "nameplate1", 2, 2)
+    wow.plates.nameplate1 = nil
+    wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    check(not a.shown and not b.shown, "plate removed: its stack hidden")
+    wow.plates.nameplate4 = one
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate4")
+    plates.Below(d, "nameplate4", 5, 2)
+    check(hangs(d, cast1, 2), "the plate back for another unit: a new frame right under its cast bar")
+    noErrors("in the stack")
+end)
+
+-- Beside and above the health bar: the combat indicator on every side and size, and the DR row in a battleground. None
+-- reaches down to the cast bar or to the stack under it, even with the widest energy bar.
+for _, kind in ipairs(KINDS) do
+    scenario("plates_side_frames_clear_of_the_stack_" .. kind.name, function()
+        wow.instanceType = "pvp"
+        local ns = boot(nil)
+        local p = ns.platform
+        local holder, pips = widgets()
+        local plate = kind.make()
+        wow.units.nameplate1 = { guid = "Player-1-00000001", name = "Enemy", player = true }
+        wow.units.target = wow.units.nameplate1
+        wow.inCombat.nameplate1 = true
+        target("nameplate1", plate)
+        p.SetOption("resources", "energy", "plate")
+        p.SetOption("dr", "anchor", "nameplate")
+        local row = h.screenFrame("Diminishing Returns")
+        check(row.shown and row.parent == plate, "the DR row on the plate")
+        local indicator
+        for _, f in ipairs(wow.all()) do
+            if rawget(f, "icon") and f.icon.texture == 132147 and f.parent == plate then indicator = f end
+        end
+        check(indicator and indicator.shown, "the combat indicator on the plate")
+        local bar, cast = kind.bar(plate), kind.cast(plate)
+        for _, combo in ipairs({ "plate-bottom", "with-energy" }) do
+            p.SetOption("resources", "combo", combo)
+            for _, width in ipairs({ 180, 400 }) do
+                p.SetOption("resources", "width", width)
+                for _, side in ipairs({ "LEFT", "RIGHT", "TOP" }) do
+                    p.SetOption("combat-indicator", "side", side)
+                    for _, size in ipairs({ 16, 40 }) do
+                        p.SetOption("combat-indicator", "size", size)
+                        local where = ("%s, combo %s, energy %d, indicator %s %d"):format(kind.name, combo, width, side, size)
+                        local below = { { "cast bar", cast }, { "energy", holder } }
+                        if combo == "plate-bottom" then below[#below + 1] = { "combo points", pips } end
+                        for _, beside in ipairs({ { "combat indicator", indicator }, { "DR row", row } }) do
+                            local r = box(beside[2])
+                            check(not overlaps(r, box(bar)), where .. ": " .. beside[1] .. " clear of the health bar")
+                            for _, part in ipairs(below) do
+                                check(not overlaps(r, box(part[2])), where .. ": " .. beside[1] .. " at " .. show(r)
+                                    .. " overlaps the " .. part[1] .. " at " .. show(box(part[2])))
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        noErrors("side frames beside the stack")
+    end)
+end

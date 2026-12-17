@@ -381,6 +381,18 @@ function Object:GetStatusBarTexture()
     if not self.fill then self.fill = new("Texture", self) end
     return self.fill
 end
+-- A button's state textures: each Set makes the texture once and shows the file in it; Get returns it.
+for _, state in ipairs({ "Normal", "Pushed", "Highlight", "Disabled" }) do
+    local key = state:lower() .. "Texture"
+    Object["Set" .. state .. "Texture"] = function(self, file, blend)
+        if not rawget(self, key) then self[key] = new("Texture", self) end
+        self[key]:SetTexture(file)
+        self[key].blend = blend
+    end
+    Object["Get" .. state .. "Texture"] = function(self) return rawget(self, key) end
+end
+-- Radians, counterclockwise.
+function Object:SetRotation(radians) self.rotation = radians end
 function Object:StartMoving() self.moving = true end
 function Object:StopMovingOrSizing() self.moving = false end
 -- A font string shows the font set last, its own through SetFont or a font object's through SetFontObject.
@@ -704,6 +716,13 @@ UnitIsUnit = function(a, b)
     local u = wow.units[a]
     return u ~= nil and u == wow.units[b]
 end
+-- wow.instanceType is the zone's kind as IsInInstance names it: "none" in the open world, "pvp" in a battleground,
+-- "party", "raid" or "scenario". WoW Forever has no arena.
+wow.instanceType = "none"
+IsInInstance = function() return wow.instanceType ~= "none", wow.instanceType end
+-- wow.shift: whether Shift is held, as for a Shift-click.
+wow.shift = false
+IsShiftKeyDown = function() return wow.shift end
 UnitCanAttack = function(a, b)
     assert(type(a) == "string" and type(b) == "string", "UnitCanAttack: units")
     local v = wow.attackable[b]
@@ -1029,20 +1048,68 @@ function wow.click(button, mouse)
     if post then post(button, mouse, true); post(button, mouse, false) end
 end
 
--- A Blizzard plate: plate.UnitFrame.HealthBarsContainer.healthBar, with the healthBar alias.
-function wow.blizzardPlate()
+-- Plates are laid out as their sources lay them out with default options, so wow.rect places what hangs on them. A
+-- plate is 154 by 60, its centre opts.x, opts.y from the screen's (0, 150 by default). opts.castBar = false leaves
+-- out the cast bar, as on a plate whose cast bar the addon cannot find; opts.secret gives the plate secret geometry
+-- once it is built, so every frame hanging on it reads its size secret, as plates in dungeons may.
+-- A Blizzard plate (Blizzard_NamePlates.xml, Blizzard_NamePlateUnitFrame.lua and Blizzard_NamePlateCastingBar.lua):
+-- plate.UnitFrame over the plate; at its bottom, 12 in from each side, CastBarsContainer, 22 high: castBar (10 high,
+-- hidden while no cast) over the spell's icon and name; 2 above that HealthBarsContainer and its healthBar, 20 high,
+-- with the healthBar alias.
+function wow.blizzardPlate(opts)
+    opts = opts or {}
     local plate = new("Frame", UIParent)
-    plate.UnitFrame = new("Button", plate)
-    plate.UnitFrame.HealthBarsContainer = new("Frame", plate.UnitFrame)
-    plate.UnitFrame.HealthBarsContainer.healthBar = new("StatusBar", plate.UnitFrame.HealthBarsContainer)
-    plate.UnitFrame.healthBar = plate.UnitFrame.HealthBarsContainer.healthBar
+    plate:SetPoint("CENTER", UIParent, "CENTER", opts.x or 0, opts.y or 150)
+    plate:SetSize(154, 60)
+    local unitFrame = new("Button", plate)
+    unitFrame:SetAllPoints(plate)
+    plate.UnitFrame = unitFrame
+    local health = new("Frame", unitFrame)
+    health:SetHeight(20)
+    if opts.castBar == false then
+        health:SetPoint("BOTTOMLEFT", unitFrame, "BOTTOMLEFT", 12, 24)
+        health:SetPoint("BOTTOMRIGHT", unitFrame, "BOTTOMRIGHT", -12, 24)
+    else
+        local cast = new("Frame", unitFrame)
+        cast:SetPoint("BOTTOMLEFT", unitFrame, "BOTTOMLEFT", 12, 0)
+        cast:SetPoint("BOTTOMRIGHT", unitFrame, "BOTTOMRIGHT", -12, 0)
+        cast:SetHeight(22)
+        cast.castBar = new("StatusBar", cast)
+        cast.castBar:SetPoint("TOPLEFT", cast, "TOPLEFT")
+        cast.castBar:SetPoint("TOPRIGHT", cast, "TOPRIGHT")
+        cast.castBar:SetHeight(10)
+        cast.castBar:Hide()
+        unitFrame.CastBarsContainer = cast
+        health:SetPoint("BOTTOMLEFT", cast, "TOPLEFT", 0, 2)
+        health:SetPoint("BOTTOMRIGHT", cast, "TOPRIGHT", 0, 2)
+    end
+    unitFrame.HealthBarsContainer = health
+    health.healthBar = new("StatusBar", health)
+    health.healthBar:SetAllPoints(health)
+    unitFrame.healthBar = health.healthBar
+    plate.secretGeometry = opts.secret
     return plate
 end
--- A Plater plate: Plater keeps its own unit frame as plate.unitFrame.
-function wow.platerPlate()
-    local plate = wow.blizzardPlate()
-    plate.unitFrame = new("Button", plate)
-    plate.unitFrame.healthBar = new("StatusBar", plate.unitFrame)
+-- A Plater plate (Plater.lua, the plate's layout): the client's unit frame hidden under Plater's own, plate.unitFrame,
+-- its health bar 112 by 12 in the middle and the cast bar 10 high under it, hidden while no cast.
+function wow.platerPlate(opts)
+    opts = opts or {}
+    local plate = wow.blizzardPlate({ x = opts.x, y = opts.y })
+    plate.UnitFrame:Hide()
+    local unitFrame = new("Button", plate)
+    unitFrame:SetAllPoints(plate)
+    plate.unitFrame = unitFrame
+    unitFrame.healthBar = new("StatusBar", unitFrame)
+    unitFrame.healthBar:SetPoint("CENTER", unitFrame, "CENTER", 0, 0)
+    unitFrame.healthBar:SetSize(112, 12)
+    if opts.castBar ~= false then
+        unitFrame.castBar = new("StatusBar", unitFrame)
+        unitFrame.castBar:SetPoint("TOPLEFT", unitFrame.healthBar, "BOTTOMLEFT", 0, 0)
+        unitFrame.castBar:SetPoint("TOPRIGHT", unitFrame.healthBar, "BOTTOMRIGHT", 0, 0)
+        unitFrame.castBar:SetHeight(10)
+        unitFrame.castBar:Hide()
+    end
+    plate.secretGeometry = opts.secret
     return plate
 end
 -- A plate whose fields throw on access, as forbidden plates do.

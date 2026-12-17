@@ -37,6 +37,7 @@ local function resourcesWidgets()
     return holder, bar, pipsList[1]
 end
 local function healthBar(token) return wow.plates[token].UnitFrame.HealthBarsContainer.healthBar end
+local function castArea(token) return wow.plates[token].UnitFrame.CastBarsContainer end
 local function setCombo(points)
     wow.combo = points
     wow.fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
@@ -280,7 +281,8 @@ scenario("resources_energy_stays_secret", function()
 end)
 
 -- Every energy x combo placement: where the energy's frame goes, and where the pips go: the top or bottom of the
--- energy's frame, a frame of their own on the screen, or a side of the target's plate.
+-- energy's frame, a frame of their own on the screen, above the target's plate, or under its cast bar. Under the
+-- plate the pips come first and the energy under them.
 local EXPECT = {
     { "screen", "with-energy", "screen", "top" },
     { "screen", "below-energy", "screen", "bottom" },
@@ -291,7 +293,7 @@ local EXPECT = {
     { "plate", "below-energy", "plate", "bottom" },
     { "plate", "separate", "plate", "screen" },
     { "plate", "plate-top", "plate", "TOP" },
-    { "plate", "plate-bottom", "plate", "bottom" },
+    { "plate", "plate-bottom", "plate", "BOTTOM" },
 }
 
 scenario("resources_placements", function()
@@ -303,7 +305,7 @@ scenario("resources_placements", function()
     wow.target = "nameplate1"
     wow.fire("PLAYER_TARGET_CHANGED")
     ns.ui.anchors.SetLocked(false)
-    local plate, hb = wow.plates.nameplate1, healthBar("nameplate1")
+    local plate, hb, cast = wow.plates.nameplate1, healthBar("nameplate1"), castArea("nameplate1")
     for _, theme in ipairs(THEMES) do
         ns.ui.Theme.Set(theme)
         for _, e in ipairs(EXPECT) do
@@ -312,8 +314,9 @@ scenario("resources_placements", function()
             p.SetOption("resources", "combo", e[2])
             local hp = holder._points[1]
             if e[3] == "plate" then
-                check(holder.parent == plate and hp[1] == "TOP" and hp[2] == hb and hp[3] == "BOTTOM" and hp[5] == -2,
-                    name .. ": energy under the plate, got " .. tostring(hp[1]) .. " " .. tostring(hp[5]))
+                local above = e[4] == "BOTTOM" and pips or cast
+                check(holder.parent == plate and hp[1] == "TOP" and hp[2] == above and hp[3] == "BOTTOM" and hp[5] == -2,
+                    name .. ": energy under the cast bar, or under the pips there, got " .. tostring(hp[1]) .. " " .. tostring(hp[5]))
                 check(not overlayOf(holder).shown, name .. ": no overlay on a plate")
             else
                 check(holder.parent == UIParent and hp[1] == "CENTER" and overlayOf(holder).shown, name .. ": energy on the screen")
@@ -334,10 +337,13 @@ scenario("resources_placements", function()
                 check(pips.parent == UIParent and pp[1] == "CENTER" and pp[5] == -224, name .. ": pips on their own")
                 check(overlayOf(pips).shown and overlayOf(pips).title.text == "Combo Points", name .. ": pips overlay")
                 check(bp[1] == "CENTER" and bp[2] == holder, name .. ": the bar fills its frame")
+            elseif e[4] == "TOP" then
+                check(pips.parent == plate and #pips._points == 1 and pp[1] == "BOTTOM" and pp[2] == hb and pp[3] == "TOP"
+                    and pp[5] == 2, name .. ": pips above the plate")
+                check(not overlayOf(pips).shown, name .. ": no pips overlay")
             else
-                local away = e[4] == "TOP" and "BOTTOM" or "TOP"
-                check(pips.parent == plate and #pips._points == 1 and pp[1] == away and pp[2] == hb and pp[3] == e[4]
-                    and pp[5] == (e[4] == "TOP" and 2 or -2), name .. ": pips at the " .. e[4] .. " of the plate")
+                check(pips.parent == plate and #pips._points == 1 and pp[1] == "TOP" and pp[2] == cast and pp[3] == "BOTTOM"
+                    and pp[5] == -2, name .. ": pips under the cast bar")
                 check(not overlayOf(pips).shown, name .. ": no pips overlay")
             end
         end
@@ -353,8 +359,8 @@ scenario("resources_placements", function()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
     wow.target = "nameplate2"
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(holder.shown and holder.parent == wow.plates.nameplate2 and holder._points[1][2] == wow.plates.nameplate2.unitFrame.healthBar,
-        "new target: energy moved to its Plater plate")
+    check(holder.shown and holder.parent == wow.plates.nameplate2 and holder._points[1][2] == wow.plates.nameplate2.unitFrame.castBar,
+        "new target: energy moved under its Plater cast bar")
     check(pips.parent == wow.plates.nameplate2, "pips moved too")
     -- The target walks out of plate range: the plate goes away, then returns.
     wow.plates.nameplate2 = nil
@@ -506,7 +512,8 @@ scenario("combat_indicator", function()
     local one = indicatorOn("nameplate1")
     check(one and one.shown and one.alphaFrom[1] == true, "in-combat enemy: shown at full alpha")
     local pt = one._points[1]
-    check(pt[1] == "RIGHT" and pt[2] == healthBar("nameplate1") and pt[3] == "LEFT" and pt[4] == -2, "left of the health bar")
+    check(pt[1] == "BOTTOMRIGHT" and pt[2] == healthBar("nameplate1") and pt[3] == "BOTTOMLEFT" and pt[4] == -2,
+        "left of the health bar, on its bottom edge")
     check(one.width == 16, "default size")
     local all = indicatorsOf()
     local two = all[1] == one and all[2] or all[1]
@@ -521,7 +528,7 @@ scenario("combat_indicator", function()
     p.SetOption("combat-indicator", "side", "TOP")
     check(one._points[1][1] == "BOTTOM" and one._points[1][3] == "TOP" and one._points[1][5] == 2, "side TOP")
     p.SetOption("combat-indicator", "side", "RIGHT")
-    check(two._points[1][1] == "LEFT" and two._points[1][2] == wow.plates.nameplate2.unitFrame.healthBar, "side RIGHT on Plater")
+    check(two._points[1][1] == "BOTTOMLEFT" and two._points[1][2] == wow.plates.nameplate2.unitFrame.healthBar, "side RIGHT on Plater")
     p.SetOption("combat-indicator", "size", 24)
     check(one.width == 24 and two.height == 24, "size")
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")

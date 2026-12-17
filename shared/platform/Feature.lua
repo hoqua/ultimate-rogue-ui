@@ -7,17 +7,24 @@ ns.platform = ns.platform or {}
 
 local Store, Gate = ns.platform.Store, ns.platform.Gate
 
-local KINDS = { toggle = true, range = true, select = true, sound = true }
+local KINDS = { toggle = true, range = true, select = true, sound = true, offset = true }
 
 local features = {}
 local byId = {}
 
--- An option the settings window draws: kind picks the control, label is its Russian caption,
--- range needs min, max and step, select needs values as a list of { value = ..., label = ... }.
+-- An offset's value is { x = number, y = number } in pixels, each from the option's min to its max.
+local function isOffset(option, value)
+    return type(value) == "table" and type(value.x) == "number" and type(value.y) == "number"
+        and value.x >= option.min and value.x <= option.max and value.y >= option.min and value.y <= option.max
+end
+
+-- An option the settings window draws: kind picks the control, label is its caption,
+-- range needs min, max and step, select needs values as a list of { value = ..., label = ... }, offset needs min and
+-- max for both x and y.
 local function checkOption(id, defaults, option)
     local where = "feature " .. id .. " option " .. tostring(option.key)
     assert(type(option.key) == "string", where .. ": key must be a string")
-    assert(KINDS[option.kind], where .. ": kind must be toggle, range, select or sound")
+    assert(KINDS[option.kind], where .. ": kind must be toggle, range, select, sound or offset")
     assert(type(option.label) == "string", where .. ": label must be a string")
     assert(defaults[option.key] ~= nil, where .. ": defaults has no value for it")
     if option.kind == "range" then
@@ -25,6 +32,10 @@ local function checkOption(id, defaults, option)
             where .. ": range needs min, max and step")
     elseif option.kind == "select" then
         assert(type(option.values) == "table" and #option.values > 0, where .. ": select needs values")
+    elseif option.kind == "offset" then
+        assert(type(option.min) == "number" and type(option.max) == "number" and option.min <= 0 and option.max >= 0,
+            where .. ": offset needs min and max around 0")
+        assert(isOffset(option, defaults[option.key]), where .. ": the default must be { x = number, y = number }")
     end
 end
 
@@ -127,10 +138,25 @@ converge = function(feature)
     Gate.When("protected", function() reconcile(feature) end)
 end
 
+-- A feature's settings from RogueUIDB. Each option's value is one value, so Store keeps a saved offset whole; one
+-- that is no offset, or is out of the option's bounds, starts over from the default.
+local function settingsOf(feature)
+    local whole = {}
+    for _, option in ipairs(feature.options) do whole[option.key] = true end
+    local db = Store.Feature(feature.id, feature.defaults, whole)
+    for _, option in ipairs(feature.options) do
+        if option.kind == "offset" and not isOffset(option, db[option.key]) then
+            local default = feature.defaults[option.key]
+            db[option.key] = { x = default.x, y = default.y }
+        end
+    end
+    return db
+end
+
 -- Loads every feature's settings and starts the enabled ones. app/Init.lua calls it on ADDON_LOADED.
 function ns.platform.EnableAll()
     for _, feature in ipairs(features) do
-        feature.db = Store.Feature(feature.id, feature.defaults)
+        feature.db = settingsOf(feature)
         converge(feature)
     end
 end
@@ -156,9 +182,13 @@ end
 -- Saves one declared option and tells the feature, now or after combat. A stopped feature hears of it on its next OnEnable.
 function ns.platform.SetOption(id, key, value)
     local feature = get(id)
-    local declared = false
-    for _, option in ipairs(feature.options) do declared = declared or option.key == key end
+    local declared
+    for _, option in ipairs(feature.options) do
+        if option.key == key then declared = option end
+    end
     assert(declared, "feature " .. id .. " has no option " .. tostring(key))
+    assert(declared.kind ~= "offset" or isOffset(declared, value),
+        "feature " .. id .. " option " .. key .. ": an offset is { x = number, y = number } within min and max")
     feature.db[key] = value
     Gate.When("protected", function()
         if feature.active then within(feature, function() feature:OnSettings(feature.db) end) end
