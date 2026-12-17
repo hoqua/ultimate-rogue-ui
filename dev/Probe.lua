@@ -205,6 +205,28 @@ local function auraRules()
     return found
 end
 
+-- The fall-off sounds RogueUI holds now, one row per unit: how many the client took, how many it refused (no
+-- auraSoundID came back), and their spell IDs. Trackers registers Garrote and Rupture on "target".
+local function auraSounds()
+    local found, byUnit = {}, {}
+    for _, sound in ipairs(ns.platform.Sound.Registered()) do
+        local row = byUnit[sound.unit]
+        if not row then
+            row = { taken = 0, refused = 0, spells = {} }
+            byUnit[sound.unit] = row
+            found[#found + 1] = { "aura sounds on " .. sound.unit, row }
+        end
+        if sound.soundID then row.taken = row.taken + 1 else row.refused = row.refused + 1 end
+        row.spells[#row.spells + 1] = sound.spellID
+    end
+    for _, entry in ipairs(found) do
+        local row = entry[2]
+        entry[2] = row.taken .. " taken, " .. row.refused .. " refused: " .. table.concat(row.spells, " ")
+    end
+    if #found == 0 then found[1] = { "aura sounds", "none registered" } end
+    return found
+end
+
 -- Saves every check under "rest" or "combat", whichever the player is in now.
 local function snapshot()
     local phase = InCombatLockdown() and "combat" or "rest"
@@ -219,6 +241,7 @@ local function snapshot()
     end
     for _, debuff in ipairs(playerDebuffs()) do all[#all + 1] = debuff end
     for _, rule in ipairs(auraRules()) do all[#all + 1] = rule end
+    for _, sound in ipairs(auraSounds()) do all[#all + 1] = sound end
     for _, check in ipairs(all) do
         local line = check[1] .. ": " .. check[2]
         lines[#lines + 1] = line
@@ -288,5 +311,6 @@ EventRegistry:RegisterCallback("RogueUI.Probe", function()
     end
     armed:RegisterEvent("PLAYER_REGEN_DISABLED")
     say("вне боя: " .. count .. " проверок и " .. apiCount .. " записей документации записано")
+    for _, sound in ipairs(auraSounds()) do say(sound[1] .. ": " .. sound[2]) end
     say("теперь начни бой с любым мобом: через 2 с в бою проба сработает сама")
 end)
