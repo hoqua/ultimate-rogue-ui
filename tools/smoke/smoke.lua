@@ -41,7 +41,7 @@ end
 -- A test feature that records its lifecycle. Register it through bootWith.
 function h.recorder(ns, id, defaults, options)
     local log = {}
-    local f = ns.platform.Feature(id, { title = "Тест " .. id, defaults = defaults, options = options })
+    local f = ns.platform.Feature(id, { title = "Test " .. id, defaults = defaults, options = options })
     function f:OnEnable(db) log[#log + 1] = "enable" end
     function f:OnDisable() log[#log + 1] = "disable" end
     function f:OnSettings(db) log[#log + 1] = "settings" end

@@ -84,14 +84,14 @@ end)
 EventRegistry:RegisterCallback("RogueUI.Errors", function(_, arg)
     if arg == "clear" then
         RogueUIDB.errors = {}
-        say("ошибки очищены")
+        say("errors cleared")
         return
     end
     local errors = list()
     if #errors == 0 then
-        say("ошибок нет")
+        say("no errors")
         return
     end
-    say(#errors .. " разных ошибок. Сделай /reload, и они сохранятся в файл. Последняя:")
+    say(#errors .. " distinct errors. /reload saves them to the file. The latest:")
     print("  " .. errors[#errors].message)
 end)

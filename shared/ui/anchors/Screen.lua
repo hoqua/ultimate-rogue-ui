@@ -17,7 +17,7 @@ local Theme = ns.ui.Theme
 local GRID = 8
 local TAB_PAD, TAB_HEIGHT = 6, 16
 local NO_EDGE = { 0, 0, 0, 0 }
-local HINT = "Тяни мышью: рамка встаёт на сетку по " .. GRID .. " точек.\nПравый клик: вернуть на место по умолчанию."
+local HINT = "Drag to move: the frame snaps to a grid of " .. GRID .. " points.\nRight-click: back to the default position."
 
 local movers = setmetatable({}, { __mode = "k" })
 

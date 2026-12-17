@@ -113,9 +113,11 @@ hits=$(grep -rnE --include='*.lua' \
 [ -z "$hits" ] || fail "[features] features never write into ns or the shared tables they hold as ui, platform and data:
 $hits"
 
-# The rules below read what luac lists for every compiled file: each global the file assigns, and each watched name
-# it uses as a global, a field or a string. luac lists every such name among a function's constants, so an alias or
-# a bracket does not hide one. Each fact is "set <file> <line> <global>" or "use <file> <line> <name>".
+# The rules below read what luac lists for every compiled file: each global the file assigns, each watched name it
+# uses as a global, a field or a string, and each line with a string constant that is not plain ASCII. luac lists
+# every such name and string among a function's constants, so an alias or a bracket does not hide one, and comments
+# never reach the listing. luac writes each byte above 127 as an escape, \128 to \255, and a backslash as \\.
+# Each fact is "set <file> <line> <global>", "use <file> <line> <name>" or "text <file> <line> -".
 facts=$(luac -l -l -p $compiled | WATCHED="$escapes RogueUIDB Store EnableAll" awk '
     BEGIN { n = split(ENVIRON["WATCHED"], w, " "); for (i = 1; i <= n; i++) watched[w[i]] = 1 }
     /^(main|function) </ { file = $0; sub(/^(main|function) </, "", file); sub(/:[0-9]+,[0-9]+>.*$/, "", file); next }
@@ -125,6 +127,13 @@ facts=$(luac -l -l -p $compiled | WATCHED="$escapes RogueUIDB Store EnableAll" a
         c = index($0, "; ")
         if (!c) next
         comment = substr($0, c + 2)
+        plain = comment
+        gsub(/\\\\/, "", plain)
+        if (plain ~ /\\(12[89]|1[3-9][0-9]|2[0-5][0-9])/ && !((file, line) in texted)) {
+            texted[file, line] = 1
+            textFile[file] = 1
+            print "text", file, line, "-"
+        }
         if ($3 == "SETTABUP" && comment ~ /^_ENV "/) {
             name = comment
             sub(/^_ENV "/, "", name)
@@ -138,8 +147,16 @@ facts=$(luac -l -l -p $compiled | WATCHED="$escapes RogueUIDB Store EnableAll" a
         }
         next
     }
-    /^\t[0-9]+\tS\t"/ { s = $0; sub(/^\t[0-9]+\tS\t"/, "", s); sub(/"$/, "", s); if (s in watched) used[file, s] = 1 }
-    END { for (k in used) { split(k, p, SUBSEP); print "use", p[1], ((k in first) ? first[k] : "?"), p[2] } }
+    /^\t[0-9]+\tS\t"/ {
+        s = $0; sub(/^\t[0-9]+\tS\t"/, "", s); sub(/"$/, "", s)
+        if (s in watched) used[file, s] = 1
+        gsub(/\\\\/, "", s)
+        if (s ~ /\\(12[89]|1[3-9][0-9]|2[0-5][0-9])/) wide[file] = 1
+    }
+    END {
+        for (k in used) { split(k, p, SUBSEP); print "use", p[1], ((k in first) ? first[k] : "?"), p[2] }
+        for (f in wide) if (!(f in textFile)) print "text", f, "?", "-"
+    }
 ' | sort)
 allowed_names=" $(printf '%s\n' "$allowed_globals" | awk 'NF { printf "%s ", $1 }')"
 old_ifs=$IFS
@@ -170,6 +187,9 @@ for fact in $facts; do
                 features/*) fail "[features] $at uses $name; a feature keeps its settings in db and never calls Store or EnableAll" ;;
             esac
             ;;
+        # Rule: every string constant is plain ASCII, so UI text is English. Themes set fonts by file, such as
+        # Fonts\ARIALN.TTF, and on an English client those have no Cyrillic glyphs: such text draws as boxes.
+        text:*) fail "[ascii] $at has a string that is not plain ASCII; UI text is English, because the fonts themes set by file draw no Cyrillic on an English client" ;;
         # Rule: no file uses an escape hatch.
         use:*) fail "[escape] $at uses $name, which reaches globals or ns around these rules" ;;
     esac

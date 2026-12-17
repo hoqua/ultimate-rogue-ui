@@ -8,7 +8,7 @@ ns.platform.Store = Store
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
 local LATEST = 2
 local MIGRATIONS = {
-    -- 2: the timer list's row height replaces the trackers' icon size, "Размер иконок": icons of 20 to 64 pixels, 32 by
+    -- 2: the timer list's row height replaces the trackers' old icon size option: icons of 20 to 64 pixels, 32 by
     -- default, saved as features.trackers.size. The height keeps the share of its default, 22 for the icons' 32, and
     -- the list rounds it to its step.
     [2] = function(db)

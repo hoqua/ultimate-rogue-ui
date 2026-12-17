@@ -27,7 +27,7 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         check(frame == oh.parent and frame.parent == UIParent, "both on one frame on UIParent")
         check(frame._points[1][1] == "CENTER" and frame._points[1][4] == 240 and frame._points[1][5] == -184, "placed at the default layout")
         local overlay = overlayOf(frame)
-        check(overlay and overlay.shown and overlay.title.text == "Яды и камни", "unlocked: titled overlay")
+        check(overlay and overlay.shown and overlay.title.text == "Poisons & Stones", "unlocked: titled overlay")
         check(mh.width == 36 and frame.width == 4 * 36 + 3 * 6 and frame.height == 36, "sized from db.size")
         check(mh.icon.texture == 136518 and oh.icon.texture == 136524 and mh.count.text == nil,
             "no choice: the hand's empty slot as in the character window, no question mark, no count")
@@ -95,7 +95,7 @@ scenario("weapons_menu_edges", function()
     wow.combat = false
     wow.bags = {}
     wow.click(mh, "RightButton")
-    check(#wow.menus == 0 and wow.printed[#wow.printed]:find("нет ни ядов"), "empty bags: a chat line, no menu")
+    check(#wow.menus == 0 and wow.printed[#wow.printed]:find("no poisons or stones"), "empty bags: a chat line, no menu")
     noErrors("edges")
 end)
 
@@ -148,7 +148,7 @@ scenario("weapons_warning", function()
     wow.tick("weapons")
     check(#wow.printed == printed + 1 and #wow.sounds == 1, "under 3 min: one line and one sound")
     local line = wow.printed[#wow.printed]
-    check(line == "RogueUI: Deadly Poison IV на правой руке спадёт через 3 мин.", "line: " .. line)
+    check(line == "RogueUI: Deadly Poison IV on your main hand wears off in 3 min.", "line: " .. line)
     check(wow.sounds[1].file == 567458, "the chosen sound")
     wow.tick("weapons")
     check(#wow.printed == printed + 1, "once per enchantment")
@@ -160,7 +160,7 @@ scenario("weapons_warning", function()
     wow.enchants[16] = nil
     wow.enchants[17] = { ms = 100000, source = "paperdoll" }
     wow.tick("weapons")
-    check(wow.printed[#wow.printed] == "RogueUI: Яд или камень на левой руке спадёт через 2 мин.", "paper doll fallback, unknown item")
+    check(wow.printed[#wow.printed] == "RogueUI: Poison or stone on your off hand wears off in 2 min.", "paper doll fallback, unknown item")
     local n = #wow.printed
     wow.enchants[16] = { ms = 60000, source = "item" }
     wow.combat = true

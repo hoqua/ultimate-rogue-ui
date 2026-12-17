@@ -9,6 +9,6 @@ loading = platform.Events.Listen({
         loading.Stop()
         platform.Store.Init()
         platform.EnableAll()
-        print("|cffffd100RogueUI|r загружен: набери /rui")
+        print("|cffffd100RogueUI|r loaded: type /rui")
     end,
 })

@@ -5,7 +5,7 @@ local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
 
 local Weapons = platform.Feature("weapons", {
-    title = "Яды и камни",
+    title = "Poisons & Stones",
     defaults = {
         enabled = true,
         warnMinutes = 3,
@@ -17,18 +17,18 @@ local Weapons = platform.Feature("weapons", {
         layout = { point = { "CENTER", "UIParent", "CENTER", 240, -184 } },
     },
     options = {
-        { key = "warnMinutes", kind = "range", label = "За сколько минут до конца предупредить (0 — не предупреждать)",
+        { key = "warnMinutes", kind = "range", label = "Warn minutes before it ends (0: never)",
             min = 0, max = 15, step = 1 },
-        { key = "sound", kind = "sound", label = "Звук предупреждения" },
-        { key = "size", kind = "range", label = "Размер кнопок", min = 24, max = 64, step = 2 },
+        { key = "sound", kind = "sound", label = "Warning sound" },
+        { key = "size", kind = "range", label = "Button size", min = 24, max = 64, step = 2 },
     },
 })
 
 -- key is the hand's name in EnchantIcon and Enum.WeaponSlot; id is its inventory slot; slotName names it for
 -- GetInventorySlotInfo, which gives the character window's empty-slot picture for the hand.
 local SLOTS = {
-    { id = 16, key = "MainHand", slotName = "MAINHANDSLOT", hand = "правой руке", buttonName = "RogueUIWeaponsMainHand" },
-    { id = 17, key = "OffHand", slotName = "SECONDARYHANDSLOT", hand = "левой руке", buttonName = "RogueUIWeaponsOffHand" },
+    { id = 16, key = "MainHand", slotName = "MAINHANDSLOT", hand = "main hand", buttonName = "RogueUIWeaponsMainHand" },
+    { id = 17, key = "OffHand", slotName = "SECONDARYHANDSLOT", hand = "off hand", buttonName = "RogueUIWeaponsOffHand" },
 }
 local ICON_SIZE = 32
 local GAP = 6
@@ -83,7 +83,7 @@ local function openMenu(slot)
         end
     end
     if #items == 0 then
-        print("RogueUI: в сумках нет ни ядов, ни камней.")
+        print("RogueUI: no poisons or stones in your bags.")
         return
     end
     ui.Menu(buttons[slot.id], items)
@@ -138,8 +138,8 @@ local function checkEnchants()
         local low = ms ~= nil and ms < db.warnMinutes * 60000
         if low and not warned[slot.id] then
             local applied = db.applied[slot.id]
-            local name = applied and C_Item.GetItemNameByID(applied) or "Яд или камень"
-            print(("RogueUI: %s на %s спадёт через %d мин."):format(name, slot.hand, math.ceil(ms / 60000)))
+            local name = applied and C_Item.GetItemNameByID(applied) or "Poison or stone"
+            print(("RogueUI: %s on your %s wears off in %d min."):format(name, slot.hand, math.ceil(ms / 60000)))
             platform.Sound.Play(db.sound)
         end
         warned[slot.id] = low

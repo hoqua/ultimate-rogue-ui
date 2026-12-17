@@ -9,14 +9,14 @@ local Secret, Diminish = platform.Secret, platform.Diminish
 local LEVELS = {
     { text = "50%", tone = "good" },
     { text = "25%", tone = "warn" },
-    { text = "иммун", tone = "bad" },
+    { text = "immune", tone = "bad" },
 }
 local CATEGORIES = { "stun", "kidneyShot", "incapacitate", "disorient" }
 local TICK = 0.5
 local ICON, LABEL_HEIGHT, GAP = 22, 14, 4
 
 local DR = platform.Feature("dr", {
-    title = "Диминишинг",
+    title = "Diminishing Returns",
     defaults = {
         enabled = true,
         npcs = false,
@@ -24,10 +24,10 @@ local DR = platform.Feature("dr", {
         layout = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 260, -110 } },
     },
     options = {
-        { key = "npcs", kind = "toggle", label = "Считать и на мобах (у них диминишинга нет)" },
-        { key = "anchor", kind = "select", label = "Где показывать", values = {
-            { value = "screen", label = "На экране" },
-            { value = "nameplate", label = "На плашке цели" },
+        { key = "npcs", kind = "toggle", label = "Count on mobs too (they have no DR)" },
+        { key = "anchor", kind = "select", label = "Position", values = {
+            { value = "screen", label = "On screen" },
+            { value = "nameplate", label = "On target nameplate" },
         } },
     },
 })

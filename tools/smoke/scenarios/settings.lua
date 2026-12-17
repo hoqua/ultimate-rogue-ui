@@ -37,12 +37,12 @@ local function sliderIn(row)
 end
 
 local FAKE_OPTIONS = {
-    { key = "glow", kind = "toggle", label = "Подсветка" },
-    { key = "scale", kind = "range", label = "Масштаб", min = 0.5, max = 2, step = 0.1 },
-    { key = "count", kind = "range", label = "Целей", min = 1, max = 5, step = 1 },
-    { key = "side", kind = "select", label = "Сторона", values = { { value = "LEFT", label = "Слева" }, { value = "RIGHT", label = "Справа" } } },
-    { key = "mode", kind = "select", label = "Режим", values = { "big", "small" } },
-    { key = "alert", kind = "sound", label = "Звук, когда спал" },
+    { key = "glow", kind = "toggle", label = "Glow" },
+    { key = "scale", kind = "range", label = "Scale", min = 0.5, max = 2, step = 0.1 },
+    { key = "count", kind = "range", label = "Targets", min = 1, max = 5, step = 1 },
+    { key = "side", kind = "select", label = "Side", values = { { value = "LEFT", label = "Left" }, { value = "RIGHT", label = "Right" } } },
+    { key = "mode", kind = "select", label = "Mode", values = { "big", "small" } },
+    { key = "alert", kind = "sound", label = "Sound when it fades" },
 }
 local function bootSettings()
     return bootWith(function(ns)
@@ -77,13 +77,13 @@ scenario("settings_window_every_kind", function()
     end
 
     -- toggle
-    local glow = checkboxFor("Подсветка")
+    local glow = checkboxFor("Glow")
     check(glow and glow:GetChecked() == false, "toggle reads db")
     glow:Click()
     check(RogueUIDB.features.fake.glow == true and logs.fake[#logs.fake] == "settings", "toggle writes through SetOption")
 
     -- range: value text, rounding to step, no write when the value did not change
-    local scale = sliderIn(rowFor("Масштаб"))
+    local scale = sliderIn(rowFor("Scale"))
     check(scale.Labels[MinimalSliderWithSteppersMixin.Label.Right].text == "1.0", "value text with step's decimals: " .. tostring(scale.Labels[2].text))
     check(scale.Slider.min == 0.5 and scale.Slider.max == 2 and math.abs(scale.Slider.step - 0.1) < 1e-9, "min, max, step")
     local writes = #logs.fake
@@ -92,42 +92,42 @@ scenario("settings_window_every_kind", function()
     check(scale.Labels[2].text == "1.3", "value text follows")
     scale:SetValue(1.28)
     check(#logs.fake == writes + 1, "a drag inside one step writes once")
-    local count = sliderIn(rowFor("Целей"))
+    local count = sliderIn(rowFor("Targets"))
     check(count.Labels[2].text == "2", "integer step shows no decimals")
     count:SetValue(5)
     check(RogueUIDB.features.fake.count == 5, "range saved")
 
     -- select, keyed and bare values
-    local side = controlIn(rowFor("Сторона"), "DropdownButton")
-    check(side.text == "Слева", "keyed select shows the label of db's value")
-    side:Pick("Справа")
-    check(RogueUIDB.features.fake.side == "RIGHT" and side.text == "Справа", "keyed select saves value")
-    local mode = controlIn(rowFor("Режим"), "DropdownButton")
+    local side = controlIn(rowFor("Side"), "DropdownButton")
+    check(side.text == "Left", "keyed select shows the label of db's value")
+    side:Pick("Right")
+    check(RogueUIDB.features.fake.side == "RIGHT" and side.text == "Right", "keyed select saves value")
+    local mode = controlIn(rowFor("Mode"), "DropdownButton")
     check(mode.text == "big", "bare value is its own label")
     mode:Pick("small")
     check(RogueUIDB.features.fake.mode == "small", "bare select saved")
 
-    -- sound: presets plus "без звука", pick plays, ▶ plays the current one
-    local alertRow = rowFor("Звук, когда спал")
+    -- sound: presets plus "No sound", pick plays, the play button plays the current one
+    local alertRow = rowFor("Sound when it fades")
     local alert = controlIn(alertRow, "DropdownButton")
     local choices = alert:Choices()
-    check(choices[1] == "без звука" and #choices == #ns.data.sounds + 1, "sound choices: " .. table.concat(choices, ","))
-    check(alert.text == "Будильник", "sound shows the preset label")
-    alert:Pick("Колокол")
+    check(choices[1] == "No sound" and #choices == #ns.data.sounds + 1, "sound choices: " .. table.concat(choices, ","))
+    check(alert.text == "Alarm clock", "sound shows the preset label")
+    alert:Pick("Bell")
     check(RogueUIDB.features.fake.alert == "bell" and wow.sounds[#wow.sounds].file == 566558, "pick saves and previews")
     local play = findIn(alertRow, function(o) return o.objType == "Button" and o.scripts.OnClick end)
     local played = #wow.sounds
     play.scripts.OnClick(play)
     check(#wow.sounds == played + 1 and wow.sounds[#wow.sounds].file == 566558, "▶ plays the saved preset")
-    alert:Pick("без звука")
-    check(RogueUIDB.features.fake.alert == false and alert.text == "без звука", "no sound is false")
+    alert:Pick("No sound")
+    check(RogueUIDB.features.fake.alert == false and alert.text == "No sound", "no sound is false")
     play.scripts.OnClick(play)
     check(#wow.sounds == played + 1, "▶ with no sound plays nothing")
 
     -- enable checkbox
-    checkboxFor("Тест fake"):Click()
+    checkboxFor("Test fake"):Click()
     check(RogueUIDB.features.fake.enabled == false and logs.fake[#logs.fake] == "disable", "unchecking disables the feature")
-    checkboxFor("Тест later"):Click()
+    checkboxFor("Test later"):Click()
     check(logs.later[1] == "enable", "checking enables a stopped feature")
     check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
 
@@ -152,11 +152,11 @@ scenario("settings_theme_and_lock", function()
     check(theme.text == "blizzard", "current theme shown")
     theme:Pick("tech")
     check(ns.ui.Theme.Current() == "tech" and RogueUIDB.theme == "tech", "theme set")
-    local lock = checkboxFor("Рамки закреплены")
+    local lock = checkboxFor("Lock frames")
     check(lock:GetChecked() == true, "locked by default")
     lock:Click()
     check(ns.ui.anchors.IsLocked() == false, "unchecking unlocks")
-    local overlay = h.overlayOf(h.screenFrame("Ресурсы"))
+    local overlay = h.overlayOf(h.screenFrame("Resources"))
     check(overlay.shown, "unlock shows the overlay")
     -- /rui lock elsewhere, then reopen: the checkbox follows.
     SlashCmdList.ROGUEUI("lock")
@@ -174,7 +174,7 @@ scenario("settings_animation_per_theme", function()
     SlashCmdList.ROGUEUI("config")
     local w = RogueUISettingsFrame
     local theme = findIn(w, function(o) return o.objType == "DropdownButton" and o.parent == w end)
-    local animate = checkboxFor("Анимация")
+    local animate = checkboxFor("Animation")
     check(animate and animate:GetChecked() == true and ns.ui.Theme.Animated(), "themes animate by default")
     animate:Click()
     check(not ns.ui.Theme.Animated() and RogueUIDB.animations.blizzard == false, "off for blizzard, saved")
@@ -193,15 +193,15 @@ scenario("settings_in_combat", function()
     wow.fire("PLAYER_REGEN_DISABLED")
     SlashCmdList.ROGUEUI("")
     local w = RogueUISettingsFrame
-    local footer = findIn(w, function(o) return o.objType == "FontString" and o.text and o.text:find("бой") end)
+    local footer = findIn(w, function(o) return o.objType == "FontString" and o.text and o.text:find("^In combat") end)
     check(w.shown and footer, "opens in combat with the footer note")
-    checkboxFor("Тест fake"):Click()
-    checkboxFor("Подсветка"):Click()
-    controlIn(rowFor("Сторона"), "DropdownButton"):Pick("Справа")
+    checkboxFor("Test fake"):Click()
+    checkboxFor("Glow"):Click()
+    controlIn(rowFor("Side"), "DropdownButton"):Pick("Right")
     check(RogueUIDB.features.fake.enabled == false and RogueUIDB.features.fake.side == "RIGHT", "saved at once")
     check(#logs.fake == 1, "the feature hears nothing in combat")
     findIn(w, function(o) return o.objType == "DropdownButton" and o.parent == w end):Pick("tech")
-    checkboxFor("Рамки закреплены"):Click()
+    checkboxFor("Lock frames"):Click()
     check(#wow.errors == 0, "nothing failed in combat: " .. table.concat(wow.errors, "; "))
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
@@ -220,10 +220,10 @@ scenario("settings_reopen_no_duplicates", function()
     w:Hide()
     SlashCmdList.ROGUEUI("")
     check(countIn(w, function(o) return o.objType == "CheckButton" end) == n, "reopening reuses sections")
-    check(checkboxFor("Тест later"):GetChecked() == true, "a feature enabled elsewhere shows checked")
-    check(sliderIn(rowFor("Целей")).Labels[2].text == "4", "slider rereads db")
+    check(checkboxFor("Test later"):GetChecked() == true, "a feature enabled elsewhere shows checked")
+    check(sliderIn(rowFor("Targets")).Labels[2].text == "4", "slider rereads db")
     -- A section's height covers its rows, and the scroll child covers every section.
-    local content = checkboxFor("Тест fake").parent.parent
+    local content = checkboxFor("Test fake").parent.parent
     local total = 0
     for _, s in ipairs(content.children) do total = total + s.height end
     check(content.height == total and content.height > 0, "scroll child as tall as its sections")
@@ -235,14 +235,14 @@ scenario("settings_timer_list_row_height", function()
     local ns = boot(nil)
     SlashCmdList.ROGUEUI("")
     local w = RogueUISettingsFrame
-    check(findIn(w, function(o) return o.objType == "FontString" and o.text == "Список таймеров" end), "a block for the list")
-    local row = rowFor("Высота строки")
+    check(findIn(w, function(o) return o.objType == "FontString" and o.text == "Timer list" end), "a block for the list")
+    local row = rowFor("Row height")
     local height = sliderIn(row)
     local list = ns.ui.TimerList("timers")
     check(height.Slider.min == 16 and height.Slider.max == 44 and height.Slider.step == 2 and height.Labels[2].text == "22",
         "16 to 44 by 2, at 22")
     local block = row.parent
-    check(block._points[1][5] == 0 and checkboxFor("Ресурсы").parent._points[1][5] == -block.height,
+    check(block._points[1][5] == 0 and checkboxFor("Resources").parent._points[1][5] == -block.height,
         "the block on top, the features below it")
     height:SetValue(29)
     check(list:RowHeight() == 30 and RogueUIDB.rowHeights.timers == 30, "a move sets the list's height on the step")
@@ -252,7 +252,7 @@ scenario("settings_timer_list_row_height", function()
     list:SetRowHeight(24)
     w:Hide()
     SlashCmdList.ROGUEUI("")
-    check(sliderIn(rowFor("Высота строки")).Labels[2].text == "24", "reopening rereads the list")
+    check(sliderIn(rowFor("Row height")).Labels[2].text == "24", "reopening rereads the list")
     local content = block.parent
     local total = 0
     for _, section in ipairs(content.children) do total = total + section.height end

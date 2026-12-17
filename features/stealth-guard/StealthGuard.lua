@@ -5,7 +5,7 @@ local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
 local StealthGuard = platform.Feature("stealth-guard", {
-    title = "Помехи стелсу",
+    title = "Stealth Blockers",
     defaults = {
         enabled = true,
         onlyProblems = true,
@@ -14,9 +14,9 @@ local StealthGuard = platform.Feature("stealth-guard", {
         layout = { point = { "CENTER", "UIParent", "CENTER", 0, -280 } },
     },
     options = {
-        { key = "onlyProblems", kind = "toggle", label = "Вне боя показывать только помехи стелсу" },
-        { key = "label", kind = "toggle", label = "Надпись «Стелс через N с»" },
-        { key = "sound", kind = "sound", label = "Звук, когда можно в стелс" },
+        { key = "onlyProblems", kind = "toggle", label = "Out of combat, show only stealth blockers" },
+        { key = "label", kind = "toggle", label = "Text above the icons: \"No stealth\", \"Stealth in 35s\"" },
+        { key = "sound", kind = "sound", label = "Sound when you can stealth again" },
     },
 })
 
@@ -76,7 +76,8 @@ local function readProblems()
     return found
 end
 
--- The label's text and tone for the problems on the player; nil when there are none.
+-- The label's text and tone for the problems on the player; nil when there are none. A single problem's icon already
+-- shows its time, so the label only says what it does; with several, it gives the longest wait.
 local function describe(now)
     if #problems == 0 then return nil end
     local tone, ends = "warn", 0
@@ -84,12 +85,12 @@ local function describe(now)
         if aura.kind == "blocks" then tone = "bad" end
         ends = math.max(ends, aura.expirationTime > 0 and aura.expirationTime or math.huge)
     end
-    if ends == math.huge then
-        return tone == "bad" and "Стелс недоступен" or "Урон собьёт стелс", tone
+    if #problems == 1 or ends == math.huge then
+        return tone == "bad" and "No stealth" or "Damage breaks stealth", tone
     end
     local left = math.max(math.ceil(ends - now), 1)
-    if left >= 60 then return string.format("Стелс через %d мин", math.ceil(left / 60)), tone end
-    return string.format("Стелс через %d с", left), tone
+    if left >= 60 then return string.format("Stealth in %dm", math.ceil(left / 60)), tone end
+    return string.format("Stealth in %ds", left), tone
 end
 
 local function showLabel()

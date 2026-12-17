@@ -67,7 +67,7 @@ scenario("seal_hides_store", function()
     check(RogueUIDB.theme == "tech" and RogueUIDB.locked == false, "the theme and the anchors still write through Store")
     check(RogueUIDB.animations.tech == false, "so do the theme's animations")
     -- The anchors still read the defaults: a right click puts a frame back.
-    local frame = h.screenFrame("Ресурсы")
+    local frame = h.screenFrame("Resources")
     local mover = h.overlayOf(frame)
     frame._points = {}
     RogueUIDB.features.resources.layout.point = { "CENTER", "UIParent", "CENTER", 8, 8 }
@@ -96,7 +96,7 @@ scenario("seal_rawset_on_enable", function()
     local err = errorOf(function()
         bootWith(function(ns)
             local platform = ns.platform
-            local f = platform.Feature("rawsetter", { title = "Тест", defaults = { enabled = true } })
+            local f = platform.Feature("rawsetter", { title = "Test", defaults = { enabled = true } })
             function f:OnEnable() rawset(platform, "sapSlots", function() end) end
             function f:OnDisable() end
             function f:OnSettings() end
@@ -111,7 +111,7 @@ scenario("seal_refuses_in_on_enable", function()
     wow.echoErrors = false
     bootWith(function(ns)
         local ui = ns.ui
-        local f = ns.platform.Feature("exporter", { title = "Тест", defaults = { enabled = true } })
+        local f = ns.platform.Feature("exporter", { title = "Test", defaults = { enabled = true } })
         function f:OnEnable() ui.SapSlots = function() end end
         function f:OnDisable() end
         function f:OnSettings() end

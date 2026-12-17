@@ -458,13 +458,13 @@ scenario("sap_secret", function()
     wow.units.target = { guid = wow.secret("guid"), name = "Х" }
     cast(11297)
     check(not rows[1].shown, "secret GUID: no slot")
-    check(wow.printed[#wow.printed]:find("Sap: клиент скрыл GUID цели", 1, true), "told why in chat")
+    check(wow.printed[#wow.printed]:find("Sap: the client hides the target's GUID", 1, true), "told why in chat")
     local printed = #wow.printed
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-s", wow.secret("spellID"))
     check(#wow.printed == printed and not rows[1].shown, "secret spell ID: silent")
     wow.units.target = { guid = "Creature-1", name = wow.secret("name"), auras = { [11297] = true } }
     cast(11297)
-    check(textOf(rows[1]) == "цель 45", "secret name: generic name")
+    check(textOf(rows[1]) == "Target 45", "secret name: generic name")
     wow.units.nameplate1 = { guid = wow.secret("plate guid") }
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
@@ -504,7 +504,7 @@ scenario("sap_old_settings_ignored", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = false, features = { sap = {
         targetIcon = false, layout = { point = { "CENTER", "UIParent", "CENTER", -220, 40 } } } } })
     check(not iconFor(11297, "target") and not h.screenFrame("Sap"), "no target icon, no frame of its own")
-    check(rowOf(ns, "sap1").enabled and h.screenFrame("Таймеры") == timers(ns).root, "its rows in the timer list")
+    check(rowOf(ns, "sap1").enabled and h.screenFrame("Timers") == timers(ns).root, "its rows in the timer list")
     for _, option in ipairs(ns.platform.Features()) do
         if option.id == "sap" then
             check(#option.options == 2 and option.options[1].key == "sound" and option.options[2].key == "exactTarget"
@@ -751,11 +751,11 @@ scenario("dr_levels", function()
     wow.advance(5)
     cast(1833)
     text, tone = said(stun)
-    check(text == "иммун" and tone == "bad", "three: immune")
+    check(text == "immune" and tone == "bad", "three: immune")
     wow.advance(5)
     cast(1833)
     cast(8643)
-    check(said(stun) == "иммун", "a cast on an immune target changes nothing")
+    check(said(stun) == "immune", "a cast on an immune target changes nothing")
     check(kidney.shown and said(kidney) == "50%" and kidney._points[1][4] == 26, "Kidney Shot apart from Cheap Shot, packed")
     -- The third Cheap Shot lasts a quarter of 4 s, so the window closes 1 s + 18 s after it.
     wow.advance(13.9)
@@ -849,7 +849,7 @@ scenario("dr_nameplate", function()
     ns.ui.anchors.SetLocked(false)
     local overlay
     for _, child in ipairs(row.children) do if child.title then overlay = child end end
-    check(overlay and overlay.shown and overlay.title.text == "Диминишинг", "unlocked: titled overlay on the screen row")
+    check(overlay and overlay.shown and overlay.title.text == "Diminishing Returns", "unlocked: titled overlay on the screen row")
     noErrors("moving between anchors")
 end)
 
