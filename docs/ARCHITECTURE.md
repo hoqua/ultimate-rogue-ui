@@ -33,7 +33,7 @@ shared/data/         ID заклинаний, предметов и звуков
 
 | Слой | Кладёт в `ns` | Может использовать | Единственный, кто |
 |---|---|---|---|
-| `app` | ничего | всё ниже | вызывает `Enable` у фич и регистрирует `/rui` |
+| `app` | ничего | всё ниже | вызывает `EnableAll` и регистрирует `/rui` |
 | `features/<id>` | ничего, регистрируется через `ns.platform.Feature` | `ui`, `platform`, `data` | знает правила своей фичи |
 | `shared/ui` | `ns.ui` | `platform`, `data` | касается секретных значений и знает о теме |
 | `shared/platform` | `ns.platform` | `data` | меняет защищённое состояние и пишет в `RogueUIDB` |
@@ -50,32 +50,32 @@ app/
 	Slash.lua            /rui и подкоманды
 shared/
 	data/
-		Spells.lua       ID по рангам: SnD, Garrote, Rupture, Sap, Death Mark…
-		Items.lua        яды, камни, коробки
-		Sounds.lua       FileDataID пресетов звука
+		Spells.lua       ID по рангам, длительности Sap, категории DR, Set
+		Items.lua        яды, камни, прочие предметы разбойника
+		Sounds.lua       пресеты звука: id, подпись, FileDataID
 	platform/
-		Secret.lua       isSecret(v) через pcall(issecretvalue, v)
-		Combat.lua       очередь «после боя» на PLAYER_REGEN_ENABLED
-		Events.lua       Listen(handlers, unit) возвращает объект со Stop()
-		Feature.lua      реестр фич и их жизненный цикл
+		Secret.lua       Secret.Is(v) через pcall(issecretvalue, v)
 		Store.lua        RogueUIDB: значения по умолчанию, миграции, доступ по id фичи
-		Bags.lua         сканирование сумок; нужно weapons и lockpick
-		Sound.lua        PlaySoundFile по имени пресета
+		Events.lua       Listen(handlers, unit) возвращает объект со Stop()
+		Combat.lua       очередь «после боя» на PLAYER_REGEN_ENABLED
+		Feature.lua      реестр фич: жизненный цикл, схема настроек, включение и настройки из окна
+		Bags.lua         содержимое сумок и подписка на изменения
+		Sound.lua        пресет сейчас или клиентом при спадании ауры
 	ui/
 		Theme.lua        текущая тема и пересборка вида живых виджетов
 		themes/
-			Blizzard.lua
-			Tech.lua
-			Minimal.lua
+			Blizzard.lua     вид клиента
+			Minimal.lua      плоские рамки в 1 пиксель
+			Tech.lua         почти чёрные панели, тонкие голубые линии и свечение, углы, узкий шрифт
 		widgets/
-			AuraIcon.lua     слот AuraContainer: иконка, полоса длительности, звук спадания
 			Bar.lua          StatusBar с секретным SetValue и метками
 			Pips.lua         точки комбо: StatusBar с SetMinMaxValues(i-1, i)
+			AuraIcon.lua     AuraIcon и EnchantIcon: ауры и зачарование оружия через AuraContainer
 			Indicator.lua    значок по секретному bool через SetAlphaFromBoolean
 			ActionButton.lua защищённая кнопка; атрибуты меняются через Combat
-			Menu.lua         выбор предмета, только вне боя
+			Menu.lua         контекстное меню клиента, только вне боя
 		anchors/
-			Screen.lua       перетаскиваемая точка на экране
+			Screen.lua       точка на экране; без замка показывает плашку с названием фичи
 			Nameplates.lua   полоса здоровья плашки: Blizzard, Plater или запасной вариант
 			Portrait.lua     TargetFrame.TargetFrameContainer.Portrait
 			Bags.lua         рядом с сумкой
@@ -112,35 +112,115 @@ local Sap = platform.Feature("sap", {
 		enabled = true,
 		slots = 2,
 		sound = "alarm3",
-		layout = { to = "screen", point = { "CENTER", "UIParent", "CENTER", -220, 40 } },
+		layout = { point = { "CENTER", "UIParent", "CENTER", -220, 40 } },
 	},
 	options = {
-		{ key = "slots", kind = "range", min = 1, max = 2 },
-		{ key = "sound", kind = "sound" },
+		{ key = "slots", kind = "range", label = "Целей", min = 1, max = 2, step = 1 },
+		{ key = "sound", kind = "sound", label = "Звук, когда Sap спал" },
 	},
 })
 
-function Sap:OnEnable(db)  end -- создать виджеты, подписаться на события
-function Sap:OnDisable()   end -- остановить события, спрятать виджеты
-function Sap:OnSettings(db) end -- настройки поменялись
+function Sap:OnEnable(db)   end -- создать виджеты, применить db, подписаться на события
+function Sap:OnDisable()    end -- остановить подписки, спрятать виджеты
+function Sap:OnSettings(db) end -- настройка поменялась, пока фича включена
 ```
 
-- `db` это `RogueUIDB.features.sap`. Значения по умолчанию в него уже подставлены. Других частей `RogueUIDB` фича не видит.
-- Реестр вызывает `OnEnable` и `OnDisable` через очередь «после боя». Фича не проверяет `InCombatLockdown` сама.
-- На смену темы фича не реагирует. Виджеты пересобирают свой вид сами.
-- Окно настроек строится из `options` всех фич. Новая настройка добавляется одной строкой в `options`.
+- `id` уникален. `title` пишется по-русски: его показывают окно настроек и плашка над рамкой без замка.
+- `defaults.enabled` обязателен и равен `true` или `false`.
+- `db` это `RogueUIDB.features.sap`. Значения по умолчанию в него уже подставлены. Список, например аргументы `SetPoint`, считается одним значением: сохранённый список заменяет список по умолчанию целиком. Других частей `RogueUIDB` фича не видит.
+- `options` описывает настройки для окна. У каждой есть `key` из `defaults`, `kind` и `label` по-русски. Виды настроек:
+  - `toggle`: `true` или `false`.
+  - `range`: число, нужны `min`, `max` и `step`.
+  - `select`: одно из `values`, списка `{ value = ..., label = "..." }`.
+  - `sound`: `id` пресета из `ns.data.sounds` или `false`, то есть без звука.
+- Ошибка в `spec` срабатывает как `assert` при загрузке файла фичи. До окна настроек она не доходит.
+- Реестр вызывает `OnEnable(db)`, когда фича включается, и `OnDisable()`, когда выключается. `OnSettings(db)` он вызывает после `SetOption`, и только у включённой фичи. Все три вызова идут через очередь «после боя». Фича не проверяет `InCombatLockdown` сама.
+- `OnEnable` применяет весь `db`. Настройка, изменённая у выключенной фичи, доходит до неё только так. Обычно `OnEnable` вызывает `self:OnSettings(db)`.
+- После `OnDisable` снова может прийти `OnEnable`. Виджеты создаются один раз, `bar = bar or ui.Bar(...)`, а подписки каждый раз новые.
+- `AuraIcon`, `EnchantIcon` и `ActionButton` создаются только в `OnEnable` и `OnSettings`: эти вызовы идут вне боя. В обработчике события виджеты не создаются.
+- Рамка на экране ставится через `ui.anchors.Screen(frame, db.layout, self.title)`. `db.layout` это `{ point = { точка, "UIParent", точка, x, y } }`, и меняет его только якорь. Другие якоря снимают рамку с экрана сами.
+- Секретное значение фича передаёт в виджет как есть: `Bar:SetValue`, `Pips:SetValue`, `Indicator:SetActive`, `ActionButton:SetCount`. Сравнивать, складывать и склеивать его со строкой нельзя. Проверить значение можно через `platform.Secret.Is`.
+- На смену темы фича не реагирует. Виджеты пересобирают свой вид сами. Всё видимое собирается из виджетов `ns.ui`, потому что своя текстура фичи с темой не меняется.
+
+## API общих слоёв
+
+Всё перечисленное ниже фича получает из `ns.data`, `ns.platform` и `ns.ui`. Аргументы в фигурных скобках это поля таблицы `opts`. Объект со `Stop()` прекращает ровно ту подписку, которая его вернула.
+
+### `ns.data`
+
+- `spells.<имя>`: список ID по рангам, первый ранг первым. Имена: `sliceAndDice`, `rupture`, `garrote`, `sap`, `kidneyShot`, `cheapShot`, `gouge`, `blind`, `deathMark`, `adrenalineRush`, `bladeFlurry`, `exposeArmor`, `faerieFire`, `pickLock`, `vanish`, `stealth`, `shank`, `poised`, `evasion`, `sprint`, `kick`.
+- `sapDurations[spellID]`: длительность Sap этого ранга в секундах.
+- `drCategories.<категория>`: списки ID по категориям DR: `stun`, `kidneyShot`, `incapacitate`, `disorient`.
+- `Set(list, ...)`: таблица `{ [id] = true }` из всех списков. В таком виде фильтры `AuraContainer` принимают ID.
+- `poisons`: список `{ itemID, spellID, kind, rank }`, где `kind` это `instant`, `deadly`, `crippling`, `wound` или `mindNumbing`.
+- `stones`: список `{ itemID, kind }`, где `kind` это `sharpening` или `weight`. Слабые камни идут первыми.
+- `items.thistleTea`, `items.flashPowder`: itemID.
+- `sounds`: список пресетов `{ id, label, file }` в том порядке, в каком их показывает окно настроек. `file` это FileDataID.
+
+### `ns.platform`
+
+- `Secret.Is(value)`: `true`, если значение секретное.
+- `Combat.Run(fn)`: вызывает `fn` сейчас, а в бою ставит в очередь до его конца. Ошибка в `fn` уходит в обработчик ошибок и не останавливает следующие вызовы.
+- `Events.Listen(handlers, unit)`: вызывает `handlers[event](...)`. С `unit` события `UNIT_` приходят только для него. Возвращает объект со `Stop()`.
+- `Feature(id, spec)`: регистрирует фичу и возвращает объект для `OnEnable`, `OnDisable` и `OnSettings`.
+- `EnableAll()`: загружает настройки всех фич и включает включённые. Его вызывает только `app/Init.lua`.
+- `Features()`: список `{ id, title, options, db }` в порядке загрузки. `db` можно читать, а менять только через `SetOption`.
+- `SetEnabled(id, enabled)`: сохраняет выбор сразу. Фича включается или выключается сейчас или после боя.
+- `SetOption(id, key, value)`: сохраняет настройку, объявленную в `options`, сразу. `OnSettings` приходит сейчас или после боя.
+- `Store.Init()`, `Store.Feature(id, defaults)`, `Store.Get(key)`, `Store.Set(key, value)`: доступ к `RogueUIDB` для `app`, реестра, темы и якорей. Фичи их не вызывают.
+- `Bags.Items()`: список `{ bag, slot, itemID, link }` всех занятых ячеек рюкзака и сумок.
+- `Bags.OnChange(fn)`: вызывает `fn()` после изменений в сумках, один раз на пачку изменений. Возвращает объект со `Stop()`.
+- `Sound.Play(id)`: играет пресет из `ns.data.sounds` в канале Master. Неизвестный `id` и `false` ничего не играют.
+- `Sound.OnAuraRemoved(unit, spellIDs, id)`: клиент сам играет пресет, когда любая аура из `spellIDs` спадает с `unit`, в бою тоже. Звук регистрируется сейчас или после боя. Возвращает объект со `Stop()`.
+
+### `ns.ui`
+
+- `Theme.Names()`: имена тем по алфавиту: `blizzard`, `minimal`, `tech`.
+- `Theme.Current()`: имя текущей темы.
+- `Theme.Set(name)`: меняет тему и пересобирает вид всех виджетов. Кнопки аур и защищённые кнопки меняют вид после боя. Для неизвестного имени возвращает `false`.
+- `Theme.Track(widget, kind, restyleOutOfCombat)`, `Theme.Refresh(widget)`, `Theme.Extra(widget, name, create)`: только для виджетов и тем внутри `shared/ui`.
+
+Виджет это рамка. Размер и место ей задаёт фича, а вид задаёт тема.
+
+- `Bar(parent, { kind, text })`: полоса. `kind` выбирает цвет ресурса, например `"energy"`. `text = true` выводит значение текстом.
+  - `bar:SetRange(low, high)`, `bar:SetValue(value)`: значение может быть секретным.
+  - `bar:SetMarks(values, max)`: вертикальные метки на `values` из `max`, например цены способностей. Числа обычные.
+- `Pips(parent, { count })`: ряд точек комбо, по умолчанию 5. Точки делят ширину рамки поровну.
+  - `pips:SetValue(points)`: значение может быть секретным. `pips:SetCount(count)` меняет число точек.
+- `AuraIcon(parent, { unit, filter, spellIDs, candidate, size, max, grow })`: одна аура при `max = 1` или ряд до 10 аур. `filter` это фильтр клиента, например `"HARMFUL|PLAYER"`. `spellIDs` пропускает только эти ауры, и клиент применяет его только к полезным аурам на союзниках и к вредным на врагах. `candidate` это прочие фильтры кандидатов `AuraContainer`. `size` равен `"normal"` (32) или `"big"` (56). `grow` задаёт направление ряда: `RIGHT`, `LEFT`, `UP` или `DOWN`. Рамка сразу имеет размер `max` иконок.
+  - `icon:SetUnit(unit)`, `icon:SetCandidate(candidate)`: применяются сейчас или после боя. `spellIDs` остаются прежними.
+- `EnchantIcon(parent, { slot, size })`: временное зачарование оружия, например яд, в слоте `MainHand` или `OffHand`. Показывает иконку, время и заряды, в бою тоже.
+- `Indicator(parent, { icon, size })`: значок, по умолчанию 16 пикселей. Создаётся скрытым.
+  - `indicator:SetActive(active)`: показывает или прячет значок. Значение может быть секретным.
+- `ActionButton(parent, { name })`: защищённая кнопка 36 пикселей. `name` начинается с `RogueUI`, тогда макрос может нажать её через `/click`.
+  - `button:SetAttributes(attributes)`: атрибуты применяются сейчас или после боя, `false` стирает атрибут.
+  - `button:SetIcon(texture)`, `button:SetCount(count)`, `button:SetCooldown(start, duration)`: `count` может быть секретным, `nil` его стирает.
+- `Menu(owner, items)`: контекстное меню клиента. `items` это список `{ text, icon, checked, onClick }`, и пункт с `checked` рисуется переключателем. Меню открывается только вне боя и возвращает, открылось ли оно. Во всех темах оно выглядит одинаково.
+
+Якоря лежат в `ns.ui.anchors`. `Screen`, `Portrait`, `Bags` и `Trade` ставят рамку сейчас или после боя, поэтому подходят и защищённым кнопкам. `Nameplates.Attach` ставит рамку сразу, в бою тоже.
+
+- `Screen(frame, layout, title)`: ставит рамку на `UIParent` в `layout.point`. Без замка над рамкой видна плашка с `title`. Перетаскивание плашки двигает рамку и сохраняет `layout.point`.
+- `Unpin(frame)`: снимает рамку с экранного якоря. Остальные якоря вызывают его сами.
+- `IsLocked()`, `SetLocked(locked)`: закреплены ли рамки на экране.
+- `Nameplates.HealthBar(unit)`: полоса здоровья плашки, Plater или Blizzard. Если полосу не найти, возвращает саму плашку, а без плашки `nil`.
+- `Nameplates.Attach(frame, unit, side, offset)`: ставит рамку снаружи полосы здоровья, со стороны `TOP`, `BOTTOM`, `LEFT` или `RIGHT`, на `offset` пикселей. Рамка становится дочерней у плашки и прячется вместе с ней. Только для обычных рамок. Возвращает `false` и прячет рамку, если плашки нет или она не дала себя прочитать.
+- `Nameplates.Watch({ added, removed })`: `added(unit, plate)` и `removed(unit)` приходят при появлении и исчезновении плашек. Плашки, которые уже на экране, сразу приходят в `added`. Возвращает объект со `Stop()`.
+- `Portrait(frame)`: кладёт рамку на портрет цели в его размер. Возвращает `false`, если `TargetFrame` нет, например его заменил другой аддон.
+- `Bags(frame)`: ставит рамку над кнопкой рюкзака.
+- `Trade(frame)`: ставит рамку справа от последней ячейки собеседника в окне обмена.
 
 ## Владельцы состояния
 
 | Состояние | Владелец | Остальные |
 |---|---|---|
-| Текущая тема | `shared/ui/Theme.lua` | Виджеты получают вид от темы. Фичи о теме не знают |
-| Настройки фичи | эта фича, через `db` | Окно настроек пишет только через схему `options` |
+| Текущая тема | `shared/ui/Theme.lua` | Виджеты получают вид от темы. Окно настроек читает `Theme.Current` и меняет через `Theme.Set`. Фичи о теме не знают |
+| Настройки фичи | эта фича, через `db` | Окно настроек пишет только через `SetOption` и `SetEnabled` |
 | Положение элемента | якорь в `shared/ui/anchors` | Хранится в `db.layout` фичи. Пишет туда только якорь |
-| Закреплены ли рамки | `shared/ui/anchors/Screen.lua` | Хранится в `RogueUIDB.locked`. `/rui lock` и `/rui unlock` вызывают `SetLocked` |
+| Закреплены ли рамки | `shared/ui/anchors/Screen.lua` | Хранится в `RogueUIDB.locked`. `/rui lock`, `/rui unlock` и окно настроек вызывают `SetLocked` |
 | Отложенные защищённые изменения | `shared/platform/Combat.lua` | Все остальные ставят изменения в его очередь |
-| Секретные значения | виджеты `shared/ui/widgets` | В Lua-логику фич не попадают |
-| Что лежит в сумках | `shared/platform/Bags.lua` | `weapons` и `lockpick` подписываются на изменения |
+| Секретные значения | виджеты `shared/ui/widgets` | Фича передаёт их в виджет как есть |
+| Что лежит в сумках | `shared/platform/Bags.lua` | `weapons` и `lockpick` подписываются через `Bags.OnChange` |
+| Звуки при спадании аур | `shared/platform/Sound.lua` | Фича держит объект от `OnAuraRemoved` и вызывает `Stop()` в `OnDisable` |
 | Какой яд нанесён | `features/weapons` | API этого не сообщает. Фича запоминает, что нанесла сама |
 | Версия настроек и миграции | `shared/platform/Store.lua` | Фичи не мигрируют свои данные сами |
 
@@ -151,17 +231,17 @@ function Sap:OnSettings(db) end -- настройки поменялись
 | Фича | ui | platform |
 |---|---|---|
 | resources | `Bar`, `Pips`, якоря `Screen` и `Nameplates` | `Events` |
-| trackers | `AuraIcon`, якорь `Screen` | `Events`, `Sound` |
+| trackers | `AuraIcon`, якорь `Screen` | `Sound` |
 | sap | `AuraIcon`, якорь `Screen` | `Events`, `Sound` |
-| combat-indicator | `Indicator`, якорь `Nameplates` | `Secret` |
+| combat-indicator | `Indicator`, якорь `Nameplates` | `Events` |
 | cc-portrait | `AuraIcon`, якорь `Portrait` | |
 | stealth-guard | `AuraIcon`, якорь `Screen` | `Events`, `Sound` |
 | dr | `AuraIcon`, якоря `Portrait` и `Nameplates` | `Events` |
-| weapons | `ActionButton`, `Menu`, якорь `Screen` | `Bags`, `Combat`, `Sound` |
-| lockpick | `ActionButton`, якоря `Bags` и `Trade` | `Bags`, `Combat` |
-| settings | все виджеты для превью | `Feature` (схемы), `Store` |
+| weapons | `ActionButton`, `EnchantIcon`, `Menu`, якорь `Screen` | `Bags`, `Sound` |
+| lockpick | `ActionButton`, якоря `Bags` и `Trade` | `Bags` |
+| settings | `Theme`, `Menu`, якоря `IsLocked` и `SetLocked` | `Features`, `SetEnabled`, `SetOption`, `Sound.Play` |
 
-`Nameplates` нужен двум фичам, `Bags` тоже двум. Поэтому оба лежат в `shared`. Чтение зачарования оружия нужно только `weapons`, поэтому живёт в её папке.
+`Nameplates` нужен трём фичам, `Bags` двум. Поэтому оба лежат в `shared`. `EnchantIcon` лежит рядом с `AuraIcon`, потому что это тот же `AuraContainer`. Какой яд нанесён, знает только `weapons`, поэтому это живёт в её папке.
 
 ## Порядок загрузки
 
