@@ -8,6 +8,12 @@ local COLORS = {
     combo = { 0.9, 0.25, 0.2 },
     duration = { 0.85, 0.85, 0.85 },
 }
+local TONES = {
+    normal = { 1, 1, 1 },
+    good = { 0.45, 0.9, 0.45 },
+    warn = { 0.95, 0.8, 0.25 },
+    bad = { 0.95, 0.35, 0.3 },
+}
 
 local function font(text, size)
     text:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
@@ -40,14 +46,16 @@ local function iconButton(button, big)
     button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 2)
 end
 
-ns.ui.Theme.themes.minimal = {
+ns.ui.Theme.Register("minimal", {
+    colors = COLORS,
+    tones = TONES,
+
     Bar = function(bar)
         inset(bar.status, bar, 1)
         bar.status:SetStatusBarTexture(FLAT)
         bar.status:SetStatusBarColor(unpack(COLORS[bar.kind]))
         bar.background:SetColorTexture(0.08, 0.08, 0.08, 0.9)
-        bar.border:SetBackdrop(EDGE)
-        bar.border:SetBackdropBorderColor(0, 0, 0, 1)
+        blackEdge(bar.border)
         if bar.text then font(bar.text, 10) end
         for _, mark in ipairs(bar.marks) do
             mark:SetColorTexture(0, 0, 0, 0.9)
@@ -84,8 +92,6 @@ ns.ui.Theme.themes.minimal = {
 
     Label = function(label)
         font(label.text, label.size == "big" and 16 or 11)
-        label.palette = { normal = { 1, 1, 1 }, good = { 0.45, 0.9, 0.45 }, warn = { 0.95, 0.8, 0.25 }, bad = { 0.95, 0.35, 0.3 } }
-        label:SetTone(label.tone)
     end,
 
     Indicator = function(indicator)
@@ -100,4 +106,4 @@ ns.ui.Theme.themes.minimal = {
         button.highlight:SetColorTexture(1, 1, 1, 0.15)
         button.highlight:SetBlendMode("BLEND")
     end,
-}
+})

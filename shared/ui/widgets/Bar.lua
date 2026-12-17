@@ -1,7 +1,10 @@
 -- Bar: a StatusBar with background, border, optional value text and marks. Values go to the client untouched,
 -- so secret ones work.
--- Parts for skins: status, background, border, text (or nil), marks (lines, one per SetMarks value), kind.
+-- Parts for skins: status, background, border, text (or nil), marks (lines, one per SetMarks value), kind (one of
+-- Theme.Kinds(), whose color the skin takes from its theme).
 local _, ns = ...
+
+local Theme = ns.ui.Theme
 
 local Bar = {}
 
@@ -36,13 +39,15 @@ function Bar:SetMarks(values, max)
             self.tracks[i]:SetValue(value)
         end
     end
-    ns.ui.Theme.Refresh(self)
+    Theme.Refresh(self)
 end
 
--- opts.kind names the resource whose color the theme picks, such as "energy". opts.text shows the value as text.
+-- opts.kind is the color the theme paints the fill in, one of Theme.Kinds(): energy, combo or duration. An unknown
+-- kind errors here, at the caller. opts.text shows the value as text.
 function ns.ui.Bar(parent, opts)
+    local kind = Theme.Check("kind", opts.kind, "Bar")
     local bar = Mixin(CreateFrame("Frame", nil, parent), Bar)
-    bar.kind = opts.kind
+    bar.kind = kind
     bar.marks, bar.tracks = {}, {}
     bar.status = CreateFrame("StatusBar", nil, bar)
     bar.background = bar:CreateTexture(nil, "BACKGROUND")
@@ -54,6 +59,6 @@ function ns.ui.Bar(parent, opts)
         bar.text = bar.border:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         bar.text:SetPoint("CENTER")
     end
-    ns.ui.Theme.Track(bar, "Bar")
+    Theme.Track(bar, "Bar")
     return bar
 end

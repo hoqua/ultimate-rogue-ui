@@ -13,6 +13,12 @@ local COLORS = {
     combo = CYAN,
     duration = CYAN,
 }
+local TONES = {
+    normal = { 0.85, 1, 1 },
+    good = { 0.2, 1, 0.6 },
+    warn = { 1, 0.78, 0.1 },
+    bad = { 1, 0.25, 0.35 },
+}
 
 local function font(text, size)
     text:SetFont(FONT, size, "OUTLINE")
@@ -81,7 +87,10 @@ local function iconButton(widget, name, button, big)
     button.count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
 end
 
-ns.ui.Theme.themes.tech = {
+Theme.Register("tech", {
+    colors = COLORS,
+    tones = TONES,
+
     Bar = function(bar)
         inset(bar.status, bar, 2)
         bar.status:SetStatusBarTexture(FLAT)
@@ -125,8 +134,6 @@ ns.ui.Theme.themes.tech = {
 
     Label = function(label)
         font(label.text, label.size == "big" and 18 or 13)
-        label.palette = { normal = { 0.85, 1, 1 }, good = { 0.2, 1, 0.6 }, warn = { 1, 0.78, 0.1 }, bad = { 1, 0.25, 0.35 } }
-        label:SetTone(label.tone)
     end,
 
     Indicator = function(indicator)
@@ -141,4 +148,4 @@ ns.ui.Theme.themes.tech = {
         button.highlight:SetColorTexture(CYAN[1], CYAN[2], CYAN[3], 0.2)
         button.highlight:SetBlendMode("ADD")
     end,
-}
+})

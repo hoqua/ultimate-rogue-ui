@@ -10,8 +10,6 @@ local WARN_BELOW = 5
 local SETTLE = 1
 local TICK = 0.1
 local WIDTH, ROW_HEIGHT, BAR_HEIGHT = 160, 26, 6
--- Bar's Blizzard skin knows only power colors; the timer borrows energy's until Bar has a duration kind there.
-local BAR_KIND = "duration"
 
 local Sap = platform.Feature("sap", {
     title = "Sap",
@@ -121,7 +119,8 @@ local function newRoot()
         local row = CreateFrame("Frame", nil, frame)
         row:SetSize(WIDTH, ROW_HEIGHT)
         row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
-        row.bar = ui.Bar(row, { kind = BAR_KIND })
+        -- A timer, so it wears the theme's duration color, as aura timers do.
+        row.bar = ui.Bar(row, { kind = "duration" })
         row.bar:SetSize(WIDTH, BAR_HEIGHT)
         row.bar:SetPoint("BOTTOMLEFT")
         row.label = ui.Label(row, {})
