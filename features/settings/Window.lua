@@ -3,8 +3,9 @@
 -- description of why the feature exists, then a row per option and beside them a picture of what the options change;
 -- Preview.lua draws it. A feature that names another's tab, as Sap names the Timers tab, stands on that page among the
 -- tab's own options, in load order: its enabled checkbox is a row captioned with its title, then its options.
--- General holds what belongs to RogueUI rather than to a feature: the theme, its animation, the frame lock and the
--- timer list's row height and sound, and the reset of everything. Every page puts its own settings back to their defaults.
+-- General holds what belongs to RogueUI rather than to a feature: the theme, its animation, the frame lock, the scale
+-- of every frame on the screen, the width of the column under the character, the timer list's sound, and the reset of
+-- everything. Every page puts its own settings back to their defaults.
 -- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment
 -- send. After every change it sends "RogueUI.SettingsPreview" with the page's picture frame and the tab's id.
 local _, ns = ...
@@ -52,8 +53,8 @@ local GENERAL_TAB = {
     title = "General",
     icon = { file = "Interface\\Icons\\Ability_Stealth" },
     description = "What every RogueUI frame shares: the theme that draws them, whether they animate, whether you can"
-        .. " drag them around the screen, and the timer list, where every timer puts its bar: the height of its rows"
-        .. " and the sound a timer rings when it runs out, unless the timer has a sound of its own.",
+        .. " drag them around the screen, their scale, the width of the column under your character, and the sound a"
+        .. " timer rings when it runs out, unless the timer has a sound of its own.",
 }
 
 local window, list, footer
@@ -470,6 +471,8 @@ end
 local function resetGeneral()
     ui.Theme.Reset()
     ui.anchors.ResetLock()
+    ui.anchors.ResetScale()
+    ui.anchors.Column.Reset()
     ui.TimerList("timers"):Reset()
 end
 
@@ -590,18 +593,26 @@ local function newGeneralPage(tab)
         end)
         return function() lock:SetChecked(ui.anchors.IsLocked()) end
     end)
-    -- The timer list's row height and sound are the list's own: trackers and Sap both put rows in it. A timer whose
-    -- own sound is "Same as all timers" rings the list's.
-    local timers = ui.TimerList("timers")
-    local low, high, step = timers:RowHeights()
+    -- The scale and the column's width belong to the screen and the column, not to a feature: the column holds the
+    -- parts of several features.
+    local low, high, step = ui.anchors.Scales()
     addRow(page, function(row)
-        return slider(row, "Timer row height", low, high, step,
-            function() return timers:RowHeight() end,
-            function(value)
-                timers:SetRowHeight(value)
-                picture(tab)
-            end)
+        return slider(row, "Scale", low, high, step, ui.anchors.Scale, function(value)
+            ui.anchors.SetScale(value)
+            picture(tab)
+        end)
     end)
+    local Column = ui.anchors.Column
+    low, high, step = Column.Widths()
+    addRow(page, function(row)
+        return slider(row, "Column width", low, high, step, Column.Width, function(value)
+            Column.SetWidth(value)
+            picture(tab)
+        end)
+    end)
+    -- The timer list's sound is the list's own: trackers and Sap both put rows in it. A timer whose own sound is
+    -- "Same as all timers" rings the list's.
+    local timers = ui.TimerList("timers")
     addRow(page, function(row)
         return soundControl(row, "Timer sound", SOUNDS,
             function() return timers:Sound() end,

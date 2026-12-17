@@ -15,8 +15,9 @@ local DIM, CONTEXT = 0.3, 0.45
 local PLATE_WIDTH, HEALTH_HEIGHT, CAST_HEIGHT, GAP = 110, 12, 10, 2
 local ENEMY = { 0.85, 0.1, 0.1 }
 local SWORDS = "Interface\\Icons\\Ability_DualWield"
--- The timer list's rows: 22 pixels tall at scale 1, with a gap of 2 below.
-local ROW_HEIGHT, ROW = 22, 24
+-- The timer list's rows: 22 pixels tall at scale 1, with a gap of 2 below, as wide as the column.
+local ROW = 24
+local Column = ui.anchors.Column
 
 local function spellIcon(spells)
     return C_Spell.GetSpellTexture(spells[1])
@@ -146,7 +147,7 @@ end
 local pictures = {}
 
 -- The theme on its own: a bar, combo points, timer rows and an icon with its text, moving while the page shows, so
--- the animation and the row height show at once.
+-- the animation shows at once; the rows take the column's width and the screen's scale.
 pictures.general = { scale = 1 }
 
 function pictures.general.build(scene)
@@ -160,15 +161,16 @@ function pictures.general.build(scene)
     scene.bar:SetPoint("TOP", scene.pips, "BOTTOM", 0, -4)
     scene.bar:SetRange(0, 100)
     scene.rows = CreateFrame("Frame", nil, world)
-    scene.rows:SetSize(210, 2 * ROW)
     scene.rows:SetPoint("TOP", scene.bar, "BOTTOM", 0, -16)
     local samples = {
         { kind = "sliceAndDice", icon = spellIcon(data.spells.sliceAndDice), name = "Slice and Dice", time = "21", fill = 0.7 },
         { kind = "rupture", icon = spellIcon(data.spells.rupture), name = "Rupture", time = "9", fill = 0.4 },
     }
+    scene.samples = {}
     for i, sample in ipairs(samples) do
         local row = ui.TimerRowSample(scene.rows, sample)
         row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+        scene.samples[i] = row
     end
     scene.mark = icon(world, spellIcon(data.spells.faerieFire), 28)
     scene.label = ui.Label(world, {})
@@ -191,8 +193,10 @@ function pictures.general.build(scene)
 end
 
 function pictures.general.draw(scene)
-    local timers = ui.TimerList("timers")
-    scene.rows:SetScale(timers:RowHeight() / ROW_HEIGHT)
+    local width = Column.Width()
+    scene.rows:SetSize(width, 2 * ROW)
+    for _, row in ipairs(scene.samples) do row:SetWidth(width) end
+    scene.rows:SetScale(math.min(ui.anchors.Scale(), (scene.width - 40) / width))
     scene.mark:ClearAllPoints()
     scene.mark:SetPoint("TOP", scene.rows, "BOTTOM", 0, -36)
     scene.label:ClearAllPoints()
@@ -252,7 +256,7 @@ function pictures.resources.draw(scene, read)
     local hp = scene:Pick("health", HEALTH, read("health"))
     local energy = scene:Pick("energy", ENERGY, read("energy"))
     local combo = scene:Pick("combo", COMBO, read("combo"))
-    local width = read("width") or 120
+    local width = Column.Width()
     local bar, health, pips = scene.bar, scene.health, scene.pips
     health:SetSize(width, math.max(read("healthHeight") or 14, read("healthText") and 14 or 0))
     health:SetTextShown(read("healthText") == true)
@@ -333,7 +337,7 @@ local TIMERS = {
     { key = "bladeFlurry", spells = data.spells.bladeFlurry, time = "8", fill = 0.55 },
 }
 
-local MARK_GAP, MAX_MARK = 28, 112
+local MARK_GAP, MARK = 28, 56
 pictures.trackers = { scale = 1.15 }
 
 function pictures.trackers.build(scene)
@@ -343,13 +347,11 @@ function pictures.trackers.build(scene)
     scene.you = newCharacter(world)
     scene.you:SetPoint("TOP", 0, -32)
     scene.energy = ui.Bar(world, { kind = "energy" })
-    scene.energy:SetSize(180, 16)
     scene.energy:SetPoint("TOP", scene.you, "BOTTOM", 0, -32)
     scene.energy:SetRange(0, 100)
     scene.energy:SetValue(65)
     scene.energy:SetAlpha(CONTEXT)
     scene.rows = CreateFrame("Frame", nil, world)
-    scene.rows:SetSize(210, (2 + #TIMERS) * ROW)
     local sap = spellIcon(data.spells.sap)
     local function sapRow(name, time, fill)
         return ui.TimerRowSample(scene.rows, { kind = "sap", icon = sap, name = name, time = time, fill = fill })
@@ -364,7 +366,7 @@ function pictures.trackers.build(scene)
         scene.timers[timer.key] = ui.TimerRowSample(scene.rows, { kind = timer.key, icon = spellIcon(timer.spells),
             name = scene:Label(timer.key), time = timer.time, fill = timer.fill })
     end
-    scene.mark = icon(world, spellIcon(data.spells.deathMark), 56)
+    scene.mark = icon(world, spellIcon(data.spells.deathMark), MARK)
     scene.mark:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -MARK_GAP, 0)
     scene.markCaption = text(scene, "GameFontNormalSmall", "Death Mark")
     scene.markCaption:SetPoint("TOP", scene.mark, "BOTTOM", 0, -4)
@@ -375,13 +377,14 @@ end
 -- The rows stack in the timer list's order, each where it shows: Sap's while Sap is on, the client's exact row for
 -- the Sap on your target with exactTarget, then each tracker on while the trackers are on.
 function pictures.trackers.draw(scene, read)
-    -- Zoom out together at large row heights so the biggest Death Mark still fits to the left.
-    local scale = ui.TimerList("timers"):RowHeight() / ROW_HEIGHT
-    local left = scene.rows:GetWidth() * scale / 2 + MARK_GAP + MAX_MARK
+    -- The energy and the rows as wide as the column; zoom out at wide columns so Death Mark still fits to the left.
+    local width = Column.Width()
+    local left = width / 2 + MARK_GAP + MARK
     scene.world:SetScale(math.min(pictures.trackers.scale, (scene.width / 2 - 16) / left))
-    scene.rows:SetScale(scale)
+    scene.energy:SetSize(width, 16)
+    scene.rows:SetSize(width, (2 + #TIMERS) * ROW)
     scene.rows:ClearAllPoints()
-    scene.rows:SetPoint("TOP", scene.energy, "BOTTOM", 0, -22 / scale)
+    scene.rows:SetPoint("TOP", scene.energy, "BOTTOM", 0, -22)
     local sapOn, trackersOn = read("enabled", "sap") == true, read("enabled") == true
     local exact = read("exactTarget", "sap") == true
     local color = read("color", "sap")
@@ -389,6 +392,7 @@ function pictures.trackers.draw(scene, read)
     local shown = {}
     for _, row in pairs(saps) do
         row:SetColor(color)
+        row:SetWidth(width)
         row:Hide()
     end
     if sapOn then
@@ -398,6 +402,7 @@ function pictures.trackers.draw(scene, read)
     for _, timer in ipairs(TIMERS) do
         local row = scene.timers[timer.key]
         row:SetColor(read(timer.key .. "Color"))
+        row:SetWidth(width)
         row:Hide()
         if trackersOn and read(timer.key) == true then shown[#shown + 1] = row end
     end
@@ -406,9 +411,7 @@ function pictures.trackers.draw(scene, read)
         row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
         row:Show()
     end
-    local size = read("deathMarkSize") or 56
     scene.mark:SetShown(trackersOn and read("deathMark") == true)
-    scene.mark:SetSize(size, size)
     scene.markCaption:SetShown(scene.mark:IsShown())
     scene.note:SetShown(sapOn)
     scene.note:SetText(exact and "Sap shows exact time on your target and focus."
@@ -706,9 +709,11 @@ function pictures.weapons.build(scene)
     scene.warn:SetWidth(scene.width - 40)
 end
 
+-- The buttons at the game's sizes: the poison's and, smaller, the stone's or oil's.
+local WEAPON, BUFF = 36, 27
+
 function pictures.weapons.draw(scene, read)
-    local size = read("size") or 36
-    local small = math.floor(size * 0.75)
+    local size, small = WEAPON, BUFF
     for _, row in ipairs({ scene.bare, scene.buffed }) do
         row:SetSize(2 * (size + small) + 20, size)
         local x = 0

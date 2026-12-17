@@ -29,6 +29,7 @@ shared\ui\widgets\Menu.lua
 shared\ui\widgets\AuraList.lua
 shared\ui\widgets\TimerList.lua
 shared\ui\anchors\Screen.lua
+shared\ui\anchors\Column.lua
 shared\ui\anchors\Nameplates.lua
 shared\ui\anchors\Portrait.lua
 shared\ui\anchors\Bags.lua

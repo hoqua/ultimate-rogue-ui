@@ -10,7 +10,6 @@ local StealthGuard = platform.Feature("stealth-guard", {
     defaults = {
         enabled = true, showStealth = true, showVanish = true, warnReveal = true,
         sound = "bell", revealSound = false,
-        layout = { point = { "CENTER", "UIParent", "CENTER", 240, -200 } },
     },
     options = {
         { key = "showStealth", kind = "toggle", label = "Show Stealth" },
@@ -264,7 +263,8 @@ end
 
 function StealthGuard:OnEnable(db)
     if not frame then build() end
-    ui.anchors.Screen(frame, db.layout, self.title)
+    -- Right of the column under the character, under the weapon buttons.
+    ui.anchors.Column.Dock(frame, "stealth")
     frame:Show()
     fighting = InCombatLockdown() or UnitAffectingCombat("player")
     alarmed, readyUntil, marked = false, 0, nil

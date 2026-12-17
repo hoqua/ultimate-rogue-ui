@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 8
+local LATEST = 9
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -84,6 +84,38 @@ local MIGRATIONS = {
         local lockpick = featureIn(db, "lockpick")
         if lockpick then lockpick.tradeSound = nil end
     end,
+    -- 9: one column under the character, on one mover, and one scale for every frame on the screen. The resources'
+    -- width becomes the column's. The first size the player changed from its default becomes the scale, as its share
+    -- of that default: the timer rows' height, then Death Mark's size, then the weapon buttons'. The places of the
+    -- frames now in the column go: the resources', the timer list's, Death Mark's, the weapons' and Stealth's, with
+    -- the old places nothing read any more.
+    [9] = function(db)
+        local resources, trackers = featureIn(db, "resources"), featureIn(db, "trackers")
+        local weapons, stealth, sap = featureIn(db, "weapons"), featureIn(db, "stealth-guard"), featureIn(db, "sap")
+        local rows = type(db.rowHeights) == "table" and db.rowHeights.timers
+        local sizes = {
+            { rows, 22 },
+            { trackers and trackers.deathMarkSize, 56 },
+            { weapons and weapons.size, 36 },
+        }
+        for _, size in ipairs(sizes) do
+            if type(size[1]) == "number" and size[1] ~= size[2] then
+                db.scale = size[1] / size[2]
+                break
+            end
+        end
+        if resources then
+            if type(resources.width) == "number" then db.columnWidth = resources.width end
+            resources.width, resources.layout = nil, nil
+        end
+        if trackers then
+            trackers.deathMarkSize, trackers.markLayout, trackers.deathMarkLayout, trackers.layout = nil, nil, nil, nil
+        end
+        if weapons then weapons.size, weapons.layout = nil, nil end
+        if stealth then stealth.layout = nil end
+        if sap then sap.layout = nil end
+        db.rowHeights, db.lists = nil, nil
+    end,
 }
 
 -- animations: theme name -> false for a theme whose animations the player turned off; every other theme animates.
@@ -92,12 +124,13 @@ local DEFAULTS = {
     theme = "blizzard",
     locked = true,
     features = {},
-    -- Where each shared timer list sits on the screen, by list name: { point = SetPoint arguments }, as a feature's
-    -- db.layout. Only the screen anchor writes it.
-    lists = {},
-    -- The height of each shared list's rows in pixels, by list name. Only TimerList writes it; a list missing here
-    -- draws its rows at their default height.
-    rowHeights = {},
+    -- Where the column under the character sits on the screen, as a feature's db.layout: its top edge's centre, so
+    -- it grows down. Only the screen anchor writes it.
+    column = { point = { "TOP", "UIParent", "CENTER", 0, -56 } },
+    -- The column's width in pixels, at scale 1. Only the column anchor writes it.
+    columnWidth = 120,
+    -- The scale of every frame on the screen. Only the screen anchor writes it.
+    scale = 1,
     -- The sound each shared list's timers ring when they end, by list name: a preset id, or false for none. A timer
     -- whose own sound is "same as all timers" rings it. Only TimerList writes it; a list missing here rings its default.
     listSounds = {},

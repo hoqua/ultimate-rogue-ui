@@ -1,13 +1,13 @@
 -- Trackers: the client's own timer for each buff and debuff the rogue keeps up, as bars in the shared timer list, and
--- Death Mark alone and big beside it. The client rings when a tracked aura falls off, each timer with a sound of its
+-- Death Mark alone and big beside it, in the column under the character. The client rings when a tracked aura falls off, each timer with a sound of its
 -- own or the timer list's, and each bar wears a color of its own or its theme's.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
 -- order places the entry in the timer list: Slice and Dice first, the debuffs on the target, then the cooldown buffs;
 -- Sap's rows come before them. Every entry's bar wears the theme's kind of its own id. big puts the entry apart, as one
--- big icon, with neither sound nor color. Every other entry has three options: its toggle under its id, its sound
--- under id .. "Sound" and its bar color under id .. "Color".
+-- big icon, with neither sound nor color, and its toggle alone. Every other entry has three options: its toggle under
+-- its id, its sound under id .. "Sound" and its bar color under id .. "Color".
 -- AddAuraSound keys a sound by unit token and spell ID alone (UnitAuraSoundInfo in UnitConstantsDocumentation.lua of
 -- the live client; the Forever docs name the type without its fields). It has no caster or aura filter, so another
 -- rogue's Garrote falling off the target rings too, while the bar shows only the player's. Nothing in the client
@@ -22,25 +22,17 @@ local ENTRIES = {
     { id = "bladeFlurry", label = "Blade Flurry", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.bladeFlurry, order = 31 },
     { id = "deathMark", label = "Death Mark", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.deathMark, big = true },
 }
--- The side of a big AuraIcon, which deathMarkSize scales.
+-- The side of a big AuraIcon.
 local BIG = 56
 
 -- A timer's own sound and color default to nil: the timer list's sound and the theme's color of its kind.
-local defaults = {
-    enabled = true,
-    deathMarkSize = 56,
-    -- Left of the timer list's top. A key of its own: the old deathMarkLayout put it at the top of the screen.
-    markLayout = { point = { "CENTER", "UIParent", "CENTER", -168, -160 } },
-}
+local defaults = { enabled = true }
 local options = {}
--- Each toggle shares a row with its color and sound, or with the size slider for Death Mark.
+-- Each timer's toggle shares a row with its color and sound.
 for _, entry in ipairs(ENTRIES) do
     defaults[entry.id] = true
     options[#options + 1] = { key = entry.id, kind = "toggle", label = entry.label }
-    if entry.big then
-        options[#options + 1] = { key = "deathMarkSize", kind = "range", label = "Death Mark size", min = 32, max = 112,
-            step = 4, beside = entry.id }
-    else
+    if not entry.big then
         options[#options + 1] = { key = entry.id .. "Color", kind = "color", label = entry.label .. " bar color",
             themeKind = entry.id, beside = entry.id }
         options[#options + 1] = { key = entry.id .. "Sound", kind = "timerSound", label = entry.label .. " sound", beside = entry.id }
@@ -63,14 +55,12 @@ local mark, markIcon
 local sounds = {}
 local settings, listSound
 
--- Death Mark's frame sits on the screen at scale 1, so dragging and the saved point ignore the size setting; its
--- content carries the scale. The client shows the icon only while Death Mark is up.
+-- Death Mark's frame stands beside the timer list in the column, which gives it the screen's scale. The client shows
+-- the icon only while Death Mark is up.
 local function newMark(entry)
     local frame = CreateFrame("Frame", nil, UIParent)
-    frame.content = CreateFrame("Frame", nil, frame)
-    frame.content:SetPoint("TOPLEFT")
-    frame.content:SetSize(BIG, BIG)
-    markIcon = ui.AuraIcon(frame.content, { unit = entry.unit, filter = entry.filter, spellIDs = entry.spells, size = "big" })
+    frame:SetSize(BIG, BIG)
+    markIcon = ui.AuraIcon(frame, { unit = entry.unit, filter = entry.filter, spellIDs = entry.spells, size = "big" })
     markIcon:SetPoint("TOPLEFT")
     return frame
 end
@@ -80,9 +70,6 @@ local function layout(db)
     for _, entry in ipairs(ENTRIES) do
         if entry.big then
             mark = mark or newMark(entry)
-            local scale = db.deathMarkSize / BIG
-            mark.content:SetScale(scale)
-            mark:SetSize(BIG * scale, BIG * scale)
             mark:SetShown(db[entry.id])
         else
             rows[entry.id] = rows[entry.id] or list:AuraRow(entry.id, {
@@ -114,7 +101,7 @@ end
 
 function Trackers:OnEnable(db)
     self:OnSettings(db)
-    ui.anchors.Screen(mark, db.markLayout, "Death Mark")
+    ui.anchors.Column.Dock(mark, "deathMark")
     listSound = ui.TimerList("timers"):OnSoundChange(function() syncSounds(settings) end)
 end
 
