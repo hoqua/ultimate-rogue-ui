@@ -3,8 +3,19 @@ local _, ns = ...
 
 local BAR = "Interface\\TargetingFrame\\UI-StatusBar"
 local BORDER = "Interface\\Tooltips\\UI-Tooltip-Border"
-local COMBO = { 1, 0.3, 0.1 }
-local GOLD = { 1, 0.82, 0 }
+local ENERGY = PowerBarColor.ENERGY
+-- One color per kind in Theme.lua: energy is the client's own power color.
+local COLORS = {
+    energy = { ENERGY.r, ENERGY.g, ENERGY.b },
+    combo = { 1, 0.3, 0.1 },
+    duration = { 1, 0.82, 0 },
+}
+local TONES = {
+    normal = { 1, 1, 1 },
+    good = { 0.1, 1, 0.1 },
+    warn = { 1, 0.82, 0 },
+    bad = { 1, 0.1, 0.1 },
+}
 
 local function tooltipBorder(frame, outset, edgeSize)
     frame:ClearAllPoints()
@@ -39,18 +50,14 @@ local function iconButton(button, big)
     button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
 end
 
--- Bar kinds that are not a power type, in PowerBarColor's shape.
-local COLORS = {
-    combo = { r = 1, g = 0.2, b = 0.2 },
-    duration = { r = 1, g = 0.82, b = 0 },
-}
+ns.ui.Theme.Register("blizzard", {
+    colors = COLORS,
+    tones = TONES,
 
-ns.ui.Theme.themes.blizzard = {
     Bar = function(bar)
-        local color = PowerBarColor[bar.kind:upper()] or COLORS[bar.kind]
         inset(bar.status, bar, 3)
         bar.status:SetStatusBarTexture(BAR)
-        bar.status:SetStatusBarColor(color.r, color.g, color.b)
+        bar.status:SetStatusBarColor(unpack(COLORS[bar.kind]))
         bar.background:SetColorTexture(0, 0, 0, 0.5)
         tooltipBorder(bar.border, 0, 12)
         if bar.text then font(bar.text, "GameFontHighlightSmall") end
@@ -64,7 +71,7 @@ ns.ui.Theme.themes.blizzard = {
         pips.spacing = 3
         for _, pip in ipairs(pips.pips) do
             pip:SetStatusBarTexture(BAR)
-            pip:SetStatusBarColor(unpack(COMBO))
+            pip:SetStatusBarColor(unpack(COLORS.combo))
             pip.background:SetColorTexture(0, 0, 0, 0.5)
             tooltipBorder(pip.border, 2, 8)
         end
@@ -82,15 +89,13 @@ ns.ui.Theme.themes.blizzard = {
             button.bar:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -3)
             button.bar:SetHeight(big and 5 or 4)
             button.bar:SetStatusBarTexture(BAR)
-            button.bar:SetStatusBarColor(unpack(GOLD))
+            button.bar:SetStatusBarColor(unpack(COLORS.duration))
             button.barBackground:SetColorTexture(0, 0, 0, 0.6)
         end
     end,
 
     Label = function(label)
         font(label.text, label.size == "big" and "GameFontNormalLarge" or "GameFontHighlight")
-        label.palette = { normal = { 1, 1, 1 }, good = { 0.1, 1, 0.1 }, warn = { 1, 0.82, 0 }, bad = { 1, 0.1, 0.1 } }
-        label:SetTone(label.tone)
     end,
 
     Indicator = function(indicator)
@@ -105,4 +110,4 @@ ns.ui.Theme.themes.blizzard = {
         button.highlight:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
         button.highlight:SetBlendMode("ADD")
     end,
-}
+})

@@ -1,72 +1,173 @@
--- The current theme and the live widgets it skins. Set re-skins every widget, so features never hear of themes.
+-- The current theme and the live widgets it skins. Each widget records the theme it wears, and the theme restyles every
+-- widget that does not wear the current one, on Set and after every gate event, so features never hear of themes.
 local _, ns = ...
 ns.ui = ns.ui or {}
 
 local Store, Gate = ns.platform.Store, ns.platform.Gate
 
--- themes[name][kind](widget) applies that theme's look to a widget of that kind, such as "Bar".
--- A skin sets every part it uses, because the widget may come from another theme's look.
-local Theme = { themes = {} }
+local Theme = {}
 ns.ui.Theme = Theme
 
+-- The closed lists every theme covers. A theme that misses a name does not register, so the gap fails when its file
+-- loads; a widget asked for a name not listed fails where it was asked, in the feature.
+-- SKINS: the widgets a theme skins; AuraList wears the AuraIcon skin.
+local SKINS = { "Bar", "Pips", "AuraIcon", "Label", "Indicator", "ActionButton" }
+-- KINDS: the colors a theme gives, by what they show. A Bar's kind is one of them; the theme also paints combo pips
+-- in combo and aura timers in duration.
+local KINDS = { "energy", "combo", "duration" }
+-- TONES: the colors a theme gives a Label's text, by what the text means.
+local TONES = { "normal", "good", "warn", "bad" }
+local LISTS = { skin = SKINS, kind = KINDS, tone = TONES }
+
+local function listed(list, value)
+    for _, name in ipairs(list) do
+        if name == value then return true end
+    end
+    return false
+end
+
+local function quoted(value)
+    return type(value) == "string" and '"' .. value .. '"' or tostring(value)
+end
+
+-- name -> theme, through Register only.
+local themes = {}
+
+-- Every widget the theme skins: widget -> its skin, such as "Bar".
 local live = setmetatable({}, { __mode = "k" })
 -- The gate need a widget's skins wait for: "auraFrames" for aura buttons, "protected" for secure buttons.
 local needs = setmetatable({}, { __mode = "k" })
--- Widgets whose skin waits at the gate; more theme changes meanwhile add nothing, the skin reads the theme when it runs.
-local waiting = setmetatable({}, { __mode = "k" })
+-- What a widget derives from the values its skin set, run right after each skin: pips' places from the spacing.
+local derives = setmetatable({}, { __mode = "k" })
+-- The theme each widget wears: the name of the theme whose restyle last ran on it to the end. nil while a restyle
+-- failed, or waits for the gate, or the widget grew parts no skin has reached yet.
+local applied = setmetatable({}, { __mode = "k" })
 -- Regions a theme added to a widget through Extra, by name. A skin starts with all of them hidden.
 local extras = setmetatable({}, { __mode = "k" })
 
--- The saved name can outlive its theme, for one removed in a later version.
-local function current()
-    return Theme.themes[Store.Get("theme")] or Theme.themes.blizzard
+-- The name of the theme in use. The saved name can outlive its theme, for one removed in a later version.
+function Theme.Current()
+    return themes[Store.Get("theme")] and Store.Get("theme") or "blizzard"
 end
 
-local function skin(widget)
-    for _, region in pairs(extras[widget] or {}) do region:Hide() end
-    current()[live[widget]](widget)
+-- One restyle of one widget in the current theme: theme extras hidden, the skin, then what the widget derives from it.
+-- A failure goes to the error handler and leaves the widget wearing no theme, so the next reconcile runs it again.
+local function restyle(widget)
+    local name = Theme.Current()
+    local theme = themes[name]
+    applied[widget] = nil
+    local ok = xpcall(function()
+        for _, region in pairs(extras[widget] or {}) do region:Hide() end
+        theme[live[widget]](widget)
+        local derive = derives[widget]
+        if derive then derive(widget, theme) end
+    end, geterrorhandler())
+    if ok then applied[widget] = name end
 end
 
+-- Restyles the widget now if the gate allows its need. Otherwise it wears no theme until the reconcile after a gate
+-- event that allows it; however many theme changes come meanwhile, it gets one restyle, in the theme of that moment.
 local function apply(widget)
     local need = needs[widget]
-    if not need then return skin(widget) end
-    if waiting[widget] then return end
-    waiting[widget] = true
-    Gate.When(need, function()
-        waiting[widget] = nil
-        skin(widget)
-    end)
+    if need and not Gate.Allows(need) then
+        applied[widget] = nil
+        return
+    end
+    restyle(widget)
 end
 
--- The name of the theme in use, for the settings window.
-function Theme.Current()
-    return Theme.themes[Store.Get("theme")] and Store.Get("theme") or "blizzard"
+-- Restyles every widget that does not wear the current theme yet, each on its own: one that fails stops no other.
+local function reconcile()
+    local name = Theme.Current()
+    for widget in pairs(live) do
+        if applied[widget] ~= name then apply(widget) end
+    end
 end
+
+-- After every gate event, once the waiting work ran: widgets that waited for the gate, and widgets whose restyle
+-- failed, are restyled again, as the registry tries again a feature that failed to start.
+Gate.OnChange(reconcile)
 
 function Theme.Names()
     local names = {}
-    for name in pairs(Theme.themes) do names[#names + 1] = name end
+    for name in pairs(themes) do names[#names + 1] = name end
     table.sort(names)
     return names
 end
 
--- Widgets call this once when built. need, a gate need or nil, makes every skin of this widget wait for it.
-function Theme.Track(widget, kind, need)
-    for name, theme in pairs(Theme.themes) do
-        assert(theme[kind], "theme " .. name .. " has no skin for " .. kind)
+-- The closed lists, as new tables: the bar kinds and the label tones every theme gives a color for.
+function Theme.Kinds() return { unpack(KINDS) } end
+function Theme.Tones() return { unpack(TONES) } end
+
+-- The theme the widget wears, or nil while its skin failed or waits at the gate. For checks; a feature never needs it.
+function Theme.Applied(widget)
+    return applied[widget]
+end
+
+-- given must have an { r, g, b } color for every name of the list, and no other name.
+local function covers(theme, field, given, list, what)
+    if type(given) ~= "table" then error("theme " .. theme .. " has no " .. field, 3) end
+    for _, name in ipairs(list) do
+        local c = given[name]
+        if type(c) ~= "table" or type(c[1]) ~= "number" or type(c[2]) ~= "number" or type(c[3]) ~= "number" then
+            error(("theme %s has no color for the %s %s in %s"):format(theme, what, quoted(name), field), 3)
+        end
     end
-    live[widget] = kind
+    for name in pairs(given) do
+        if not listed(list, name) then
+            error(("theme %s gives %s a color for %s, which is no %s; the %ss are %s"):format(theme, field,
+                quoted(name), what, what, table.concat(list, ", ")), 3)
+        end
+    end
+end
+
+-- For theme files, as they load. theme is { colors = { [kind] = { r, g, b } }, tones = { [tone] = { r, g, b } } } and a
+-- skin function for each name in SKINS, skin(widget). A skin sets every part it uses, because the widget may come from
+-- another theme's look. Refuses a theme that misses or adds a name, so the gap breaks the load.
+function Theme.Register(name, theme)
+    if themes[name] then error("theme registered twice: " .. tostring(name), 2) end
+    for _, skin in ipairs(SKINS) do
+        if type(theme[skin]) ~= "function" then error("theme " .. name .. " has no skin for " .. skin, 2) end
+    end
+    covers(name, "colors", theme.colors, KINDS, "kind")
+    covers(name, "tones", theme.tones, TONES, "tone")
+    for key in pairs(theme) do
+        if key ~= "colors" and key ~= "tones" and not listed(SKINS, key) then
+            error(("theme %s has %s, which is no skin; the skins are %s"):format(name, quoted(key),
+                table.concat(SKINS, ", ")), 2)
+        end
+    end
+    themes[name] = theme
+end
+
+-- For widgets: returns value if it is in the closed list of that name, "skin", "kind" or "tone", and otherwise errors
+-- at the caller of the widget function that asked, so the message points into the feature. who names that function.
+function Theme.Check(list, value, who)
+    local names = assert(LISTS[list], "no list " .. tostring(list))
+    if listed(names, value) then return value end
+    error(("%s: unknown %s %s; the %ss are %s"):format(who, list, quoted(value), list, table.concat(names, ", ")), 3)
+end
+
+-- Widgets call this once when built. skin is the name in SKINS; need, a gate need or nil, makes every skin of this
+-- widget wait for it. derive(widget, theme), or nil, rebuilds what the widget makes of the skin's values, such as a
+-- layout from a spacing; it runs right after every skin, so a theme switch re-derives it too.
+function Theme.Track(widget, skin, need, derive)
+    Theme.Check("skin", skin, "Theme.Track")
+    live[widget] = skin
     needs[widget] = need
+    derives[widget] = derive
     apply(widget)
 end
 
--- Re-skins one widget after it grew new parts, such as more marks on a bar.
+-- Re-skins one widget after it grew new parts, such as more marks on a bar, even if it wears the theme already.
 Theme.Refresh = apply
 
+-- Saves the theme and restyles every widget not in it yet. A widget whose skin fails wears no theme and is tried again
+-- after the gate's next event; a widget whose need the gate refuses now follows after the event that allows it.
 function Theme.Set(name)
-    if not Theme.themes[name] then return false end
+    if not themes[name] then return false end
     Store.Set("theme", name)
-    for widget in pairs(live) do apply(widget) end
+    reconcile()
     return true
 end
 

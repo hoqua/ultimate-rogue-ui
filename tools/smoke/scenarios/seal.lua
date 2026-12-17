@@ -41,7 +41,8 @@ scenario("seal_refuses_writes", function()
     refused(function() platform.Gate.When = function(need, fn) return when(need, fn) end end, "ns.platform.Gate.When",
         "a wrapper over a shared function")
     refused(function() ui.anchors.Nameplates.Attach = function() end end, "ns.ui.anchors.Nameplates.Attach", "a nested module")
-    refused(function() ui.Theme.themes.tech.Bar = function() end end, "ns.ui.Theme.themes.tech.Bar", "a theme")
+    refused(function() ui.Theme.Check = function(_, value) return value end end, "ns.ui.Theme.Check",
+        "a way around the theme's closed lists")
     refused(function() data.Set = function() end end, "ns.data.Set", "a data function")
     refused(function() data.spells.sapExport = {} end, "ns.data.spells.sapExport", "a new key in a data table")
     refused(function() data.sounds[#data.sounds + 1] = {} end, "ns.data.sounds", "a new entry in a data list")

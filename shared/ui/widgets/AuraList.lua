@@ -1,6 +1,6 @@
 -- AuraList: a row of aura icons that Lua fills with AuraData read out of combat, for picks the client's AuraContainer
 -- refuses, such as chosen debuffs on the player (it never matches harmful auras on a friendly unit by spellID).
--- Its values must be plain: Lua counts the time left itself. It looks like AuraIcon, so every theme skins it as one.
+-- Its values must be plain: Lua counts the time left itself. It looks like AuraIcon and wears the AuraIcon skin.
 -- Parts for skins: size ("normal" or "big"), buttons; each button has icon, cooldown, bar, barBackground,
 -- border, text and count.
 local _, ns = ...
@@ -96,11 +96,6 @@ function ns.ui.AuraList(parent, opts)
         list.buttons[i] = newButton(list, px)
         list.buttons[i]:SetPoint(grow.point, grow.x * offset, grow.y * offset)
     end
-    ns.ui.Theme.Track(list, "AuraList")
+    ns.ui.Theme.Track(list, "AuraIcon")
     return list
-end
-
-for _, name in ipairs({ "blizzard", "minimal", "tech" }) do
-    local theme = ns.ui.Theme.themes[name]
-    theme.AuraList = function(list) theme.AuraIcon(list) end
 end
