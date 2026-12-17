@@ -20,6 +20,18 @@ local TONES = {
     bad = { 1, 0.25, 0.35 },
 }
 
+-- Timer kinds: one neon color per timer in the timer list.
+local TIMERS = {
+    sliceAndDice = { 1, 0.85, 0.1 },
+    rupture = { 1, 0.2, 0.35 },
+    garrote = { 1, 0.35, 0.75 },
+    exposeArmor = { 0.7, 0.45, 1 },
+    adrenalineRush = { 1, 0.55, 0.1 },
+    bladeFlurry = { 0, 0.85, 1 },
+    sap = { 0.3, 0.55, 1 },
+}
+for kind, color in pairs(TIMERS) do COLORS[kind] = color end
+
 local function font(text, size)
     text:SetFont(FONT, size, "OUTLINE")
     text:SetTextColor(0.85, 1, 1)
@@ -87,6 +99,45 @@ local function iconButton(widget, name, button, big)
     button.count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
 end
 
+-- A 1px cyan line around box, drawn on owner's lowest layer: the box covers all of it but its edge. Textures only, as
+-- a timer row may hang from an aura button, where the client lets no frame of ours anchor without the layout aspect.
+local function edge(owner, box)
+    local line = owner:CreateTexture(nil, "BACKGROUND", nil, -8)
+    line:SetPoint("TOPLEFT", box, "TOPLEFT", -1, 1)
+    line:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 1, -1)
+    line:SetColorTexture(CYAN[1], CYAN[2], CYAN[3], 0.7)
+    return line
+end
+
+-- A timer row in sharp boxes: icon and bar each in a 1px cyan outline, a flat fill on a black panel, Arial Narrow
+-- with its even-width digits.
+local function timerBar(row)
+    local h = row.size
+    row.icon:ClearAllPoints()
+    row.icon:SetPoint("TOPLEFT", row, "TOPLEFT", 1, -1)
+    row.icon:SetSize(h - 2, h - 2)
+    row.icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
+    Theme.Extra(row, "iconEdge", function() return edge(row, row.icon) end)
+    row.bar:ClearAllPoints()
+    row.bar:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 4, 0)
+    row.bar:SetPoint("TOPRIGHT", row, "TOPRIGHT", -1, -1)
+    row.bar:SetHeight(h - 2)
+    row.bar:SetStatusBarTexture(FLAT)
+    local color = COLORS[row.kind]
+    row.bar:SetStatusBarColor(color[1], color[2], color[3], 0.8)
+    row.back:ClearAllPoints()
+    row.back:SetAllPoints(row.bar)
+    row.back:SetColorTexture(PANEL[1], PANEL[2], PANEL[3], 1)
+    Theme.Extra(row, "barEdge", function() return edge(row.bar, row.bar) end)
+    font(row.name, 12)
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", row.bar, "LEFT", 4, 0)
+    row.name:SetPoint("RIGHT", row.bar, "RIGHT", -36, 0)
+    font(row.time, 13)
+    row.time:ClearAllPoints()
+    row.time:SetPoint("RIGHT", row.bar, "RIGHT", -4, 0)
+end
+
 Theme.Register("tech", {
     colors = COLORS,
     tones = TONES,
@@ -148,4 +199,6 @@ Theme.Register("tech", {
         button.highlight:SetColorTexture(CYAN[1], CYAN[2], CYAN[3], 0.2)
         button.highlight:SetBlendMode("ADD")
     end,
+
+    TimerBar = timerBar,
 })

@@ -1,0 +1,348 @@
+-- Scenarios for shared/ui/widgets/TimerList.lua and the rows the features put in it: the order of the rows, the gap a
+-- hidden row leaves closing, the look in every theme, the aura rows set up only while aura buttons are open to the
+-- addon, the list's place on the screen, and Death Mark under the character.
+local h = ...
+local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
+
+local ROW = 24
+local FLAT = "Interface\\Buttons\\WHITE8X8"
+
+local function timers(ns) return ns.ui.TimerList("timers") end
+local function lastCall(frame, name)
+    for i = #frame.calls, 1, -1 do
+        if frame.calls[i][1] == name then return frame.calls[i] end
+    end
+end
+local function errorOf(fn)
+    local ok, err = pcall(fn)
+    return not ok and tostring(err) or nil
+end
+local function has(text, needle) return text ~= nil and text:find(needle, 1, true) ~= nil end
+local function cast(id) wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-" .. tostring(id), id) end
+
+-- The y of a frame's top edge below the top of the list, along the chain: every foot and row hangs by its top left
+-- from the top left or bottom left of the frame before it. A hidden frame that collapses lends the frames hanging
+-- from it its own anchor (Plater's slot stack on this client).
+local function topOf(frame, root)
+    if frame == root then return 0 end
+    local p = assert(frame._points[1], "every frame in the chain hangs by a point")
+    assert(p[1] == "TOPLEFT", "hangs by its top left, got " .. tostring(p[1]))
+    local rel, relPoint, y = p[2], p[3], p[5] or 0
+    if rel ~= root and rel.collapses and not rel.shown then
+        local own = rel._points[1]
+        rel, relPoint, y = own[2], own[3], own[5] or 0
+    end
+    local top = topOf(rel, root)
+    if relPoint == "BOTTOMLEFT" then top = top - rel.height end
+    return top + y
+end
+-- What the list shows, top down: "key@top" for every row on screen.
+local function stack(ns)
+    local list = timers(ns)
+    local shown = {}
+    for _, row in ipairs(list.rows) do
+        if row.frame and row.frame.shown then shown[#shown + 1] = { key = row.key, top = topOf(row.frame, list.root) } end
+    end
+    table.sort(shown, function(a, b) return a.top > b.top end)
+    local parts = {}
+    for _, s in ipairs(shown) do parts[#parts + 1] = s.key .. "@" .. s.top end
+    return table.concat(parts, ",")
+end
+-- Rows on screen without a gap: the n-th at -(n-1) rows.
+local function packed(ns, keys)
+    local want = {}
+    for i, key in ipairs(keys) do want[i] = key .. "@" .. -(i - 1) * ROW end
+    return stack(ns) == table.concat(want, ","), stack(ns)
+end
+
+-- Order -------------------------------------------------------------------------------------------------------
+scenario("timers_rows_stack_in_order_without_gaps", function()
+    local ns = boot(nil)
+    -- The client's display from here: a button shows only while its aura is up.
+    wow.showAura("player", 1784, nil)
+    check(stack(ns) == "", "no aura, no row: " .. stack(ns))
+    local function expect(keys, what)
+        local ok, got = packed(ns, keys)
+        check(ok, what .. ": " .. got)
+    end
+    wow.showAura("player", 13750, "HELPFUL")
+    expect({ "adrenalineRush" }, "Adrenaline Rush alone, at the top")
+    wow.showAura("player", 6774, "HELPFUL")
+    expect({ "sliceAndDice", "adrenalineRush" }, "Slice and Dice above it")
+    wow.showAura("target", 11275, "HARMFUL")
+    wow.showAura("target", 11198, "HARMFUL")
+    expect({ "sliceAndDice", "rupture", "exposeArmor", "adrenalineRush" }, "the debuffs between")
+    wow.showAura("player", 13877, "HELPFUL")
+    wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
+    cast(6770)
+    expect({ "sliceAndDice", "rupture", "exposeArmor", "adrenalineRush", "bladeFlurry", "sap1" }, "Sap last")
+    wow.showAura("player", 6774, nil)
+    wow.showAura("target", 11198, nil)
+    expect({ "rupture", "adrenalineRush", "bladeFlurry", "sap1" }, "fallen off: the rest close the gaps")
+    wow.showAura("player", 1784, "HELPFUL")
+    wow.showAura("target", 8647, "HELPFUL")
+    expect({ "rupture", "adrenalineRush", "bladeFlurry", "sap1" }, "an untracked aura, or a buff on the target: nothing")
+    -- In combat the client keeps showing and hiding; Lua touches no aura button.
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    wow.showAura("target", 11290, "HARMFUL")
+    wow.showAura("target", 11275, nil)
+    wow.showAura("player", 13750, nil)
+    expect({ "garrote", "bladeFlurry", "sap1" }, "in combat")
+    wow.units.target = { guid = "Creature-2", name = "Маг" }
+    cast(2070)
+    expect({ "garrote", "bladeFlurry", "sap1", "sap2" }, "a second Sap in combat")
+    noErrors("in combat")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    ns.platform.SetOption("trackers", "garrote", false)
+    expect({ "bladeFlurry", "sap1", "sap2" }, "Garrote turned off while up: out of the list")
+    noErrors("with rows coming and going")
+end)
+
+scenario("timers_row_added_later_takes_its_place", function()
+    local ns = boot(nil)
+    local list = timers(ns)
+    wow.showAura("player", 6774, "HELPFUL")
+    wow.showAura("target", 11275, "HARMFUL")
+    -- Between Slice and Dice and Rupture, added after both were linked.
+    local row = list:AuraRow("smokeBetween", { order = 15, unit = "player", filter = "HELPFUL|PLAYER",
+        spellIDs = { 2983 }, kind = "bladeFlurry" })
+    row:SetEnabled(true)
+    wow.showAura("player", 2983, "HELPFUL")
+    local ok, got = packed(ns, { "sliceAndDice", "smokeBetween", "rupture" })
+    check(ok, "the new row between them: " .. got)
+    check(list.byKey.rupture.foot._points[1][2] == row.frame, "Rupture hangs from it now")
+    check(list:AuraRow("smokeBetween", {}) == row, "the same key, the same row")
+    check(has(errorOf(function() list:Row("smokeBetween", { order = 1, kind = "sap" }) end), 'row "smokeBetween" is no Lua row'),
+        "a key is one kind of row")
+    noErrors("adding a row later")
+end)
+
+-- What the client gets -------------------------------------------------------------------------------------------
+scenario("timers_aura_rows_hand_their_parts_to_the_client", function()
+    local ns = boot(nil)
+    for _, row in ipairs(timers(ns).rows) do
+        local b = row.frame
+        if row.rowKind == "aura" then
+            check(b.parts.icon == b.icon and b.parts.name == b.name and b.parts.text == b.time and b.parts.bar == b.bar,
+                row.key .. ": icon, spell name, countdown and bar filled by the client")
+            local formatter = b.textOptions and b.textOptions.textFormatter
+            check(formatter and #formatter.breakpoints == 3 and formatter.breakpoints[1].format == "%.1f"
+                and formatter.breakpoints[2].threshold == 5 and formatter.breakpoints[3].format == "%d:%02d",
+                row.key .. ": tenths under 5 s, seconds, then m:ss")
+            check(b.collapses and lastCall(b, "SetMouseClickEnabled")[2] == false
+                and lastCall(b, "SetMouseMotionEnabled")[2] == false, row.key .. ": collapses, lets the mouse through")
+            check(b.width == 210 and b.height == ROW and b._points[1][2] == row.foot, row.key .. ": hangs from its foot")
+        end
+    end
+    noErrors("checking the parts")
+end)
+
+scenario("timers_lua_row_counts_down", function()
+    local ns = boot(nil)
+    local row = timers(ns):Row("smokeClock", { order = 99, kind = "sap", icon = 136175 })
+    row:SetTimer("Тест", wow.now + 125, 125)
+    check(not row.shown, "disabled: hidden even with a timer")
+    row:SetEnabled(true)
+    check(row.shown and row.time.text == "2:05" and row.bar.max == 125 and row.bar.value == 125, "m:ss over a minute")
+    wow.advance(65.5)
+    check(row.time.text == "59" and math.abs(row.bar.value - 59.5) < 0.06, "whole seconds: " .. row.time.text)
+    wow.advance(55)
+    check(row.time.text == "4.5", "tenths under 5 s: " .. row.time.text)
+    wow.advance(5)
+    check(row.time.text == "0.0" and row.bar.value == 0, "never below zero")
+    row:Clear()
+    check(not row.shown, "cleared: hidden")
+    row:SetEnabled(false)
+    row:SetEnabled(true)
+    check(not row.shown, "no timer: stays hidden")
+    noErrors("counting down")
+end)
+
+scenario("timers_refuse_unknown_names", function()
+    local ns = boot(nil)
+    local ui = ns.ui
+    local err = errorOf(function()
+        local list = ui.TimerList("cooldowns")
+        return list
+    end)
+    check(has(err, "TimerList: unknown list cooldowns; the lists are timers") and has(err, "scenarios/timers.lua:"),
+        "an unknown list errors at the caller: " .. tostring(err))
+    err = errorOf(function()
+        local row = timers(ns):AuraRow("smokeKind", { order = 1, unit = "player", filter = "HELPFUL",
+            spellIDs = { 1 }, kind = "ready" })
+        return row
+    end)
+    check(has(err, 'TimerList:AuraRow: unknown kind "ready"') and has(err, "scenarios/timers.lua:"),
+        "an unknown kind errors at the caller: " .. tostring(err))
+    check(not timers(ns).byKey.smokeKind, "and adds no row")
+    err = errorOf(function() timers(ns):Row("smokeKind", { order = 1 }) end)
+    check(has(err, "TimerList:Row: unknown kind nil"), "a Lua row needs a kind: " .. tostring(err))
+    noErrors("refusing names")
+end)
+
+-- Themes -------------------------------------------------------------------------------------------------------
+-- Every row's bar color, by kind; the row of each.
+local function rowsByKind(ns)
+    local rows = {}
+    for _, row in ipairs(timers(ns).rows) do rows[row.kind] = rows[row.kind] or row.frame end
+    return rows
+end
+local function rgb(frame)
+    local c = lastCall(frame, "SetStatusBarColor")
+    return c and table.concat({ c[2], c[3], c[4] }, ",")
+end
+-- The extras a theme shows on a row: shown textures on the row or its bar that are none of its parts.
+local function extras(row)
+    local n = 0
+    for _, parent in ipairs({ row, row.bar }) do
+        for _, child in ipairs(parent.children) do
+            if child.objType == "Texture" and child.shown and child ~= row.icon and child ~= row.back
+                and child ~= row.bar.fill then
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+
+for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
+    scenario("timers_look_" .. theme, function()
+        local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
+        local rows = rowsByKind(ns)
+        local colors = {}
+        for kind, row in pairs(rows) do
+            check(ns.ui.Theme.Applied(row) == theme, kind .. " row wears " .. theme)
+            check(rgb(row.bar) and not colors[rgb(row.bar)], kind .. " has a color of its own in " .. theme)
+            colors[rgb(row.bar)] = kind
+        end
+        local snd = rows.sliceAndDice
+        local texture = lastCall(snd.bar, "SetStatusBarTexture")[2]
+        if theme == "blizzard" then
+            check(texture == "UI-HUD-CoolDownManager-Bar" and snd.back.texture == "atlas:UI-HUD-CoolDownManager-Bar-BG",
+                "the client's tracked-bar art")
+            check(snd.name.fontObject == "NumberFontNormalSmall" and extras(snd) == 1, "number fonts, the icon frame")
+            check(snd.icon.width == 22 and snd.bar.height == 16, "a 16px bar beside a 22px icon")
+        elseif theme == "minimal" then
+            check(texture == FLAT and snd.bar.height == 3 and extras(snd) == 0, "a thin flat bar, no frame")
+            check(snd.name.font[2] == 11 and snd.name._points[1][1] == "BOTTOMLEFT", "the text above the bar")
+        else
+            check(texture == FLAT and snd.bar.height == 20 and extras(snd) == 2, "a flat bar in two cyan outlines")
+            check(snd.time.font[1] == "Fonts\\ARIALN.TTF" and lastCall(snd.icon, "SetTexCoord")[2] == 0.1, "Arial Narrow")
+        end
+        noErrors("in " .. theme)
+    end)
+end
+
+scenario("timers_theme_switch_waits_for_aura_rows", function()
+    local ns = boot(nil)
+    local rows = rowsByKind(ns)
+    local aura, lua = rows.rupture, rows.sap
+    wow.restrict("PvPMatch", true)
+    ns.ui.Theme.Set("tech")
+    noErrors("switching themes in a PvP match")
+    check(ns.ui.Theme.Applied(lua) == "tech" and lastCall(lua.bar, "SetStatusBarTexture")[2] == FLAT, "Lua rows at once")
+    check(ns.ui.Theme.Applied(aura) == nil and lastCall(aura.bar, "SetStatusBarTexture")[2] ~= FLAT, "aura rows wait")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    check(ns.ui.Theme.Applied(aura) == "tech" and lastCall(aura.bar, "SetStatusBarTexture")[2] == FLAT, "match over: tech")
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    ns.ui.Theme.Set("minimal")
+    check(ns.ui.Theme.Applied(aura) == nil and ns.ui.Theme.Applied(lua) == "minimal", "in combat too")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(ns.ui.Theme.Applied(aura) == "minimal" and aura.bar.height == 3, "after combat: minimal")
+    noErrors("after the switches")
+end)
+
+-- Aura rows waiting -----------------------------------------------------------------------------------------------
+scenario("timers_reload_in_combat", function()
+    wow.combat = true
+    local ns = boot(nil)
+    wow.combat = false
+    wow.restrict("Encounter", true)
+    wow.fire("PLAYER_REGEN_ENABLED")
+    noErrors("starting inside an encounter")
+    local list = timers(ns)
+    check(list.byKey.rupture and next(list.containers.target.slots) == nil, "aura rows listed, their slots wait")
+    check(list.byKey.sap1.foot._points[1][2] == list.root and list.byKey.sap2.foot._points[1][2] == list.byKey.sap1,
+        "Sap's rows hang from the top meanwhile")
+    wow.units.target = { guid = "Creature-1", name = "Стражник" }
+    cast(6770)
+    check(list.byKey.sap1.shown and topOf(list.byKey.sap1, list.root) == 0, "a Sap shows at the top")
+    wow.restrict("Encounter", false)
+    wow.advance(0.05)
+    noErrors("after the encounter")
+    check(list.byKey.sap1.foot._points[1][2] == list.byKey.bladeFlurry.frame, "Sap below the aura rows now")
+    wow.showAura("player", 1784, nil)
+    local ok, got = packed(ns, { "sap1" })
+    check(ok, "no aura up: Sap at the top still: " .. got)
+    wow.showAura("player", 6774, "HELPFUL")
+    ok, got = packed(ns, { "sliceAndDice", "sap1" })
+    check(ok, "Slice and Dice above it: " .. got)
+end)
+
+-- Place --------------------------------------------------------------------------------------------------------
+scenario("timers_list_place", function()
+    local ns = boot(nil)
+    local root = h.screenFrame("Таймеры")
+    check(root == timers(ns).root and root.parent == UIParent, "one list on the screen, titled Таймеры")
+    local p = root._points[1]
+    check(p[1] == "TOPRIGHT" and p[3] == "CENTER" and p[4] == -110 and p[5] == -40, "left of the character, a little below")
+    check(root.width == 210 and root.height == 8 * ROW, "as big as its rows")
+    ns.ui.anchors.SetLocked(false)
+    local overlay = h.overlayOf(root)
+    check(overlay.shown, "unlocked: the overlay")
+    overlay.scripts.OnDragStart(overlay)
+    root._points = { { "TOPLEFT", UIParent, "TOPLEFT", 40, -300 } }
+    overlay.scripts.OnDragStop(overlay)
+    check(RogueUIDB.lists.timers.point[1] == "TOPLEFT" and RogueUIDB.lists.timers.point[4] == 40, "the drop saved")
+    noErrors("moving the list")
+end)
+
+scenario("timers_list_place_saved", function()
+    boot({ version = 1, theme = "blizzard", locked = true, features = {},
+        lists = { timers = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 40, -300 } } } })
+    local p = h.screenFrame("Таймеры")._points[1]
+    check(p[1] == "TOPLEFT" and p[4] == 40 and p[5] == -300, "placed where it was left")
+end)
+
+-- Death Mark -----------------------------------------------------------------------------------------------------
+local function deathMarkIcon()
+    for _, f in ipairs(wow.all()) do
+        local slot = f.objType == "AuraContainer" and f.slots.RogueUI
+        local ids = slot and slot.candidate and slot.candidate.includeSpellIDs
+        if ids and ids[1316709] then return f.parent end
+    end
+end
+
+scenario("death_mark_under_the_character", function()
+    -- Saved before: the old Death Mark place at the top of the screen.
+    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = {
+        trackers = { deathMarkLayout = { point = { "TOP", "UIParent", "TOP", 0, -120 } } } } })
+    local frame = h.screenFrame("Death Mark")
+    local p = frame._points[1]
+    check(p[1] == "CENTER" and p[3] == "CENTER" and p[4] == 0 and p[5] == -70, "under the character, the old place dropped")
+    check(frame.width == 56 and frame.height == 56, "56px")
+    local list = timers(ns).root._points[1]
+    check(list[1] == "TOPRIGHT" and list[4] < -28, "the timer list ends left of it")
+    local icon = deathMarkIcon()
+    check(icon and icon.size == "big" and icon.parent == frame.content, "one big icon")
+    wow.showAura("target", 1784, nil)
+    check(not icon.buttons[1].shown, "hidden while Death Mark is down")
+    wow.showAura("target", 1316709, "HARMFUL")
+    check(icon.buttons[1].shown, "shown while it is up")
+    wow.showAura("target", 1316709, nil)
+    check(not icon.buttons[1].shown, "and gone when it falls off")
+    ns.ui.anchors.SetLocked(false)
+    local overlay = h.overlayOf(frame)
+    check(overlay.shown and overlay.title.text == "Death Mark", "movable in unlock mode")
+    overlay.scripts.OnDragStart(overlay)
+    frame._points = { { "CENTER", UIParent, "CENTER", 30, -90 } }
+    overlay.scripts.OnDragStop(overlay)
+    local saved = RogueUIDB.features.trackers.markLayout.point
+    check(saved[4] == 30 and saved[5] == -90, "the drop saved in markLayout")
+    noErrors("with Death Mark")
+end)

@@ -29,7 +29,8 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         local overlay = overlayOf(frame)
         check(overlay and overlay.shown and overlay.title.text == "Яды и камни", "unlocked: titled overlay")
         check(mh.width == 36 and frame.width == 4 * 36 + 3 * 6 and frame.height == 36, "sized from db.size")
-        check(mh.icon.texture == 134400 and mh.count.text == nil, "no choice: question mark, no count")
+        check(mh.icon.texture == 136518 and oh.icon.texture == 136524 and mh.count.text == nil,
+            "no choice: the hand's empty slot as in the character window, no question mark, no count")
         check(next(mh.attributes) == nil and next(oh.attributes) == nil, "no choice: no attributes")
         local enchants = 0
         for _, child in ipairs(frame.children) do
@@ -41,6 +42,23 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         check(wow.liveTickers("weapons") == 1, "one warning ticker")
     end)
 end
+
+-- The owner saw two red question marks under the energy bar: these buttons, with nothing chosen.
+scenario("weapons_icon_never_a_question_mark", function()
+    weaponsWorld(nil)
+    local mh, oh = hands()
+    check(mh.icon.texture == 136518 and oh.icon.texture == 136524, "nothing chosen: the empty hands")
+    local icon = C_Item.GetItemIconByID
+    C_Item.GetItemIconByID = function() return nil end
+    wow.click(mh, "RightButton")
+    lastMenu().root.elements[1].args[2]()
+    check(mh.icon.texture == 136518, "an item whose icon the client has not loaded: still the empty hand")
+    C_Item.GetItemIconByID = icon
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(mh.icon.texture == 1000000 + INSTANT, "its icon once the client has it")
+    for _, f in ipairs(wow.all()) do check(f.texture ~= 134400, "no question mark anywhere") end
+    noErrors("with nothing chosen")
+end)
 
 scenario("weapons_menu_choose", function()
     weaponsWorld(nil)

@@ -29,6 +29,13 @@ local function orders(names)
     return all
 end
 
+-- A fresh key for each timer row a scenario adds to the shared list.
+local rowsAdded = 0
+local function rowKey()
+    rowsAdded = rowsAdded + 1
+    return "smoke" .. rowsAdded
+end
+
 -- One of every widget, each built and set up the same way every time, by name.
 local BUILD = {
     energy = function(ui)
@@ -88,6 +95,18 @@ local BUILD = {
         local button = ui.ActionButton(UIParent, {})
         button:SetIcon(132273)
         return button
+    end,
+    timer = function(ui)
+        local row = ui.TimerList("timers"):Row(rowKey(), { order = 90, kind = "sap", icon = 132310 })
+        row:SetEnabled(true)
+        row:SetTimer("Стражник", wow.now + 30, 45)
+        return row
+    end,
+    auraTimer = function(ui, data)
+        local row = ui.TimerList("timers"):AuraRow(rowKey(), { order = 5, unit = "player", filter = "HELPFUL|PLAYER",
+            spellIDs = data.spells.sliceAndDice, kind = "sliceAndDice" })
+        row:SetEnabled(true)
+        return row.frame
     end,
 }
 local function buildAll(ns)
@@ -160,7 +179,8 @@ scenario("theme_every_kind_and_tone_paints_in_every_theme", function()
     local ns = boot(nil)
     local ui = ns.ui
     local kinds, tones = ui.Theme.Kinds(), ui.Theme.Tones()
-    check(table.concat(kinds, ",") == "energy,combo,duration", "the kinds: " .. table.concat(kinds, ","))
+    check(table.concat(kinds, ",") == "energy,combo,duration,sliceAndDice,rupture,garrote,exposeArmor,adrenalineRush,"
+        .. "bladeFlurry,sap", "the kinds: " .. table.concat(kinds, ","))
     check(table.concat(tones, ",") == "normal,good,warn,bad", "the tones: " .. table.concat(tones, ","))
     kinds[1] = "ready"
     check(ui.Theme.Kinds()[1] == "energy", "the list handed out is a copy")
@@ -173,6 +193,11 @@ scenario("theme_every_kind_and_tone_paints_in_every_theme", function()
             combo = rgb(lastCall(pips.pips[1], "SetStatusBarColor")),
             duration = rgb(lastCall(aura.buttons[1].bar, "SetStatusBarColor")),
         }
+        -- Timer rows wear their own kind.
+        for _, kind in ipairs({ "sliceAndDice", "rupture", "garrote", "exposeArmor", "adrenalineRush", "bladeFlurry", "sap" }) do
+            local row = ui.TimerList("timers"):Row(rowKey(), { order = 90, kind = kind, icon = 132310 })
+            promised[kind] = rgb(lastCall(row.bar, "SetStatusBarColor"))
+        end
         for _, kind in ipairs(ui.Theme.Kinds()) do
             local bar = ui.Bar(UIParent, { kind = kind })
             local color = rgb(lastCall(bar.status, "SetStatusBarColor"))
@@ -253,7 +278,8 @@ end)
 -- A theme file with one name of a closed list taken out fails to load, naming the theme and the name it misses.
 scenario("theme_missing_a_name_fails_the_load", function()
     local FILES = { { "minimal", "Minimal" }, { "tech", "Tech" }, { "blizzard", "Blizzard" } }
-    local NAMES = { "energy", "combo", "duration", "normal", "good", "warn", "bad" }
+    local NAMES = { "energy", "combo", "duration", "sliceAndDice", "rupture", "garrote", "exposeArmor", "adrenalineRush",
+        "bladeFlurry", "sap", "normal", "good", "warn", "bad" }
     for _, pair in ipairs(FILES) do
         local theme, file = pair[1], pair[2]
         for _, name in ipairs(NAMES) do
@@ -278,14 +304,18 @@ scenario("theme_register_refuses_gaps_and_strays", function()
     local Theme = ns.ui.Theme
     local function skin() end
     local function complete()
+        local colors = {}
+        for _, kind in ipairs(Theme.Kinds()) do colors[kind] = { 1, 1, 1 } end
         return {
-            colors = { energy = { 1, 1, 0 }, combo = { 1, 0, 0 }, duration = { 1, 1, 1 } },
+            colors = colors,
             tones = { normal = { 1, 1, 1 }, good = { 0, 1, 0 }, warn = { 1, 1, 0 }, bad = { 1, 0, 0 } },
-            Bar = skin, Pips = skin, AuraIcon = skin, Label = skin, Indicator = skin, ActionButton = skin,
+            Bar = skin, Pips = skin, AuraIcon = skin, Label = skin, Indicator = skin, ActionButton = skin, TimerBar = skin,
         }
     end
     local cases = {
         { "no skin for Pips", function(t) t.Pips = nil end, "theme broken has no skin for Pips" },
+        { "no skin for timer rows", function(t) t.TimerBar = nil end, "theme broken has no skin for TimerBar" },
+        { "a timer kind short", function(t) t.colors.sap = nil end, 'theme broken has no color for the kind "sap"' },
         { "no tones", function(t) t.tones = nil end, "theme broken has no tones" },
         { "a tone short", function(t) t.tones.warn = nil end, 'theme broken has no color for the tone "warn"' },
         { "a color not rgb", function(t) t.colors.combo = { r = 1, g = 0, b = 0 } end, 'no color for the kind "combo"' },

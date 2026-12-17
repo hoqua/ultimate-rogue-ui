@@ -10,6 +10,9 @@ local DEFAULTS = {
     theme = "blizzard",
     locked = true,
     features = {},
+    -- Where each shared timer list sits on the screen, by list name: { point = SetPoint arguments }, as a feature's
+    -- db.layout. Only the screen anchor writes it.
+    lists = {},
 }
 
 local function copy(value)

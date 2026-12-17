@@ -420,34 +420,37 @@ local function crop(button)
     local call = lastCall(button.icon, "SetTexCoord")
     return call and call[2]
 end
--- Every aura widget the addon built, as the parents of the AuraContainers.
+-- Every AuraContainer the addon built: one per AuraIcon or EnchantIcon, one per unit in the timer list.
 local function auraWidgets()
     local list = {}
     for _, f in ipairs(wow.all()) do
-        if f.objType == "AuraContainer" and f.parent and rawget(f.parent, "buttons") then list[#list + 1] = f.parent end
+        if f.objType == "AuraContainer" then list[#list + 1] = f end
     end
     return list
 end
--- How many aura widgets there are, how many aura buttons they have, and how many of those wear the crop.
+-- How many containers there are, how many aura buttons they made, and how many of those wear the crop.
 local function auraCensus(edge)
-    local widgets, buttons, dressed = auraWidgets(), 0, 0
-    for _, widget in ipairs(widgets) do
-        for _, button in ipairs(widget.buttons) do
+    local containers, buttons, dressed = auraWidgets(), 0, 0
+    for _, container in ipairs(containers) do
+        for _, button in ipairs(container.buttons) do
             buttons = buttons + 1
             if crop(button) == edge then dressed = dressed + 1 end
         end
     end
-    return #widgets, buttons, dressed
+    return #containers, buttons, dressed
 end
--- Every feature on by default: trackers 7 slots, sap 1, cc-portrait 1, stealth-guard a row of 10, weapons 2.
-local ALL_WIDGETS, ALL_BUTTONS = 12, 21
--- Whether a fresh Sap cast on a fresh target gets a row.
+-- Every feature on by default. Containers: the timer list's 2 (player and target), Death Mark 1, cc-portrait 1,
+-- stealth-guard 1, weapons 2. Buttons: 6 timer rows, Death Mark 1, cc-portrait 1, stealth-guard a row of 10, weapons 2.
+local ALL_WIDGETS, ALL_BUTTONS = 7, 20
+-- Whether a fresh Sap cast on a fresh target gets a row of the timer list, hanging in its chain.
 local function sapTracks()
     wow.units.target = { guid = "Creature-" .. wow.now, name = "Стражник" }
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-" .. wow.now, 6770)
     for _, f in ipairs(wow.all()) do
-        local label = rawget(f, "label")
-        if rawget(f, "bar") and label and f.shown and tostring(label.text.text):find("^Sap:") then return true end
+        if rawget(f, "rowKind") == "Lua" and rawget(f, "kind") == "sap" and f.shown and f.name.text == "Стражник"
+            and #f.foot._points == 1 then
+            return true
+        end
     end
     return false
 end
@@ -515,6 +518,7 @@ scenario("gate_aura_frames_before_login", function()
     check(widgets == ALL_WIDGETS and buttons == ALL_BUTTONS and dressed == ALL_BUTTONS,
         "every feature built and skinned at ADDON_LOADED: " .. widgets .. "/" .. buttons .. "/" .. dressed)
     local button = auraWidgets()[1].buttons[1]
+    check(button, "a container made a button")
     check(not throws(function() button.icon:SetTexCoord(0, 1, 0, 1) end), "the stub leaves them open before login")
     wow.login()
     check(not Gate.Allows("auraFrames"), "logged in: the key locks aura buttons")
@@ -665,8 +669,8 @@ scenario("reload_in_combat_in_encounter", function()
     check(widgets == ALL_WIDGETS and buttons == ALL_BUTTONS and dressed == ALL_BUTTONS,
         "every aura button built and skinned: " .. widgets .. "/" .. buttons .. "/" .. dressed)
     local cc
-    for _, widget in ipairs(auraWidgets()) do
-        if widget.container.slots.RogueUI and widget.container.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL" then cc = widget end
+    for _, container in ipairs(auraWidgets()) do
+        if container.slots.RogueUI and container.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL" then cc = container.parent end
     end
     check(cc and cc.parent == TargetFrame and cc.shown, "cc-portrait on the portrait")
     check(sapTracks(), "Sap tracks a cast")
