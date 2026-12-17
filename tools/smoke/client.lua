@@ -200,7 +200,9 @@ function Object:SetAttribute(k, v) self.attributes[k] = v end
 function Object:GetAttribute(k) return self.attributes[k] end
 function Object:SetText(v) self.text = v end
 function Object:GetText() return self.text end
-function Object:SetTexture(t) self.texture = t end
+-- A texture shows a file or a solid color, whichever was set last.
+function Object:SetTexture(t) self.texture, self.color = t, nil end
+function Object:SetColorTexture(r, g, b, a) self.texture, self.color = nil, { r, g, b, a } end
 function Object:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
 function Object:SetValue(v) self.value = v end
 function Object:GetStatusBarTexture()
@@ -209,10 +211,15 @@ function Object:GetStatusBarTexture()
 end
 function Object:StartMoving() self.moving = true end
 function Object:StopMovingOrSizing() self.moving = false end
+-- A font string shows the font set last, its own through SetFont or a font object's through SetFontObject.
 function Object:SetFont(path, size, flags)
     assert(type(path) == "string" and type(size) == "number", "SetFont: path and size")
-    self.font = { path, size, flags }
+    self.font, self.fontObject = { path, size, flags }, nil
     return true
+end
+function Object:SetFontObject(object)
+    assert(type(object) == "string" or type(object) == "table", "SetFontObject: a font object or its name")
+    self.font, self.fontObject = nil, object
 end
 
 CreateFrame = function(kind, name, parent, template)
@@ -941,14 +948,24 @@ function wow.login()
     wow.fire("PLAYER_ENTERING_WORLD", false, true)
 end
 
-function wow.load(repo)
+-- Loads every file in RogueUI.toc order. edit(file, text), if given, returns the text to load in place of each file's
+-- own; file is its path in RogueUI.toc with forward slashes, such as "shared/ui/themes/Minimal.lua".
+function wow.load(repo, edit)
     local ns = {}
     wow.ns = ns
     for raw in io.lines(repo .. "/RogueUI.toc") do
         local line = raw:gsub("\r", "")
         if not line:match("^#") and line:match("%S") then
-            local path = repo .. "/" .. line:gsub("\\", "/")
-            assert(loadfile(path))("RogueUI", ns)
+            local file = line:gsub("\\", "/")
+            local path = repo .. "/" .. file
+            if edit then
+                local handle = assert(io.open(path))
+                local text = edit(file, handle:read("a"))
+                handle:close()
+                assert(load(text, "@" .. path))("RogueUI", ns)
+            else
+                assert(loadfile(path))("RogueUI", ns)
+            end
         end
     end
     return ns
