@@ -225,7 +225,7 @@ scenario("plates_stack", function()
     check(hangs(b, a, 4) and hangs(d, b, 0), "placed again: it keeps its place")
     -- Any other anchor takes a frame out, and the frames under it move up.
     plates.Attach(b, "nameplate1", "RIGHT", 2)
-    check(hangs(d, a, 0) and hangs(c, d, 1) and b._points[1][1] == "BOTTOMLEFT", "Attach: out of the stack")
+    check(hangs(d, a, 0) and hangs(c, d, 1) and b._points[1][1] == "LEFT", "Attach: out of the stack")
     anchors.Screen(d, { point = { "CENTER", "UIParent", "CENTER", 0, 0 } }, "D")
     check(hangs(c, a, 1) and d.parent == UIParent, "Screen: out of the stack")
     anchors.Unpin(a)
@@ -284,6 +284,11 @@ for _, kind in ipairs(KINDS) do
                         local where = ("%s, combo %s, energy %d, indicator %s %d"):format(kind.name, combo, width, side, size)
                         local below = { { "cast bar", cast }, { "energy", holder } }
                         if combo == "plate-bottom" then below[#below + 1] = { "combo points", pips } end
+                        if side ~= "TOP" and size == 16 then
+                            local r, b = box(indicator), box(bar)
+                            check(math.abs((r[2] + r[4]) - (b[2] + b[4])) < 0.01,
+                                where .. ": the combat indicator centred on the health bar")
+                        end
                         for _, beside in ipairs({ { "combat indicator", indicator }, { "DR row", row } }) do
                             local r = box(beside[2])
                             check(not overlaps(r, box(bar)), where .. ": " .. beside[1] .. " clear of the health bar")

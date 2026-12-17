@@ -115,20 +115,39 @@ function Nameplates.HealthBar(unit)
     return ok and bar or plate
 end
 
+-- How far up a frame beside the health bar must sit from the bar's middle so its bottom stays above the stack under
+-- the cast bar, which can be wider than the bar: nothing while the frame's half below the bar fits in the cast bar's
+-- room. Beside the bar the cast bar itself is out of the way. With any size or edge secret or unknown, as on a plate
+-- in a dungeon, the frame's bottom stays on the bar's bottom edge, which is always clear.
+local function lift(frame, plate, bar)
+    local function number(value)
+        if value == nil or ns.platform.Secret.Is(value) then return nil end
+        return value
+    end
+    local height, barHeight = number(frame:GetHeight()), number(bar:GetHeight())
+    if not height or not barHeight then return 0 end
+    local overhang = math.max(height - barHeight, 0) / 2
+    local _, cast = partsOf(plate)
+    local room = CAST_RESERVE
+    if cast then
+        local barBottom, castBottom = number(bar:GetBottom()), number(cast:GetBottom())
+        room = barBottom and castBottom and barBottom - castBottom or 0
+    end
+    return math.max(overhang - math.max(room, 0), 0)
+end
+
 -- Which edge of the health bar the frame sits on: the frame's point, the bar's point, and the offset direction. Below
--- the bar is the cast bar, and a frame goes under that through Below. Beside the bar a frame lines up with the bar's
--- bottom edge and grows up, so one taller than the bar, such as the DR row, never reaches down to the cast bar and
--- the stack under it. CENTER is for a frame that shows on the unit itself rather than on its plate: its centre on the
+-- the bar is the cast bar, and a frame goes under that through Below. Beside the bar a frame is centred on the bar's
+-- middle, lifted only as far as lift says. CENTER is for a frame that shows on the unit itself rather than on its plate: its centre on the
 -- bar's centre, offset pixels down, on the body under the plate, over the cast bar and the stack if offset is small.
 local SIDES = {
     TOP = { "BOTTOM", "TOP", 0, 1 },
-    LEFT = { "BOTTOMRIGHT", "BOTTOMLEFT", -1, 0 },
-    RIGHT = { "BOTTOMLEFT", "BOTTOMRIGHT", 1, 0 },
+    LEFT = { "RIGHT", "LEFT", -1, 0, beside = true },
+    RIGHT = { "LEFT", "RIGHT", 1, 0, beside = true },
     CENTER = { "CENTER", "CENTER", 0, -1 },
 }
 
--- Puts frame on the plate of unit, offset pixels from the health bar's side: centred above it, beside it on its bottom
--- edge, or with CENTER centred under the bar's centre, on the unit's body. nudge, { x, y } in pixels or nil, moves it
+-- Puts frame on the plate of unit, offset pixels from the health bar's side: centred above it, centred beside it, or with CENTER centred under the bar's centre, on the unit's body. nudge, { x, y } in pixels or nil, moves it
 -- from there, as an offset option the player sets. The frame becomes the plate's child, so it hides and scales with
 -- the plate. Only the frame itself is called on, so it may hold an aura container whose buttons the client locks
 -- while auras are secret: the buttons hang from the frame and never the other way round. For frames that are not
@@ -144,6 +163,7 @@ function Nameplates.Attach(frame, unit, side, offset, nudge)
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
     local bar = Nameplates.HealthBar(unit)
     local ok = bar ~= nil and pcall(function()
+        if where.beside then y = y + lift(frame, plate, bar) end
         frame:SetParent(plate)
         frame:SetFrameLevel(bar:GetFrameLevel() + 5)
         frame:ClearAllPoints()

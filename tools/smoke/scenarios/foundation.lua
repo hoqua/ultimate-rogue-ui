@@ -451,8 +451,8 @@ scenario("nameplates", function()
     local indicator = ns.ui.Indicator(UIParent, { icon = 132147 })
     check(plates.Attach(indicator, "nameplate2", "LEFT", 3), "attached to Plater")
     local p = indicator._points[1]
-    check(p[1] == "BOTTOMRIGHT" and p[2] == wow.plates.nameplate2.unitFrame.healthBar and p[3] == "BOTTOMLEFT"
-        and p[4] == -3, "right edge 3px left of the bar, on its bottom edge")
+    check(p[1] == "RIGHT" and p[2] == wow.plates.nameplate2.unitFrame.healthBar and p[3] == "LEFT"
+        and p[4] == -3, "right edge 3px left of the bar, on its middle")
     check(indicator.parent == wow.plates.nameplate2 and indicator.shown, "child of the plate, shown")
     check(plates.Attach(indicator, "nameplate1", "TOP", 2) and indicator._points[1][5] == 2, "above the bar")
     check(not plates.Attach(indicator, "nameplate3", "TOP") and not indicator.shown, "secret geometry: hidden, false")

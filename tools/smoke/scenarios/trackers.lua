@@ -1147,7 +1147,7 @@ scenario("dr_nameplate", function()
     wow.target = "nameplate2"
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
     local bar = wow.plates.nameplate2.UnitFrame.healthBar
-    check(row.shown and row.parent == wow.plates.nameplate2 and row._points[1][1] == "BOTTOMLEFT" and row._points[1][2] == bar,
+    check(row.shown and row.parent == wow.plates.nameplate2 and row._points[1][1] == "LEFT" and row._points[1][2] == bar,
         "on the target's plate, right of its health bar, on its bottom edge")
     check(stun.shown, "with the target's state")
     wow.combat = true

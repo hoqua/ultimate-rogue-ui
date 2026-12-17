@@ -685,7 +685,7 @@ scenario("combat_indicator", function()
     local one = indicatorOn("nameplate1")
     check(one and one.shown and one.alphaFrom[1] == true, "in-combat enemy: shown at full alpha")
     local pt = one._points[1]
-    check(pt[1] == "BOTTOMRIGHT" and pt[2] == healthBar("nameplate1") and pt[3] == "BOTTOMLEFT" and pt[4] == -2,
+    check(pt[1] == "RIGHT" and pt[2] == healthBar("nameplate1") and pt[3] == "LEFT" and pt[4] == -2,
         "left of the health bar, on its bottom edge")
     check(one.width == 16, "default size")
     local all = indicatorsOf()
@@ -701,7 +701,7 @@ scenario("combat_indicator", function()
     p.SetOption("combat-indicator", "side", "TOP")
     check(one._points[1][1] == "BOTTOM" and one._points[1][3] == "TOP" and one._points[1][5] == 2, "side TOP")
     p.SetOption("combat-indicator", "side", "RIGHT")
-    check(two._points[1][1] == "BOTTOMLEFT" and two._points[1][2] == wow.plates.nameplate2.unitFrame.healthBar, "side RIGHT on Plater")
+    check(two._points[1][1] == "LEFT" and two._points[1][2] == wow.plates.nameplate2.unitFrame.healthBar, "side RIGHT on Plater")
     p.SetOption("combat-indicator", "size", 24)
     check(one.width == 24 and two.height == 24, "size")
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
