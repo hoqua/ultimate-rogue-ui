@@ -154,13 +154,15 @@ function Sap:OnSettings(db)
 end
 
 function Sap:OnDisable()
-    events.Stop()
-    plates.Stop()
+    if events then events.Stop() end
+    if plates then plates.Stop() end
     if ticker then
         ticker:Cancel()
         ticker = nil
     end
     slots, units = {}, { target = true }
-    render(GetTime())
-    root:Hide()
+    if root then
+        render(GetTime())
+        root:Hide()
+    end
 end

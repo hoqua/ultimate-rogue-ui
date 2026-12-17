@@ -1,5 +1,6 @@
 -- The feature registry: features register when their file loads, app/Init.lua starts them once RogueUIDB is loaded,
--- and the settings window turns them on and off and changes their options.
+-- and the settings window turns them on and off and changes their options. The registry brings each feature to what
+-- the player wants, out of combat, and tries again after the gate's next event until it gets there.
 local _, ns = ...
 ns.platform = ns.platform or {}
 
@@ -27,13 +28,14 @@ local function checkOption(id, defaults, option)
 end
 
 -- spec is { title = string, defaults = table with enabled, options = list or nil }.
--- The feature defines OnEnable(db), OnDisable() and OnSettings(db) on the returned object.
+-- The feature defines OnEnable(db), OnDisable() and OnSettings(db) on the returned object. OnDisable also runs after
+-- an OnEnable that failed halfway, so it undoes only what exists.
 function ns.platform.Feature(id, spec)
     assert(not byId[id], "feature registered twice: " .. id)
     assert(type(spec.defaults.enabled) == "boolean", "feature " .. id .. ": defaults.enabled must be a boolean")
     local options = spec.options or {}
     for _, option in ipairs(options) do checkOption(id, spec.defaults, option) end
-    local feature = { id = id, title = spec.title, defaults = spec.defaults, options = options, active = false }
+    local feature = { id = id, title = spec.title, defaults = spec.defaults, options = options, active = false, dirty = false }
     features[#features + 1] = feature
     byId[id] = feature
     return feature
@@ -45,15 +47,58 @@ local function get(id)
     return feature
 end
 
--- Brings the feature to the state db.enabled asks for. Running it again changes nothing, so a toggle repeated in
--- combat queues harmless extra runs; the last one sees the final wish.
-local function converge(feature)
-    Gate.When("protected", function()
-        local want = feature.db.enabled
-        if want == feature.active then return end
-        if want then feature:OnEnable(feature.db) else feature:OnDisable() end
-        feature.active = want
+-- db.enabled is what the player wants. What the feature has is two flags: active, OnEnable finished and no OnDisable
+-- came since; dirty, an OnEnable ran, whole or in part, and no OnDisable finished since, so something may be left
+-- to clean up. A feature is settled when it is active as wanted, or off and clean.
+local function settled(feature)
+    if feature.db.enabled then return feature.active end
+    return not feature.dirty
+end
+
+local function try(fn)
+    return xpcall(fn, geterrorhandler())
+end
+
+local function stop(feature)
+    feature.active = false
+    if try(function() feature:OnDisable() end) then feature.dirty = false end
+end
+
+-- An OnEnable that fails is cleaned up by OnDisable at once, and the feature stays inactive.
+local function start(feature)
+    feature.dirty = true
+    if try(function() feature:OnEnable(feature.db) end) then
+        feature.active = true
+    else
+        stop(feature)
+    end
+end
+
+local converge
+
+-- One more try after the gate's next event, once per feature however many tries failed before it.
+local function retryLater(feature)
+    if feature.retry then return end
+    feature.retry = Gate.OnChange(function()
+        feature.retry.Stop()
+        feature.retry = nil
+        converge(feature)
     end)
+end
+
+-- Out of combat only: OnEnable and OnDisable build and anchor frames. A failed cleanup is retried before a new start,
+-- so a start never runs twice over parts left behind.
+local function reconcile(feature)
+    if settled(feature) then return end
+    if feature.dirty then stop(feature) end
+    if feature.db.enabled and not feature.dirty then start(feature) end
+    if not settled(feature) then retryLater(feature) end
+end
+
+-- Brings the feature to the state db.enabled asks for, now or when the gate allows "protected". Running it again
+-- changes nothing, so a toggle repeated in combat queues harmless extra runs; the first one sees the final wish.
+converge = function(feature)
+    Gate.When("protected", function() reconcile(feature) end)
 end
 
 -- Loads every feature's settings and starts the enabled ones. app/Init.lua calls it on ADDON_LOADED.
@@ -73,7 +118,8 @@ function ns.platform.Features()
     return list
 end
 
--- The wish is saved at once; the feature starts or stops now, or after combat.
+-- The wish is saved at once; the feature starts or stops now, or after combat. A feature that fails to start is
+-- cleaned up and tried again after the gate's next event.
 function ns.platform.SetEnabled(id, enabled)
     assert(type(enabled) == "boolean", "SetEnabled: enabled must be a boolean")
     local feature = get(id)

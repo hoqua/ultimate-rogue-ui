@@ -45,5 +45,5 @@ function CcPortrait:OnSettings(db)
 end
 
 function CcPortrait:OnDisable()
-    icon:Hide()
+    if icon then icon:Hide() end
 end

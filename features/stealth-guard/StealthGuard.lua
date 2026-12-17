@@ -133,19 +133,23 @@ local function refresh()
     end
 end
 
+-- The parts are kept only once all of them exist, so an OnEnable that failed here builds them again next time.
+local function build()
+    local box = CreateFrame("Frame", nil, UIParent)
+    local icons = ui.AuraIcon(box, {
+        unit = "player", filter = FILTER, candidate = { maxDuration = MAX_DURATION }, max = ICONS,
+    })
+    local lua = ui.AuraList(box, { max = ICONS })
+    local text = ui.Label(box, { size = "big" })
+    box:SetSize(icons:GetSize())
+    icons:SetPoint("TOPLEFT")
+    lua:SetPoint("TOPLEFT")
+    text:SetPoint("BOTTOM", box, "TOP", 0, 14)
+    frame, row, list, label = box, icons, lua, text
+end
+
 function StealthGuard:OnEnable(db)
-    if not frame then
-        frame = CreateFrame("Frame", nil, UIParent)
-        row = ui.AuraIcon(frame, {
-            unit = "player", filter = FILTER, candidate = { maxDuration = MAX_DURATION }, max = ICONS,
-        })
-        list = ui.AuraList(frame, { max = ICONS })
-        label = ui.Label(frame, { size = "big" })
-        frame:SetSize(row:GetSize())
-        row:SetPoint("TOPLEFT")
-        list:SetPoint("TOPLEFT")
-        label:SetPoint("BOTTOM", frame, "TOP", 0, 14)
-    end
+    if not frame then build() end
     ui.anchors.Screen(frame, db.layout, self.title)
     frame:Show()
     -- Combat starts with PLAYER_REGEN_DISABLED; every other restriction change comes through the gate.
@@ -163,10 +167,10 @@ function StealthGuard:OnSettings(db)
 end
 
 function StealthGuard:OnDisable()
-    events.Stop()
-    gate.Stop()
+    if events then events.Stop() end
+    if gate then gate.Stop() end
     stopTicker()
     settings = nil
     problems = {}
-    frame:Hide()
+    if frame then frame:Hide() end
 end

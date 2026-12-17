@@ -107,8 +107,8 @@ function Lockpick:OnSettings() end
 
 function Lockpick:OnDisable()
     running = false
-    bags.Stop()
-    events.Stop()
-    bagButton:Hide()
-    tradeButton:Hide()
+    if bags then bags.Stop() end
+    if events then events.Stop() end
+    if bagButton then bagButton:Hide() end
+    if tradeButton then tradeButton:Hide() end
 end

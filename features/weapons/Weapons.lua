@@ -184,9 +184,9 @@ function Weapons:OnSettings(saved)
 end
 
 function Weapons:OnDisable()
-    bags.Stop()
-    events.Stop()
-    ticker:Cancel()
-    frame:Hide()
+    if bags then bags.Stop() end
+    if events then events.Stop() end
+    if ticker then ticker:Cancel() end
+    if frame then frame:Hide() end
     pending = nil
 end
