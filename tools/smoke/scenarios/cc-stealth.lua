@@ -82,6 +82,48 @@ scenario("cc_portrait", function()
     noErrors("cc-portrait")
 end)
 
+-- The icon over the portrait is round, as the portrait is: in every theme its icon wears a round mask the size of the
+-- button, which fills the portrait; the swipe sweeps round; no square border, no bar under it, the time on the middle.
+-- The icon on the body stays a square button.
+local function lastCall(obj, name)
+    for i = #obj.calls, 1, -1 do
+        if obj.calls[i][1] == name then return obj.calls[i] end
+    end
+end
+scenario("cc_portrait_icon_is_round", function()
+    local ns = boot(nil)
+    local portrait, body = portraitIcon(), bodyIcon()
+    check(portrait.shape == "round" and body.shape == "square", "round over the portrait, square on the body")
+    local function round(icon, theme)
+        local button = icon.buttons[1]
+        local mask = next(button.icon.masks or {})
+        check(mask and mask.texture == "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+            and mask._points[1][1] == "ALL" and (mask._points[1][2] or mask.parent) == button,
+            theme .. ": the icon masked to the circle the button holds")
+        check(button.icon._points[1][1] == "ALL" and button.icon._points[1][2] == button, theme .. ": the icon fills it")
+        local swipe = lastCall(button.cooldown, "SetSwipeTexture")
+        check(swipe and swipe[2] == mask.texture and lastCall(button.cooldown, "SetUseCircularEdge")[2] == true,
+            theme .. ": a round swipe")
+        check(button.border.backdrop == nil, theme .. ": no square border")
+        check(button.bar.alpha == 0, theme .. ": no bar under it")
+        local text = button.text._points[1]
+        check(#button.text._points == 1 and text[1] == "CENTER" and text[2] == button and text[3] == "CENTER"
+            and (text[4] or 0) == 0 and (text[5] or 0) == 0, theme .. ": the time on the middle")
+        for _, child in ipairs(button.children) do
+            check(not (child.objType == "Frame" and child.shown and child ~= button.border and child.backdrop),
+                theme .. ": no frame of the theme around it")
+        end
+    end
+    for _, theme in ipairs(ns.ui.Theme.Names()) do
+        ns.ui.Theme.Set(theme)
+        round(portrait, theme)
+        check(next(body.buttons[1].icon.masks or {}) == nil and body.buttons[1].border.backdrop ~= nil,
+            theme .. ": the body icon square, with the theme's border")
+    end
+    check(onPortrait(portrait), "over the portrait, at its size")
+    noErrors("the round portrait icon")
+end)
+
 -- A toggle that starts off makes no icon until it is turned on.
 scenario("cc_portrait_icons_made_on_demand", function()
     local ns = boot({ version = 5, theme = "blizzard", locked = true,

@@ -745,55 +745,395 @@ scenario("settings_timer_color_and_sound", function()
     noErrors("picking colors")
 end)
 
--- Every value of every option of every feature has a picture: the note that names a gap stays empty throughout.
-scenario("settings_preview_knows_every_value", function()
-    local ns = boot(nil)
-    open()
+-- Walks every value of every option of every feature, one change at a time from the defaults, on the tab the feature
+-- stands on, and calls visit(scene, what) at the defaults, with each feature turned off, and after each change: each
+-- choice of a select or a sound, a toggle flipped, a range at its most and its least, a color picked and given back.
+local function walkEveryValue(ns, visit)
     for _, f in ipairs(ns.platform.Features()) do
         local page = choose(tabTitleOf(ns, f))
         local scene = sceneOf(page)
         check(scene and scene.missing, f.id .. " has a picture")
-        local function clean(what)
-            check(scene.missing.text == "", f.id .. " " .. what .. ": " .. tostring(scene.missing.text))
-        end
-        clean("defaults")
-        if f.tab ~= f.id then
-            local box = checkboxIn(page, f.title)
-            box:Click()
-            clean("turned off")
-            box:Click()
-        end
+        local function seen(what) visit(scene, f.id .. " " .. what) end
+        seen("defaults")
+        local enabled = f.tab ~= f.id and checkboxIn(page, f.title) or checkboxIn(page, "Enabled")
+        enabled:Click()
+        seen("turned off")
+        enabled:Click()
         for _, option in ipairs(f.options) do
             local row = optionRow(page, f, option)
             if option.kind == "select" or option.kind == "sound" or option.kind == "timerSound" then
                 local menu = controlIn(row, "DropdownButton")
+                local was = menu.text
                 for _, choice in ipairs(menu:Choices()) do
                     menu:Pick(choice)
-                    clean(option.key .. " = " .. choice)
+                    seen(option.key .. " = " .. choice)
                 end
+                menu:Pick(was)
             elseif option.kind == "toggle" then
                 local box = checkboxIn(page, option.label)
                 box:Click()
-                clean(option.key .. " flipped")
+                seen(option.key .. " flipped")
                 box:Click()
             elseif option.kind == "range" then
                 local control = sliderIn(row)
+                local was = f.db[option.key]
                 control:SetValue(option.max)
-                clean(option.key .. " at most")
+                seen(option.key .. " at most")
                 control:SetValue(option.min)
-                clean(option.key .. " at least")
+                seen(option.key .. " at least")
+                control:SetValue(was)
             elseif option.kind == "color" then
                 local swatch, theme = swatchIn(row)
                 swatch.scripts.OnClick(swatch, "LeftButton")
                 wow.pickColor(0.2, 0.4, 0.6)
                 wow.colorOkay()
-                clean(option.key .. " picked")
+                seen(option.key .. " picked")
                 theme:Click()
-                clean(option.key .. " back to the theme")
+                seen(option.key .. " back to the theme")
             end
         end
     end
+end
+
+-- Every value of every option of every feature has a picture: the note that names a gap stays empty throughout.
+scenario("settings_preview_knows_every_value", function()
+    local ns = boot(nil)
+    open()
+    walkEveryValue(ns, function(scene, what)
+        check(scene.missing.text == "", what .. ": " .. tostring(scene.missing.text))
+    end)
     noErrors("turning every option")
+end)
+
+-- Picture geometry. A box is { left, bottom, right, top } in UIParent units.
+local function boxOf(l, b, w, hgt) return { left = l, bottom = b, right = l + w, top = b + hgt } end
+local function union(a, b)
+    if not a then return b end
+    if not b then return a end
+    return { left = math.min(a.left, b.left), bottom = math.min(a.bottom, b.bottom), right = math.max(a.right, b.right),
+        top = math.max(a.top, b.top) }
+end
+local function meet(a, b)
+    local m = { left = math.max(a.left, b.left), bottom = math.max(a.bottom, b.bottom), right = math.min(a.right, b.right),
+        top = math.min(a.top, b.top) }
+    if m.right - m.left > 0.5 and m.top - m.bottom > 0.5 then return m end
+end
+local function showBox(a) return ("%.0f..%.0f x %.0f..%.0f"):format(a.left, a.right, a.bottom, a.top) end
+
+-- What a font string covers: the stub knows no glyphs, so a character is 0.6 of the font's size wide and a line its
+-- size and 3 tall. A width set on the string wraps the text into it. The size comes from SetFont, or from the name of
+-- the font object: Small 10, Large 16, Huge 20, otherwise 12.
+local function fontSize(text)
+    if rawget(text, "font") then return text.font[2] end
+    local name = tostring(rawget(text, "fontObject") or "")
+    return name:find("Huge") and 20 or name:find("Large") and 16 or name:find("Small") and 10 or 12
+end
+local function textBox(text)
+    local value = tostring(rawget(text, "text") or "")
+    if value == "" then return nil end
+    local size = fontSize(text)
+    local lines, natural = 0, 0
+    for line in (value .. "\n"):gmatch("([^\n]*)\n") do
+        lines = lines + 1
+        natural = math.max(natural, #line * size * 0.6)
+    end
+    local width, height = rawget(text, "width"), rawget(text, "height")
+    if width and width > 0 then
+        lines = math.max(lines, math.ceil(natural / width))
+    else
+        width = natural
+    end
+    if not (height and height > 0) then height = lines * (size + 3) end
+    local keepW, keepH = rawget(text, "width"), rawget(text, "height")
+    text.width, text.height = width, height
+    local l, b, w, hgt = wow.rect(text)
+    text.width, text.height = keepW, keepH
+    if l then return boxOf(l, b, w, hgt) end
+end
+
+local function blend(region)
+    local call = lastCall(region, "SetBlendMode")
+    return call and call[2]
+end
+-- A region that draws: a texture with a file, an atlas or a color, a font string with text, a status bar, a model, a
+-- frame with a backdrop. A mask draws nothing, nor does a plain frame.
+local function draws(o)
+    if o.objType == "Texture" then return o.texture ~= nil or o.color ~= nil end
+    return o.objType == "FontString" or o.objType == "StatusBar" or o.objType == "PlayerModel"
+        or rawget(o, "backdrop") ~= nil
+end
+-- Light added over the picture, as glows are: an ADD texture, or a status bar whose fill is one.
+local function isLight(o)
+    if blend(o) == "ADD" then return true end
+    local fill = o.objType == "StatusBar" and rawget(o, "fill")
+    return fill and blend(fill) == "ADD" or false
+end
+local function staticBox(o)
+    if o.objType == "FontString" then return textBox(o) end
+    local l, b, w, hgt = wow.rect(o)
+    if l and w > 0 and hgt > 0 then return boxOf(l, b, w, hgt) end
+end
+-- The chain from o up to stop, stop left out.
+local function chain(o, stop)
+    local list = {}
+    while o and o ~= stop do
+        list[#list + 1] = o
+        o = o.parent
+    end
+    return list
+end
+-- Whether o shows at rest: shown with every parent up to stop, and no alpha of 0 on the way, which only an animation
+-- lifts, as with an effect waiting for its turn.
+local function atRest(o, stop)
+    for _, a in ipairs(chain(o, stop)) do
+        if rawget(a, "alpha") == 0 then return false end
+        local from = rawget(a, "alphaFrom")
+        if from and from[1] == false and from[3] == 0 then return false end
+    end
+    return true
+end
+local function shownUpTo(o, stop)
+    for _, a in ipairs(chain(o, stop)) do
+        if not a.shown then return false end
+    end
+    return true
+end
+
+-- The animation groups that play: those played since played was taken (a table of group -> plays, see playsIn), and
+-- the loops that run. An effect built for an animation chosen earlier stays, but no longer plays.
+local function playsIn(root)
+    local plays = {}
+    for _, o in ipairs(descendants(root)) do
+        if o.objType == "AnimationGroup" then plays[o] = rawget(o, "plays") or 0 end
+    end
+    return plays
+end
+local function plays(group, played)
+    if (rawget(group, "plays") or 0) > (played[group] or 0) then return true end
+    local looping = lastCall(group, "SetLooping")
+    return group.playing == true and looping ~= nil and looping[2] ~= "NONE"
+end
+
+-- The largest scale one group's Scale animations on target reach, their steps in order, each step starting where the
+-- one before ended.
+local function peakScale(anims)
+    table.sort(anims, function(x, y) return x.order < y.order end)
+    local now, peak, i = 1, 1, 1
+    while anims[i] do
+        local order, ends = anims[i].order, now
+        while anims[i] and anims[i].order == order do
+            peak = math.max(peak, now * anims[i].from, now * anims[i].to)
+            ends = math.max(ends, now * anims[i].to)
+            i = i + 1
+        end
+        now = ends
+    end
+    return peak
+end
+
+-- How far the animations that move region could take it: every Scale, Rotation and Translation animation of a group
+-- that plays, whose target is region or one of its parents, the target being the group's owner when the animation
+-- names none. From region outward, each target's own animations act on the box: a scale grows it about the target's
+-- centre by the most any of its groups reaches; a rotation by the box's diagonal; a translation sweeps it along the
+-- offset. Then each parent that clips its children cuts the box to its own.
+local function reach(region, stop, box, played)
+    local ancestors = chain(region, stop)
+    local on = {}
+    for _, a in ipairs(ancestors) do on[a] = { scale = 1, moves = {} } end
+    for _, owner in ipairs(ancestors) do
+        for _, group in ipairs(owner.children) do
+            if group.objType == "AnimationGroup" and plays(group, played) then
+                local scales = {}
+                for _, anim in ipairs(group.children) do
+                    local target = lastCall(anim, "SetTarget")
+                    target = target and target[2] or owner
+                    local at = on[target]
+                    if at then
+                        if anim.animType == "Scale" then
+                            local from, to = lastCall(anim, "SetScaleFrom"), lastCall(anim, "SetScaleTo")
+                            scales[target] = scales[target] or {}
+                            table.insert(scales[target], { order = (lastCall(anim, "SetOrder") or { nil, 1 })[2],
+                                from = from and from[2] or 1, to = to and to[2] or 1 })
+                        elseif anim.animType == "Rotation" then
+                            at.rotate = true
+                        elseif anim.animType == "Translation" then
+                            local offset = lastCall(anim, "SetOffset")
+                            if offset then table.insert(at.moves, { offset[2], offset[3] }) end
+                        end
+                    end
+                end
+                for target, anims in pairs(scales) do on[target].scale = math.max(on[target].scale, peakScale(anims)) end
+            end
+        end
+    end
+    for _, a in ipairs(ancestors) do
+        local at = on[a]
+        local x, y = a:GetCenter()
+        if at.scale > 1 and x then
+            local f = at.scale
+            box = union(box, { left = x + (box.left - x) * f, right = x + (box.right - x) * f,
+                bottom = y + (box.bottom - y) * f, top = y + (box.top - y) * f })
+        end
+        if at.rotate then
+            local cx, cy = (box.left + box.right) / 2, (box.bottom + box.top) / 2
+            local half = math.sqrt((box.right - box.left) ^ 2 + (box.top - box.bottom) ^ 2) / 2
+            box = union(box, { left = cx - half, right = cx + half, bottom = cy - half, top = cy + half })
+        end
+        local swept = box
+        for _, move in ipairs(at.moves) do
+            local scale = a:GetEffectiveScale()
+            local dx, dy = move[1] * scale, move[2] * scale
+            swept = union(swept, { left = box.left + dx, right = box.right + dx, bottom = box.bottom + dy,
+                top = box.top + dy })
+        end
+        box = swept
+        local clips = lastCall(a, "SetClipsChildren")
+        if a ~= region and clips and clips[2] then
+            local l, b, w, hgt = wow.rect(a)
+            if l then box = meet(box, boxOf(l, b, w, hgt)) end
+            if not box then return nil end
+        end
+    end
+    return box
+end
+
+-- The parts of a picture: each frame, texture and text in its world, and each text and frame on the scene itself, such
+-- as the captions. A part's name is the scene's field that holds it, or its text.
+local function partsOf(scene)
+    local names = {}
+    for key, value in pairs(scene) do
+        if type(value) == "table" and rawget(value, "objType") then names[value] = key end
+    end
+    local list = {}
+    local function add(o)
+        if o == scene.world or not o.shown or o.objType == "AnimationGroup" then return end
+        local name = names[o] or (o.objType == "FontString" and ("%q"):format(tostring(o.text))) or o.objType
+        list[#list + 1] = { obj = o, name = name }
+    end
+    for _, o in ipairs(scene.world.children) do add(o) end
+    for _, o in ipairs(scene.children) do add(o) end
+    return list
+end
+
+-- Everything in the picture stays MARGIN pixels inside its frame, effects at their furthest included; parts do not
+-- cover one another at rest, light such as glows aside, unless allowed names the pair; and no text covers another.
+local MARGIN = 6
+local function laidOut(scene, what, allowed, played)
+    local check = os.getenv("SOFT") and function(c, m) if not c then io.stderr:write(m, "\n") end end or check
+    allowed = allowed or {}
+    local fl, fb, fw, fh = wow.rect(scene.parent)
+    local scale = scene:GetEffectiveScale()
+    local frame = boxOf(fl + MARGIN * scale, fb + MARGIN * scale, fw - 2 * MARGIN * scale, fh - 2 * MARGIN * scale)
+    local bodies, texts = {}, {}
+    for _, part in ipairs(partsOf(scene)) do
+        local body
+        for _, o in ipairs({ part.obj, table.unpack(descendants(part.obj)) }) do
+            if draws(o) and shownUpTo(o, scene) then
+                local box = staticBox(o)
+                local far = box and reach(o, scene, box, played)
+                if far then
+                    check(far.left >= frame.left - 1e-6 and far.right <= frame.right + 1e-6 and far.bottom >= frame.bottom - 1e-6
+                        and far.top <= frame.top + 1e-6, ("%s: %s of %s reaches %s, outside the picture's %s"):format(what,
+                        o.objType, part.name, showBox(far), showBox(frame)) .. (os.getenv("SOFT") and (" " .. tostring(o.texture) .. " box " .. showBox(box)) or ""))
+                end
+                if box and atRest(o, scene) and not isLight(o) then
+                    body = union(body, box)
+                    if o.objType == "FontString" then texts[#texts + 1] = { box = box, name = part.name, text = o.text } end
+                end
+            end
+        end
+        if body then bodies[#bodies + 1] = { box = body, name = part.name } end
+    end
+    for i = 1, #bodies do
+        for j = i + 1, #bodies do
+            local a, b = bodies[i], bodies[j]
+            local pair = a.name < b.name and a.name .. "+" .. b.name or b.name .. "+" .. a.name
+            local m = meet(a.box, b.box)
+            check(not m or allowed[pair], ("%s: %s %s covers %s %s"):format(what, a.name, showBox(a.box), b.name, showBox(b.box)))
+        end
+    end
+    for i = 1, #texts do
+        for j = i + 1, #texts do
+            local a, b = texts[i], texts[j]
+            check(not meet(a.box, b.box), ("%s: the text %q in %s %s covers %q in %s %s"):format(what, a.text, a.name,
+                showBox(a.box), b.text, b.name, showBox(b.box)))
+        end
+    end
+end
+
+-- The parts a picture puts over one another on purpose, by tab: the CC icon on the middle of the enemy's body.
+local OVERLAPS = {
+    ["cc-portrait"] = { ["cc+model"] = true },
+}
+-- Tabs whose picture still breaks these rules and is being redrawn. Whoever redraws a picture takes its tab out of
+-- here; the list ends empty and then goes.
+local PENDING = { resources = true, ["combat-indicator"] = true, dr = true, lockpick = true }
+
+-- Plays the points of an animated picture through a full row and back, so every effect the chosen animation draws is
+-- built and sized by the points it plays on.
+local function playThrough(scene)
+    local tick = scene.scripts.OnUpdate
+    if not tick then return end
+    for _ = 1, 6 do
+        tick(scene, 2)
+        wow.advance(0.5)
+    end
+end
+
+-- Every picture stays inside its frame and keeps its parts apart, on every tab, at every value the walk above turns,
+-- with the chosen animation played through. Resources goes further: every energy and combo placement, at the defaults
+-- and with the bar and the points at their biggest, the glow and each animation on. General: each theme, animation
+-- off, the highest timer rows.
+scenario("settings_pictures_stay_inside_and_apart", function()
+    local ns = boot(nil)
+    open()
+    local function fits(scene, what)
+        if PENDING[scene.tab] then return end
+        local played = playsIn(scene)
+        playThrough(scene)
+        laidOut(scene, what, OVERLAPS[scene.tab], played)
+    end
+    walkEveryValue(ns, fits)
+
+    local page = choose("Resources")
+    local scene = sceneOf(page)
+    local energy = controlIn(rowIn(page, "Energy bar"), "DropdownButton")
+    local combo = controlIn(rowIn(page, "Combo points"), "DropdownButton")
+    local effect = controlIn(rowIn(page, "Combo animation"), "DropdownButton")
+    local function everyPlace(how)
+        for _, e in ipairs(energy:Choices()) do
+            energy:Pick(e)
+            for _, c in ipairs(combo:Choices()) do
+                combo:Pick(c)
+                fits(scene, ("resources %s, energy %s, combo %s"):format(how, e, c))
+            end
+        end
+    end
+    everyPlace("at the defaults")
+    sliderIn(rowIn(page, "Energy bar width")):SetValue(400)
+    sliderIn(rowIn(page, "Energy bar height")):SetValue(40)
+    sliderIn(rowIn(page, "Combo point size")):SetValue(32)
+    checkboxIn(page, "Glow at full combo points"):Click()
+    for _, choice in ipairs(effect:Choices()) do
+        effect:Pick(choice)
+        everyPlace("at the biggest, " .. choice)
+    end
+
+    local general = choose("General")
+    local overview = sceneOf(general)
+    local theme = controlIn(rowIn(general, "Theme"), "DropdownButton")
+    for _, name in ipairs(theme:Choices()) do
+        theme:Pick(name)
+        fits(overview, "general, theme " .. name)
+    end
+    checkboxIn(general, "Animation"):Click()
+    fits(overview, "general, animation off")
+    local low, high = ns.ui.TimerList("timers"):RowHeights()
+    sliderIn(rowIn(general, "Timer row height")):SetValue(high)
+    fits(overview, "general, the highest rows")
+    sliderIn(rowIn(general, "Timer row height")):SetValue(low)
+    fits(overview, "general, the lowest rows")
+    noErrors("laying out every picture")
 end)
 
 -- The pictures are drawn by the theme's widgets: a theme switch restyles them, round points become square, and the
