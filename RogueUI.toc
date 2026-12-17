@@ -34,6 +34,8 @@ features\resources\Resources.lua
 features\combat-indicator\CombatIndicator.lua
 features\settings\Window.lua
 features\settings\Entries.lua
+features\weapons\Weapons.lua
+features\lockpick\Lockpick.lua
 dev\Probe.lua
 app\Init.lua
 app\Slash.lua
