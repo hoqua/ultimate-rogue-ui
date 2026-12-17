@@ -695,7 +695,10 @@ scenario("stealth_guard_routes", function()
     end
     fight(false)
     check(not said(g) and #wow.sounds == 0, "still cooling")
-    wow.advance(10.3)
+    local calls = #g.vanish.cooldown.calls
+    wow.advance(5)
+    check(#g.vanish.cooldown.calls == calls, "polling leaves the running swipe alone")
+    wow.advance(5.3)
     check(said(g) == "Stealth ready" and #wow.sounds == 1 and swipe(g.vanish), "Stealth finishes first without an event")
     wow.advance(3.3)
     check(not said(g), "ready fades even with Vanish cooling")
@@ -760,6 +763,7 @@ scenario("stealth_guard_reveal", function()
     check(#wow.sounds == 1 and wow.sounds[1].file == 567458, "once on application")
     wow.stealthed = true
     wow.fire("UPDATE_STEALTH")
+    check(g.list:GetScale() > 1, "the mark grows while stealthed")
     wow.advance(70.2)
     check(not g.stealth.shown and not g.vanish.shown and said(g) == "Marked: seen in stealth", "persistent in stealth")
     local first = g.list.buttons[1]

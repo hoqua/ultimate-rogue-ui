@@ -6,7 +6,7 @@ local StealthGuard = platform.Feature("stealth-guard", {
     title = "Stealth",
     icon = { spell = data.spells.stealth[1] },
     description = "Combat stops Stealth but leaves Vanish open. Red means blocked, orange means damage can break"
-        .. " stealth, purple means you can still be seen. When debuffs are hidden, check the full row before Vanish.",
+        .. " stealth, purple means you can still be seen. In combat, green means off cooldown. Check the debuffs below.",
     defaults = {
         enabled = true, showStealth = true, showVanish = true, warnReveal = true,
         sound = "bell", revealSound = false,
@@ -16,7 +16,7 @@ local StealthGuard = platform.Feature("stealth-guard", {
         { key = "showStealth", kind = "toggle", label = "Show Stealth" },
         { key = "showVanish", kind = "toggle", label = "Show Vanish" },
         { key = "warnReveal", kind = "toggle", label = "Warn when visible in stealth" },
-        { key = "sound", kind = "sound", label = "Stealth back after combat or damage" },
+        { key = "sound", kind = "sound", label = "Stealth back after combat or a debuff" },
         { key = "revealSound", kind = "sound", label = "Mark applied or removed" },
     },
 })
@@ -32,7 +32,7 @@ local RULES = {
     { "blocks", "cannot stealth" }, { "blocks", "can't stealth" }, { "blocks", "unable to stealth" },
     { "blocks", "prevents? .-stealth" }, { "blocks", "cannot .-invisib" }, { "blocks", "prevents? .-invisib" },
     { "reveals", "always .-seen.-stealth" }, { "reveals", "always .-see .-invisib" },
-    { "reveals", "visible .-stealth" }, { "reveals", "seen .-invisib" },
+    { "reveals", "visible .-stealth" }, { "reveals", "seen .-invisib" }, { "reveals", "seen .-stealth" },
     { "breaks", "damage every" }, { "breaks", "damage per sec" }, { "breaks", "bleeding" },
     { "breaks", "%d+ .-damage over" }, { "breaks", "every %d+ sec.-damage" },
 }
@@ -48,7 +48,7 @@ local function classify(aura)
     for _, rule in ipairs(RULES) do
         if text:find(rule[2]) then return rule[1] end
     end
-    -- Short aura text, another language or no tooltip. Rank families from ForeverTraining.lua.
+    -- Short aura text, another language or no tooltip. See Spells.lua for rank sources.
     if huntersMark[aura.spellId] then return "reveals" end
     if faerieFire[aura.spellId] then return "blocks" end
 end
@@ -97,12 +97,17 @@ local function assess(stealth, vanish, combat, auras, hidden, db, announce)
         elseif aura.kind == "breaks" then damage = damage or aura
         elseif aura.kind == "reveals" then mark = mark or aura end
     end
-    -- Keep a warning's timer visible even when more than six effects are present.
+    -- Keep each kind represented even in a crowd. Preserve aura order within the remaining slots.
     if mark then view.icons[1] = mark end
+    if block and #auras > ICONS then view.icons[#view.icons + 1] = block end
+    if damage and #auras > ICONS then view.icons[#view.icons + 1] = damage end
     for _, aura in ipairs(auras or {}) do
-        if aura ~= mark then view.icons[#view.icons + 1] = aura end
+        if aura ~= mark and (#auras <= ICONS or (aura ~= block and aura ~= damage)) then
+            view.icons[#view.icons + 1] = aura
+        end
     end
     view.marked = mark ~= nil
+    view.emphasize = hidden and view.marked and db.warnReveal
     local stop = block or damage
     if not hidden then
         if db.showStealth then
@@ -156,7 +161,11 @@ local function draw(view)
     list:SetShown(not view.native)
     list:SetAuras(view.icons)
     list:ClearAllPoints()
-    list:SetPoint("BOTTOMLEFT", frame, "BOTTOM", 1 - 17 * math.min(#view.icons, ICONS), 4)
+    local count = math.min(#view.icons, ICONS)
+    -- In stealth the warning takes the place of the route chips, with a larger icon and timer.
+    local scale = view.emphasize and math.min(1.75, 7 / count) or 1
+    list:SetScale(scale)
+    list:SetPoint("LEFT", frame, "TOP", 1 - 17 * count, (view.emphasize and -60 or -96) / scale)
     for i, button in ipairs(list.buttons) do
         if view.icons[i] then button.edge:SetColor(COLORS[view.icons[i].kind]) end
     end
@@ -165,6 +174,15 @@ end
 local function stopTicker()
     if ticker then ticker:Cancel() end
     ticker = nil
+end
+
+-- A long Vanish cooldown should not reset both swipes and every aura timer four times a second.
+-- Poll only for a missing end event. Ordinary cooldown updates also catch a changed duration.
+local waitingStealth, waitingVanish
+local function finished(id)
+    if not id then return false end
+    local info = C_Spell.GetSpellCooldown(id)
+    return not info or not info.isActive or info.isOnGCD
 end
 
 local function update()
@@ -183,10 +201,16 @@ local function update()
     end
     marked = view.marked
     if view.native then marked = nil end
+    if readyUntil <= now then readyUntil = 0 end
     draw(view)
-    -- Some cooldowns finish without an event.
-    if (stealth and stealth.cooling) or (vanish and vanish.cooling) or now < readyUntil then
-        ticker = ticker or C_Timer.NewTicker(0.25, update)
+    waitingStealth = stealth and stealth.cooling and stealth.id
+    waitingVanish = view.vanish and view.vanish.cooldown
+    if waitingStealth or waitingVanish or now < readyUntil then
+        ticker = ticker or C_Timer.NewTicker(0.25, function()
+            if (readyUntil > 0 and GetTime() >= readyUntil) or finished(waitingStealth) or finished(waitingVanish) then
+                update()
+            end
+        end)
     else stopTicker() end
 end
 
@@ -200,6 +224,7 @@ end
 -- except NeverSecret spells. A dispel type alone cannot identify either effect.
 local function nativeRow(box)
     local excluded = {}
+    slots = {}
     for _, ranks in ipairs({ data.spells.huntersMark, data.spells.faerieFire }) do
         local ids = {}
         for _, id in ipairs(ranks) do
@@ -222,18 +247,19 @@ local function nativeRow(box)
 end
 
 local function build()
-    frame = CreateFrame("Frame", nil, UIParent)
-    frame:SetSize(236, 116)
-    label = ui.Label(frame, { size = "big" })
+    local box = CreateFrame("Frame", nil, UIParent)
+    box:SetSize(236, 116)
+    label = ui.Label(box, { size = "big" })
     label:SetPoint("TOP", 0, -10)
-    stealthChip = ui.SpellChip(frame, C_Spell.GetSpellTexture(data.spells.stealth[1]), 44)
-    vanishChip = ui.SpellChip(frame, C_Spell.GetSpellTexture(data.spells.vanish[1]), 36)
-    swords = ui.Icon(frame, { icon = SWORDS, size = 32 })
+    stealthChip = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.stealth[1]), 44)
+    vanishChip = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.vanish[1]), 36)
+    swords = ui.Icon(box, { icon = SWORDS, size = 32 })
     swords:SetPoint("BOTTOMLEFT", 0, 4)
     ui.IconEdge(swords):SetColor(COLORS.combat)
-    row = nativeRow(frame)
-    list = ui.AuraList(frame, { max = ICONS })
+    row = nativeRow(box)
+    list = ui.AuraList(box, { max = ICONS })
     for _, button in ipairs(list.buttons) do button.edge = ui.IconEdge(button) end
+    frame = box
 end
 
 function StealthGuard:OnEnable(db)
