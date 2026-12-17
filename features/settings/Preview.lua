@@ -405,11 +405,13 @@ local function boxGrid(scene, feature, parent)
         cell.check:SetSize(14, 14)
         cell.check:SetPoint("BOTTOMRIGHT", 3, -3)
         cell:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        -- Only while Lockpicking is the lit section: a dimmed grid seen from another tab is not a control.
         cell:SetScript("OnClick", function(self)
+            if not grid.active then return end
             if not drop() then set(option.key, not feature.db[option.key]) end
             tip(self)
         end)
-        cell:SetScript("OnReceiveDrag", drop)
+        cell:SetScript("OnReceiveDrag", function() if grid.active then drop() end end)
         cell:SetScript("OnEnter", tip)
         cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
         grid.cells[option.key] = cell
@@ -755,6 +757,8 @@ local function light(scene, lit)
     for id, labels in pairs(scene.labels) do
         for _, label in ipairs(labels) do label:SetShown(lit == id) end
     end
+    scene.boxes.active = lit == "lockpick"
+    for _, cell in pairs(scene.boxes.cells) do cell:EnableMouse(scene.boxes.active) end
     scene.motion:SetShown(lit == nil)
     scene.lock:SetShown(lit == nil)
     scene.motion:SetText(ui.Theme.Animated() and "Animation on" or "Animation off")

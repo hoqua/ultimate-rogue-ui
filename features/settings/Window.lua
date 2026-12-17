@@ -434,12 +434,16 @@ local function layout(page)
         if section.caret then
             section.caret:SetAtlas(open and "Options_ListExpand_Right_Expanded" or "Options_ListExpand_Right")
         end
+        -- Every part follows its condition, open or not: some sit in the head, which a closed section shows too.
+        local shown = {}
+        for i, part in ipairs(section.parts) do
+            shown[i] = part.shown == nil or part.shown(part.feature.db) and true or false
+            part.frame:SetShown(shown[i])
+        end
         if open then
             local rows = 0
-            for _, part in ipairs(section.parts) do
-                local shown = part.shown == nil or part.shown(part.feature.db) and true or false
-                part.frame:SetShown(shown)
-                if shown and part.height then
+            for i, part in ipairs(section.parts) do
+                if shown[i] and part.height then
                     part.frame:ClearAllPoints()
                     part.frame:SetPoint("TOPLEFT", 0, rows)
                     rows = rows - part.height

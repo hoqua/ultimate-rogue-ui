@@ -2076,3 +2076,48 @@ scenario("settings_lockpick_box_grid", function()
         "reset clears queueing and the types")
     noErrors("lockpick grid")
 end)
+
+-- A closed section's head follows its conditions too: Sap's color and sound sit in its head, so turning Sap off from
+-- elsewhere while another section is open hides them at once.
+scenario("settings_closed_section_head_follows_conditions", function()
+    local ns = boot(nil)
+    open()
+    local page = choose("Under You")
+    local sap = sectionOf(page, "Sap")
+    check(sap and page.open ~= sap, "Sap's section closed")
+    local swatch = swatchIn(sap.line)
+    check(swatch:IsVisible(), "Sap on: its color in the head")
+    ns.platform.SetEnabled("sap", false)
+    check(not swatch:IsVisible(), "Sap off: its color goes while the section is closed")
+    ns.platform.SetEnabled("sap", true)
+    check(swatch:IsVisible(), "Sap on again: back")
+    noErrors("a closed section's head")
+end)
+
+-- The box grid is a control only on the Lockpicking section: seen dimmed from another tab or section, a click on a box
+-- changes nothing.
+scenario("settings_box_grid_only_on_its_section", function()
+    local ns = boot(nil)
+    ns.platform.SetOption("lockpick", "autoDelete", true)
+    open()
+    local feature
+    for _, f in ipairs(ns.platform.Features()) do if f.id == "lockpick" then feature = f end end
+    local option
+    for _, o in ipairs(feature.options) do if o.itemID and not option then option = o end end
+    local db = RogueUIDB.features.lockpick
+    local function clickOn(page)
+        local cell = pictureControl(page, option)
+        cell.scripts.OnClick(cell, "LeftButton")
+    end
+    local stealth = choose("Stealth")
+    clickOn(stealth)
+    check(db[option.key] ~= true, "a click from the Stealth tab changes nothing")
+    local bags = choose("Bags & Weapons")
+    openSection(bags, "Poisons & Buffs")
+    clickOn(bags)
+    check(db[option.key] ~= true, "a click while Poisons & Buffs is open changes nothing")
+    openSection(bags, "Lockpicking")
+    clickOn(bags)
+    check(db[option.key] == true, "on Lockpicking a click queues the type")
+    noErrors("the box grid elsewhere")
+end)
