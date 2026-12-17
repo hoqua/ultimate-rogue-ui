@@ -510,16 +510,21 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
 end
 
 -- stealth-guard ----------------------------------------------------------------------------------------------
--- The feature's parts: the container row, the Lua list and the label, all children of one screen frame.
+-- The frame shows only what stands between the rogue and stealth, each thing once: a top row of chips (combat or the
+-- Stealth cooldown, then Vanish while it is the way out) and the debuffs in the way, in the theme's tones.
+local SWORDS = "Interface\\Icons\\Ability_DualWield"
+local STEALTH, VANISH = 100000 + 1784, 100000 + 1856
+
+-- The feature's parts: the client's row, the chips and the Lua list, all children of one screen frame.
 local function guard()
     local row = auraWidget("player", "HARMFUL")
-    local g = { row = row, frame = row.parent }
+    local g = { row = row, frame = row.parent, chips = {} }
     for _, child in ipairs(g.frame.children) do
-        if child.badge then
-            if child.icon.texture == 101784 then g.stealth = child else g.vanish = child end
-        elseif child.icon then g.swords = child end
+        if rawget(child, "Display") then
+            local texture = child.icon.texture
+            g.chips[texture == SWORDS and "combat" or texture == STEALTH and "stealth" or "vanish"] = child
+        end
         if rawget(child, "SetAuras") then g.list = child end
-        if rawget(child, "palette") then g.label = child end
     end
     return g
 end
@@ -530,27 +535,75 @@ local function shownButtons(list)
     return n
 end
 
+-- The chips on show, left to right, as "combat vanish"; "" for none.
+local function chipRow(g)
+    local shown = {}
+    for part, chip in pairs(g.chips) do
+        if chip.shown then shown[#shown + 1] = { part = part, x = chip._points[1][4] } end
+    end
+    table.sort(shown, function(a, b) return a.x < b.x end)
+    local names = {}
+    for i, s in ipairs(shown) do names[i] = s.part end
+    return table.concat(names, " ")
+end
+
+-- Whether o shows on the screen: it and every parent shown.
+local function visible(o)
+    while o do
+        if not o.shown then return false end
+        o = o.parent
+    end
+    return true
+end
+local function within(o, frame)
+    while o do
+        if o == frame then return true end
+        o = o.parent
+    end
+    return false
+end
+-- The visible regions in the frame that draw texture or text.
+local function drawn(g, kind, value)
+    local n = 0
+    for _, o in ipairs(wow.all()) do
+        if o.objType == kind and within(o, g.frame) and visible(o) and (value == nil or o.texture == value)
+            and (kind ~= "FontString" or (o.text or "") ~= "") then
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- Nothing in the way: no chip, no debuff icon, no client row, and no text anywhere in the frame.
+local function nothing(g)
+    return chipRow(g) == "" and shownButtons(g.list) == 0 and not g.row.shown and drawn(g, "FontString") == 0
+end
+
+-- The tone an edge is painted in, by the theme's colors that a Label of the current theme holds.
+local function toneOf(edge, label)
+    local c = edge.children[1].color
+    for name, t in pairs(label.palette) do
+        if c[1] == t[1] and c[2] == t[2] and c[3] == t[3] then return name end
+    end
+end
+
 local BELL = 566558
-local SWORDS = "Interface\\Icons\\Ability_DualWield"
 local function start(untrained)
     wow.known[1784], wow.known[1856] = not untrained, not untrained
     C_Spell.GetSpellCooldownDuration = function(id, ignoreGCD)
         check(ignoreGCD == true, "request only spell cooldown")
         return { spell = id, seconds = wow.secret("duration") }
     end
-    return boot(nil)
+    local ns = boot(nil)
+    return ns, ns.ui.Label(UIParent, {})
 end
 local function fight(on)
     wow.combat = on
     wow.fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
 end
-local function said(g) return g.label.shown and g.label.text.text or nil end
-local function badge(chip)
-    if chip.badge.shown then return chip.badge.icon.texture end
-end
 local function swipe(chip)
     local call = chip.cooldown.calls[#chip.cooldown.calls]
-    if call[1] == "SetCooldownFromDurationObject" then return call[2].spell end
+    if call and call[1] == "SetCooldownFromDurationObject" then return call[2].spell end
 end
 local function changed() wow.fire("UNIT_AURA", "player") end
 
@@ -575,6 +628,8 @@ local SAMPLES = {
     { spellId = 1715, name = "Dazed", tooltip = "Movement speed reduced by 50%.", kind = nil },
     { spellId = 15007, name = "Resurrection Sickness", tooltip = "Attributes and damage dealt reduced by 75%.", kind = nil },
 }
+-- The tone of each kind: bad blocks stealth or reveals you in it, warn is damage that will break it.
+local TONE = { blocks = "bad", reveals = "bad", breaks = "warn" }
 
 local function sample(name)
     for _, s in ipairs(SAMPLES) do if s.name == name then return s end end
@@ -588,51 +643,60 @@ local function debuff(name, seconds, extra)
     return wow.addAura("player", aura)
 end
 
-scenario("stealth_guard_lifecycle", function()
+-- Out of combat, with Stealth ready and nothing on the player, the frame draws nothing at all, where it always stood.
+scenario("stealth_guard_draws_nothing_when_ready", function()
     local ns = start()
     local g = guard()
     check(g.frame.parent == UIParent and g.frame._points[1][1] == "CENTER" and g.frame._points[1][4] == 240
         and g.frame._points[1][5] == -200, "on the screen, right of the timer list")
+    check(g.frame.shown and nothing(g), "Stealth ready, nothing in the way: nothing drawn, got " .. chipRow(g))
     check(g.row.max == 6 and g.row.container.groups.RogueUI.candidate.maxDuration == 300, "row of 6, no permanent debuffs")
-    check(g.list and g.label and g.label.size == "big", "list and big label")
-    check(not g.label.shown and g.list.shown and not g.row.shown, "nothing on the player: no label, Lua list out of combat")
     check(wow.liveTickers("stealth-guard") == 0 and #wow.sounds == 0, "no ticker, no sound")
-    check(g.stealth.shown and g.vanish.shown and not badge(g.stealth) and not badge(g.vanish), "both ready")
-    check(not g.swords.shown and g.stealth.width > g.vanish.width, "Stealth larger, no combat")
-    noErrors("lifecycle")
+    debuff("Hamstring", 20)
+    changed()
+    check(nothing(g), "a debuff that does not stop stealth: still nothing")
+    local keys = {}
+    for _, feature in ipairs(ns.platform.Features()) do
+        if feature.id == "stealth-guard" then
+            for _, option in ipairs(feature.options) do keys[#keys + 1] = option.key end
+        end
+    end
+    check(table.concat(keys, ",") == "sound,revealSound", "only the two sounds are options, got " .. table.concat(keys, ","))
+    noErrors("ready")
 end)
 
+-- Each obstacle shows once: its icon with its time, in its tone. Nothing else, no text.
 scenario("stealth_guard_classify", function()
-    start()
+    local _, label = start()
     local g = guard()
     for _, s in ipairs(SAMPLES) do
         wow.auras.player = {}
         debuff(s.name, 10)
-        wow.fire("UNIT_AURA", "player")
+        changed()
         if s.kind then
-            check(g.label.shown, s.name .. ": label shown")
-            check(g.label.tone == (s.kind == "breaks" and "warn" or "bad"), s.name .. ": tone for " .. s.kind .. ", got " .. g.label.tone)
-            -- One problem: its icon shows the time, so the label only says what it does.
-            local said = s.kind == "blocks" and "Stealth blocked" or s.kind == "reveals" and "Marked: seen in stealth" or "Damage breaks stealth"
-            check(g.label.text.text == said, s.name .. ": " .. said .. ", got " .. tostring(g.label.text.text))
-            check(shownButtons(g.list) == 1, s.name .. ": one icon")
+            check(shownButtons(g.list) == 1 and g.list.buttons[1].icon.texture == 100000 + s.spellId, s.name .. ": one icon")
+            check(toneOf(g.list.buttons[1].edge, label) == TONE[s.kind], s.name .. ": " .. TONE[s.kind] .. " for "
+                .. s.kind .. ", got " .. tostring(toneOf(g.list.buttons[1].edge, label)))
+            check(chipRow(g) == "", s.name .. ": no chip, Vanish is no way past it, got " .. chipRow(g))
         else
-            -- The problem before it just ended, so the label may still say Stealth is back.
-            check((not g.label.shown or g.label.text.text == "Stealth ready") and shownButtons(g.list) == 0, s.name .. ": ignored")
+            check(nothing(g), s.name .. ": ignored")
         end
     end
-    -- Mixed: only the two problems show; something blocks, so the tone is bad; stealth waits for the last of them.
+    -- Mixed: only the obstacles, in aura order, each in its own tone.
     wow.auras.player = {}
     debuff("Hamstring", 20)
     debuff("Rend", 9)
     debuff("Faerie Fire", 40)
     debuff("Crippling Poison", 12)
-    wow.fire("UNIT_AURA", "player")
-    check(shownButtons(g.list) == 2 and g.list.buttons[1].icon.texture == 111574, "only the problems, in aura order")
-    check(g.label.tone == "bad" and said(g) == "Stealth blocked" and badge(g.vanish) == 100770, "hard block wins over bleed")
+    changed()
+    local first, second = g.list.buttons[1], g.list.buttons[2]
+    check(shownButtons(g.list) == 2 and first.icon.texture == 111574 and second.icon.texture == 100770,
+        "only the obstacles, in aura order")
+    check(toneOf(first.edge, label) == "warn" and toneOf(second.edge, label) == "bad", "the bleed warns, the block is bad")
     noErrors("classify")
 end)
 
+-- Every obstacle counts down on its own; the last one gone, the frame is empty again and rings once.
 scenario("stealth_guard_countdown_and_sound", function()
     start()
     local g = guard()
@@ -642,139 +706,62 @@ scenario("stealth_guard_countdown_and_sound", function()
     wow.advance(5.2)
     local bleed, block = g.list.buttons[1], g.list.buttons[2]
     check(bleed.text.text == "7" and block.text.text == "26", "independent timers")
-    check(bleed.edge.children[1].color[2] > block.edge.children[1].color[2], "orange and red")
     wow.removeAura("player", fire)
     changed()
-    check(said(g) == "Damage breaks stealth" and #wow.sounds == 0, "bleed remains")
-    check(badge(g.stealth) == rend.icon and badge(g.vanish) == rend.icon, "both at risk")
+    check(shownButtons(g.list) == 1 and bleed.icon.texture == rend.icon and #wow.sounds == 0, "the bleed remains")
     wow.removeAura("player", rend)
     changed()
-    check(said(g) == "Stealth ready" and g.label.tone == "good", "clear")
+    check(nothing(g), "clear: nothing drawn")
     check(#wow.sounds == 1 and wow.sounds[1].file == BELL, "rings once")
-    wow.advance(3.3)
-    check(not said(g) and wow.liveTickers("stealth-guard") == 0, "ready fades")
+    wow.advance(5)
+    check(#wow.sounds == 1 and wow.liveTickers("stealth-guard") == 0, "no more sound, no ticker")
     debuff("Faerie Fire")
     changed()
-    check(not bleed.expires and said(g) == "Stealth blocked", "permanent has no countdown")
+    check(not bleed.expires and bleed.shown, "permanent has no countdown")
     noErrors("timers")
 end)
 
+-- In combat: one combat mark, Vanish beside it as the way out, the client's row of debuffs; nothing read. After
+-- combat with nothing in the way the frame empties and rings.
 scenario("stealth_guard_combat", function()
-    start()
+    local _, label = start()
     local g = guard()
     local rend = debuff("Rend", 20)
-    wow.fire("UNIT_AURA", "player")
-    check(g.label.shown, "problem shown out of combat")
-    wow.fire("PLAYER_REGEN_DISABLED")
-    wow.combat = true
-    check(g.row.shown and not g.list.shown, "in combat: container row, no list")
-    check(said(g) == "Vanish off cooldown" and g.swords.shown and not badge(g.vanish)
-        and badge(g.stealth) == SWORDS, "combat stops Stealth only")
-    check(wow.liveTickers("stealth-guard") == 0, "ticker stopped in combat")
+    changed()
+    check(shownButtons(g.list) == 1 and chipRow(g) == "", "the bleed out of combat, no Vanish past it")
+    fight(true)
+    check(chipRow(g) == "combat vanish", "one combat mark, then Vanish, got " .. chipRow(g))
+    check(drawn(g, "Texture", SWORDS) == 1, "the swords show once, got " .. drawn(g, "Texture", SWORDS))
+    check(drawn(g, "FontString") == 0, "no text")
+    check(toneOf(g.chips.combat.edge, label) == "bad" and toneOf(g.chips.vanish.edge, label) == "good"
+        and not swipe(g.chips.vanish), "combat is bad, a ready Vanish good")
+    check(g.row.shown and not g.list.shown, "in combat: the client's row, no list")
+    check(wow.liveTickers("stealth-guard") == 0, "no ticker in combat")
     local reads = wow.auraReads
-    wow.fire("UNIT_AURA", "player")
+    changed()
     wow.advance(1)
     check(wow.auraReads == reads, "nothing read in combat")
-    check(g.row.shown and not g.list.shown and said(g) == "Vanish off cooldown",
-        "an aura change in combat keeps the container row and the label")
     wow.removeAura("player", rend)
-    wow.fire("UNIT_AURA", "player")
+    changed()
     check(#wow.sounds == 0, "no sound in combat")
-    wow.combat = false
-    wow.fire("PLAYER_REGEN_ENABLED")
-    check(g.label.text.text == "Stealth ready" and #wow.sounds == 1, "combat over, nothing in the way: rings once")
-    check(g.list.shown and not g.row.shown, "out of combat: Lua list again")
-    wow.advance(3)
+    fight(false)
+    check(nothing(g) and #wow.sounds == 1, "combat over, nothing in the way: empty, rings once")
     debuff("Deadly Poison IV", 12)
-    wow.fire("PLAYER_REGEN_DISABLED")
-    wow.combat = true
+    fight(true)
     wow.advance(2)
-    wow.combat = false
-    wow.fire("PLAYER_REGEN_ENABLED")
-    check(g.label.shown and g.label.text.text == "Damage breaks stealth", "still on after combat: label back, got " .. tostring(g.label.shown) .. " " .. tostring(g.label.text.text))
-    check(#wow.sounds == 1, "no sound while the poison is on")
+    fight(false)
+    check(shownButtons(g.list) == 1 and chipRow(g) == "" and #wow.sounds == 1, "the poison after combat, silent")
     wow.advance(10)
     wow.auras.player = {}
-    wow.fire("UNIT_AURA", "player")
-    check(#wow.sounds == 2 and g.label.text.text == "Stealth ready", "poison over: rings")
+    changed()
+    check(nothing(g) and #wow.sounds == 2, "poison over: rings")
     noErrors("combat")
 end)
 
-scenario("stealth_guard_restricted", function()
-    start()
-    local g = guard()
-    debuff("Faerie Fire", 40)
-    wow.fire("UNIT_AURA", "player")
-    check(g.label.shown, "shown before the match")
-    wow.restricted = true
-    wow.fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 1)
-    wow.advance(0.1)
-    check(not g.label.shown and g.row.shown and wow.liveTickers("stealth-guard") == 0, "PvP match out of combat: blind")
-    local reads = wow.auraReads
-    wow.fire("UNIT_AURA", "player")
-    wow.fire("PLAYER_REGEN_ENABLED")
-    check(wow.auraReads == reads, "nothing read while auras are secret")
-    wow.restricted = false
-    wow.fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0)
-    check(not g.label.shown, "the read waits for the event to finish")
-    wow.advance(0.1)
-    check(g.label.shown and g.label.tone == "bad", "match over: read again")
-
-    wow.auras.player = {}
-    debuff("Hamstring", 10, { alwaysSecret = true })
-    debuff("Rend", 10)
-    wow.fire("UNIT_AURA", "player")
-    check(shownButtons(g.list) == 1 and g.label.tone == "warn", "an always-secret debuff is skipped unread")
-    noErrors("restricted")
-end)
-
-scenario("stealth_guard_settings", function()
-    local ns = start()
-    local p = ns.platform
-    local g = guard()
-    local rend = debuff("Rend", 20)
-    wow.fire("UNIT_AURA", "player")
-    p.SetOption("stealth-guard", "showStealth", false)
-    check(not g.stealth.shown and g.vanish.shown, "Vanish alone")
-    p.SetOption("stealth-guard", "showVanish", false)
-    check(not g.stealth.shown and not g.vanish.shown and shownButtons(g.list) == 1, "obstacles only")
-    p.SetOption("stealth-guard", "showStealth", true)
-    check(g.stealth.shown and not g.vanish.shown, "Stealth alone")
-    p.SetOption("stealth-guard", "sound", false)
-    wow.removeAura("player", rend)
-    wow.fire("UNIT_AURA", "player")
-    check(#wow.sounds == 0, "sound off")
-    p.SetOption("stealth-guard", "sound", "alarm3")
-
-    debuff("Rend", 20)
-    wow.fire("UNIT_AURA", "player")
-    wow.fire("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
-    p.SetEnabled("stealth-guard", false)
-    check(not g.frame.shown and wow.liveTickers("stealth-guard") == 0, "disabled: hidden, ticker stopped")
-    local reads = wow.auraReads
-    wow.fire("UNIT_AURA", "player")
-    wow.advance(0.5)
-    check(wow.auraReads == reads, "disabled: no reads, even from a deferred refresh")
-    p.SetEnabled("stealth-guard", true)
-    local _, rows = auraWidget("player", "HARMFUL")
-    check(rows == 1 and guard().frame == g.frame and g.frame.shown, "re-enabled: same widgets, shown")
-    check(g.label.shown and wow.auraReads > reads, "re-enabled: read at once")
-    p.SetEnabled("stealth-guard", true)
-    check(rows == select(2, auraWidget("player", "HARMFUL")), "enable twice is a no-op")
-
-    wow.fire("PLAYER_REGEN_DISABLED")
-    wow.combat = true
-    reads = wow.auraReads
-    p.SetOption("stealth-guard", "showVanish", true)
-    check(wow.auraReads == reads and g.row.shown, "settings in combat wait")
-    wow.combat = false
-    wow.fire("PLAYER_REGEN_ENABLED")
-    check(g.list.shown and not g.row.shown and shownButtons(g.list) == 1, "applied after combat")
-    noErrors("settings")
-end)
-
+-- Vanish shows only while it is the way out: in combat, ready or with its swipe; out of combat only while ready
+-- during the Stealth cooldown. The Stealth cooldown shows only out of combat, as a swipe on its chip.
 scenario("stealth_guard_routes", function()
-    start()
+    local _, label = start()
     local g = guard()
     for _, combat in ipairs({ false, true }) do
         fight(combat)
@@ -783,107 +770,211 @@ scenario("stealth_guard_routes", function()
                 wow.cooldowns[1784] = s and { start = wow.now, duration = 10 } or nil
                 wow.cooldowns[1856] = v and { start = wow.now, duration = 300 } or nil
                 wow.fire("SPELL_UPDATE_COOLDOWN")
-                check(swipe(g.stealth) == (s and 1784 or nil) and swipe(g.vanish) == (v and 1856 or nil), "each swipe")
-                check(badge(g.stealth) == (combat and SWORDS or nil) and not badge(g.vanish), "combat badge survives swipe")
-                check(g.swords.shown == combat and g.row.shown == combat, "combat and native row")
-                check(said(g) == ((combat or s) and not v and (combat and "Vanish off cooldown" or "Vanish ready") or nil), "way out")
+                local case = ("combat %s, Stealth cooling %s, Vanish cooling %s"):format(tostring(combat), tostring(s),
+                    tostring(v))
+                local want = combat and "combat vanish" or s and (v and "stealth" or "stealth vanish") or ""
+                check(chipRow(g) == want, case .. ": " .. want .. ", got " .. chipRow(g))
+                if g.chips.stealth.shown then
+                    check(swipe(g.chips.stealth) == 1784 and toneOf(g.chips.stealth.edge, label) == "normal",
+                        case .. ": the Stealth swipe")
+                end
+                if g.chips.vanish.shown then
+                    check(swipe(g.chips.vanish) == (v and 1856 or nil), case .. ": Vanish's own swipe")
+                    check(toneOf(g.chips.vanish.edge, label) == (v and "normal" or "good"), case .. ": Vanish's tone")
+                end
+                check(g.row.shown == combat, case .. ": the client's row in combat only")
             end
         end
     end
     fight(false)
-    check(not said(g) and #wow.sounds == 0, "still cooling")
-    local calls = #g.vanish.cooldown.calls
+    check(chipRow(g) == "stealth" and #wow.sounds == 0, "still cooling, quiet")
+    local calls = #g.chips.stealth.cooldown.calls
     wow.advance(5)
-    check(#g.vanish.cooldown.calls == calls, "polling leaves the running swipe alone")
+    check(#g.chips.stealth.cooldown.calls == calls, "polling leaves the running swipe alone")
     wow.advance(5.3)
-    check(said(g) == "Stealth ready" and #wow.sounds == 1 and swipe(g.vanish), "Stealth finishes first without an event")
-    wow.advance(3.3)
-    check(not said(g), "ready fades even with Vanish cooling")
+    check(nothing(g) and #wow.sounds == 1, "Stealth finishes without an event: empty, rings")
     noErrors("route matrix")
 end)
 
 scenario("stealth_guard_secret_cooldown", function()
-    start()
+    local _, label = start()
     local g = guard()
     wow.cooldownsSecret = true
     wow.known[1787], wow.known[1857] = true, true
     wow.cooldowns[1787] = { start = wow.now, duration = 10 }
     wow.cooldowns[1857] = { start = wow.now, duration = 1, gcd = true }
     wow.fire("SPELL_UPDATE_COOLDOWN")
-    check(swipe(g.stealth) == 1787 and not swipe(g.vanish) and said(g) == "Vanish ready", "highest rank, ignore GCD")
+    check(chipRow(g) == "stealth vanish" and swipe(g.chips.stealth) == 1787 and not swipe(g.chips.vanish),
+        "highest rank, ignore GCD")
     local fire = debuff("Faerie Fire", 30)
     changed()
-    check(badge(g.stealth) == fire.icon and badge(g.vanish) == fire.icon and swipe(g.stealth), "block and cooldown")
+    check(chipRow(g) == "stealth" and g.list.buttons[1].icon.texture == fire.icon
+        and toneOf(g.list.buttons[1].edge, label) == "bad", "a block hides Vanish, the cooldown stays")
     fight(true)
     wow.restrict("PvPMatch", true)
     fight(false)
     wow.advance(10.5)
-    check(g.row.shown and not said(g) and not swipe(g.stealth) and #wow.sounds == 0, "PvP: no all-clear")
+    check(g.row.shown and chipRow(g) == "" and #wow.sounds == 0, "PvP: the client's row, no all-clear")
     wow.restrict("PvPMatch", false)
     wow.advance(0.1)
-    check(badge(g.stealth) == fire.icon, "recheck on exit")
+    check(g.list.shown and g.list.buttons[1].icon.texture == fire.icon, "recheck on exit")
     noErrors("secret cooldown")
 end)
 
 scenario("stealth_guard_learned_spells", function()
     start(true)
     local g = guard()
-    check(not g.stealth.shown and not g.vanish.shown, "unlearned spells hidden")
+    check(nothing(g), "unlearned spells: nothing")
     wow.known[1784] = true
     wow.fire("SPELLS_CHANGED")
-    check(g.stealth.shown and not g.vanish.shown, "learned only Stealth")
     fight(true)
-    check(not said(g) and g.swords.shown, "no advice to Vanish")
+    check(chipRow(g) == "combat", "learned only Stealth: combat, no Vanish")
     wow.stealthed = true
     wow.fire("UPDATE_STEALTH")
+    check(chipRow(g) == "", "in stealth combat is no obstacle")
     fight(false)
-    check(not g.stealth.shown and #wow.sounds == 0, "entered stealth, drop alarm")
+    check(#wow.sounds == 0, "entered stealth, drop alarm")
     wow.known[1856] = true
     wow.cooldowns[1784] = { start = wow.now, duration = 10 }
     wow.stealthed = false
     wow.fire("UPDATE_STEALTH")
+    check(chipRow(g) == "stealth vanish", "left stealth: its cooldown, and Vanish past it")
     wow.advance(10.5)
-    check(not said(g) and not swipe(g.stealth) and #wow.sounds == 0, "ordinary cooldown ends quietly")
+    check(nothing(g) and #wow.sounds == 0, "ordinary cooldown ends quietly")
     noErrors("learning")
 end)
 
+-- A reveal stays loud: its icon in bad, alone and larger in stealth, with its optional sound.
 scenario("stealth_guard_reveal", function()
-    local p = start().platform
+    local ns, label = start()
+    local p = ns.platform
     local g = guard()
     p.SetOption("stealth-guard", "revealSound", "alarm3")
     for _, id in ipairs({ 1130, 14323, 14324, 14325 }) do
         wow.auras.player = {}
         debuff("Hunter's Mark", 120, { spellId = id, tooltip = "" })
         changed()
-        check(said(g) == "Marked: seen in stealth" and not badge(g.stealth) and not badge(g.vanish), "rank " .. id)
+        check(shownButtons(g.list) == 1 and toneOf(g.list.buttons[1].edge, label) == "bad" and chipRow(g) == "",
+            "rank " .. id .. ": the mark in bad, stealth itself open")
     end
     check(#wow.sounds == 1 and wow.sounds[1].file == 567458, "once on application")
+    check(g.list:GetScale() == 1, "out of stealth at the usual size")
     wow.stealthed = true
     wow.fire("UPDATE_STEALTH")
     check(g.list:GetScale() > 1, "the mark grows while stealthed")
     wow.advance(70.2)
-    check(not g.stealth.shown and not g.vanish.shown and said(g) == "Marked: seen in stealth", "persistent in stealth")
     local first = g.list.buttons[1]
-    check(first.text.text == "50" and first.edge.children[1].color[3] == 1, "purple timer")
+    check(chipRow(g) == "" and first.shown and first.text.text == "50", "in stealth: the mark alone, with its time")
     wow.auras.player = {}
     changed()
-    check(not said(g) and #wow.sounds == 2, "removal in stealth")
+    check(nothing(g) and #wow.sounds == 2, "removal in stealth")
     for _ = 1, 7 do debuff("Rend", 10) end
     local mark = debuff("Sight", 110)
     changed()
-    check(first.icon.texture == mark.icon and said(g) == "Marked: seen in stealth", "mark gets a slot even in a crowd")
+    check(first.icon.texture == mark.icon, "the mark gets a slot even in a crowd")
     wow.restrict("PvPMatch", true)
     wow.advance(0.1)
-    check(not said(g) and g.row.shown and #wow.sounds == 3, "secret is not removed")
+    check(g.row.shown and #wow.sounds == 3, "secret is not removed")
     wow.restrict("PvPMatch", false)
     wow.advance(0.1)
-    check(said(g) and #wow.sounds == 3, "readable is not applied")
-    p.SetOption("stealth-guard", "warnReveal", false)
-    check(not said(g) and first.shown, "warning off, timer stays")
+    check(first.icon.texture == mark.icon and #wow.sounds == 3, "readable is not applied")
+    p.SetOption("stealth-guard", "revealSound", false)
     wow.auras.player = {}
     changed()
-    check(#wow.sounds == 3, "silent removal")
+    check(#wow.sounds == 3, "sound off: silent removal")
     noErrors("reveal")
+end)
+
+-- The tones are the theme's: a theme switch repaints every edge, of the chips and of the debuffs.
+scenario("stealth_guard_follows_the_theme", function()
+    local ns, label = start()
+    local g = guard()
+    debuff("Rend", 20)
+    changed()
+    wow.cooldowns[1784] = { start = wow.now, duration = 10 }
+    wow.fire("SPELL_UPDATE_COOLDOWN")
+    for _, theme in ipairs(ns.ui.Theme.Names()) do
+        ns.ui.Theme.Set(theme)
+        check(toneOf(g.list.buttons[1].edge, label) == "warn", theme .. ": the bleed in its warn")
+        check(toneOf(g.chips.stealth.edge, label) == "normal", theme .. ": the cooldown in its normal")
+    end
+    noErrors("theme switch")
+end)
+
+scenario("stealth_guard_restricted", function()
+    local _, label = start()
+    local g = guard()
+    debuff("Faerie Fire", 40)
+    changed()
+    check(shownButtons(g.list) == 1, "shown before the match")
+    wow.restricted = true
+    wow.fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 1)
+    wow.advance(0.1)
+    check(not g.list.shown and g.row.shown and wow.liveTickers("stealth-guard") == 0, "PvP match out of combat: the client's row")
+    local reads = wow.auraReads
+    changed()
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(wow.auraReads == reads, "nothing read while auras are secret")
+    wow.restricted = false
+    wow.fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0)
+    check(not g.list.shown, "the read waits for the event to finish")
+    wow.advance(0.1)
+    check(g.list.shown and toneOf(g.list.buttons[1].edge, label) == "bad", "match over: read again")
+
+    wow.auras.player = {}
+    debuff("Hamstring", 10, { alwaysSecret = true })
+    debuff("Rend", 10)
+    changed()
+    check(shownButtons(g.list) == 1 and toneOf(g.list.buttons[1].edge, label) == "warn", "an always-secret debuff is skipped unread")
+    noErrors("restricted")
+end)
+
+scenario("stealth_guard_settings", function()
+    local ns = start()
+    local p = ns.platform
+    local g = guard()
+    local rend = debuff("Rend", 20)
+    changed()
+    p.SetOption("stealth-guard", "sound", false)
+    wow.removeAura("player", rend)
+    changed()
+    check(nothing(g) and #wow.sounds == 0, "sound off")
+    p.SetOption("stealth-guard", "sound", "alarm3")
+
+    debuff("Rend", 20)
+    changed()
+    wow.fire("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    p.SetEnabled("stealth-guard", false)
+    check(not g.frame.shown and wow.liveTickers("stealth-guard") == 0, "disabled: hidden, ticker stopped")
+    local reads = wow.auraReads
+    changed()
+    wow.advance(0.5)
+    check(wow.auraReads == reads, "disabled: no reads, even from a deferred refresh")
+    p.SetEnabled("stealth-guard", true)
+    local _, rows = auraWidget("player", "HARMFUL")
+    check(rows == 1 and guard().frame == g.frame and g.frame.shown, "re-enabled: same widgets, shown")
+    check(shownButtons(g.list) == 1 and wow.auraReads > reads, "re-enabled: read at once")
+    p.SetEnabled("stealth-guard", true)
+    check(rows == select(2, auraWidget("player", "HARMFUL")), "enable twice is a no-op")
+
+    fight(true)
+    reads = wow.auraReads
+    p.SetOption("stealth-guard", "revealSound", "alarm3")
+    check(wow.auraReads == reads and g.row.shown, "settings in combat wait")
+    fight(false)
+    check(g.list.shown and not g.row.shown and shownButtons(g.list) == 1, "applied after combat")
+    noErrors("settings")
+end)
+
+-- Version 9 drops the toggles the frame no longer has and keeps the sounds.
+scenario("stealth_guard_migrates_v8", function()
+    boot({ version = 8, theme = "blizzard", locked = true, features = { ["stealth-guard"] = { enabled = true,
+        showStealth = false, showVanish = false, warnReveal = false, sound = "alarm3", revealSound = "bell" } } })
+    local db = RogueUIDB.features["stealth-guard"]
+    check(RogueUIDB.version >= 9, "the version moved on")
+    check(db.showStealth == nil and db.showVanish == nil and db.warnReveal == nil, "the old toggles gone")
+    check(db.sound == "alarm3" and db.revealSound == "bell", "the sounds kept")
+    noErrors("migrating")
 end)
 
 scenario("stealth_guard_native_exceptions", function()
@@ -910,7 +1001,7 @@ scenario("stealth_guard_reload_in_combat", function()
     check(select(2, auraWidget("player", "HARMFUL")) == 0, "not built in combat")
     fight(false)
     local g = guard()
-    check(g.frame.shown and not g.label.shown and #wow.sounds == 0, "after combat: on, quiet")
+    check(g.frame.shown and nothing(g) and #wow.sounds == 0, "after combat: on, empty, quiet")
     noErrors("reload in combat")
 end)
 

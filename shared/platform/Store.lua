@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 8
+local LATEST = 9
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -83,6 +83,12 @@ local MIGRATIONS = {
     [8] = function(db)
         local lockpick = featureIn(db, "lockpick")
         if lockpick then lockpick.tradeSound = nil end
+    end,
+    -- 9: the Stealth frame shows only what is in the way, so its toggles for the Stealth and Vanish icons and for the
+    -- mark's warning go. The two sounds stay.
+    [9] = function(db)
+        local stealth = featureIn(db, "stealth-guard")
+        if stealth then stealth.showStealth, stealth.showVanish, stealth.warnReveal = nil, nil, nil end
     end,
 }
 

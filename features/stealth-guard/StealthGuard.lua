@@ -1,21 +1,18 @@
--- Two routes into stealth. Lua handles readable obstacles, the client owns all secret timers.
+-- What stands between the rogue and stealth, and only that. Lua handles readable obstacles, the client owns all secret
+-- timers.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
 local StealthGuard = platform.Feature("stealth-guard", {
     title = "Stealth",
     icon = { spell = data.spells.stealth[1] },
-    description = "Combat stops Stealth but leaves Vanish open. Red means blocked, orange means damage can break"
-        .. " stealth, purple means you can still be seen. In combat, green means off cooldown. Check the debuffs below.",
+    description = "Shows only what keeps you out of stealth: combat, the Stealth cooldown and debuffs. Red blocks"
+        .. " stealth or reveals you in it, yellow is damage that will break it. Vanish shows while it is your way out.",
     defaults = {
-        enabled = true, showStealth = true, showVanish = true, warnReveal = true,
-        sound = "bell", revealSound = false,
+        enabled = true, sound = "bell", revealSound = false,
         layout = { point = { "CENTER", "UIParent", "CENTER", 240, -200 } },
     },
     options = {
-        { key = "showStealth", kind = "toggle", label = "Show Stealth" },
-        { key = "showVanish", kind = "toggle", label = "Show Vanish" },
-        { key = "warnReveal", kind = "toggle", label = "Warn when visible in stealth" },
         { key = "sound", kind = "sound", label = "Stealth back after combat or a debuff" },
         { key = "revealSound", kind = "sound", label = "Mark applied or removed" },
     },
@@ -23,11 +20,8 @@ local StealthGuard = platform.Feature("stealth-guard", {
 
 local FILTER, ICONS = "HARMFUL", 6
 local SWORDS = "Interface\\Icons\\Ability_DualWield"
-local COLORS = {
-    ready = { 0.24, 0.95, 0.43 }, cooldown = { 0.56, 0.62, 0.7 },
-    combat = { 1, 0.27, 0.18 }, blocks = { 1, 0.15, 0.2 },
-    breaks = { 1, 0.56, 0.08 }, reveals = { 0.78, 0.36, 1 },
-}
+-- A reveal wears bad, as a block does: either way stealth will not hide you.
+local TONES = { blocks = "bad", breaks = "warn", reveals = "bad" }
 local RULES = {
     { "blocks", "cannot stealth" }, { "blocks", "can't stealth" }, { "blocks", "unable to stealth" },
     { "blocks", "prevents? .-stealth" }, { "blocks", "cannot .-invisib" }, { "blocks", "prevents? .-invisib" },
@@ -77,20 +71,11 @@ local function route(ranks)
     end
 end
 
--- Keep the badge even when the spell also has a countdown. A bleed threatens the next tick,
--- unlike a hard block. A mark never prevents entering stealth.
-local function chip(spell, obstacle)
-    if not spell then return end
-    return {
-        color = obstacle and obstacle.kind or (spell.cooling and "cooldown" or "ready"),
-        badge = obstacle and obstacle.icon,
-        cooldown = spell.cooling and spell.id or nil,
-    }
-end
-
--- Pure display decision. nil auras means unknown, distinct from a known empty list.
-local function assess(stealth, vanish, combat, auras, hidden, db, announce)
-    local view = { native = not auras, combat = combat, icons = {} }
+-- Pure display decision. nil auras means unknown, distinct from a known empty list. view.chips is the top row, left to
+-- right: why Stealth is out (combat or its own cooldown), then Vanish while it is the way out. view.icons are the
+-- debuffs in the way.
+local function assess(stealth, vanish, combat, auras, hidden)
+    local view = { native = not auras, icons = {}, chips = {} }
     local block, damage, mark
     for _, aura in ipairs(auras or {}) do
         if aura.kind == "blocks" then block = block or aura
@@ -107,67 +92,60 @@ local function assess(stealth, vanish, combat, auras, hidden, db, announce)
         end
     end
     view.marked = mark ~= nil
-    view.emphasize = hidden and view.marked and db.warnReveal
+    -- In stealth the mark is all that is left to watch, so it grows.
+    view.emphasize = hidden and view.marked
     local stop = block or damage
     if not hidden then
-        if db.showStealth then
-            view.stealth = chip(stealth, combat and { kind = "combat", icon = SWORDS } or stop)
+        local cooling = stealth and stealth.cooling and not combat
+        if combat then view.chips[1] = { part = "combat", tone = "bad" }
+        elseif cooling then view.chips[1] = { part = "stealth", tone = "normal", cooldown = stealth.id } end
+        -- A debuff that stops Stealth stops Vanish too. Out of combat a cooling Vanish is slower than Stealth.
+        if vanish and not stop and (combat or (cooling and not vanish.cooling)) then
+            view.chips[#view.chips + 1] = { part = "vanish", tone = vanish.cooling and "normal" or "good",
+                cooldown = vanish.cooling and vanish.id or nil }
         end
-        if db.showVanish then view.vanish = chip(vanish, stop) end
     end
     if hidden or not stealth then view.alarm = "drop"
     elseif combat or stop then view.alarm = "raise"
     elseif not auras then view.alarm = "drop"
     elseif stealth.cooling then view.alarm = "keep"
     else view.alarm = "ring" end
-
-    if mark and db.warnReveal then
-        view.text, view.tone = "Marked: seen in stealth", "bad"
-    elseif not hidden then
-        if block then view.text, view.tone = "Stealth blocked", "bad"
-        elseif damage then view.text, view.tone = "Damage breaks stealth", "warn"
-        elseif view.vanish and view.vanish.color == "ready" and (combat or (stealth and stealth.cooling)) then
-            view.text, view.tone = auras and "Vanish ready" or "Vanish off cooldown", auras and "good" or "normal"
-        elseif view.alarm == "ring" and announce then view.text, view.tone = "Stealth ready", "good" end
-    end
     return view
 end
 
 local settings, events, gate, ticker
-local frame, row, list, label, swords, stealthChip, vanishChip
-local slots = {}
-local fighting, problems, alarmed, marked, readyUntil
+local frame, row, list
+local chips, slots = {}, {}
+local fighting, problems, alarmed, marked
 
-local function drawChip(widget, state, x)
-    widget:SetShown(state ~= nil)
-    if not state then return end
-    widget:ClearAllPoints()
-    widget:SetPoint("CENTER", frame, "TOP", x, -46)
-    local duration = state.cooldown and C_Spell.GetSpellCooldownDuration(state.cooldown, true)
-    widget:Display(COLORS[state.color], state.badge, duration)
-end
+local CHIP_GAP = 8
 
 local function draw(view)
-    drawChip(stealthChip, view.stealth, view.vanish and -24 or 0)
-    drawChip(vanishChip, view.vanish, view.stealth and 28 or 0)
-    label:SetShown(view.text ~= nil)
-    if view.text then
-        label:SetText(view.text)
-        label:SetTone(view.tone)
+    for _, chip in pairs(chips) do chip:Hide() end
+    local width = -CHIP_GAP
+    for _, state in ipairs(view.chips) do width = width + chips[state.part]:GetWidth() + CHIP_GAP end
+    local x = -width / 2
+    for _, state in ipairs(view.chips) do
+        local chip = chips[state.part]
+        local side = chip:GetWidth()
+        chip:ClearAllPoints()
+        chip:SetPoint("CENTER", frame, "TOP", x + side / 2, -46)
+        chip:Display(state.tone, state.cooldown and C_Spell.GetSpellCooldownDuration(state.cooldown, true))
+        chip:Show()
+        x = x + side + CHIP_GAP
     end
-    swords:SetShown(view.combat)
     row:SetShown(view.native)
     for _, slot in ipairs(slots) do slot:SetShown(view.native) end
     list:SetShown(not view.native)
     list:SetAuras(view.icons)
     list:ClearAllPoints()
     local count = math.min(#view.icons, ICONS)
-    -- In stealth the warning takes the place of the route chips, with a larger icon and timer.
+    -- In stealth the mark takes the place of the chips, with a larger icon and timer.
     local scale = view.emphasize and math.min(1.75, 7 / count) or 1
     list:SetScale(scale)
     list:SetPoint("LEFT", frame, "TOP", 1 - 17 * count, (view.emphasize and -60 or -96) / scale)
     for i, button in ipairs(list.buttons) do
-        if view.icons[i] then button.edge:SetColor(COLORS[view.icons[i].kind]) end
+        if view.icons[i] then button.edge:SetTone(TONES[view.icons[i].kind]) end
     end
 end
 
@@ -187,29 +165,22 @@ end
 
 local function update()
     if not settings then return end
-    local now = GetTime()
     local stealth, vanish = route(data.spells.stealth), route(data.spells.vanish)
-    local view = assess(stealth, vanish, fighting, problems, IsStealthed(), settings, alarmed or now < readyUntil)
-    if view.alarm == "ring" and alarmed then
-        platform.Sound.Play(settings.sound)
-        readyUntil = now + 3
-    elseif view.alarm ~= "ring" then readyUntil = 0 end
+    local view = assess(stealth, vanish, fighting, problems, IsStealthed())
+    if view.alarm == "ring" and alarmed then platform.Sound.Play(settings.sound) end
     if view.alarm ~= "keep" then alarmed = view.alarm == "raise" end
     -- Losing access is not a removal, and regaining it is not an application.
-    if not view.native and marked ~= nil and marked ~= view.marked and settings.warnReveal then
-        platform.Sound.Play(settings.revealSound)
-    end
-    marked = view.marked
-    if view.native then marked = nil end
-    if readyUntil <= now then readyUntil = 0 end
+    if not view.native and marked ~= nil and marked ~= view.marked then platform.Sound.Play(settings.revealSound) end
+    if view.native then marked = nil else marked = view.marked end
     draw(view)
     waitingStealth = stealth and stealth.cooling and stealth.id
-    waitingVanish = view.vanish and view.vanish.cooldown
-    if waitingStealth or waitingVanish or now < readyUntil then
+    waitingVanish = nil
+    for _, state in ipairs(view.chips) do
+        if state.part == "vanish" then waitingVanish = state.cooldown end
+    end
+    if waitingStealth or waitingVanish then
         ticker = ticker or C_Timer.NewTicker(0.25, function()
-            if (readyUntil > 0 and GetTime() >= readyUntil) or finished(waitingStealth) or finished(waitingVanish) then
-                update()
-            end
+            if finished(waitingStealth) or finished(waitingVanish) then update() end
         end)
     else stopTicker() end
 end
@@ -234,7 +205,7 @@ local function nativeRow(box)
         end
         if #ids > 0 then
             local slot = ui.AuraIcon(box, { unit = "player", filter = FILTER, spellIDs = ids })
-            slot:SetPoint("BOTTOMLEFT", 34 * (#slots + 1), 4)
+            slot:SetPoint("BOTTOMLEFT", 17 + 34 * #slots, 4)
             slots[#slots + 1] = slot
         end
     end
@@ -242,20 +213,16 @@ local function nativeRow(box)
         unit = "player", filter = FILTER, max = ICONS - #slots,
         candidate = { maxDuration = 300, excludeSpellIDs = next(excluded) and excluded or nil },
     })
-    icons:SetPoint("BOTTOMLEFT", 34 * (#slots + 1), 4)
+    icons:SetPoint("BOTTOMLEFT", 17 + 34 * #slots, 4)
     return icons
 end
 
 local function build()
     local box = CreateFrame("Frame", nil, UIParent)
     box:SetSize(236, 116)
-    label = ui.Label(box, { size = "big" })
-    label:SetPoint("TOP", 0, -10)
-    stealthChip = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.stealth[1]), 44)
-    vanishChip = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.vanish[1]), 36)
-    swords = ui.Icon(box, { icon = SWORDS, size = 32 })
-    swords:SetPoint("BOTTOMLEFT", 0, 4)
-    ui.IconEdge(swords):SetColor(COLORS.combat)
+    chips.combat = ui.SpellChip(box, SWORDS, 44)
+    chips.stealth = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.stealth[1]), 44)
+    chips.vanish = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.vanish[1]), 36)
     row = nativeRow(box)
     list = ui.AuraList(box, { max = ICONS })
     for _, button in ipairs(list.buttons) do button.edge = ui.IconEdge(button) end
@@ -267,7 +234,7 @@ function StealthGuard:OnEnable(db)
     ui.anchors.Screen(frame, db.layout, self.title)
     frame:Show()
     fighting = InCombatLockdown() or UnitAffectingCombat("player")
-    alarmed, readyUntil, marked = false, 0, nil
+    alarmed, marked = false, nil
     events = platform.Events.Listen({
         UNIT_AURA = refresh,
         PLAYER_REGEN_DISABLED = function() fighting = true refresh() end,
