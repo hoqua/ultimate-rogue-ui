@@ -8,6 +8,11 @@ shared\platform\Store.lua
 shared\platform\Events.lua
 shared\platform\Combat.lua
 shared\platform\Feature.lua
+shared\ui\Theme.lua
+shared\ui\themes\Blizzard.lua
+shared\ui\themes\Minimal.lua
+shared\ui\widgets\Bar.lua
+shared\ui\anchors\Screen.lua
 dev\Probe.lua
 app\Init.lua
 app\Slash.lua
