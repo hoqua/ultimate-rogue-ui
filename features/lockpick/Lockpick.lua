@@ -38,9 +38,9 @@ end
 
 local Lockpick = platform.Feature("lockpick", {
     title = "Lockpicking",
+    tab = "bags",
     icon = { spell = data.spells.pickLock[1] },
-    description = "Pick locks above your backpack or beside the trade window. Queue new locked boxes of the types"
-        .. " you click in the picture. Click Delete above your bags to destroy all queued boxes and their contents.",
+    description = "Picks boxes in your bags or a trade in one click, so you do not open the spellbook.",
     defaults = defaults,
     options = options,
 })

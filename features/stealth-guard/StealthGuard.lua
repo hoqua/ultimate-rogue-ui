@@ -5,9 +5,9 @@ local ui, platform, data = ns.ui, ns.platform, ns.data
 
 local StealthGuard = platform.Feature("stealth-guard", {
     title = "Stealth",
+    tab = "stealth",
     icon = { spell = data.spells.stealth[1] },
-    description = "Shows only what keeps you out of stealth: combat, the Stealth cooldown and debuffs. Red blocks"
-        .. " stealth or reveals you in it, yellow is damage that will break it. Vanish shows while it is your way out.",
+    description = "Shows only what keeps you out of stealth, so you do not press Stealth in vain.",
     defaults = {
         enabled = true, sound = "bell", revealSound = false,
     },

@@ -28,8 +28,9 @@ local function on(db) return db.enabled end
 
 local Sap = platform.Feature("sap", {
     title = "Sap",
-    tab = "trackers",
-    description = "Track up to two Saps. Away from your target or focus, the timer is an estimate based on your cast.",
+    tab = "under-you",
+    icon = { spell = data.spells.sap[1] },
+    description = "Two Saps count down off target too, so you Sap again before the enemy wakes.",
     -- sound and color default to nil: the timer list's sound and the theme's color of Sap.
     defaults = {
         enabled = true,

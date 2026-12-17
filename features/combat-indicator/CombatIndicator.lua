@@ -11,9 +11,9 @@ local SKULL = 237274
 
 local CombatIndicator = platform.Feature("combat-indicator", {
     title = "Sap Helper",
-    icon = { spell = data.spells.sap[1] },
-    description = "Crossed-out Sap: the enemy is in combat, so Sap and Distract fail now. A skull: a creature type"
-        .. " or form you can never Sap.",
+    tab = "on-enemies",
+    icon = { file = "Interface\\Icons\\INV_Misc_Bone_Skull_02" },
+    description = "Marks enemies you cannot Sap now or ever, so you do not open on them in vain.",
     defaults = {
         enabled = true,
         side = "LEFT",

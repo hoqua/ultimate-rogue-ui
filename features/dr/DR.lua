@@ -20,8 +20,9 @@ local ICON, LABEL_HEIGHT, COLUMN = 22, 14, 40
 
 local DR = platform.Feature("dr", {
     title = "Diminishing Returns",
+    tab = "on-enemies",
     icon = { spell = data.spells.cheapShot[1] },
-    description = "In battlegrounds, this estimate counts only your casts and misses teammates' stuns.",
+    description = "In battlegrounds, how long your next stun lasts, so you do not stun into immunity.",
     defaults = {
         enabled = true,
         anchor = "screen",

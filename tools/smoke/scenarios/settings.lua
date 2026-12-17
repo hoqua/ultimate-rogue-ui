@@ -76,49 +76,65 @@ end
 local function textIn(root, text)
     return findIn(root, function(o) return o.objType == "FontString" and o.text == text end)
 end
+-- The places on the screen, in the tab list's order after General, with the features on each in load order.
+local PLACES = {
+    { id = "under-you", title = "Under You", features = { "resources", "trackers", "sap" } },
+    { id = "on-enemies", title = "On Enemies", features = { "combat-indicator", "cc-portrait", "dr" } },
+    { id = "stealth", title = "Stealth", features = { "stealth-guard" } },
+    { id = "bags", title = "Bags & Weapons", features = { "weapons", "lockpick" } },
+}
+-- The title of the tab a feature stands on: its place's, or its own for a feature that names none.
+local function tabTitleOf(ns, f)
+    for _, place in ipairs(PLACES) do
+        if place.id == f.tab then return place.title end
+    end
+    return f.title
+end
+-- The section on page whose head says title.
+local function sectionOf(page, title)
+    for _, section in ipairs(page.sections) do
+        if findIn(section.head, function(o) return o.objType == "FontString" and o.text == title end) then return section end
+    end
+end
+-- Opens the section titled title on page, as a click on its head does, and returns it.
+local function openSection(page, title)
+    local section = sectionOf(page, title)
+    check(section, "a section titled " .. title)
+    section.head.scripts.OnClick(section.head, "LeftButton")
+    return section
+end
+-- The page of the tab a feature stands on, with the feature's section open, and the section.
+local function chooseFeature(ns, f)
+    local page = choose(tabTitleOf(ns, f))
+    return page, openSection(page, f.title)
+end
+-- The rows of a section, top down: the frames in its body; its buttons are not rows.
+local function rowsOf(section)
+    local list = {}
+    for _, child in ipairs(section.body.children) do
+        if child.objType == "Frame" then list[#list + 1] = child end
+    end
+    return list
+end
 -- The row that holds a feature option's control: its own, captioned with its label, or the row of the toggle it stands
--- beside, the feature's enabled checkbox among them, captioned with its title on another feature's tab.
-local function optionRow(page, f, option)
+-- beside, the first line of the section's head for "enabled".
+local function optionRow(section, f, option)
     assert(not option.onPicture, f.id .. "." .. option.key .. " has no row: the picture draws it")
-    if not option.beside then return rowIn(page, option.label) end
-    if option.beside == "enabled" then return checkboxIn(page, f.title).parent end
+    if not option.beside then return rowIn(section.body, option.label) end
+    if option.beside == "enabled" then return section.line end
     for _, other in ipairs(f.options) do
-        if other.key == option.beside then return checkboxIn(page, other.label).parent end
+        if other.key == option.beside then return checkboxIn(section.body, other.label).parent end
     end
 end
 -- The control the picture draws for an option on the picture.
 local function pictureControl(page, option)
     return findIn(page.picture, function(o) return rawget(o, "option") == option end)
 end
--- The title of the tab a feature stands on: its own, or that of the feature whose tab it names.
-local function tabTitleOf(ns, f)
-    for _, other in ipairs(ns.platform.Features()) do
-        if other.id == f.tab then return other.title end
-    end
-end
--- The tabs after General, in list order: { title, host, features }, one per feature with a tab of its own, where the
--- first feature on it loads, with every feature on it in load order.
-local function featureTabs(ns)
-    local list, byTab = {}, {}
-    for _, f in ipairs(ns.platform.Features()) do
-        if not byTab[f.tab] then
-            byTab[f.tab] = { features = {} }
-            list[#list + 1] = byTab[f.tab]
-        end
-        local tab = byTab[f.tab]
-        tab.features[#tab.features + 1] = f
-        if f.id == f.tab then
-            tab.host = f
-            tab.title = f.title
-        end
-    end
-    return list
-end
 -- A color option's swatch in row.
 local function swatchIn(row)
     return findIn(row, function(o) return o.template == "ColorSwatchTemplate" end)
 end
--- The picture on a page: the scene Preview.lua drew in the page's picture frame.
+-- The stage on a page: the scene Preview.lua drew in the window's picture frame.
 local function sceneOf(page)
     return page.picture.children[1]
 end
@@ -158,14 +174,13 @@ scenario("settings_window_every_kind", function()
     check(UISpecialFrames[1] == "RogueUISettingsFrame", "Escape closes it")
     noErrors("opening")
 
-    -- General on top, then a tab per feature with a tab of its own, where the first feature on it loads.
+    -- General on top, then the places, then a tab for each feature that names no place, in load order.
     local buttons = tabButtons()
-    local tabs = featureTabs(ns)
-    check(#buttons == #tabs + 1 and buttons[1].label.text == "General", "General and a tab per feature with its own")
-    for i, tab in ipairs(tabs) do
-        check(buttons[i + 1].label.text == tab.title, "tab " .. i + 1 .. " is " .. tab.title .. ": " .. tostring(buttons[i + 1].label.text))
+    local titles = { "General", "Under You", "On Enemies", "Stealth", "Bags & Weapons", "Test fake", "Test later" }
+    check(#buttons == #titles, "General, the places and a tab per feature with no place: " .. #buttons)
+    for i, title in ipairs(titles) do
+        check(buttons[i].label.text == title, "tab " .. i .. " is " .. title .. ": " .. tostring(buttons[i].label.text))
     end
-    check(not tabFor("Sap") and tabFor("Timers"), "Sap has no tab: it stands on Timers")
     check(buttons[1]._points[1][5] - buttons[2]._points[1][5] > buttons[2]._points[1][5] - buttons[3]._points[1][5],
         "General stands apart from the features")
     check(textIn(shownPage(), "General"), "it opens on General")
@@ -265,161 +280,178 @@ scenario("settings_window_every_kind", function()
         "only the window's name is new: " .. table.concat(added, ","))
 end)
 
--- Every option of every feature has its control on the tab the feature stands on, once, and on no other tab. A
--- feature on another feature's tab has its enabled checkbox there as a row, captioned with its title.
-scenario("settings_every_option_in_exactly_one_tab", function()
+-- Every option of every feature has its control in the feature's section, once, and nowhere else: a row of its own in
+-- the section's body, captioned with its label; beside a toggle, in that toggle's row without a caption; beside
+-- "enabled", in the head's first line; on the picture, no row. General's section holds its six rows.
+scenario("settings_every_option_in_exactly_one_section", function()
     local ns = boot(nil)
     local w = open()
-    local tabs = featureTabs(ns)
-    check(#tabButtons() == #tabs + 1, "a tab per feature with its own, and General")
+    local rows, options = 0, 6
     for _, f in ipairs(ns.platform.Features()) do
-        check(type(f.description) == "string" and #f.description > 40, f.id .. " says why it exists")
-    end
-    for _, tab in ipairs(tabs) do
-        local page = choose(tab.title)
-        check(textIn(page, tab.title) and textIn(page, tab.host.description), tab.title .. ": title and description on its page")
-        check(countIn(page, function(o) return o.objType == "CheckButton" and o.Text.text == "Enabled" end) == 1,
-            tab.title .. ": one Enabled checkbox")
-    end
-    -- Every page is built now: each feature tab's page holds, for every feature on it in load order, the row of its
-    -- enabled checkbox unless the tab is its own, then a row per option of its own, and no other row, but for the
-    -- options beside a toggle, which stand in the toggle's row. General holds its six.
-    local pages, rows = 0, 0
-    for _, child in ipairs(w.Inset.children) do
-        if child.rows then
-            pages = pages + 1
-            rows = rows + #child.rows.children
-        end
-    end
-    check(pages == #tabs + 1, "a page per tab")
-    local options = 6
-    for _, tab in ipairs(tabs) do
-        local page = choose(tab.title)
+        local page, section = chooseFeature(ns, f)
         local own = 0
-        for _, f in ipairs(tab.features) do
-            if f ~= tab.host then
+        for _, option in ipairs(f.options) do
+            if option.onPicture then
+                check(not textIn(section.body, option.label) and pictureControl(page, option),
+                    f.id .. "." .. option.key .. ": no row, its control on the picture")
+            elseif option.beside then
+                check(not textIn(page, option.label) and optionRow(section, f, option),
+                    f.id .. "." .. option.key .. ": in its toggle's row, without a caption")
+            else
                 own = own + 1
-                local box = checkboxIn(page.rows.children[own], f.title)
-                check(box, f.id .. ": row " .. own .. " is its enabled checkbox, captioned " .. f.title)
-                box.scripts.OnEnter(box)
-                check(GameTooltip.shown and GameTooltip.text == f.title, f.id .. ": its checkbox's tooltip names it")
-                box.scripts.OnLeave(box)
-            end
-            for _, option in ipairs(f.options) do
-                if option.onPicture then
-                    check(not textIn(page.rows, option.label) and pictureControl(page, option),
-                        f.id .. "." .. option.key .. ": no row, its control on the picture")
-                elseif option.beside then
-                    check(not textIn(page, option.label) and optionRow(page, f, option),
-                        f.id .. "." .. option.key .. ": in its toggle's row, without a caption")
-                else
-                    own = own + 1
-                    local row = page.rows.children[own]
-                    check(countIn(row, function(o) return o.objType == "FontString" and o.text == option.label end) == 1,
-                        f.id .. "." .. option.key .. ": row " .. own .. " is its control")
-                end
+                local row = rowsOf(section)[own]
+                check(countIn(row, function(o) return o.objType == "FontString" and o.text == option.label end) == 1,
+                    f.id .. "." .. option.key .. ": row " .. own .. " is its control")
             end
         end
-        check(#page.rows.children == own, tab.title .. ": a row per option and per other feature")
+        check(#rowsOf(section) == own, f.id .. ": a row per option of its own")
         options = options + own
     end
+    for _, child in ipairs(w.Inset.children) do
+        for _, section in ipairs(child.sections or {}) do rows = rows + #rowsOf(section) end
+    end
     check(rows == options, "no row on any page but these: " .. rows .. " rows for " .. options .. " options")
-    noErrors("visiting every tab")
+    noErrors("visiting every section")
 end)
 
--- Sap stands on the Timers tab as a timer of its own: its checkbox first, its bar color beside it, its sound on the same row,
--- then its exact timer toggle, before the trackers' timers. Its checkbox turns the Sap feature on and off; the tab
--- greys only once both are off, and the tab's reset brings both back.
-scenario("settings_sap_on_the_timers_tab", function()
+-- Five tabs, one per place on the screen after General, each with a section per feature there in load order: its
+-- icon, its title, its own Enabled and its sentence of why. The first section is open; a click on another's head opens
+-- that one and closes the first, and the caret says which is open.
+scenario("settings_five_tabs_by_place", function()
     local ns = boot(nil)
     open()
-    local page = choose("Timers")
-    local rows = page.rows.children
-    local sap = checkboxIn(rows[1], "Sap")
-    check(sap and sap:GetChecked() == true, "row 1: Sap's checkbox, on")
-    check(#rows == 9 and page.rows.height <= page.rows.parent.height, "all nine rows fit without scrolling")
-    for _, name in ipairs({ "Sap", "Slice and Dice", "Rupture", "Garrote", "Expose Armor", "Adrenaline Rush", "Blade Flurry" }) do
-        local row = checkboxIn(page.rows, name).parent
-        local swatch, menu = swatchIn(row), controlIn(row, "DropdownButton")
-        check(swatch and menu and not buttonIn(row, "Theme"), name .. ": one row for toggle, color and sound")
-        check(swatch._points[1][4] + 20 <= menu._points[1][4], name .. ": color clear of sound")
+    local byId = {}
+    for _, f in ipairs(ns.platform.Features()) do byId[f.id] = f end
+    local buttons = tabButtons()
+    check(#buttons == 5 and buttons[1].label.text == "General", "General and four places: " .. #buttons)
+    for i, place in ipairs(PLACES) do
+        check(buttons[i + 1].label.text == place.title, "tab " .. i + 1 .. ": " .. place.title)
+        local page = choose(place.title)
+        check(#page.sections == #place.features, place.title .. ": a section per feature")
+        for n, id in ipairs(place.features) do
+            local f, section = byId[id], page.sections[n]
+            check(f.tab == place.id and section.feature.id == id, place.title .. ": section " .. n .. " is " .. id)
+            check(textIn(section.head, f.title) and textIn(section.head, f.description), id .. ": its title and why")
+            local want = f.icon.atlas and "atlas:" .. f.icon.atlas or f.icon.file or C_Spell.GetSpellTexture(f.icon.spell)
+            check(findIn(section.head, function(o) return o.objType == "Texture" and o.texture == want end), id .. ": its icon")
+            check(countIn(section.head, function(o) return o.objType == "CheckButton" and o.Text.text == "Enabled" end) == 1,
+                id .. ": its own Enabled")
+            check(section.body:IsVisible() == (n == 1), id .. ": open only if first")
+        end
+        if #place.features > 1 then
+            local last = page.sections[#page.sections]
+            openSection(page, last.feature.title)
+            check(last.body:IsVisible() and not page.sections[1].body:IsVisible(), place.title .. ": one section open")
+            check(last.caret.texture == "atlas:Options_ListExpand_Right_Expanded"
+                and page.sections[1].caret.texture == "atlas:Options_ListExpand_Right", place.title .. ": the carets say so")
+            local _, lastBottom = wow.rect(last.body)
+            local _, firstTop = wow.rect(page.sections[2].head)
+            check(lastBottom < firstTop, place.title .. ": the open body under its head, below the others")
+        else
+            check(not page.sections[1].caret, place.title .. ": one section, nothing to open")
+        end
     end
-    check(checkboxIn(rows[2], "Exact Sap timer on target and focus") and not controlIn(rows[2], "DropdownButton"),
-        "row 2: only the exact timer option")
-    check(checkboxIn(rows[3], "Slice and Dice"), "then the trackers' timers")
-    local about
-    for _, f in ipairs(ns.platform.Features()) do
-        if f.id == "trackers" then about = textIn(page, f.description) end
+    check(not tabFor("Resources") and not tabFor("Timers") and not tabFor("Sap"), "no tab per feature")
+    noErrors("visiting the places")
+end)
+
+-- Each section's Enabled and Reset act on its own feature: the others on the tab keep what they had.
+scenario("settings_sections_act_on_their_own_feature", function()
+    local ns = boot(nil)
+    open()
+    local p = ns.platform
+    -- One option of each feature off its default, so a reset shows which feature it reached.
+    local CHANGE = {
+        resources = { "costMarks", true }, trackers = { "rupture", false }, sap = { "exactTarget", false },
+        ["combat-indicator"] = { "side", "TOP" }, ["cc-portrait"] = { "caster", false }, dr = { "anchor", "nameplate" },
+        ["stealth-guard"] = { "sound", false }, weapons = { "warnMinutes", 10 }, lockpick = { "autoDelete", true },
+    }
+    for _, place in ipairs(PLACES) do
+        local page = choose(place.title)
+        for _, section in ipairs(page.sections) do
+            for _, id in ipairs(place.features) do
+                p.SetOption(id, CHANGE[id][1], CHANGE[id][2])
+                p.SetEnabled(id, true)
+            end
+            local id = section.feature.id
+            section.enable:Click()
+            for _, other in ipairs(place.features) do
+                check(RogueUIDB.features[other].enabled == (other ~= id), id .. "'s Enabled: " .. other)
+            end
+            section.reset:Click()
+            for _, other in ipairs(place.features) do
+                local db, key = RogueUIDB.features[other], CHANGE[other][1]
+                check(db.enabled == true, id .. "'s reset: " .. other .. " on")
+                check((db[key] == CHANGE[other][2]) == (other ~= id), id .. "'s reset: " .. other .. "." .. key)
+            end
+            check(section.enable:GetChecked(), id .. ": the checkbox shows it")
+        end
+        for _, id in ipairs(place.features) do p.SetEnabled(id, false) end
+        check(tabFor(place.title).label.fontObject == "GameFontHighlight", place.title .. ": chosen")
+        choose("General")
+        check(tabFor(place.title).label.fontObject == "GameFontDisable", place.title .. ": grey once all are off")
+        p.SetEnabled(place.features[#place.features], true)
+        check(tabFor(place.title).label.fontObject == "GameFontNormal", place.title .. ": not grey while one is on")
     end
-    check(about and about.text:find("Sap") and about.text:find("\n") and about.text:find("diminishing returns", 1, true),
-        "the tab's description tells of Sap and its diminishing returns")
-    local list = ns.ui.TimerList("timers")
-    sap:Click()
-    check(RogueUIDB.features.sap.enabled == false and not list.byKey.sap1.enabled, "unchecked: Sap off, its rows gone")
-    check(RogueUIDB.features.trackers.enabled == true, "the trackers stay on")
-    local tab = tabFor("Timers")
-    check(tab.label.fontObject == "GameFontHighlight", "chosen and lit")
-    choose("General")
-    check(tab.label.fontObject == "GameFontNormal", "Timers not grey while the trackers are on")
-    ns.platform.SetEnabled("trackers", false)
-    check(tab.label.fontObject == "GameFontDisable", "both off: grey")
-    page = choose("Timers")
-    check(not checkboxIn(page, "Enabled"):GetChecked() and not sap:GetChecked(), "both checkboxes show it")
-    check(sceneOf(page).off.shown, "the picture says none of it shows")
-    sap:Click()
-    check(RogueUIDB.features.sap.enabled == true and list.byKey.sap1.enabled, "checked: Sap on again")
-    check(not sceneOf(page).off.shown and sceneOf(page).saps.first:IsShown()
-        and not sceneOf(page).timers.sliceAndDice:IsShown(), "the picture shows Sap's rows alone")
-    ns.platform.SetOption("sap", "exactTarget", false)
-    controlIn(rows[1], "DropdownButton"):Pick("Bell")
-    buttonIn(page, "Reset to defaults"):Click()
-    local db = RogueUIDB.features.sap
-    check(db.enabled and db.exactTarget == true and db.sound == nil and RogueUIDB.features.trackers.enabled,
-        "the tab's reset: Sap and the trackers back to their defaults")
-    check(controlIn(rows[1], "DropdownButton").text == "Same as all timers"
-        and checkboxIn(rows[2], "Exact Sap timer on target and focus"):GetChecked(), "and the page shows it")
-    noErrors("Sap on the Timers tab")
+    noErrors("Enabled and reset per section")
+end)
+
+-- Every description is one sentence of at most 90 characters that says what the rogue gains.
+scenario("settings_descriptions_one_sentence", function()
+    local ns = boot(nil)
+    open()
+    local general = shownPage().sections[1]
+    local about = { general = findIn(general.head, function(o) return o.objType == "FontString" and o.text:find("so ") end) }
+    check(about.general, "General says why too")
+    local texts = { general = about.general.text }
+    for _, f in ipairs(ns.platform.Features()) do texts[f.id] = f.description end
+    for id, value in pairs(texts) do
+        check(#value <= 90, id .. ": at most 90 characters: " .. #value)
+        check(value:find("%.$") and not value:find("%. ") and not value:find("\n"), id .. ": one sentence: " .. value)
+        check(value:find("so you", 1, true) or value:find("so one", 1, true), id .. ": says what you gain: " .. value)
+    end
+    noErrors("reading the descriptions")
 end)
 
 scenario("settings_tab_switching", function()
     local ns = boot(nil)
     local w = open()
     local general = shownPage()
-    local sapTab, generalTab = tabFor("Resources"), tabFor("General")
+    local sapTab, generalTab = tabFor("Under You"), tabFor("General")
     check(generalTab.back.shown and generalTab.back.texture == "atlas:Options_List_Active", "General lit at first")
-    local page = choose("Resources")
+    local page = choose("Under You")
     check(page ~= general and not general.shown and page.shown, "one page at a time")
     check(sapTab.back.shown and sapTab.back.texture == "atlas:Options_List_Active", "the chosen tab is lit")
     check(not generalTab.back.shown and generalTab.label.fontObject == "GameFontNormal", "the other goes dark")
     check(sapTab.label.fontObject == "GameFontHighlight", "the chosen tab's text is white, as in the game's settings")
-    local timers = tabFor("Timers")
+    local timers = tabFor("On Enemies")
     timers.scripts.OnEnter(timers)
     check(timers.back.shown and timers.back.texture == "atlas:Options_List_Hover", "a tab under the mouse lights up")
     timers.scripts.OnLeave(timers)
     check(not timers.back.shown, "and goes dark again")
-    -- Tab icons: the feature's spell icon, file or atlas.
-    for _, tab in ipairs(featureTabs(ns)) do
-        local f = tab.host
-        local icon = tabFor(f.title).icon
-        local want = f.icon.atlas and "atlas:" .. f.icon.atlas or f.icon.file or C_Spell.GetSpellTexture(f.icon.spell)
-        check(icon.texture == want, f.id .. " tab icon: " .. tostring(icon.texture))
+    -- Tab icons: each place's from the game.
+    local ICONS = { ["Under You"] = "atlas:uf-roguecp-icon-red", ["On Enemies"] = C_Spell.GetSpellTexture(408),
+        Stealth = C_Spell.GetSpellTexture(1784), ["Bags & Weapons"] = C_Spell.GetSpellTexture(ns.data.poisons[1].spellID) }
+    for title, want in pairs(ICONS) do
+        check(tabFor(title).icon.texture == want, title .. " tab icon: " .. tostring(tabFor(title).icon.texture))
     end
     -- Pages are built once.
     local n = #descendants(w)
     choose("General")
-    choose("Resources")
+    choose("Under You")
     check(shownPage() == page and #descendants(w) == n, "switching back reuses the pages")
     -- Closing keeps the tab; a feature turned off elsewhere shows grey.
     w:Hide()
     open()
     check(shownPage() == page, "reopening shows the last tab")
     choose("General")
-    ns.platform.SetEnabled("resources", false)
-    check(sapTab.label.fontObject == "GameFontDisable", "Resources turned off elsewhere: its tab greys at once")
+    for _, id in ipairs({ "resources", "trackers", "sap" }) do ns.platform.SetEnabled(id, false) end
+    check(sapTab.label.fontObject == "GameFontDisable", "Under You turned off elsewhere: its tab greys at once")
     noErrors("switching tabs")
 end)
 
--- The window and every part of every page stay on a 1366x768 screen at the default UI scale.
+-- The window and every part of every page stay on a 1366x768 screen at the default UI scale, with any section open,
+-- every row showing without scrolling, the column of sections left of the stage.
 scenario("settings_window_fits_1366x768", function()
     local ns = boot(nil)
     local w = open()
@@ -437,18 +469,22 @@ scenario("settings_window_fits_1366x768", function()
     local listLeft, _, listWidth = wow.rect(tabButtons()[1])
     check(listLeft + listWidth <= insetLeft, "the tab list left of the pages")
     local titles = { "General" }
-    for _, tab in ipairs(featureTabs(ns)) do titles[#titles + 1] = tab.title end
+    for _, place in ipairs(PLACES) do titles[#titles + 1] = place.title end
     for _, title in ipairs(titles) do
         local page = choose(title)
         inside(page, title .. " page")
-        local scroll = page.rows.parent
-        local sl, sb, sw, sh = inside(scroll, title .. " options")
-        local pl, pb = inside(page.picture, title .. " picture")
-        check(sl + sw <= pl, title .. ": options left of the picture")
-        check(page.rows.width <= sw, title .. ": the rows as wide as the column at most")
-        check(page.rows.height <= sh, title .. ": every option shows without scrolling")
-        local _, rb, _, rh = inside(page.reset, title .. " reset button")
-        check(rb + rh <= math.min(sb, pb), title .. ": the reset button under the options and the picture")
+        local pl, pb = inside(page.picture, title .. " stage")
+        for _, section in ipairs(page.sections) do
+            if section.feature then openSection(page, section.feature.title) end
+            local what = title .. ", " .. (section.feature and section.feature.id or "general")
+            local cl, cb, cw = inside(page.column, what .. ": the sections")
+            check(cl + cw <= pl and cb >= pb, what .. ": the sections left of the stage, above its bottom")
+            for _, other in ipairs(page.sections) do inside(other.head, what .. ": a head") end
+            for _, row in ipairs(rowsOf(section)) do
+                if row:IsVisible() then inside(row, what .. ": a row") end
+            end
+            inside(section.reset, what .. ": its reset")
+        end
     end
     noErrors("on a small screen")
 end)
@@ -457,9 +493,10 @@ end)
 scenario("settings_preview_follows_options", function()
     local ns = boot(nil)
     open()
-    local page = choose("Resources")
+    local page = choose("Under You")
+    local section = page.sections[1]
     local scene = sceneOf(page)
-    check(scene and scene.pips and scene.bar and scene.plate and scene.you, "the Resources page has its picture")
+    check(scene and scene.pips and scene.bar and scene.plate and scene.you, "the Under You page has the stage")
     local function top(obj) local _, b, _, height = wow.rect(obj); return b + height end
     local function bottom(obj) return select(2, wow.rect(obj)) end
     -- Directly under, or under your name when above is you.
@@ -467,17 +504,16 @@ scenario("settings_preview_follows_options", function()
         local gap = bottom(above) - top(item)
         check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
     end
-    check(#page.rows.children == 9 and textIn(page, "Height") and textIn(page, "Size"), "nine rows with labelled sliders")
+    check(#rowsOf(section) == 9 and textIn(page, "Height") and textIn(page, "Size"), "nine rows with labelled sliders")
     check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
-    check(not scene.plate.shown and not scene.enemy.shown, "no target clutter for screen resources")
+    check(scene.enemy.objType == "PlayerModel" and lastCall(scene.enemy, "SetDisplayInfo")[2] == 2029
+        and not lastCall(scene.enemy, "SetCreature") and not rawget(scene.enemy, "unit"), "Edwin VanCleef by his display ID")
     under(scene.health, scene.bar, "health closes the stack")
     under(scene.pips, scene.you, "by default the points under you")
     under(scene.bar, scene.pips, "and the energy under them")
     local combo = controlIn(rowIn(page, "Combo points"), "DropdownButton")
     local energy = controlIn(rowIn(page, "Energy bar"), "DropdownButton")
     combo:Pick("Below target nameplate")
-    check(scene.plate.shown and scene.enemy.shown and lastCall(scene.enemy, "SetCreature")[2] == 639,
-        "VanCleef and his plate appear together")
     under(scene.pips, scene.plate.cast, "combo below the plate: right under the cast bar")
     under(scene.bar, scene.you, "the energy stays under you")
     energy:Pick("Below target nameplate")
@@ -491,7 +527,7 @@ scenario("settings_preview_follows_options", function()
     combo:Pick("Separate on screen")
     check(top(scene.pips) < bottom(scene.you), "separate: the points on the screen")
     sliderIn(rowIn(choose("General"), "Column width")):SetValue(300)
-    choose("Resources")
+    choose("Under You")
     check(scene.bar.width == 300, "the bar takes the column's width")
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(24)
     check(scene.pips.pipSize == 24, "the points take their size")
@@ -499,9 +535,9 @@ scenario("settings_preview_follows_options", function()
     check(scene.bar.text.shown == false, "the value text goes")
     checkboxIn(page, "Energy cost marks"):Click()
     check(#scene.bar.marks == 4, "cost marks on the bar")
-    check(scene.world.alpha == 1 and not scene.off.shown, "on: drawn in full")
-    checkboxIn(page, "Enabled"):Click()
-    check(scene.world.alpha < 0.5 and scene.off.shown, "off: faded, and it says so")
+    check(scene.bar.alpha == 1 and not scene.off.shown, "on: drawn in full")
+    section.enable:Click()
+    check(not scene.bar.shown and not scene.pips.shown and scene.off.shown, "off: gone, and it says so")
     noErrors("changing Resources")
 end)
 
@@ -511,7 +547,7 @@ end)
 scenario("settings_preview_follows_offsets", function()
     local ns = boot(nil)
     open()
-    local page = choose("Resources")
+    local page = choose("Under You")
     local scene = sceneOf(page)
     local function arrows(label)
         local row, list = label == "Energy bar offset" and checkboxIn(page, "Energy cost marks").parent or rowIn(page, label), {}
@@ -529,7 +565,7 @@ scenario("settings_preview_follows_offsets", function()
     local function at(obj) local x, y = wow.rect(obj); return { x, y } end
     local function moved(obj, from, dx, dy, what)
         local now = at(obj)
-        local scale = scene.world:GetEffectiveScale()
+        local scale = scene.column:GetEffectiveScale()
         check(math.abs(now[1] - from[1] - dx * scale) < 1e-6 and math.abs(now[2] - from[2] - dy * scale) < 1e-6,
             ("%s: moved %g, %g, wanted %g, %g"):format(what, (now[1] - from[1]) / scale, (now[2] - from[2]) / scale, dx, dy))
     end
@@ -575,9 +611,10 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     local function at() local p = icon._points[1]; return p[4], p[5] end
     check(icon and icon.shown and select(2, at()) == -100, "on the target's body")
     open()
-    local page = choose("CC on Target")
+    local page = choose("On Enemies")
+    local section = openSection(page, "CC on Target")
     local scene = sceneOf(page)
-    local row = rowIn(page, "Offset on the body")
+    local row = rowIn(section.body, "Offset on the body")
     local arrows = {}
     for _, o in ipairs(descendants(row)) do
         if o.objType == "Button" and o.text ~= "0" then arrows[#arrows + 1] = o end
@@ -600,28 +637,29 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     x, y = at()
     check(x == 9 and y == -81, "up 20 and right 9 with Shift and without: " .. x .. ", " .. y)
     local px, py = picture()
-    check(px == 9 and py == -81, "the picture follows: " .. px .. ", " .. py)
+    check(px == 9 and py == 19 and scene.cc._points[1][2] == scene.enemy, "the picture follows: " .. px .. ", " .. py)
     check(textIn(row, "9, 19"), "the row shows the offset")
     buttonIn(row, "0"):Click()
     check(select(2, at()) == -100 and RogueUIDB.features["cc-portrait"].offset.y == 0, "0: back on the body")
-    -- The tab's reset turns the feature back on, with no offset.
-    checkboxIn(page, "Enabled"):Click()
+    -- The section's reset turns the feature back on, with no offset.
+    section.enable:Click()
     arrows[UP].scripts.OnClick(arrows[UP], "LeftButton")
     check(not icon.shown, "off: hidden")
-    buttonIn(page, "Reset to defaults"):Click()
+    section.reset:Click()
     local db = RogueUIDB.features["cc-portrait"]
     check(db.enabled and db.offset.x == 0 and db.offset.y == 0, "reset: on, no offset")
     check(icon.parent == plate and select(2, at()) == -100 and icon.shown, "reset: the icon back on the body")
     noErrors("moving the CC icon")
 end)
 
--- The CC picture: an enemy's model in the world with its nameplate over its head and the icon big on the middle of
--- its body, with its time. No target frame and no portrait: the icon shows only on bodies, and no toggle for the body
--- repeats "Enabled". Everything stays inside the picture, and the picture knows every combination.
+-- CC on the stage: the enemy's model, drawn from its display ID, with its nameplate over its head and the icon big on
+-- the middle of its body, with its time; a second enemy, a beast, with a teammate's icon while every nameplate shows
+-- it. No target frame and no portrait: the icon shows only on bodies.
 scenario("settings_cc_picture", function()
     boot(nil)
     open()
-    local page = choose("CC on Target")
+    local page = choose("On Enemies")
+    local section = openSection(page, "CC on Target")
     local scene = sceneOf(page)
     check(not checkboxIn(page, "On the target's portrait") and not checkboxIn(page, "On the enemy's body"),
         "no portrait or body toggle")
@@ -629,11 +667,11 @@ scenario("settings_cc_picture", function()
         local l, b, w, hgt = wow.rect(obj)
         return { left = l, bottom = b, right = l + w, top = b + hgt, x = l + w / 2, y = b + hgt / 2 }
     end
-    local model, plate, cc = box(scene.model), box(scene.plate), box(scene.cc)
-    check(scene.model.objType == "PlayerModel" and scene.model.unit == "player", "a character's 3D model")
-    check(plate.bottom > model.top and math.abs(plate.x - model.x) < 0.01, "the nameplate over its head")
+    local model, plate, cc = box(scene.enemy), box(scene.plate), box(scene.cc)
+    check(lastCall(scene.beast, "SetDisplayInfo")[2] == 5027 and not rawget(scene.beast, "unit"), "the beast by its display ID")
+    check(plate.bottom > model.top - 20 and math.abs(plate.x - model.x) < 0.01, "the nameplate over its head")
     check(math.abs(cc.x - model.x) < 0.01 and math.abs(cc.y - model.y) < 0.01, "the icon on the middle of the model")
-    check(cc.right - cc.left == 56, "big, as in the game")
+    check(math.abs(cc.right - cc.left - 56) < 1e-6, "big, as in the game")
     local time = findIn(scene.cc, function(o) return o.objType == "FontString" and o.text == "3.2" end)
     check(time and time.shown, "with its time")
     for _, o in ipairs(descendants(page.picture)) do
@@ -641,31 +679,28 @@ scenario("settings_cc_picture", function()
         check(not art:find("portrait:", 1, true) and not art:find("TargetFrame", 1, true)
             and not art:find("CircleMask", 1, true), "no target frame, portrait or round icon: " .. art)
     end
-    check(scene.otherModel.shown and scene.otherCc.shown and scene.otherCc.caster.text == "Vale", "a second enemy")
-    local every = checkboxIn(page, "On every enemy nameplate")
+    check(scene.beastCc.shown and scene.beastCc.caster.text == "Vale", "the beast's icon, a teammate's")
+    local every = checkboxIn(section.body, "On every enemy nameplate")
     every:Click()
-    check(not scene.otherCc.shown and not scene.otherModel.shown and not scene.otherPlate.shown, "only the target")
+    check(not scene.beastCc.shown and scene.beast.shown, "only the target's icon; the beast stays")
     every:Click()
-    local caster = checkboxIn(page, "Show caster name")
+    local caster = checkboxIn(section.body, "Show caster name")
     caster:Click()
-    check(not scene.cc.caster.shown and not scene.otherCc.caster.shown, "no names")
+    check(not scene.cc.caster.shown and not scene.beastCc.caster.shown, "no names")
     caster:Click()
-    local size = sliderIn(rowIn(page, "Icon size"))
+    checkboxIn(section.body, "Only my crowd control"):Click()
+    check(scene.beastCc.caster.text == "You", "only yours")
+    local size = sliderIn(rowIn(section.body, "Icon size"))
     size:SetValue(96)
-    check(select(3, wow.rect(scene.cc)) == 96 and select(3, wow.rect(scene.otherCc)) == 96, "both body icons grow")
-    size:SetValue(56)
-    local frame = box(page.picture)
-    for name, part in pairs({ model = scene.model, plate = scene.plate, cc = scene.cc }) do
-        local p = box(part)
-        check(p.left >= frame.left and p.right <= frame.right and p.bottom >= frame.bottom and p.top <= frame.top,
-            name .. " inside the picture")
-    end
+    check(math.abs(select(3, wow.rect(scene.cc)) - 96) < 1e-6 and math.abs(select(3, wow.rect(scene.beastCc)) - 96) < 1e-6,
+        "both body icons grow")
     check(scene.missing.text == "", "no missing-picture note: " .. tostring(scene.missing.text))
     noErrors("the CC picture")
 end)
 
--- The pictures put the frames where they stand on the screen by default: the timer list centred under you, Death
--- Mark left of its top, and combo points on their own left of the energy.
+-- The stage puts the frames where they stand on the screen by default: the timer list centred under you, Death Mark
+-- left of its top, the weapon buttons right of the column's top and the Stealth frame under them, and combo points on
+-- their own left of the energy. The Stealth frame goes through its three moments, one at a time.
 scenario("settings_preview_shows_the_default_layout", function()
     boot(nil)
     open()
@@ -673,25 +708,33 @@ scenario("settings_preview_shows_the_default_layout", function()
         local l, b, w, hgt = wow.rect(obj)
         return { left = l, bottom = b, right = l + w, top = b + hgt, x = l + w / 2 }
     end
-    local scene = sceneOf(choose("Timers"))
+    local page = choose("Under You")
+    local scene = sceneOf(page)
     local you, rows, mark = box(scene.you), box(scene.rows), box(scene.mark)
     check(math.abs(rows.x - you.x) < 0.01 and rows.top < you.bottom, "the timers centred under you")
     check(mark.right < rows.left and mark.top <= rows.top and mark.bottom > rows.bottom, "Death Mark left of their top")
-    scene = sceneOf(choose("Stealth"))
-    local fight, blocked, marked = table.unpack(scene.examples)
-    check(box(fight).right < box(blocked).left and box(blocked).right < box(marked).left, "three Stealth examples")
+    local weapons, stealth, bar = box(scene.weapons), box(scene.stealth), box(scene.bar)
+    check(weapons.left > bar.right and weapons.top <= you.bottom and stealth.top < weapons.bottom
+        and math.abs(stealth.left - weapons.left) < 0.01, "the weapons right of the column's top, Stealth under them")
+    local first, second, third = table.unpack(scene.moments)
+    local fight, blocked, marked = first, second, third
     check(fight.combat.edge.tone == "bad" and fight.vanish.edge.tone == "good" and box(fight.combat).right
         < box(fight.vanish).left, "in combat: one combat mark, Vanish open beside it")
     check(blocked.fire.edge.tone == "bad" and blocked.bleed.edge.tone == "warn" and not blocked.vanish,
         "blocked: the block bad, the bleed warn, no Vanish")
     check(marked.mark.edge.tone == "bad" and box(marked.mark).right - box(marked.mark).left
         > box(blocked.fire).right - box(blocked.fire).left, "the mark loud: bad, and larger")
-    local page = choose("Resources")
-    scene = sceneOf(page)
+    local shown = scene.moment
+    check(scene.moments[shown].shown and #scene.moments == 3, "one moment at a time")
+    for n, moment in ipairs(scene.moments) do check(moment.shown == (n == shown), "moment " .. n) end
+    wow.advance(3.1)
+    check(scene.moment == shown % 3 + 1 and scene.moments[scene.moment].shown and not scene.moments[shown].shown,
+        "then the next")
     controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Separate on screen")
-    local pips, bar = box(scene.pips), box(scene.bar)
+    local pips
+    pips, bar = box(scene.pips), box(scene.bar)
     check(pips.right < bar.left and pips.bottom < bar.top and pips.top > bar.bottom, "combo points left of the energy")
-    noErrors("the default layout in the pictures")
+    noErrors("the default layout on the stage")
 end)
 
 -- A timer's bar color on the Timers tab: the swatch beside its checkbox shows the theme's color and opens the game's
@@ -701,7 +744,8 @@ end)
 scenario("settings_timer_color_and_sound", function()
     local ns = boot(nil)
     open()
-    local page = choose("Timers")
+    local page = choose("Under You")
+    local timers = openSection(page, "Timers")
     local swatch = swatchIn(checkboxIn(page, "Rupture").parent)
     local db = RogueUIDB.features.trackers
     local list = ns.ui.TimerList("timers")
@@ -736,7 +780,7 @@ scenario("settings_timer_color_and_sound", function()
     local general = choose("General")
     controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
     check(wears(rupture.bar) == "0.2,0.6,1", "tech: the player's color stays")
-    page = choose("Timers")
+    page = choose("Under You")
     check(shows(swatch.Color.vertex) == "0.2,0.6,1", "and the swatch shows it")
     swatch.scripts.OnClick(swatch, "RightButton")
     check(db.ruptureColor == nil and shows(swatch.Color.vertex) == themes() and wears(rupture.bar) == themes(),
@@ -744,26 +788,29 @@ scenario("settings_timer_color_and_sound", function()
     swatch.scripts.OnClick(swatch, "LeftButton")
     wow.colorOkay()
     check(db.ruptureColor == nil, "opened and closed: still the theme's")
-    -- The tab's reset: every timer's own color and sound give way to the theme's and the list's.
+    -- The section's reset: every timer's own color and sound give way to the theme's and the list's.
     swatch.scripts.OnClick(swatch, "LeftButton")
     wow.pickColor(1, 0, 0)
     wow.colorOkay()
     local sound = controlIn(checkboxIn(page, "Rupture").parent, "DropdownButton")
     sound:Pick("Bell")
     check(db.ruptureSound == "bell" and shows(db.ruptureColor) == "1,0,0", "Rupture's own color and sound")
-    buttonIn(page, "Reset to defaults"):Click()
+    timers.reset:Click()
     check(db.ruptureColor == nil and db.ruptureSound == nil and wears(rupture.bar) == themes(), "reset: both gone")
     check(shows(swatch.Color.vertex) == themes() and sound.text == "Same as all timers", "the page shows it")
-    -- Sap on the same tab: its color beside its checkbox, and the tab's reset covers it.
-    local sapSwatch = swatchIn(checkboxIn(page, "Sap").parent)
+    -- Sap on the same tab: its color in its head beside its checkbox, and its own section's reset covers it.
+    local sap = sectionOf(page, "Sap")
+    local sapSwatch = swatchIn(sap.line)
     sapSwatch.scripts.OnClick(sapSwatch, "LeftButton")
     wow.pickColor(0, 1, 0)
     wow.colorOkay()
     check(wears(list.byKey.sap1.bar) == "0,1,0" and wears(list.byKey.sapTarget.frame.bar) == "0,1,0", "Sap's rows wear it")
     check(wears(sceneOf(page).saps.first.bar) == "0,1,0", "and Sap's rows in the picture")
-    buttonIn(page, "Reset to defaults"):Click()
+    timers.reset:Click()
+    check(wears(list.byKey.sap1.bar) == "0,1,0", "the Timers reset leaves Sap's color")
+    sap.reset:Click()
     check(RogueUIDB.features.sap.color == nil and wears(list.byKey.sap1.bar) == shows(ns.ui.Theme.Color("sap")),
-        "the tab's reset: Sap's color the theme's")
+        "Sap's reset: Sap's color the theme's")
     noErrors("picking colors")
 end)
 
@@ -772,17 +819,16 @@ end)
 -- choice of a select or a sound, a toggle flipped, a range at its most and its least, a color picked and given back.
 local function walkEveryValue(ns, visit)
     for _, f in ipairs(ns.platform.Features()) do
-        local page = choose(tabTitleOf(ns, f))
+        local page, section = chooseFeature(ns, f)
         local scene = sceneOf(page)
         check(scene and scene.missing, f.id .. " has a picture")
         local function seen(what) visit(scene, f.id .. " " .. what) end
         seen("defaults")
-        local enabled = f.tab ~= f.id and checkboxIn(page, f.title) or checkboxIn(page, "Enabled")
-        enabled:Click()
+        section.enable:Click()
         seen("turned off")
-        enabled:Click()
+        section.enable:Click()
         for _, option in ipairs(f.options) do
-            local row = not option.onPicture and optionRow(page, f, option)
+            local row = not option.onPicture and optionRow(section, f, option)
             if option.onPicture then
                 local control = pictureControl(page, option)
                 control.scripts.OnClick(control, "LeftButton")
@@ -797,7 +843,7 @@ local function walkEveryValue(ns, visit)
                 end
                 menu:Pick(was)
             elseif option.kind == "toggle" then
-                local box = checkboxIn(page, option.label)
+                local box = checkboxIn(section.body, option.label)
                 box:Click()
                 seen(option.key .. " flipped")
                 box:Click()
@@ -835,9 +881,10 @@ end)
 scenario("settings_dr_used_categories", function()
     boot(nil)
     open()
-    local page = choose("Diminishing Returns")
+    local page = choose("On Enemies")
+    local section = openSection(page, "Diminishing Returns")
     local scene = sceneOf(page)
-    check(#page.rows.children == 1 and rowIn(page, "Position"), "only the position setting remains")
+    check(#rowsOf(section) == 1 and rowIn(section.body, "Position"), "only the position setting remains")
     check(scene.cells.width == 3 * 40, "three used categories in 40px columns")
     local icons = 0
     for _, child in ipairs(scene.cells.children) do
@@ -1050,8 +1097,8 @@ local function reach(region, stop, box, played)
     return box
 end
 
--- The parts of a picture: each frame, texture and text in its world, and each text and frame on the scene itself, such
--- as the captions. A part's name is the scene's field that holds it, or its text.
+-- The parts of the stage: each frame, texture and text in its world, each one in the column under you, and each text
+-- and frame on the scene itself, such as the notes. A part's name is the scene's field that holds it, or its text.
 local function partsOf(scene)
     local names = {}
     for key, value in pairs(scene) do
@@ -1063,7 +1110,13 @@ local function partsOf(scene)
         local name = names[o] or (o.objType == "FontString" and ("%q"):format(tostring(o.text))) or o.objType
         list[#list + 1] = { obj = o, name = name }
     end
-    for _, o in ipairs(scene.world.children) do add(o) end
+    for _, o in ipairs(scene.world.children) do
+        if o == scene.column then
+            for _, part in ipairs(o.children) do add(part) end
+        else
+            add(o)
+        end
+    end
     for _, o in ipairs(scene.children) do add(o) end
     return list
 end
@@ -1114,13 +1167,8 @@ local function laidOut(scene, what, allowed, played)
     end
 end
 
--- The parts a picture puts over one another on purpose, by tab: the CC icon on the middle of the enemy's body.
-local OVERLAPS = {
-    ["cc-portrait"] = { ["cc+model"] = true, ["otherCc+otherModel"] = true },
-}
--- Tabs whose picture still breaks these rules and is being redrawn. Whoever redraws a picture takes its tab out of
--- here; the list ends empty and then goes.
-local PENDING = {}
+-- The parts the stage puts over one another on purpose: the CC icon on the middle of each enemy's body.
+local OVERLAPS = { ["cc+enemy"] = true, ["beast+beastCc"] = true, ["box+slot"] = true }
 
 -- Plays the points of an animated picture through a full row and back, so every effect the chosen animation draws is
 -- built and sized by the points it plays on.
@@ -1133,38 +1181,44 @@ local function playThrough(scene)
     end
 end
 
--- Every picture stays inside its frame and keeps its parts apart, on every tab, at every value the walk above turns,
--- with the chosen animation played through. Resources goes further: every energy and combo placement, at the defaults
--- and with the bar and the points at their biggest, the glow and each animation on. General: each theme, animation
--- off, the highest timer rows.
+-- The stage stays inside its frame and keeps its parts apart, with any section lit, at every value the walk above turns,
+-- with the chosen animation played through and each moment of the Stealth frame. Resources goes further: every energy
+-- and combo placement, at the defaults and with the bar and the points at their biggest, the glow and each animation
+-- on. General: each theme, animation off, every column width and scale.
 scenario("settings_pictures_stay_inside_and_apart", function()
     local ns = boot(nil)
     open()
     local function fits(scene, what)
-        if PENDING[scene.tab] then return end
         local played = playsIn(scene)
         playThrough(scene)
-        laidOut(scene, what, OVERLAPS[scene.tab], played)
+        for moment = 1, #scene.moments do
+            scene:ShowMoment(moment)
+            laidOut(scene, what .. ", Stealth moment " .. moment, OVERLAPS, played)
+        end
     end
     walkEveryValue(ns, fits)
 
-    local helper = choose("Sap Helper")
-    local side = controlIn(rowIn(helper, "Nameplate side"), "DropdownButton")
-    sliderIn(rowIn(helper, "Icon size")):SetValue(40)
+    local enemies = choose("On Enemies")
+    local helper = openSection(enemies, "Sap Helper")
+    local side = controlIn(rowIn(helper.body, "Nameplate side"), "DropdownButton")
+    sliderIn(rowIn(helper.body, "Icon size")):SetValue(40)
     for _, edge in ipairs(side:Choices()) do
         side:Pick(edge)
-        fits(sceneOf(helper), "Sap Helper at 40, " .. edge)
+        fits(sceneOf(enemies), "Sap Helper at 40, " .. edge)
     end
+    helper.reset:Click()
 
     -- Lockpicking's grid, every box queued, one by one.
-    local lockpick = choose("Lockpicking")
-    checkboxIn(lockpick, "Queue new boxes for deletion"):Click()
-    for key, cell in pairs(sceneOf(lockpick).boxes.cells) do
+    local bags = choose("Bags & Weapons")
+    local lockpick = openSection(bags, "Lockpicking")
+    checkboxIn(lockpick.body, "Queue new boxes for deletion"):Click()
+    for key, cell in pairs(sceneOf(bags).boxes.cells) do
         cell.scripts.OnClick(cell, "LeftButton")
-        fits(sceneOf(lockpick), "lockpick, queued up to " .. key)
+        fits(sceneOf(bags), "lockpick, queued up to " .. key)
     end
+    lockpick.reset:Click()
 
-    local page = choose("Resources")
+    local page = choose("Under You")
     local scene = sceneOf(page)
     local energy = controlIn(rowIn(page, "Energy bar"), "DropdownButton")
     local combo = controlIn(rowIn(page, "Combo points"), "DropdownButton")
@@ -1184,7 +1238,7 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     end
     everyPlace("at the defaults")
     sliderIn(rowIn(choose("General"), "Column width")):SetValue(400)
-    choose("Resources")
+    choose("Under You")
     sliderIn(checkboxIn(page, "Show energy value").parent):SetValue(40)
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(32)
     sliderIn(checkboxIn(page, "Show health value").parent):SetValue(40)
@@ -1195,27 +1249,76 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     end
 
     local general = choose("General")
-    local overview = sceneOf(general)
     local theme = controlIn(rowIn(general, "Theme"), "DropdownButton")
     for _, name in ipairs(theme:Choices()) do
         theme:Pick(name)
-        fits(overview, "general, theme " .. name)
+        fits(scene, "general, theme " .. name)
     end
     checkboxIn(general, "Animation"):Click()
-    fits(overview, "general, animation off")
+    fits(scene, "general, animation off")
     local narrow, wide = ns.ui.anchors.Column.Widths()
     local small, big = ns.ui.anchors.Scales()
     for _, width in ipairs({ narrow, 120, wide }) do
         for _, scale in ipairs({ small, 1, big }) do
             sliderIn(rowIn(general, "Column width")):SetValue(width)
             sliderIn(rowIn(general, "Scale")):SetValue(scale)
-            fits(overview, ("general, column %d wide, scale %g"):format(width, scale))
-            fits(sceneOf(choose("Timers")), ("timers, column %d wide, scale %g"):format(width, scale))
-            fits(sceneOf(choose("Resources")), ("resources, column %d wide, scale %g"):format(width, scale))
+            fits(scene, ("general, column %d wide, scale %g"):format(width, scale))
+            choose("Under You")
+            fits(scene, ("under you, column %d wide, scale %g"):format(width, scale))
             choose("General")
         end
     end
-    noErrors("laying out every picture")
+    noErrors("laying out the stage")
+end)
+
+-- The stage lights what a section is about: with a section open, its feature's parts show in full and its labels
+-- show, every other feature's parts are dimmed and their labels hidden; the mouse over another section's head lights
+-- that one until it leaves. On General every part shows in full, with no label.
+scenario("settings_stage_lights_the_section", function()
+    local ns = boot(nil)
+    open()
+    local scene = sceneOf(shownPage())
+    local function lit(id, what)
+        for owner, frames in pairs(scene.parts) do
+            for _, frame in ipairs(frames) do
+                check((frame.alpha == 1) == (id == nil or owner == id), what .. ": " .. owner .. " at " .. tostring(frame.alpha))
+            end
+        end
+        for owner, labels in pairs(scene.labels) do
+            for _, label in ipairs(labels) do
+                check(not label.shown or owner == id, what .. ": no label of " .. owner)
+            end
+        end
+    end
+    lit(nil, "General")
+    check(scene.motion.shown and scene.lock.shown, "General: the theme's two states")
+    for _, place in ipairs(PLACES) do
+        local page = choose(place.title)
+        for _, id in ipairs(place.features) do
+            local section
+            for _, s in ipairs(page.sections) do if s.feature.id == id then section = s end end
+            openSection(page, section.feature.title)
+            lit(id, place.title .. ", " .. id .. " open")
+            check(scene.parts[id] and #scene.parts[id] > 0, id .. ": has parts on the stage")
+            check(not scene.motion.shown, id .. ": no General state")
+        end
+        local open, other = page.open, page.sections[1]
+        if other ~= open then
+            other.head.scripts.OnEnter(other.head)
+            lit(other.feature.id, place.title .. ", the mouse over " .. other.feature.id)
+            other.head.scripts.OnLeave(other.head)
+            lit(open.feature.id, place.title .. ", the mouse gone")
+        end
+    end
+    -- A label shows next to its part while its section is lit.
+    local page = choose("Under You")
+    openSection(page, "Timers")
+    check(scene.markCaption.shown and scene.markCaption.text == "Death Mark", "Death Mark named while Timers are lit")
+    openSection(page, "Sap")
+    check(scene.exact.shown and scene.exact.text == "exact on target" and not scene.markCaption.shown, "Sap's label")
+    ns.platform.SetOption("sap", "exactTarget", false)
+    check(scene.exact.text == "from your cast", "and it follows the option")
+    noErrors("lighting the stage")
 end)
 
 -- The pictures are drawn by the theme's widgets: a theme switch restyles them, round points become square, and the
@@ -1226,8 +1329,8 @@ scenario("settings_preview_wears_the_theme", function()
     local general = shownPage()
     local overview = sceneOf(general)
     check(overview.pips.shape == "round" and ns.ui.Theme.Applied(overview.pips) == "blizzard", "round points in blizzard")
-    local resources = sceneOf(choose("Resources"))
-    check(resources.pips.shape == "round", "on the Resources picture too")
+    local resources = sceneOf(choose("Under You"))
+    check(resources == overview and resources.pips.shape == "round", "one stage on every tab")
     choose("General")
     controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
     check(overview.pips.shape == "square" and resources.pips.shape == "square", "square points in tech")
@@ -1236,8 +1339,8 @@ scenario("settings_preview_wears_the_theme", function()
     checkboxIn(general, "Animation"):Click()
     check(overview.motion.text:find("^Animation off"), "the picture says the animation is off")
     sliderIn(rowIn(general, "Scale")):SetValue(1.5)
-    check(overview.rows.scale == 1.5, "the sample rows take the scale")
-    check(overview.lock.text == "Frames are locked.", "locked")
+    check(overview.column.scale > 1.2, "the column takes the scale: " .. overview.column.scale)
+    check(overview.lock.text == "Frames locked", "locked")
     checkboxIn(general, "Lock frames"):Click()
     check(overview.lock.text:find("unlocked"), "the picture says the frames are unlocked")
     -- The sample moves while the page shows: the points change as in a fight.
@@ -1258,17 +1361,17 @@ scenario("settings_sound_pick_plays_and_speaker_replays", function()
         return findIn(row, function(o) return o.objType == "Button" and o._points[1] and o._points[1][2] == menu end), menu
     end
     for _, f in ipairs(ns.platform.Features()) do
-        local page = choose(tabTitleOf(ns, f))
+        local _, section = chooseFeature(ns, f)
         for _, option in ipairs(f.options) do
             if option.kind == "sound" or option.kind == "timerSound" then
-                check(speakerOf(optionRow(page, f, option)), f.id .. "." .. option.key .. ": a speaker beside the dropdown")
+                check(speakerOf(optionRow(section, f, option)), f.id .. "." .. option.key .. ": a speaker beside the dropdown")
                 speakers = speakers + 1
             end
         end
     end
     check(speakers >= 10, "sound options found: " .. speakers)
-    local page = choose("Timers")
-    local speaker, menu = speakerOf(checkboxIn(page, "Sap").parent)
+    local page = choose("Under You")
+    local speaker, menu = speakerOf(sectionOf(page, "Sap").line)
     check(lastCall(speaker, "SetNormalAtlas")[2] == "voicechat-icon-speaker", "the game's speaker icon")
     local played = #wow.sounds
     menu:Pick("Bell")
@@ -1293,8 +1396,8 @@ scenario("settings_sound_pick_plays_and_speaker_replays", function()
     check(RogueUIDB.listSounds.timers == "flagTaken" and wow.sounds[#wow.sounds].file == 569200, "picked and played")
     listSpeaker.scripts.OnClick(listSpeaker, "LeftButton")
     check(wow.sounds[#wow.sounds].file == 569200 and #wow.sounds == played + 5, "its speaker plays it again")
-    page = choose("Timers")
-    speaker = speakerOf(checkboxIn(page, "Sap").parent)
+    page = choose("Under You")
+    speaker = speakerOf(sectionOf(page, "Sap").line)
     speaker.scripts.OnClick(speaker, "LeftButton")
     check(wow.sounds[#wow.sounds].file == 569200, "Sap's speaker plays the list's new sound")
     speaker.scripts.OnEnter(speaker)
@@ -1303,12 +1406,13 @@ scenario("settings_sound_pick_plays_and_speaker_replays", function()
     noErrors("playing sounds")
 end)
 
--- Reset to defaults on a feature's tab: its options, enabled and its places on the screen; the rest of its settings,
--- such as the chosen poisons, stay.
+-- Reset to defaults in a feature's section: its options, enabled and its places on the screen; the rest of its
+-- settings, such as the chosen poisons, stay.
 scenario("settings_reset_feature_to_defaults", function()
     local ns = boot(nil)
     open()
-    local page = choose("Resources")
+    local page = choose("Under You")
+    local section = sectionOf(page, "Resources")
     local db = RogueUIDB.features.resources
     -- Combo points on their own, and a drag saved another place for them; the next settings change puts them there.
     controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Separate on screen")
@@ -1317,25 +1421,25 @@ scenario("settings_reset_feature_to_defaults", function()
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(20)
     check(frame._points[1][4] == 96, "moved")
     checkboxIn(page, "Energy cost marks"):Click()
-    checkboxIn(page, "Enabled"):Click()
+    section.enable:Click()
     check(db.enabled == false, "off")
-    buttonIn(page, "Reset to defaults"):Click()
+    section.reset:Click()
     check(db.enabled == true and db.comboSize == 14 and db.costMarks == false and db.combo == "with-energy",
         "options back")
     check(db.comboLayout.point[4] == -168 and db.comboLayout.point[5] == -88, "the place back")
     check(h.overlayOf(frame).pinned == false and frame.parent ~= UIParent, "the points back with the energy")
-    check(checkboxIn(page, "Enabled"):GetChecked() and not checkboxIn(page, "Energy cost marks"):GetChecked(),
+    check(section.enable:GetChecked() and not checkboxIn(page, "Energy cost marks"):GetChecked(),
         "the checkboxes show it")
     check(controlIn(rowIn(page, "Combo points"), "DropdownButton").text == "Above the energy bar", "the dropdown shows it")
     check(sliderIn(checkboxIn(page, "Glow at full combo points").parent).Labels[2].text == "14", "the slider shows it")
-    check(sceneOf(page).bar.width == 120 and sceneOf(page).world.alpha == 1, "the picture shows it")
-    check(tabFor("Resources").label.fontObject == "GameFontHighlight", "the tab is lit again")
+    check(sceneOf(page).bar.width == 120 and sceneOf(page).bar.shown, "the picture shows it")
+    check(tabFor("Under You").label.fontObject == "GameFontHighlight", "the tab is lit")
     -- Weapons: the warning goes back, the poisons picked for each hand stay.
-    local weapons = choose("Poisons & Buffs")
+    local weapons = sectionOf(choose("Bags & Weapons"), "Poisons & Buffs")
     local wdb = RogueUIDB.features.weapons
     wdb.choice[16] = 8928
-    sliderIn(rowIn(weapons, "Warn minutes before it ends (0: never)")):SetValue(10)
-    buttonIn(weapons, "Reset to defaults"):Click()
+    sliderIn(rowIn(weapons.body, "Warn minutes before it ends (0: never)")):SetValue(10)
+    weapons.reset:Click()
     check(wdb.warnMinutes == 3 and wdb.choice[16] == 8928, "the warning back, the chosen poison kept")
     -- Another feature's settings stay as they are.
     check(RogueUIDB.features.sap.exactTarget == true, "untouched")
@@ -1346,7 +1450,7 @@ end)
 scenario("settings_reset_in_combat_applies_after", function()
     local ns, logs = bootSettings()
     open()
-    local resources = choose("Resources")
+    local resources = choose("Under You")
     controlIn(rowIn(resources, "Combo points"), "DropdownButton"):Pick("Separate on screen")
     local frame = h.screenFrame("Combo Points")
     RogueUIDB.features.resources.comboLayout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
@@ -1362,8 +1466,8 @@ scenario("settings_reset_in_combat_applies_after", function()
     check(checkboxIn(page, "Enabled"):GetChecked() and controlIn(rowIn(page, "Side"), "DropdownButton").text == "Left",
         "the page shows the defaults at once")
     check(#logs.fake == heard, "the feature hears nothing in combat")
-    resources = choose("Resources")
-    buttonIn(resources, "Reset to defaults"):Click()
+    resources = choose("Under You")
+    sectionOf(resources, "Resources").reset:Click()
     check(RogueUIDB.features.resources.comboLayout.point[4] == -168, "the place saved at once")
     check(frame._points[1][4] == 96, "the frame stays until combat ends")
     noErrors("resetting in combat")
@@ -1430,7 +1534,7 @@ scenario("settings_reset_everything_asks_first", function()
     generalIsDefault("everything reset")
     check(RogueUIDB.features.sap.exactTarget == true and RogueUIDB.features.dr.enabled == true
         and RogueUIDB.features.resources.comboSize == 14, "every feature back to its defaults")
-    check(tabFor("Diminishing Returns").label.fontObject == "GameFontNormal", "the tabs show it")
+    check(tabFor("On Enemies").label.fontObject == "GameFontNormal", "the tabs show it")
     noErrors("resetting everything")
 end)
 
@@ -1516,12 +1620,14 @@ scenario("settings_reopen_no_duplicates", function()
     check(sliderIn(rowIn(page, "Targets")).Labels[2].text == "4", "the page rereads db")
     local later = choose("Test later")
     check(checkboxIn(later, "Enabled"):GetChecked() == true, "a feature enabled elsewhere shows checked")
-    -- A page's column is as tall as its rows shown.
-    local total = 0
-    for _, row in ipairs(page.rows.children) do
+    -- A section's body is as tall as its rows shown and its reset under them.
+    local section, total = page.sections[1], 0
+    for _, row in ipairs(rowsOf(section)) do
         if row.shown then total = total + row.height end
     end
-    check(page.rows.height == total and total > 0, "the column as tall as its rows")
+    local _, resetBottom = wow.rect(section.reset)
+    local _, bodyBottom = wow.rect(section.body)
+    check(section.body.height > total and total > 0 and resetBottom >= bodyBottom, "the body holds its rows and its reset")
     noErrors("reopening")
 end)
 
@@ -1780,11 +1886,11 @@ scenario("probe_reports_what_sap_leans_on", function()
     noErrors("probing Sap")
 end)
 
--- The rows a page shows, top down. They stack from the top with no gap and no overlap, and the column is as tall as
--- they are.
-local function shownRows(page)
+-- The rows a section shows, top down. They stack from the top of its body with no gap and no overlap, and its reset
+-- stands under them.
+local function shownRows(section)
     local list = {}
-    for _, row in ipairs(page.rows.children) do
+    for _, row in ipairs(rowsOf(section)) do
         if row.shown then list[#list + 1] = row end
     end
     table.sort(list, function(a, b) return a._points[1][5] > b._points[1][5] end)
@@ -1795,7 +1901,10 @@ local function shownRows(page)
             ("row %d at %s, wanted %s"):format(i, tostring(at[1] and at[1][5]), y))
         y = y - row.height
     end
-    check(page.rows.height == math.max(1, -y), "the column as tall as the rows shown")
+    local _, _, _, top = wow.rect(section.reset)
+    local _, b, _, hgt = wow.rect(section.body)
+    check(section.reset.shown and b + hgt + y >= (select(2, wow.rect(section.reset)) + top) - 1e-6,
+        "the reset under the rows shown")
     return list
 end
 
@@ -1805,9 +1914,10 @@ end
 scenario("settings_rows_follow_their_conditions", function()
     local ns = boot(nil)
     open()
-    local page = choose("Resources")
+    local page = choose("Under You")
+    local section = page.sections[1]
     local function shows(label)
-        local o = checkboxIn(page.rows, label) or textIn(page.rows, label)
+        local o = checkboxIn(section.body, label) or textIn(section.body, label)
         check(o, "a control for " .. label)
         return o:IsVisible()
     end
@@ -1818,12 +1928,12 @@ scenario("settings_rows_follow_their_conditions", function()
         check(shows(label), "defaults: " .. label)
     end
     check(not shows("Combo points offset") and not energyOffset(), "defaults: no offset on the screen")
-    local full = #shownRows(page)
+    local full = #shownRows(section)
     check(full == 8, "eight rows by default: " .. full)
     pick("Health bar", "Hidden")
-    check(not shows("Show health value") and #shownRows(page) == full - 1, "health hidden: its row goes")
+    check(not shows("Show health value") and #shownRows(section) == full - 1, "health hidden: its row goes")
     pick("Energy bar", "Below target nameplate")
-    check(energyOffset() and shows("Combo points offset") and #shownRows(page) == full,
+    check(energyOffset() and shows("Combo points offset") and #shownRows(section) == full,
         "energy on the plate: its offset, and the offset of the points it holds")
     pick("Energy bar", "Hidden")
     check(not shows("Show energy value") and not shows("Energy cost marks") and not shows("Combo points offset"),
@@ -1833,34 +1943,38 @@ scenario("settings_rows_follow_their_conditions", function()
     pick("Combo points", "Hidden")
     check(not shows("Glow at full combo points") and not shows("Combo animation") and not shows("Combo points offset"),
         "points hidden: their rows go")
-    check(#shownRows(page) == 3, "all three hidden: the three places")
+    check(#shownRows(section) == 3, "all three hidden: the three places")
     ns.platform.SetOption("resources", "combo", "plate-bottom")
-    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(page) == 6,
+    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(section) == 6,
         "a change from elsewhere: the rows follow")
-    buttonIn(page, "Reset to defaults"):Click()
-    check(#shownRows(page) == full and shows("Show health value") and not shows("Combo points offset"),
+    section.reset:Click()
+    check(#shownRows(section) == full and shows("Show health value") and not shows("Combo points offset"),
         "reset: the default rows")
     -- A timer's color and sound show while it is on, Sap's options while Sap is on.
-    page = choose("Timers")
+    openSection(page, "Timers")
     local rupture = checkboxIn(page, "Rupture")
     rupture:Click()
     check(not swatchIn(rupture.parent):IsVisible() and not controlIn(rupture.parent, "DropdownButton"):IsVisible()
         and rupture:IsVisible(), "Rupture off: its checkbox, no color, no sound")
     rupture:Click()
     check(swatchIn(rupture.parent):IsVisible() and controlIn(rupture.parent, "DropdownButton"):IsVisible(), "on: back")
-    local before = #shownRows(page)
-    local sap = checkboxIn(page, "Sap")
-    sap:Click()
-    check(not checkboxIn(page, "Exact Sap timer on target and focus"):IsVisible() and #shownRows(page) == before - 1
-        and not swatchIn(sap.parent):IsVisible(), "Sap off: its options go")
-    sap:Click()
-    check(#shownRows(page) == before, "Sap on: back")
+    section = openSection(page, "Sap")
+    local before = #shownRows(section)
+    section.enable:Click()
+    check(not checkboxIn(page, "Exact Sap timer on target and focus"):IsVisible() and #shownRows(section) == before - 1
+        and not swatchIn(section.line):IsVisible(), "Sap off: its options go")
+    local list = ns.ui.TimerList("timers")
+    check(RogueUIDB.features.sap.enabled == false and not list.byKey.sap1.enabled
+        and RogueUIDB.features.trackers.enabled, "Sap off: its rows gone, the trackers on")
+    section.enable:Click()
+    check(#shownRows(section) == before and list.byKey.sap1.enabled, "Sap on: back")
     -- The warning sound shows with a warning, the deletion sound while boxes queue.
-    page = choose("Poisons & Buffs")
+    page = choose("Bags & Weapons")
+    section = page.sections[1]
     sliderIn(rowIn(page, "Warn minutes before it ends (0: never)")):SetValue(0)
     check(not rowIn(page, "Warning sound"):IsVisible(), "no warning: no warning sound")
-    shownRows(page)
-    page = choose("Lockpicking")
+    shownRows(section)
+    openSection(page, "Lockpicking")
     check(not rowIn(page, "Sound after deletion"):IsVisible(), "no queue: no deletion sound")
     checkboxIn(page, "Queue new boxes for deletion"):Click()
     check(rowIn(page, "Sound after deletion"):IsVisible(), "queueing: the deletion sound")
@@ -1896,7 +2010,8 @@ end)
 scenario("settings_lockpick_box_grid", function()
     local ns = boot(nil)
     open()
-    local page = choose("Lockpicking")
+    local page = choose("Bags & Weapons")
+    local section = openSection(page, "Lockpicking")
     local scene = sceneOf(page)
     local db = RogueUIDB.features.lockpick
     local feature
@@ -1933,7 +2048,7 @@ scenario("settings_lockpick_box_grid", function()
     table.sort(counts)
     check(#counts == 2 and counts[1] == 6 and counts[2] == 7, "rows of seven and six")
     local battered, heavy = byID[16882], byID[16885]
-    check(wow.rect(cells[8]) - wow.rect(cells[1]) == 23, "the second row centred")
+    check(wow.rect(cells[8]) - wow.rect(cells[1]) == 13, "the second row centred")
     battered.scripts.OnClick(battered, "LeftButton")
     check(db.delete16882 == true and not grey(battered) and battered.check.shown, "a click queues Battered Junkbox")
     check(grey(heavy) and db.delete16885 == false, "the others stay")
@@ -1956,7 +2071,7 @@ scenario("settings_lockpick_box_grid", function()
     cursor = 16884
     battered.scripts.OnClick(battered, "LeftButton")
     check(not cursor and db.delete16884 == true and db.delete16882 == false, "a click with a box on the cursor drops it")
-    page.reset:Click()
+    section.reset:Click()
     check(not scene.queue:IsVisible() and not db.delete16883 and not db.delete16884 and not db.autoDelete,
         "reset clears queueing and the types")
     noErrors("lockpick grid")

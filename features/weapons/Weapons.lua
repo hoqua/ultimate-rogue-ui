@@ -5,9 +5,9 @@ local Secret = platform.Secret
 
 local Weapons = platform.Feature("weapons", {
     title = "Poisons & Buffs",
+    tab = "bags",
     icon = { spell = data.poisons[1].spellID },
-    description = "Left-click a weapon to apply poison or the smaller icon for a stone or oil. Right-click to choose"
-        .. " from your bags. Auto picks the highest-tier matching stone. Each effect has its own warning.",
+    description = "Poisons and stones in one click, with a warning, so you never fight with bare blades.",
     defaults = {
         enabled = true,
         warnMinutes = 3,
