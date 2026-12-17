@@ -6,8 +6,8 @@
 -- in every theme: a skin draws no square frame or glow around a round one.
 -- The client locks an aura button against the addon while auras are secret: in combat, encounters, keys and PvP
 -- matches (DenyTaintedAccessWhenAurasAreSecret, Blizzard_AuraContainerShared.lua:107). So the widget frame and its
--- container are made at once, but the buttons are made, and later re-skinned, only when the gate allows
--- "auraFrames". Until then the widget is an empty frame of its final size.
+-- container are made at once. Normally buttons wait for "auraFrames". A live single slot can instead finish
+-- its basic layout in initializeFrame before the lock. Re-skinning always waits for the gate.
 local _, ns = ...
 
 local Gate = ns.platform.Gate
@@ -20,6 +20,32 @@ local GAP = 2
 -- The container builds aura buttons ten at a time. Up to ten, every button exists before the first fight.
 local MAX = 10
 local KEY = "RogueUI"
+local OWN = "RogueUIPlayerCaster"
+
+-- DefaultAuraCompare puts the player's auras first. A second, text-only slot for the player's
+-- spells can therefore replace the native caster name with "You" exactly while that CC is present.
+-- Neither label is ever read by Lua. No cast estimate survives a miss, break or change of unit.
+local function casterLabel(widget, button, own)
+    local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local gap = widget.shape == "round" and 4 or 10
+    label:SetWordWrap(false)
+    if own then
+        button:SetSize(88, 16)
+        button:SetPoint("TOP", widget, "BOTTOM", 0, -gap)
+        label:SetAllPoints(button)
+        button:SetFrameLevel(widget.container:GetFrameLevel() + 2)
+        local back = button:CreateTexture(nil, "BACKGROUND")
+        back:SetAllPoints(button)
+        back:SetColorTexture(0.04, 0.04, 0.04, 1)
+        label:SetText("You")
+    else
+        label:SetSize(88, 16)
+        label:SetPoint("TOP", widget, "BOTTOM", 0, -gap)
+        label:SetAlpha(widget.showCaster and 1 or 0)
+        button:SetCasterName(label, { showRealmName = false })
+        widget.caster = label
+    end
+end
 
 -- How a row of icons grows: the flow layout's axis, the corner it starts from and its growth directions.
 local GROW = {
@@ -53,6 +79,18 @@ local function build(widget, button)
         mask:SetTexture(ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
         button.icon:AddMaskTexture(mask)
     end
+    -- A plate can first appear mid-fight. Give its slot a usable layout inside initializeFrame, before
+    -- the client locks the button. Theme.Track will apply the full skin when the gate opens.
+    if widget.liveSlot and not Gate.Allows("auraFrames") then
+        button.icon:SetAllPoints(button)
+        button.cooldown:SetAllPoints(button)
+        button.cooldown:SetHideCountdownNumbers(true)
+        button.border:SetAllPoints(button)
+        button.text:SetFontObject("NumberFontNormalLarge")
+        button.text:SetPoint("CENTER", button, "CENTER")
+        button.bar:SetAlpha(0)
+    end
+    if widget.playerSpells then casterLabel(widget, button, false) end
     button:SetIcon(button.icon)
     button:SetDurationCooldown(button.cooldown)
     button:SetDurationBar(button.bar, { direction = Enum.StatusBarTimerDirection.RemainingTime })
@@ -108,6 +146,13 @@ local function addAuras(widget, filter)
     }
     if widget.max == 1 then
         container:AddAuraSlot(KEY, filter, options)
+        if widget.playerSpells then
+            container:AddAuraSlot(OWN, filter, {
+                candidateFilters = { isFromPlayerOrPlayerPet = true, includeSpellIDs = widget.playerSpells },
+                initializeFrame = function(button) casterLabel(widget, button, true) end,
+            })
+            container:SetAuraSlotEnabled(OWN, widget.showCaster)
+        end
     else
         options.maxFrameCount = widget.max
         options.layout = { elementSpacing = GAP }
@@ -134,6 +179,12 @@ local AuraIcon = {}
 -- After every skin, a round widget's buttons: the icon, cropped as the theme crops it, fills the circle the button
 -- holds; the swipe sweeps round over it; no square border and no bar under it; the time on the middle.
 local function shape(widget)
+    if widget.liveSlot then widget.buttons[1].bar:SetAlpha(1) end
+    if widget.playerSpells and widget.shape ~= "round" then
+        local button = widget.buttons[1]
+        button.text:ClearAllPoints()
+        button.text:SetPoint("CENTER", button, "CENTER")
+    end
     if widget.shape ~= "round" then return end
     for _, button in ipairs(widget.buttons) do
         button.icon:ClearAllPoints()
@@ -153,6 +204,17 @@ local function shape(widget)
     end
 end
 
+-- The client owns the label's text and visibility. Change only its alpha while access is allowed.
+function AuraIcon:SetCasterShown(shown)
+    if self.showCaster == shown then return end
+    self.showCaster = shown
+    if not self.built then return end
+    Gate.When("auraFrames", function()
+        self.caster:SetAlpha(self.showCaster and 1 or 0)
+        self.container:SetAuraSlotEnabled(OWN, self.showCaster)
+    end)
+end
+
 -- Applied now, or after combat.
 function AuraIcon:SetUnit(unit)
     self.unit = unit
@@ -168,8 +230,8 @@ end
 -- opts: unit, filter (such as "HARMFUL|PLAYER"), spellIDs (list or nil), candidate (candidateFilters or nil),
 -- size ("normal" or "big"), shape ("square", the default, or "round", for one aura over a round portrait), max (1
 -- for one aura, up to 10 for a row), grow (RIGHT, LEFT, UP or DOWN for a row).
--- The widget is the size of max icons; anchor it like any frame. Build it out of combat, as OnEnable runs. Its
--- buttons come now, or once auras stop being secret.
+-- Single slots: liveSlot for nameplates first seen while locked, playerSpells (set) and showCaster (boolean)
+-- for a native caster label with "You" on the player's spells. Anchor the widget, never its buttons.
 function ns.ui.AuraIcon(parent, opts)
     local widget, px = newWidget(parent, opts.size)
     Mixin(widget, AuraIcon)
@@ -191,7 +253,13 @@ function ns.ui.AuraIcon(parent, opts)
         container:SetFlowLayoutAnchorPoint(grow.point)
         container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection[grow.h], AnchorUtil.FlowDirection[grow.v])
     end
-    Gate.When("auraFrames", function() addAuras(widget, opts.filter) end)
+    widget.playerSpells, widget.showCaster = opts.playerSpells, opts.showCaster
+    widget.liveSlot = opts.liveSlot and widget.max == 1
+    if widget.liveSlot then
+        addAuras(widget, opts.filter)
+    else
+        Gate.When("auraFrames", function() addAuras(widget, opts.filter) end)
+    end
     ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames", shape)
     return widget
 end

@@ -500,6 +500,10 @@ function Button:SetDurationText(fs, options)
     self.parts.text = fs
     self.textOptions = options
 end
+function Button:SetCasterName(fs, options)
+    inbound(self, fs, "FontString")
+    self.parts.caster, self.casterOptions = fs, options
+end
 function Button:SetSpellName(fs) inbound(self, fs, "FontString"); self.parts.name = fs end
 function Button:SetApplicationCount(fs, options)
     inbound(self, fs, "FontString")
@@ -628,17 +632,29 @@ end
 -- Once on, wow.shown[unit][spellID] is "HELPFUL" or "HARMFUL" for each aura on the unit, and a slot's button, or a
 -- group's first, shows while its unit has an aura its filter and spell IDs admit and it is enabled.
 wow.shown = nil
+-- Optional caster information for an aura shown by the client, inaccessible to addon code.
+wow.casters = {}
 local function admits(filter, candidate, unit)
     for spellID, side in pairs(wow.shown[unit] or {}) do
         local ids = candidate and candidate.includeSpellIDs
-        if filter:find(side, 1, true) and (not ids or ids[spellID]) then return true end
+        local caster = wow.casters[unit] and wow.casters[unit][spellID]
+        local mine = candidate and candidate.isFromPlayerOrPlayerPet
+        if filter:find(side, 1, true) and (not ids or ids[spellID]) and (not caster or not mine or caster.mine) then
+            return true, caster
+        end
     end
     return false
 end
 function wow.display(container)
     if not wow.shown then return end
     for _, slot in pairs(container.slots) do
-        slot.button.shown = slot.enabled and container.unit ~= nil and admits(slot.filter, slot.candidate, container.unit)
+        local match, caster = admits(slot.filter, slot.candidate, container.unit)
+        slot.button.shown = slot.enabled and container.unit ~= nil and match
+        local label = slot.button.parts.caster
+        if label then
+            label.shown = slot.button.shown and caster and caster.name ~= nil
+            if label.shown then label.text = caster.name end
+        end
     end
     for _, group in pairs(container.groups) do
         local on = group.enabled and container.unit ~= nil and admits(group.filter, group.candidate, container.unit)
