@@ -18,7 +18,8 @@ fail() {
     failures=$((failures + 1))
 }
 
-lua_files=$(find . -name '*.lua' ! -path './tools/*' ! -path './.git/*' | sed 's|^\./||' | sort)
+# Files git knows or would add, so ignored folders such as agent worktrees under .claude/ stay out.
+lua_files=$(git ls-files --cached --others --exclude-standard -- '*.lua' | grep -v '^tools/' | sort)
 toc_files=$(grep -v '^#' RogueUI.toc | tr -d '\r' | tr '\\' '/' | sed 's/[[:space:]]*$//' | grep -v '^$')
 
 # Rule: every file compiles.

@@ -7,9 +7,9 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 dest="/Applications/World of Warcraft/_forever_/Interface/AddOns/RogueUI"
 [ -L "$dest" ] && rm "$dest"
 mkdir -p "$dest"
-rsync -a --delete --prune-empty-dirs \
-	--include='*/' --include='*.toc' --include='*.lua' --include='*.xml' \
-	--include='*.tga' --include='*.blp' --include='*.ogg' \
-	--exclude='docs/' --exclude='tools/' --exclude='*' \
-	"$root/" "$dest/"
+# The TOC is the manifest: the game loads exactly these files, so exactly these are copied.
+cd "$root"
+{ echo RogueUI.toc; grep -v '^#' RogueUI.toc | tr -d '\r' | tr '\\' '/' | sed 's/[[:space:]]*$//' | grep -v '^$'; } > "$root/.install-files"
+rsync -a --delete --files-from="$root/.install-files" "$root/" "$dest/"
+rm "$root/.install-files"
 echo "RogueUI installed to $dest"
