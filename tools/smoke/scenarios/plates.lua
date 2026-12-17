@@ -91,7 +91,7 @@ for _, kind in ipairs(KINDS) do
         check(same(box(pips), before) and hangs(pips, cast, 2), "the enemy casts: nothing moves")
         castBar:Hide()
         check(same(box(pips), before), "the cast ends: nothing moves")
-        check(holder.parent == UIParent and holder.shown, "the energy stays on the screen")
+        check(holder.parent == h.column() and holder.shown, "the energy stays on the screen")
         noErrors("pips under the " .. kind.name .. " cast bar")
     end)
 
@@ -166,7 +166,7 @@ scenario("plates_energy_alone_under_the_cast_bar", function()
     p.SetOption("resources", "combo", "plate-bottom")
     p.SetOption("resources", "energy", "screen")
     holder = widgets()
-    check(hangs(pips, cast, 2) and holder.parent == UIParent, "energy to the screen: the pips stay right under the cast bar")
+    check(hangs(pips, cast, 2) and holder.parent == h.column(), "energy to the screen: the pips stay right under the cast bar")
     noErrors("the energy alone under the plate")
 end)
 
@@ -283,7 +283,7 @@ for _, kind in ipairs(KINDS) do
         for _, combo in ipairs({ "plate-bottom", "with-energy" }) do
             p.SetOption("resources", "combo", combo)
             for _, width in ipairs({ 180, 400 }) do
-                p.SetOption("resources", "width", width)
+                ns.ui.anchors.Column.SetWidth(width)
                 for _, side in ipairs({ "LEFT", "RIGHT", "TOP" }) do
                     p.SetOption("combat-indicator", "side", side)
                     for _, size in ipairs({ 16, 40 }) do

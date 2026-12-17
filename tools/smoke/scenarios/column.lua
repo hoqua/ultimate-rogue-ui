@@ -1,0 +1,194 @@
+-- Scenarios for shared/ui/anchors/Column.lua and the screen's scale: the parts under the character stand in one
+-- column on one mover, a part that is off leaves no hole, the scale reaches every frame on the screen, and saves from
+-- before the column take its width and scale.
+local h = ...
+local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
+
+-- left, bottom, right, top of a frame in UIParent units.
+local function box(frame)
+    local l, b, w, hgt = wow.rect(frame)
+    check(l, "a frame placed on the screen")
+    return { l, b, l + w, b + hgt }
+end
+local function near(a, b) return math.abs(a - b) < 1e-6 end
+local function show(r) return ("%.1f..%.1f x %.1f..%.1f"):format(r[1], r[3], r[2], r[4]) end
+-- Where a SetPoint point of a box sits, as x, y.
+local SHARES = { TOPLEFT = { 0, 1 }, TOP = { 0.5, 1 }, TOPRIGHT = { 1, 1 }, LEFT = { 0, 0.5 }, CENTER = { 0.5, 0.5 },
+    RIGHT = { 1, 0.5 }, BOTTOMLEFT = { 0, 0 }, BOTTOM = { 0.5, 0 }, BOTTOMRIGHT = { 1, 0 } }
+local function at(r, point)
+    local share = SHARES[point]
+    return r[1] + share[1] * (r[3] - r[1]), r[2] + share[2] * (r[4] - r[2])
+end
+
+-- Every part of the column now, by slot.
+local function parts(ns) return ns.ui.anchors.Column.Parts() end
+
+-- Drags the column's mover by dx, dy in UIParent units.
+local function drag(dx, dy)
+    local mover = h.overlayOf(h.column())
+    wow.cursor = { 683, 384 }
+    mover.scripts.OnDragStart(mover)
+    wow.cursor = { 683 + dx, 384 + dy }
+    wow.advance(0.05)
+    mover.scripts.OnDragStop(mover)
+end
+
+-- By default every part stands in the column: the resources at its top, the timer list under them, Death Mark left
+-- of the list's top, the poisons right of the column's top and Stealth under them. One mover, the column's, drags
+-- them all; none has a mover of its own.
+scenario("column_holds_the_parts_and_drags_them", function()
+    local ns = boot(nil)
+    local docked, column = parts(ns), h.column()
+    for _, slot in ipairs({ "resources", "timers", "deathMark", "weapons", "stealth" }) do
+        local frame = docked[slot]
+        check(frame and frame.parent == column, slot .. ": in the column")
+        local mover = h.overlayOf(frame)
+        check(not (mover and mover.pinned), slot .. ": no mover of its own")
+    end
+    for _, title in ipairs({ "Resources", "Timers", "Death Mark", "Poisons & Buffs", "Stealth Blockers" }) do
+        check(h.screenFrame(title) == nil, title .. ": no mover of its own")
+    end
+    local res, list, mark = box(docked.resources), box(docked.timers), box(docked.deathMark)
+    local weapons, stealth = box(docked.weapons), box(docked.stealth)
+    check(near(res[4], 384 - 56) and near((res[1] + res[3]) / 2, 683), "the resources at the column's top, centred")
+    check(near(list[4], res[2] - 8), "the timer list 8 px under them")
+    check(near(mark[3], list[1] - 8) and near(mark[4], list[4]), "Death Mark left of the list's top")
+    check(near(weapons[1], math.max(683 + 60, res[3]) + 8) and near(weapons[4], res[4]), "the poisons right of the top")
+    check(near(stealth[1], weapons[1]) and near(stealth[4], weapons[2] - 8), "Stealth under the poisons")
+    ns.ui.anchors.SetLocked(false)
+    local before = {}
+    for slot, frame in pairs(docked) do before[slot] = box(frame) end
+    drag(-64, 40)
+    for slot, frame in pairs(docked) do
+        local now, was = box(frame), before[slot]
+        check(near(now[1] - was[1], -64) and near(now[4] - was[4], 40), slot .. ": moved with the column, now at " .. show(now))
+    end
+    check(RogueUIDB.column.point[4] == -64 and RogueUIDB.column.point[5] == -16, "one place saved for them all")
+    noErrors("dragging the column")
+end)
+
+-- A part that is off leaves no hole: the parts under it in its stack move up into its place, whether its feature is
+-- off or the feature hid its frame in combat, where the column does not move frames.
+scenario("column_part_off_leaves_no_hole", function()
+    local ns = boot(nil)
+    local p, docked = ns.platform, parts(ns)
+    local top = box(docked.resources)[4]
+    local weaponsTop = box(docked.weapons)[4]
+    p.SetEnabled("resources", false)
+    check(parts(ns).resources == nil, "Resources off: out of the column")
+    local list, mark = box(docked.timers), box(docked.deathMark)
+    check(near(list[4], top), "the timer list up at the column's top: " .. show(list))
+    check(near(mark[4], top) and near(mark[3], list[1] - 8), "Death Mark with it")
+    check(near(box(docked.weapons)[4], weaponsTop), "the poisons stay at the top")
+    p.SetEnabled("resources", true)
+    check(near(box(docked.timers)[4], box(docked.resources)[2] - 8), "Resources back: the list under them again")
+    -- The weapons off: Stealth up in their place.
+    p.SetEnabled("weapons", false)
+    check(near(box(docked.stealth)[4], weaponsTop), "Weapons off: Stealth at the top: " .. show(box(docked.stealth)))
+    p.SetEnabled("weapons", true)
+    check(near(box(docked.stealth)[4], box(docked.weapons)[2] - 8), "Weapons back: Stealth under them")
+    -- In combat a hidden part folds away by itself: nothing moves a frame, the client closes the gap.
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    docked.weapons:Hide()
+    check(near(box(docked.stealth)[4], weaponsTop), "hidden in combat: Stealth up all the same")
+    docked.resources:Hide()
+    check(near(box(docked.timers)[4], top), "and the list up under a hidden resources frame")
+    docked.weapons:Show()
+    docked.resources:Show()
+    check(near(box(docked.stealth)[4], box(docked.weapons)[2] - 8) and near(box(docked.timers)[4], box(docked.resources)[2] - 8),
+        "shown again: back in place")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    -- Nothing left: nothing shows.
+    for _, id in ipairs({ "resources", "trackers", "sap", "weapons", "stealth-guard" }) do p.SetEnabled(id, false) end
+    for slot, frame in pairs(docked) do
+        check(not frame:IsVisible(), slot .. ": every part off, nothing shows")
+    end
+    noErrors("parts off")
+end)
+
+-- The scale reaches every frame on the screen: the column, and the parts in it with it, combo points on their own and
+-- Diminishing Returns. Each keeps its place, its mover's title reads at scale 1, and in a match the change waits for
+-- the aura buttons to open.
+scenario("column_scale_applies_to_the_screen", function()
+    wow.instanceType = "pvp"
+    local ns = boot(nil)
+    local anchors, docked = ns.ui.anchors, parts(ns)
+    ns.platform.SetOption("resources", "combo", "separate")
+    local column, combo, dr = h.column(), h.screenFrame("Combo Points"), h.screenFrame("Diminishing Returns")
+    check(column and combo and dr, "the column, the combo points and the DR frame on the screen")
+    local before = {}
+    for _, frame in ipairs({ column, combo, dr }) do before[frame] = box(frame) end
+    local list = box(docked.timers)
+    anchors.SetScale(1.5)
+    check(RogueUIDB.scale == 1.5 and anchors.Scale() == 1.5, "saved")
+    for _, frame in ipairs({ column, combo, dr }) do
+        local title = h.overlayOf(frame).title.text
+        check(frame.scale == 1.5 and h.overlayOf(frame).scale == 1 / 1.5, title .. ": scaled, its mover at scale 1")
+        local was, now = before[frame], box(frame)
+        local point = frame._points[1][1]
+        local x0, y0 = at(was, point)
+        local x1, y1 = at(now, point)
+        check(near(x0, x1) and near(y0, y1), title .. ": the point it hangs by, " .. point .. ", stays")
+        check(near(now[3] - now[1], 1.5 * (was[3] - was[1])), title .. ": half again as wide")
+    end
+    local scaled = box(docked.timers)
+    check(near(scaled[3] - scaled[1], 1.5 * (list[3] - list[1])) and docked.timers:GetEffectiveScale() == 1.5,
+        "the parts take the column's scale")
+    -- In a match the aura buttons are closed: the scale saves now and applies after.
+    wow.restrict("PvPMatch", true)
+    anchors.SetScale(0.73)
+    check(RogueUIDB.scale == 0.7 and column.scale == 1.5 and dr.scale == 1.5, "in a match: saved on the step, not applied")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    check(column.scale == 0.7 and dr.scale == 0.7 and combo.scale == 0.7, "match over: applied")
+    -- A frame leaving the screen goes back to scale 1.
+    ns.platform.SetOption("resources", "combo", "with-energy")
+    check(combo.scale == 1, "combo points back with the energy: scale 1, the column's scale through it")
+    noErrors("scaling the screen")
+end)
+
+scenario("column_scale_after_reload", function()
+    boot({ version = 11, theme = "blizzard", locked = true, features = {}, scale = 1.3, columnWidth = 200 })
+    check(h.column().scale == 1.3 and h.column().width == 200, "the saved scale and width at once")
+    noErrors("after a reload")
+end)
+
+-- Version 11: the first size changed from its default becomes the scale, the resources' width the column's, and the
+-- old places of the frames now in the column go.
+scenario("column_migration_from_sizes_and_places", function()
+    local ns = boot({ version = 8, theme = "blizzard", locked = true, rowHeights = { timers = 33 },
+        lists = { timers = { point = { "CENTER", "UIParent", "CENTER", 40, -300 } } },
+        features = {
+            resources = { width = 235, layout = { point = { "CENTER", "UIParent", "CENTER", 10, 10 } } },
+            trackers = { deathMarkSize = 84, markLayout = { point = { "CENTER", "UIParent", "CENTER", 1, 1 } } },
+            weapons = { size = 50, layout = { point = { "CENTER", "UIParent", "CENTER", 2, 2 } } },
+            ["stealth-guard"] = { layout = { point = { "CENTER", "UIParent", "CENTER", 3, 3 } } },
+        } })
+    check(RogueUIDB.version == 11, "at version 11")
+    check(ns.ui.anchors.Scale() == 1.5 and h.column().scale == 1.5, "the timer rows' 33 of 22: scale 1.5")
+    check(ns.ui.anchors.Column.Width() == 235 and RogueUIDB.columnWidth == 235 and h.column().width == 235,
+        "the resources' width the column's")
+    local f = RogueUIDB.features
+    check(f.resources.width == nil and f.resources.layout == nil and f.trackers.deathMarkSize == nil
+        and f.trackers.markLayout == nil and f.weapons.size == nil and f.weapons.layout == nil
+        and f["stealth-guard"].layout == nil and RogueUIDB.rowHeights == nil and RogueUIDB.lists == nil,
+        "the old keys gone")
+    check(RogueUIDB.column.point[5] == -56, "the column at its default place")
+    noErrors("migrating")
+end)
+
+scenario("column_migration_from_the_death_mark_size", function()
+    boot({ version = 8, theme = "blizzard", locked = true, rowHeights = { timers = 22 },
+        features = { trackers = { deathMarkSize = 40 }, weapons = { size = 50 } } })
+    check(RogueUIDB.scale == 40 / 56 and h.column().scale == 0.7, "rows at their default: Death Mark's 40 of 56, 0.7")
+end)
+
+scenario("column_migration_from_the_defaults", function()
+    local ns = boot({ version = 8, theme = "blizzard", locked = true, rowHeights = { timers = 22 },
+        features = { trackers = { deathMarkSize = 56 }, weapons = { size = 36 }, resources = { width = 120 } } })
+    check(ns.ui.anchors.Scale() == 1 and ns.ui.anchors.Column.Width() == 120 and h.column():GetScale() == 1,
+        "sizes at their defaults: scale 1")
+    check(RogueUIDB.features.weapons.size == nil, "the old keys gone all the same")
+end)

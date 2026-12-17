@@ -15,10 +15,8 @@
 -- Sap showed twice. So the Lua rows lead the list, whatever their order: they and their feet hang only from the list's
 -- top and from each other, and the aura rows hang below them. An aura button may hang from the addon's frame; no frame
 -- the addon touches hangs from an aura button.
--- The rows hang in the list's content, which carries the scale of the list's row height: icon, text and bar grow
--- together and the width with them, in every skin. The list on the screen stays at scale 1 and takes the scaled size,
--- so its mover covers the rows and a drag ignores the height. The height is the list's own, saved in
--- RogueUIDB.rowHeights by list name.
+-- The list stands in the column under the character (anchors.Column), as wide as the column, and takes the screen's
+-- scale from it: icon, text and bar grow together in every skin.
 -- Parts for skins, on every row: size (the height the skin may draw in; the row is GAP taller, the gap below), kind,
 -- icon, bar (a StatusBar that drains from the right towards the icon), back (the bar's background), name and time.
 local _, ns = ...
@@ -26,16 +24,18 @@ local _, ns = ...
 local Store, Gate = ns.platform.Store, ns.platform.Gate
 local Theme = ns.ui.Theme
 
--- The lists there are, by name: the title on their unlock overlay, where they sit until moved, and the sound their
--- timers ring until the player picks another. The timers hang from their top edge's centre, centred on the screen
--- under the energy bar, so they stay centred whatever the row height and grow down as rows show.
+-- The width of every row: the column's.
+local function width()
+    return ns.ui.anchors.Column.Width()
+end
+
+-- The lists there are, by name: their slot in the column, and the sound their timers ring until the player picks
+-- another.
 local LISTS = {
-    timers = { title = "Timers", point = { "TOP", "UIParent", "CENTER", 0, -128 }, sound = "alarm3" },
+    timers = { slot = "timers", sound = "alarm3" },
 }
-local WIDTH, HEIGHT, GAP = 210, 22, 2
+local HEIGHT, GAP = 22, 2
 local ROW = HEIGHT + GAP
--- The row heights a list takes, in pixels; HEIGHT is the default.
-local LOW, HIGH, STEP = 16, 44, 2
 local LAYOUT = "DisableUntrustedLayoutScriptsTemplate"
 
 -- The countdown: tenths under 5 s, whole seconds under a minute, then m:ss. Aura rows get it as the client's numeric
@@ -83,7 +83,7 @@ end
 
 local function addParts(row, kind)
     row.kind, row.size = kind, HEIGHT
-    row:SetSize(WIDTH, ROW)
+    row:SetSize(width(), ROW)
     row:SetCollapsesLayout(true)
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.bar = CreateFrame("StatusBar", nil, row, LAYOUT)
@@ -111,7 +111,7 @@ end
 -- auraFrames; feet that hang from the list's top or a Lua row move at once. With the Lua rows first, only an aura
 -- row's foot ever waits, and aura rows are built only when the gate allows it anyway.
 local function relink(list)
-    local top = list.content
+    local top = list.root
     local function own(frame) return frame == top or list.lua[frame] == true end
     local above, blocked = top, false
     local open = Gate.Allows("auraFrames")
@@ -136,34 +136,28 @@ local function relink(list)
     end
 end
 
--- The list is as tall as its enabled rows, for the unlock overlay, and hidden with none. The content keeps the rows'
--- own size; the list on the screen takes it at the content's scale.
+-- The list is as tall as its enabled rows, for the column and its mover, and hidden with none.
 local function resize(list)
     local n = 0
     for _, row in ipairs(list.rows) do
         if row.enabled then n = n + 1 end
     end
-    local height = math.max(n, 1) * ROW
-    list.content:SetSize(WIDTH, height)
-    list.root:SetSize(WIDTH * list.scale, height * list.scale)
+    list.root:SetSize(width(), math.max(n, 1) * ROW)
     list.root:SetShown(n > 0)
 end
 
--- A saved height as a list takes it: a number on the step between LOW and HIGH, HEIGHT for anything else.
-local function heightOf(value)
-    if type(value) ~= "number" or value ~= value then return HEIGHT end
-    value = LOW + math.floor((value - LOW) / STEP + 0.5) * STEP
-    return math.min(math.max(value, LOW), HIGH)
-end
-
-local function scaleTo(list, height)
-    list.scale = height / HEIGHT
-    list.content:SetScale(list.scale)
-    resize(list)
+-- Every built row at the column's width, once aura buttons are open to the addon: the width reaches them.
+local function widen(list)
+    Gate.When("auraFrames", function()
+        for _, row in ipairs(list.rows) do
+            if row.frame then row.frame:SetWidth(width()) end
+        end
+        resize(list)
+    end)
 end
 
 local function newFoot(list)
-    local foot = CreateFrame("Frame", nil, list.content, LAYOUT)
+    local foot = CreateFrame("Frame", nil, list.root, LAYOUT)
     foot:SetSize(1, 1)
     return foot
 end
@@ -184,7 +178,7 @@ local AuraRow = {}
 local function containerFor(list, unit)
     local container = list.containers[unit]
     if not container then
-        container = CreateFrame("AuraContainer", nil, list.content, "CustomAuraContainerTemplate")
+        container = CreateFrame("AuraContainer", nil, list.root, "CustomAuraContainerTemplate")
         container:SetAllPoints()
         container:SetUnit(unit)
         ns.ui.WatchAuraContainer(container)
@@ -335,7 +329,7 @@ function List:Row(key, opts)
     local row = existing(self, key, "Lua")
     if row then return row end
     local kind = Theme.Check("kind", opts.kind, "TimerList:Row")
-    row = CreateFrame("Frame", nil, self.content, LAYOUT)
+    row = CreateFrame("Frame", nil, self.root, LAYOUT)
     Mixin(row, LuaRow)
     row.list, row.rowKind, row.key, row.order = self, "Lua", key, opts.order
     addParts(row, kind)
@@ -354,24 +348,6 @@ end
 -- The row with that key, of either kind, or nil: for checks and the probe. Features keep the rows they made.
 function List:Get(key)
     return self.byKey[key]
-end
-
--- The height of the list's rows in pixels.
-function List:RowHeight()
-    return self.height
-end
-
--- The heights SetRowHeight takes: the lowest, the highest and the step between them, in pixels.
-function List:RowHeights()
-    return LOW, HIGH, STEP
-end
-
--- Saves height, on the step and in range, as the height of every row in the list, aura rows and Lua rows alike. The
--- rows take it now, or once aura buttons are open to the addon again: the scale reaches the client's buttons.
-function List:SetRowHeight(height)
-    self.height = heightOf(height)
-    Store.Get("rowHeights")[self.name] = self.height
-    Gate.When("auraFrames", function() scaleTo(self, self.height) end)
 end
 
 -- The sound the list's timers ring when they end: a preset id from ns.data.sounds, or false for none. A timer whose
@@ -410,18 +386,16 @@ function List:OnSoundChange(fn)
     return handle
 end
 
--- Back to the default row height, sound and place on the screen.
+-- Back to the default sound. The list's place and width are the column's.
 function List:Reset()
-    self:SetRowHeight(HEIGHT)
     Store.Get("listSounds")[self.name] = nil
     soundChanged(self)
-    ns.ui.anchors.Reset(Store.Get("lists")[self.name], { point = LISTS[self.name].point })
 end
 
 -- A row standing alone, in no list: the parts and the TimerBar look of the list's rows, with a fixed name, time and
 -- fill. For pictures of the list, such as the settings window's preview; it never counts down. opts: kind (its bar
 -- color, from the theme's kinds), icon (a texture), name, time (text) and fill (0 to 1). The frame is a row of the
--- default height and its gap; SetScale grows it as the list's row height grows the list's rows. row:SetColor(color)
+-- column's width and its gap; SetScale grows it as the screen's scale grows the list's rows. row:SetColor(color)
 -- paints it as a list's row.
 local Sample = {}
 
@@ -444,8 +418,7 @@ end
 
 local lists = {}
 
--- The list of that name, made and put on the screen at the first call. Its place is saved in RogueUIDB.lists, the
--- height of its rows in RogueUIDB.rowHeights.
+-- The list of that name, made and put in its slot of the column at the first call.
 function ns.ui.TimerList(name)
     local list = lists[name]
     if list then return list end
@@ -457,17 +430,12 @@ function ns.ui.TimerList(name)
         error(("TimerList: unknown list %s; the lists are %s"):format(tostring(name), table.concat(names, ", ")), 2)
     end
     -- rows in order; byKey: key -> row; containers: unit -> AuraContainer; lua: the Lua rows' frames.
-    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {}, scale = 1, soundWatchers = {} }, List)
+    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {}, soundWatchers = {} }, List)
     list.root = CreateFrame("Frame", nil, UIParent)
     list.root:Hide()
-    list.content = CreateFrame("Frame", nil, list.root)
-    list.content:SetPoint("TOPLEFT", list.root, "TOPLEFT")
-    -- No aura button exists yet, so the saved height applies at once.
-    list.height = heightOf(Store.Get("rowHeights")[name])
-    scaleTo(list, list.height)
-    local saved = Store.Get("lists")
-    saved[name] = saved[name] or { point = { unpack(spec.point) } }
-    ns.ui.anchors.Screen(list.root, saved[name], spec.title, { point = spec.point })
+    resize(list)
+    ns.ui.anchors.Column.Dock(list.root, spec.slot)
+    ns.ui.anchors.Column.OnWidthChange(function() widen(list) end)
     lists[name] = list
     return list
 end

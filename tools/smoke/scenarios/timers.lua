@@ -139,7 +139,7 @@ scenario("timers_aura_rows_hand_their_parts_to_the_client", function()
                 row.key .. ": tenths under 5 s, seconds, then m:ss")
             check(b.collapses and lastCall(b, "SetMouseClickEnabled")[2] == false
                 and lastCall(b, "SetMouseMotionEnabled")[2] == false, row.key .. ": collapses, lets the mouse through")
-            check(b.width == 210 and b.height == ROW and b._points[1][2] == row.foot, row.key .. ": hangs from its foot")
+            check(b.width == 120 and b.height == ROW and b._points[1][2] == row.foot, row.key .. ": hangs from its foot")
         end
     end
     noErrors("checking the parts")
@@ -329,7 +329,7 @@ scenario("timers_reload_in_combat", function()
     noErrors("starting inside an encounter")
     local list = timers(ns)
     check(list.byKey.rupture and next(list.containers.target.slots) == nil, "aura rows listed, their slots wait")
-    check(list.byKey.sap1.foot._points[1][2] == list.content and list.byKey.sap2.foot._points[1][2] == list.byKey.sap1,
+    check(list.byKey.sap1.foot._points[1][2] == list.root and list.byKey.sap2.foot._points[1][2] == list.byKey.sap1,
         "Sap's rows hang from the top meanwhile")
     wow.units.target = { guid = "Creature-1", name = "Стражник" }
     cast(6770)
@@ -338,7 +338,7 @@ scenario("timers_reload_in_combat", function()
     wow.restrict("Encounter", false)
     wow.advance(0.05)
     noErrors("after the encounter")
-    check(list.byKey.sap1.foot._points[1][2] == list.content and list.byKey.sapTarget.foot._points[1][2] == list.byKey.sap2
+    check(list.byKey.sap1.foot._points[1][2] == list.root and list.byKey.sapTarget.foot._points[1][2] == list.byKey.sap2
         and list.byKey.sliceAndDice.foot._points[1][2] == list.byKey.sapFocus.frame,
         "the aura rows hang below the Sap slots now, the slots still from the top")
     wow.showAura("player", 1784, nil)
@@ -356,34 +356,44 @@ scenario("timers_reload_in_combat", function()
 end)
 
 -- Place --------------------------------------------------------------------------------------------------------
-scenario("timers_list_place", function()
+-- left, bottom, right, top of a frame in UIParent units.
+local function box(frame)
+    local l, b, w, hgt = wow.rect(frame)
+    assert(l, "a frame placed on the screen")
+    return { l, b, l + w, b + hgt }
+end
+
+-- The list stands in the column under the resources, as wide as the column, with no mover of its own: the column's
+-- drags it.
+scenario("timers_list_in_the_column", function()
     local ns = boot(nil)
-    local root = h.screenFrame("Timers")
-    check(root == timers(ns).root and root.parent == UIParent, "one list on the screen, titled Timers")
-    local p = root._points[1]
-    check(p[1] == "TOP" and p[3] == "CENTER" and p[4] == 0 and p[5] == -128, "centred across the screen, under the energy")
-    check(root.width == 210 and root.height == 10 * ROW, "as big as its rows")
-    ns.ui.anchors.SetLocked(false)
-    local overlay = h.overlayOf(root)
-    check(overlay.shown, "unlocked: the overlay")
-    -- The mover drags the list's centre along the cursor on the screen grid and saves it as a point from UIParent's centre.
-    wow.cursor = { 700, 300 }
-    overlay.scripts.OnDragStart(overlay)
-    wow.cursor = { 740, 260 }
-    wow.advance(0.05)
-    overlay.scripts.OnDragStop(overlay)
-    local saved = RogueUIDB.lists.timers.point
-    check(saved[1] == "CENTER" and saved[2] == "UIParent" and saved[3] == "CENTER" and saved[4] % 8 == 0
-        and saved[5] % 8 == 0, "the drop saved on the grid")
-    check(root._points[1][4] == saved[4] and root._points[1][5] == saved[5], "the list stands where it was dropped")
-    noErrors("moving the list")
+    local root, column = timers(ns).root, h.column()
+    check(h.screenFrame("Timers") == nil and ns.ui.anchors.Column.Parts().timers == root and root.parent == column,
+        "the list in the column, no mover of its own")
+    check(root.width == 120 and root.height == 10 * ROW, "as wide as the column, as tall as its rows")
+    local list, resources = box(root), box(ns.ui.anchors.Column.Parts().resources)
+    check(math.abs((list[1] + list[3]) / 2 - 683) < 0.01 and math.abs(list[4] - (resources[2] - 8)) < 0.01,
+        "centred across the screen, 8 px under the resources")
+    for _, row in ipairs(timers(ns).rows) do
+        check(row.frame.width == 120, row.key .. ": as wide as the column")
+    end
+    noErrors("the list in the column")
 end)
 
-scenario("timers_list_place_saved", function()
-    boot({ version = 1, theme = "blizzard", locked = true, features = {},
-        lists = { timers = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 40, -300 } } } })
-    local p = h.screenFrame("Timers")._points[1]
-    check(p[1] == "TOPLEFT" and p[4] == 40 and p[5] == -300, "placed where it was left")
+-- A wider column widens every row; the aura rows wait until their buttons are open to the addon.
+scenario("timers_rows_follow_the_column_width", function()
+    local ns = boot(nil)
+    local list, Column = timers(ns), ns.ui.anchors.Column
+    Column.SetWidth(200)
+    check(list.root.width == 200 and list.byKey.rupture.frame.width == 200 and list.byKey.sap1.width == 200,
+        "every row 200 wide")
+    wow.restrict("PvPMatch", true)
+    Column.SetWidth(160)
+    check(RogueUIDB.columnWidth == 160 and list.byKey.rupture.frame.width == 200, "in a match: saved now, applied later")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    check(list.byKey.rupture.frame.width == 160 and list.root.width == 160, "match over: applied")
+    noErrors("widening the rows")
 end)
 
 -- Death Mark -----------------------------------------------------------------------------------------------------
@@ -395,117 +405,27 @@ local function deathMarkIcon()
     end
 end
 
+-- Death Mark stands left of the timer list's top, in the column; an old place of its own is dropped.
 scenario("death_mark_under_the_character", function()
-    -- Saved before: the old Death Mark place at the top of the screen.
     local ns = boot({ version = 1, theme = "blizzard", locked = true, features = {
         trackers = { deathMarkLayout = { point = { "TOP", "UIParent", "TOP", 0, -120 } } } } })
-    local frame = h.screenFrame("Death Mark")
-    local p = frame._points[1]
-    check(p[1] == "CENTER" and p[3] == "CENTER" and p[4] == -168 and p[5] == -160, "left of the timer list, the old place dropped")
+    local frame = ns.ui.anchors.Column.Parts().deathMark
+    check(frame and frame.parent == h.column() and h.screenFrame("Death Mark") == nil, "in the column, no mover of its own")
     check(frame.width == 56 and frame.height == 56, "56px")
-    local list = timers(ns).root._points[1]
-    check(list[1] == "TOP" and list[4] - 105 > p[4] + 28, "the timer list starts right of it")
+    local mark, list = box(frame), box(timers(ns).root)
+    check(math.abs(mark[3] - (list[1] - 8)) < 0.01 and math.abs(mark[4] - list[4]) < 0.01,
+        "left of the timer list's top, 8 px apart")
+    check(RogueUIDB.features.trackers.deathMarkLayout == nil and RogueUIDB.features.trackers.markLayout == nil,
+        "the old places dropped")
     local icon = deathMarkIcon()
-    check(icon and icon.size == "big" and icon.parent == frame.content, "one big icon")
+    check(icon and icon.size == "big" and icon.parent == frame, "one big icon")
     wow.showAura("target", 1784, nil)
     check(not icon.buttons[1].shown, "hidden while Death Mark is down")
     wow.showAura("target", 1316709, "HARMFUL")
     check(icon.buttons[1].shown, "shown while it is up")
     wow.showAura("target", 1316709, nil)
     check(not icon.buttons[1].shown, "and gone when it falls off")
-    ns.ui.anchors.SetLocked(false)
-    local overlay = h.overlayOf(frame)
-    check(overlay.shown and overlay.title.text == "Death Mark", "movable in unlock mode")
-    wow.cursor = { 700, 300 }
-    overlay.scripts.OnDragStart(overlay)
-    wow.cursor = { 732, 276 }
-    wow.advance(0.05)
-    overlay.scripts.OnDragStop(overlay)
-    local saved = RogueUIDB.features.trackers.markLayout.point
-    check(saved[1] == "CENTER" and saved[4] == -136 and saved[5] == -184, "the drop saved in markLayout: "
-        .. tostring(saved[4]) .. "," .. tostring(saved[5]))
     noErrors("with Death Mark")
-end)
-
--- Row height -----------------------------------------------------------------------------------------------------
--- Whether frame hangs inside top.
-local function inside(frame, top)
-    while frame do
-        if frame == top then return true end
-        frame = frame.parent
-    end
-    return false
-end
-local function near(a, b) return math.abs(a - b) < 1e-9 end
-local function scaleOf(list) return lastCall(list.content, "SetScale")[2] end
-
--- The list's row height scales every row, the trackers' and Sap's alike, through the list's content; the list on the
--- screen takes the scaled size, so its mover covers the rows. The height survives theme switches, and a change while
--- auras are secret waits for the gate: the scale reaches the client's buttons.
-scenario("timers_row_height_scales_every_row", function()
-    local ns = boot(nil)
-    local list = timers(ns)
-    local low, high, step = list:RowHeights()
-    check(list:RowHeight() == 22 and scaleOf(list) == 1 and low == 16 and high == 44 and step == 2,
-        "22 px by default, 16 to 44 by 2")
-    for _, row in ipairs(list.rows) do check(inside(row.frame, list.content), row.key .. " in the list's content") end
-    wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
-    cast(6770)
-    list:SetRowHeight(33)
-    local scale = 34 / 22
-    check(list:RowHeight() == 34 and RogueUIDB.rowHeights.timers == 34, "on the step, saved")
-    check(near(scaleOf(list), scale), "the rows scale: icon, text and bar together")
-    check(near(list.root.width, 210 * scale) and near(list.root.height, 10 * ROW * scale) and list.content.height == 10 * ROW,
-        "the list on the screen as big as its scaled rows")
-    check(h.overlayOf(list.root)._points[1][1] == "ALL", "the mover covers the list")
-    list:SetRowHeight(100)
-    check(list:RowHeight() == 44, "kept under the highest")
-    list:SetRowHeight(3)
-    check(list:RowHeight() == 16, "kept over the lowest")
-    list:SetRowHeight(30)
-    scale = 30 / 22
-    for _, theme in ipairs({ "tech", "minimal", "blizzard" }) do
-        ns.ui.Theme.Set(theme)
-        check(near(scaleOf(list), scale) and near(list.root.width, 210 * scale), theme .. ": the height stays")
-        for _, row in ipairs(list.rows) do
-            check(inside(row.frame, list.content) and ns.ui.Theme.Applied(row.frame) == theme,
-                theme .. ": " .. row.key .. " restyled in the scaled content")
-        end
-    end
-    wow.restrict("PvPMatch", true)
-    list:SetRowHeight(40)
-    check(RogueUIDB.rowHeights.timers == 40 and near(scaleOf(list), scale), "in a match: saved now, applied later")
-    wow.restrict("PvPMatch", false)
-    wow.advance(0.05)
-    check(near(scaleOf(list), 40 / 22) and near(list.root.width, 210 * 40 / 22), "match over: applied")
-    noErrors("changing the row height")
-end)
-
-scenario("timers_row_height_after_reload", function()
-    local ns = boot({ version = 2, theme = "tech", locked = true, features = {}, rowHeights = { timers = 30 } })
-    local list = timers(ns)
-    check(list:RowHeight() == 30 and near(scaleOf(list), 30 / 22) and near(list.root.width, 210 * 30 / 22),
-        "the saved height at once")
-    wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
-    cast(6770)
-    wow.units.target = nil
-    wow.fire("PLAYER_TARGET_CHANGED")
-    local sap = list.byKey.sap1
-    check(sap.shown and inside(sap, list.content) and sap.height == ROW, "a Sap row at that height too")
-    noErrors("after a reload")
-end)
-
--- The trackers' old icon size option becomes the list's row height at the same share of its default, on the step.
-scenario("timers_row_height_from_the_old_icon_size", function()
-    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { trackers = { size = 40 } } })
-    check(timers(ns):RowHeight() == 28 and RogueUIDB.rowHeights.timers == 22 * 40 / 32, "40 px icons: 27.5, so 28")
-    check(RogueUIDB.version >= 2 and RogueUIDB.features.trackers.size == nil, "the old key is gone")
-    noErrors("migrating the icon size")
-end)
-
-scenario("timers_row_height_from_the_old_default", function()
-    local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { trackers = { size = 32 } } })
-    check(timers(ns):RowHeight() == 22 and scaleOf(timers(ns)) == 1, "the old default: the default height")
 end)
 
 -- Colors -----------------------------------------------------------------------------------------------------------

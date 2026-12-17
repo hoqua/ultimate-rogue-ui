@@ -54,6 +54,8 @@ function h.overlayOf(frame)
         if child.title and child.scripts.OnDragStart then return child end
     end
 end
+-- The column under the character (anchors.Column): its frame on the screen, under the title "Column".
+function h.column() return h.screenFrame("Column") end
 -- The frame a feature put on the screen under title, found by the title on its overlay, so the feature's other
 -- frames and other features' frames of the same kind do not get in the way.
 function h.screenFrame(title)

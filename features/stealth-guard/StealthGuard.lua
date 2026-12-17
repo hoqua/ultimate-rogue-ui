@@ -10,7 +10,6 @@ local StealthGuard = platform.Feature("stealth-guard", {
         .. " stealth or reveals you in it, yellow is damage that will break it. Vanish shows while it is your way out.",
     defaults = {
         enabled = true, sound = "bell", revealSound = false,
-        layout = { point = { "CENTER", "UIParent", "CENTER", 240, -200 } },
     },
     options = {
         { key = "sound", kind = "sound", label = "Stealth back after combat or a debuff" },
@@ -231,7 +230,8 @@ end
 
 function StealthGuard:OnEnable(db)
     if not frame then build() end
-    ui.anchors.Screen(frame, db.layout, self.title)
+    -- Right of the column under the character, under the weapon buttons.
+    ui.anchors.Column.Dock(frame, "stealth")
     frame:Show()
     fighting = InCombatLockdown() or UnitAffectingCombat("player")
     alarmed, marked = false, nil

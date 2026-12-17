@@ -318,13 +318,18 @@ function wow.rect(obj)
     local scale = effectiveScale(obj)
     local xs, ys = {}, {}
     for _, p in ipairs(points) do
-        local rel = p[2] or obj.parent
+        local rel, relPoint, dx, dy = p[2] or obj.parent, p[3] or p[1], p[4] or 0, p[5] or 0
         if not rel then return nil end
+        -- A hidden frame that collapses lends its own anchor, one level deep, as in the client.
+        local lent = rel ~= UIParent and rawget(rel, "collapses") and not rel.shown and rel._points[1]
+        if lent and lent[1] ~= "ALL" then
+            rel, relPoint, dx, dy = lent[2] or rel.parent, lent[3] or lent[1], lent[4] or 0, lent[5] or 0
+        end
         local rl, rb, rw, rh = wow.rect(rel)
         if not rl then return nil end
-        local own, at = FRACTIONS[p[1]], FRACTIONS[p[3] or p[1]]
-        xs[own[1]] = rl + at[1] * rw + (p[4] or 0) * scale
-        ys[own[2]] = rb + at[2] * rh + (p[5] or 0) * scale
+        local own, at = FRACTIONS[p[1]], FRACTIONS[relPoint]
+        xs[own[1]] = rl + at[1] * rw + dx * scale
+        ys[own[2]] = rb + at[2] * rh + dy * scale
     end
     local w, h = (obj.width or 0) * scale, (obj.height or 0) * scale
     local function span(at, size)

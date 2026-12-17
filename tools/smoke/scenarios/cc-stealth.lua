@@ -602,8 +602,11 @@ end
 scenario("stealth_guard_draws_nothing_when_ready", function()
     local ns = start()
     local g = guard()
-    check(g.frame.parent == UIParent and g.frame._points[1][1] == "CENTER" and g.frame._points[1][4] == 240
-        and g.frame._points[1][5] == -200, "on the screen, right of the timer list")
+    local column = h.column()
+    local left = wow.rect(g.frame)
+    local cl, _, cw = wow.rect(column)
+    check(g.frame.parent == column and left > cl + cw and not h.overlayOf(g.frame),
+        "in the column under the character, on its right, moved by the column's mover")
     check(g.frame.shown and nothing(g), "Stealth ready, nothing in the way: nothing drawn, got " .. chipRow(g))
     check(g.row.max == 6 and g.row.container.groups.RogueUI.candidate.maxDuration == 300, "row of 6, no permanent debuffs")
     check(wow.liveTickers("stealth-guard") == 0 and #wow.sounds == 0, "no ticker, no sound")

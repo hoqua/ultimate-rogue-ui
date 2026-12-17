@@ -67,12 +67,12 @@ scenario("seal_hides_store", function()
     check(RogueUIDB.theme == "tech" and RogueUIDB.locked == false, "the theme and the anchors still write through Store")
     check(RogueUIDB.animations.tech == false, "so do the theme's animations")
     -- The anchors still read the defaults: a right click puts a frame back.
-    local frame = h.screenFrame("Resources")
+    local frame = h.column()
     local mover = h.overlayOf(frame)
     frame._points = {}
-    RogueUIDB.features.resources.layout.point = { "CENTER", "UIParent", "CENTER", 8, 8 }
+    RogueUIDB.column.point = { "TOP", "UIParent", "CENTER", 8, 8 }
     mover.scripts.OnMouseUp(mover, "RightButton")
-    check(RogueUIDB.features.resources.layout.point[5] == -80 and frame._points[1][5] == -80, "the anchors still find defaults")
+    check(RogueUIDB.column.point[5] == -56 and frame._points[1][5] == -56, "the anchors still find defaults")
     noErrors("with Store hidden")
 end)
 

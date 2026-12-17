@@ -12,22 +12,21 @@ local Weapons = platform.Feature("weapons", {
         enabled = true,
         warnMinutes = 3,
         sound = "alarm3",
-        size = 36,
         -- By inventory slot: the item a left click applies, and the item RogueUI last saw applied.
         choice = {},
         applied = {},
         buffChoice = {},
         buffApplied = {},
-        -- Right of the energy bar.
-        layout = { point = { "CENTER", "UIParent", "CENTER", 208, -88 } },
     },
     options = {
         { key = "warnMinutes", kind = "range", label = "Warn minutes before it ends (0: never)",
             min = 0, max = 15, step = 1 },
         { key = "sound", kind = "sound", label = "Warning sound", shown = function(db) return db.warnMinutes > 0 end },
-        { key = "size", kind = "range", label = "Button size", min = 24, max = 64, step = 2 },
     },
 })
+
+-- The poison button and the smaller stone or oil button beside it, in pixels; the time left shows under each.
+local SIZE, SMALL, TIME = 36, 27, 14
 
 local hands = {
     { id = 16, key = "MainHand", slotName = "MAINHANDSLOT", name = "main hand" },
@@ -240,13 +239,17 @@ local function newSlot(hand, poison)
     return slot
 end
 
+-- As tall as the buttons and the time under them, so the part below in the column clears the time.
 local function build()
     frame = CreateFrame("Frame", nil, UIParent)
+    frame:SetSize(2 * (SIZE + SMALL) + 20, SIZE + TIME)
     local previous
     for _, hand in ipairs(hands) do
         hand.poison, hand.buff = newSlot(hand, true), newSlot(hand, false)
+        hand.poison.button:SetSize(SIZE, SIZE)
+        hand.buff.button:SetSize(SMALL, SMALL)
         if previous then hand.poison.button:SetPoint("LEFT", previous, "RIGHT", 12, 0)
-        else hand.poison.button:SetPoint("LEFT", frame, "LEFT") end
+        else hand.poison.button:SetPoint("TOPLEFT", frame, "TOPLEFT") end
         hand.buff.button:SetPoint("LEFT", hand.poison.button, "RIGHT", 4, 0)
         previous = hand.buff.button
     end
@@ -255,8 +258,8 @@ end
 function Weapons:OnEnable(saved)
     db = saved
     if not frame then build() end
-    ui.anchors.Screen(frame, db.layout, self.title)
-    self:OnSettings(db)
+    -- Right of the column under the character, beside the energy.
+    ui.anchors.Column.Dock(frame, "weapons")
     for _, hand in ipairs(hands) do
         -- The previous single menu could save a stone in either poison field.
         local id = hand.id
@@ -272,14 +275,8 @@ function Weapons:OnEnable(saved)
     refreshItems()
 end
 
-function Weapons:OnSettings(saved)
-    local small = math.floor(saved.size * 0.75)
-    frame:SetSize(2 * (saved.size + small) + 20, saved.size)
-    for _, hand in ipairs(hands) do
-        hand.poison.button:SetSize(saved.size, saved.size)
-        hand.buff.button:SetSize(small, small)
-    end
-end
+-- The warning reads its options as it goes.
+function Weapons:OnSettings() end
 
 function Weapons:OnDisable()
     if bags then bags.Stop() end

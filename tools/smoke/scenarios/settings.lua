@@ -283,7 +283,7 @@ scenario("settings_every_option_in_exactly_one_tab", function()
     end
     -- Every page is built now: each feature tab's page holds, for every feature on it in load order, the row of its
     -- enabled checkbox unless the tab is its own, then a row per option of its own, and no other row, but for the
-    -- options beside a toggle, which stand in the toggle's row. General holds its five.
+    -- options beside a toggle, which stand in the toggle's row. General holds its six.
     local pages, rows = 0, 0
     for _, child in ipairs(w.Inset.children) do
         if child.rows then
@@ -292,7 +292,7 @@ scenario("settings_every_option_in_exactly_one_tab", function()
         end
     end
     check(pages == #tabs + 1, "a page per tab")
-    local options = 5
+    local options = 6
     for _, tab in ipairs(tabs) do
         local page = choose(tab.title)
         local own = 0
@@ -467,7 +467,7 @@ scenario("settings_preview_follows_options", function()
         local gap = bottom(above) - top(item)
         check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
     end
-    check(#page.rows.children == 10 and textIn(page, "Height") and textIn(page, "Size"), "ten rows with labelled sliders")
+    check(#page.rows.children == 9 and textIn(page, "Height") and textIn(page, "Size"), "nine rows with labelled sliders")
     check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
     check(not scene.plate.shown and not scene.enemy.shown, "no target clutter for screen resources")
     under(scene.health, scene.bar, "health closes the stack")
@@ -490,8 +490,9 @@ scenario("settings_preview_follows_options", function()
     check(bottom(scene.pips) > top(scene.plate), "points above the plate")
     combo:Pick("Separate on screen")
     check(top(scene.pips) < bottom(scene.you), "separate: the points on the screen")
-    sliderIn(rowIn(page, "Shared width")):SetValue(300)
-    check(scene.bar.width == 300, "the bar takes the width")
+    sliderIn(rowIn(choose("General"), "Column width")):SetValue(300)
+    choose("Resources")
+    check(scene.bar.width == 300, "the bar takes the column's width")
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(24)
     check(scene.pips.pipSize == 24, "the points take their size")
     checkboxIn(page, "Show energy value"):Click()
@@ -1191,7 +1192,8 @@ scenario("settings_pictures_stay_inside_and_apart", function()
         end
     end
     everyPlace("at the defaults")
-    sliderIn(rowIn(page, "Shared width")):SetValue(400)
+    sliderIn(rowIn(choose("General"), "Column width")):SetValue(400)
+    choose("Resources")
     sliderIn(checkboxIn(page, "Show energy value").parent):SetValue(40)
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(32)
     sliderIn(checkboxIn(page, "Show health value").parent):SetValue(40)
@@ -1210,26 +1212,23 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     end
     checkboxIn(general, "Animation"):Click()
     fits(overview, "general, animation off")
-    local low, high, step = ns.ui.TimerList("timers"):RowHeights()
-    sliderIn(rowIn(general, "Timer row height")):SetValue(high)
-    fits(overview, "general, the highest rows")
-    sliderIn(rowIn(general, "Timer row height")):SetValue(low)
-    fits(overview, "general, the lowest rows")
-    for height = low, high, step do
-        sliderIn(rowIn(general, "Timer row height")):SetValue(height)
-        local timers = choose("Timers")
-        local mark = sliderIn(checkboxIn(timers, "Death Mark").parent)
-        for _, size in ipairs({ 32, 112 }) do
-            mark:SetValue(size)
-            fits(sceneOf(timers), "timers, row height " .. height .. ", Death Mark " .. size)
+    local narrow, wide = ns.ui.anchors.Column.Widths()
+    local small, big = ns.ui.anchors.Scales()
+    for _, width in ipairs({ narrow, 120, wide }) do
+        for _, scale in ipairs({ small, 1, big }) do
+            sliderIn(rowIn(general, "Column width")):SetValue(width)
+            sliderIn(rowIn(general, "Scale")):SetValue(scale)
+            fits(overview, ("general, column %d wide, scale %g"):format(width, scale))
+            fits(sceneOf(choose("Timers")), ("timers, column %d wide, scale %g"):format(width, scale))
+            fits(sceneOf(choose("Resources")), ("resources, column %d wide, scale %g"):format(width, scale))
+            choose("General")
         end
-        choose("General")
     end
     noErrors("laying out every picture")
 end)
 
 -- The pictures are drawn by the theme's widgets: a theme switch restyles them, round points become square, and the
--- general picture shows the animation, the lock and the row height.
+-- general picture shows the animation, the lock and the scale.
 scenario("settings_preview_wears_the_theme", function()
     local ns = boot(nil)
     open()
@@ -1245,8 +1244,8 @@ scenario("settings_preview_wears_the_theme", function()
     check(overview.motion.text:find("^Animation on"), "animation on")
     checkboxIn(general, "Animation"):Click()
     check(overview.motion.text:find("^Animation off"), "the picture says the animation is off")
-    sliderIn(rowIn(general, "Timer row height")):SetValue(44)
-    check(overview.rows.scale == 2, "the sample rows take the row height")
+    sliderIn(rowIn(general, "Scale")):SetValue(1.5)
+    check(overview.rows.scale == 1.5, "the sample rows take the scale")
     check(overview.lock.text == "Frames are locked.", "locked")
     checkboxIn(general, "Lock frames"):Click()
     check(overview.lock.text:find("unlocked"), "the picture says the frames are unlocked")
@@ -1320,32 +1319,33 @@ scenario("settings_reset_feature_to_defaults", function()
     open()
     local page = choose("Resources")
     local db = RogueUIDB.features.resources
-    local frame = h.screenFrame("Resources")
-    -- A drag saved another place; the next settings change puts the frame there.
-    db.layout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
-    sliderIn(rowIn(page, "Shared width")):SetValue(300)
+    -- Combo points on their own, and a drag saved another place for them; the next settings change puts them there.
+    controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Separate on screen")
+    local frame = h.screenFrame("Combo Points")
+    db.comboLayout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
+    sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(20)
     check(frame._points[1][4] == 96, "moved")
-    controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Below the energy bar")
     checkboxIn(page, "Energy cost marks"):Click()
     checkboxIn(page, "Enabled"):Click()
     check(db.enabled == false, "off")
     buttonIn(page, "Reset to defaults"):Click()
-    check(db.enabled == true and db.width == 120 and db.costMarks == false and db.combo == "with-energy", "options back")
-    check(db.layout.point[4] == 0 and db.layout.point[5] == -80, "the place back")
-    check(frame.shown and frame._points[1][4] == 0 and frame._points[1][5] == -80, "the frame back there")
+    check(db.enabled == true and db.comboSize == 14 and db.costMarks == false and db.combo == "with-energy",
+        "options back")
+    check(db.comboLayout.point[4] == -168 and db.comboLayout.point[5] == -88, "the place back")
+    check(h.overlayOf(frame).pinned == false and frame.parent ~= UIParent, "the points back with the energy")
     check(checkboxIn(page, "Enabled"):GetChecked() and not checkboxIn(page, "Energy cost marks"):GetChecked(),
         "the checkboxes show it")
     check(controlIn(rowIn(page, "Combo points"), "DropdownButton").text == "Above the energy bar", "the dropdown shows it")
-    check(sliderIn(rowIn(page, "Shared width")).Labels[2].text == "120", "the slider shows it")
+    check(sliderIn(checkboxIn(page, "Glow at full combo points").parent).Labels[2].text == "14", "the slider shows it")
     check(sceneOf(page).bar.width == 120 and sceneOf(page).world.alpha == 1, "the picture shows it")
     check(tabFor("Resources").label.fontObject == "GameFontHighlight", "the tab is lit again")
-    -- Weapons: the size goes back, the poisons picked for each hand stay.
+    -- Weapons: the warning goes back, the poisons picked for each hand stay.
     local weapons = choose("Poisons & Buffs")
     local wdb = RogueUIDB.features.weapons
     wdb.choice[16] = 8928
-    sliderIn(rowIn(weapons, "Button size")):SetValue(50)
+    sliderIn(rowIn(weapons, "Warn minutes before it ends (0: never)")):SetValue(10)
     buttonIn(weapons, "Reset to defaults"):Click()
-    check(wdb.size == 36 and wdb.choice[16] == 8928, "the size back, the chosen poison kept")
+    check(wdb.warnMinutes == 3 and wdb.choice[16] == 8928, "the warning back, the chosen poison kept")
     -- Another feature's settings stay as they are.
     check(RogueUIDB.features.sap.exactTarget == true, "untouched")
     noErrors("resetting features")
@@ -1356,9 +1356,10 @@ scenario("settings_reset_in_combat_applies_after", function()
     local ns, logs = bootSettings()
     open()
     local resources = choose("Resources")
-    local frame = h.screenFrame("Resources")
-    RogueUIDB.features.resources.layout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
-    sliderIn(rowIn(resources, "Shared width")):SetValue(300)
+    controlIn(rowIn(resources, "Combo points"), "DropdownButton"):Pick("Separate on screen")
+    local frame = h.screenFrame("Combo Points")
+    RogueUIDB.features.resources.comboLayout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
+    sliderIn(checkboxIn(resources, "Glow at full combo points").parent):SetValue(20)
     local page = choose("Test fake")
     controlIn(rowIn(page, "Side"), "DropdownButton"):Pick("Right")
     checkboxIn(page, "Enabled"):Click()
@@ -1372,17 +1373,19 @@ scenario("settings_reset_in_combat_applies_after", function()
     check(#logs.fake == heard, "the feature hears nothing in combat")
     resources = choose("Resources")
     buttonIn(resources, "Reset to defaults"):Click()
-    check(RogueUIDB.features.resources.layout.point[4] == 0, "the place saved at once")
+    check(RogueUIDB.features.resources.comboLayout.point[4] == -168, "the place saved at once")
     check(frame._points[1][4] == 96, "the frame stays until combat ends")
     noErrors("resetting in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(logs.fake[#logs.fake] == "enable", "after combat the feature starts again: " .. table.concat(logs.fake, ","))
-    check(frame._points[1][4] == 0 and frame._points[1][5] == -80 and frame.width == 120, "the frame back in place")
+    check(not h.overlayOf(frame).pinned and RogueUIDB.features.resources.combo == "with-energy",
+        "the points back with the energy")
     noErrors("after combat")
 end)
 
--- General's own reset covers the theme, the animation, the lock and the timer list; "Reset everything..." asks first
+-- General's own reset covers the theme, the animation, the lock, the scale, the column and the timer sound;
+-- "Reset everything..." asks first
 -- and then resets the features too.
 scenario("settings_reset_everything_asks_first", function()
     local ns = boot(nil)
@@ -1393,25 +1396,28 @@ scenario("settings_reset_everything_asks_first", function()
         controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
         checkboxIn(general, "Animation"):Click()
         checkboxIn(general, "Lock frames"):Click()
-        sliderIn(rowIn(general, "Timer row height")):SetValue(30)
+        sliderIn(rowIn(general, "Scale")):SetValue(1.3)
+        sliderIn(rowIn(general, "Column width")):SetValue(250)
         controlIn(rowIn(general, "Timer sound"), "DropdownButton"):Pick("Bell")
-        RogueUIDB.lists.timers.point = { "CENTER", "UIParent", "CENTER", 40, 40 }
+        RogueUIDB.column.point = { "TOP", "UIParent", "CENTER", 40, 40 }
         ns.platform.SetOption("sap", "exactTarget", false)
         ns.platform.SetEnabled("dr", false)
-        ns.platform.SetOption("resources", "width", 250)
     end
     local function generalIsDefault(when)
         check(RogueUIDB.theme == "blizzard" and ns.ui.Theme.Current() == "blizzard", when .. ": the default theme")
         check(next(RogueUIDB.animations) == nil and ns.ui.Theme.Animated(), when .. ": every theme animates")
         check(RogueUIDB.locked == true and ns.ui.anchors.IsLocked(), when .. ": locked")
-        check(list:RowHeight() == 22, when .. ": rows of 22")
+        check(ns.ui.anchors.Scale() == 1 and RogueUIDB.scale == 1 and h.column().scale == 1, when .. ": scale 1")
+        check(ns.ui.anchors.Column.Width() == 120 and RogueUIDB.columnWidth == 120 and list.root.width == 120,
+            when .. ": the column 120 wide")
         check(list:Sound() == "alarm3" and RogueUIDB.listSounds.timers == nil, when .. ": the timers ring alarm3")
-        local point = RogueUIDB.lists.timers.point
-        check(point[1] == "TOP" and point[4] == 0 and point[5] == -128, when .. ": the list in its place")
-        check(list.root._points[1][1] == "TOP" and list.root._points[1][4] == 0, when .. ": and on the screen there")
+        local point = RogueUIDB.column.point
+        check(point[1] == "TOP" and point[4] == 0 and point[5] == -56, when .. ": the column in its place")
+        check(h.column()._points[1][1] == "TOP" and h.column()._points[1][4] == 0, when .. ": and on the screen there")
         check(controlIn(rowIn(general, "Theme"), "DropdownButton").text == "blizzard"
             and checkboxIn(general, "Lock frames"):GetChecked() and checkboxIn(general, "Animation"):GetChecked()
-            and sliderIn(rowIn(general, "Timer row height")).Labels[2].text == "22"
+            and sliderIn(rowIn(general, "Scale")).Labels[2].text == "1.0"
+            and sliderIn(rowIn(general, "Column width")).Labels[2].text == "120"
             and controlIn(rowIn(general, "Timer sound"), "DropdownButton").text == "Alarm clock", when .. ": the page shows it")
     end
     mess()
@@ -1432,7 +1438,7 @@ scenario("settings_reset_everything_asks_first", function()
     check(wow.acceptPopup("ROGUEUI_RESET_ALL"), "accepted")
     generalIsDefault("everything reset")
     check(RogueUIDB.features.sap.exactTarget == true and RogueUIDB.features.dr.enabled == true
-        and RogueUIDB.features.resources.width == 120, "every feature back to its defaults")
+        and RogueUIDB.features.resources.comboSize == 14, "every feature back to its defaults")
     check(tabFor("Diminishing Returns").label.fontObject == "GameFontNormal", "the tabs show it")
     noErrors("resetting everything")
 end)
@@ -1451,7 +1457,7 @@ scenario("settings_theme_and_lock", function()
     check(lock:GetChecked() == true, "locked by default")
     lock:Click()
     check(ns.ui.anchors.IsLocked() == false, "unchecking unlocks")
-    local overlay = h.overlayOf(h.screenFrame("Resources"))
+    local overlay = h.overlayOf(h.column())
     check(overlay.shown, "unlock shows the overlay")
     -- /rui lock elsewhere, then reopen: the checkbox follows.
     SlashCmdList.ROGUEUI("lock")
@@ -1528,25 +1534,31 @@ scenario("settings_reopen_no_duplicates", function()
     noErrors("reopening")
 end)
 
--- The timer list's row height is the list's own, on General: the slider shows it, sets it, and rereads it.
-scenario("settings_timer_list_row_height", function()
+-- The scale and the column's width stand on General: each slider shows its range and value, sets it on the step,
+-- and rereads it on reopening.
+scenario("settings_scale_and_column_width", function()
     local ns = boot(nil)
     open()
     local general = shownPage()
-    local height = sliderIn(rowIn(general, "Timer row height"))
-    local list = ns.ui.TimerList("timers")
-    check(height.Slider.min == 16 and height.Slider.max == 44 and height.Slider.step == 2 and height.Labels[2].text == "22",
-        "16 to 44 by 2, at 22")
-    height:SetValue(29)
-    check(list:RowHeight() == 30 and RogueUIDB.rowHeights.timers == 30, "a move sets the list's height on the step")
-    height:SetValue(30)
-    check(height.Labels[2].text == "30" and list:RowHeight() == 30, "the value text follows")
-    check(math.abs(list.root.width - 210 * 30 / 22) < 1e-9, "the list takes it")
-    list:SetRowHeight(24)
+    local anchors, Column = ns.ui.anchors, ns.ui.anchors.Column
+    local scale, width = sliderIn(rowIn(general, "Scale")), sliderIn(rowIn(general, "Column width"))
+    check(scale.Slider.min == 0.5 and scale.Slider.max == 1.5 and scale.Slider.step == 0.1 and scale.Labels[2].text == "1.0",
+        "scale 0.5 to 1.5 by 0.1, at 1")
+    check(width.Slider.min == 60 and width.Slider.max == 400 and width.Slider.step == 5 and width.Labels[2].text == "120",
+        "width 60 to 400 by 5, at 120")
+    scale:SetValue(1.24)
+    check(anchors.Scale() == 1.2 and RogueUIDB.scale == 1.2 and h.column().scale == 1.2, "a move sets the scale on the step")
+    width:SetValue(203)
+    check(Column.Width() == 205 and RogueUIDB.columnWidth == 205 and h.column().width == 205,
+        "a move sets the width on the step")
+    check(ns.ui.TimerList("timers").root.width == 205, "the timer list takes it")
+    anchors.SetScale(0.8)
+    Column.SetWidth(150)
     RogueUISettingsFrame:Hide()
     open()
-    check(sliderIn(rowIn(general, "Timer row height")).Labels[2].text == "24", "reopening rereads the list")
-    noErrors("setting the row height in the window")
+    check(sliderIn(rowIn(general, "Scale")).Labels[2].text == "0.8"
+        and sliderIn(rowIn(general, "Column width")).Labels[2].text == "150", "reopening rereads both")
+    noErrors("setting the scale and the width in the window")
 end)
 
 scenario("settings_entries_and_slash", function()
@@ -1650,20 +1662,32 @@ end)
 scenario("anchors_reset_layouts", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
+    local column = h.column()
+    local mover = h.overlayOf(column)
+    anchors.SetLocked(false)
+    wow.cursor = { 683, 384 }
+    mover.scripts.OnDragStart(mover)
+    wow.cursor = { 683 + 64, 384 + 64 }
+    wow.advance(0.05)
+    mover.scripts.OnDragStop(mover)
+    anchors.SetLocked(true)
+    check(column._points[1][4] == 64 and RogueUIDB.column.point[4] == 64, "the column moved")
+    check(anchors.Reset(RogueUIDB.column) == true, "the column's layout resets")
+    check(RogueUIDB.column.point[4] == 0 and column._points[1][4] == 0 and column._points[1][5] == -56,
+        "to its default, frame and all")
+    -- Combo points on their own, then back in the energy's frame: only the saved point changes.
     local db = RogueUIDB.features.resources
-    local frame = h.screenFrame("Resources")
-    db.layout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
-    ns.platform.SetOption("resources", "width", 200)
-    check(frame._points[1][4] == 64, "moved")
-    check(anchors.Reset(db.layout) == true, "a layout resets")
-    check(db.layout.point[4] == 0 and frame._points[1][4] == 0 and frame._points[1][5] == -80, "to its default, frame and all")
-    -- With all parts on the plate, only the saved point changes.
-    ns.platform.SetOption("resources", "health", "hidden")
-    ns.platform.SetOption("resources", "energy", "plate")
-    db.layout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
+    ns.platform.SetOption("resources", "combo", "separate")
+    local frame = h.screenFrame("Combo Points")
+    db.comboLayout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
+    ns.platform.SetOption("resources", "comboSize", 16)
+    check(frame._points[1][4] == 64, "combo points moved")
+    check(anchors.Reset(db.comboLayout) == true and frame._points[1][4] == -168, "combo points back at their default")
+    ns.platform.SetOption("resources", "combo", "with-energy")
+    db.comboLayout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
     local before = frame._points[1]
-    check(anchors.Reset(db.layout) == true and db.layout.point[4] == 0, "saved point reset")
-    check(frame._points[1] == before, "the frame stays on the plate")
+    check(anchors.Reset(db.comboLayout) == true and db.comboLayout.point[4] == -168, "saved point reset")
+    check(frame._points[1] == before, "the frame stays with the energy")
     -- A feature that never started: its layout resets all the same.
     local weapons = RogueUIDB.features.weapons
     check(anchors.Reset(weapons.choice) == false, "a table with no default point is no layout")
@@ -1804,7 +1828,7 @@ scenario("settings_rows_follow_their_conditions", function()
     end
     check(not shows("Combo points offset") and not energyOffset(), "defaults: no offset on the screen")
     local full = #shownRows(page)
-    check(full == 9, "nine rows by default: " .. full)
+    check(full == 8, "eight rows by default: " .. full)
     pick("Health bar", "Hidden")
     check(not shows("Show health value") and #shownRows(page) == full - 1, "health hidden: its row goes")
     pick("Energy bar", "Below target nameplate")
@@ -1818,9 +1842,9 @@ scenario("settings_rows_follow_their_conditions", function()
     pick("Combo points", "Hidden")
     check(not shows("Glow at full combo points") and not shows("Combo animation") and not shows("Combo points offset"),
         "points hidden: their rows go")
-    check(#shownRows(page) == 4, "all three hidden: the width and the three places")
+    check(#shownRows(page) == 3, "all three hidden: the three places")
     ns.platform.SetOption("resources", "combo", "plate-bottom")
-    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(page) == 7,
+    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(page) == 6,
         "a change from elsewhere: the rows follow")
     buttonIn(page, "Reset to defaults"):Click()
     check(#shownRows(page) == full and shows("Show health value") and not shows("Combo points offset"),
