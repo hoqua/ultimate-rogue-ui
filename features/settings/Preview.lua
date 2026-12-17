@@ -421,7 +421,7 @@ local PLATES = {
 local NEEDS_CALM = {
     { title = "Need the target out of combat: the swords say no", rows = {
         { spells = { data.spells.sap }, name = "Sap", note = "Fails on a target in combat" },
-        { spells = { data.spells.pickPocket }, name = "Pick Pocket", note = "Fails on a target in combat" },
+        { spells = { data.spells.distract }, name = "Distract", note = "Does not turn a target in combat" },
     } },
     { title = "Need you out of combat", rows = {
         { spells = { data.spells.stealth }, name = "Stealth", note = "Not while you are in combat" },
@@ -430,7 +430,7 @@ local NEEDS_CALM = {
     } },
 }
 local PLATE_TOP, PLATE_STEP = -44, 58
-local SKILL_ICON, SKILL_ROW, SKILL_NOTE = 20, 24, 96
+local SKILL_ICON, SKILL_ROW, SKILL_NOTE = 20, 24, 110
 
 pictures["combat-indicator"] = { scale = 1 }
 

@@ -1,4 +1,4 @@
--- Can't Sap: a mark beside each enemy nameplate whenever Sap cannot land on that unit. By default the mark is Sap's
+-- Sap Check: a mark beside each enemy nameplate whenever Sap cannot land on that unit. By default the mark is Sap's
 -- icon crossed out, and it shows for every reason the client tells plainly; the crossed swords of the older combat
 -- indicator show for combat alone, as they always did.
 -- Each reason reads only where the client answers plainly and counts as false otherwise, so a secret never errors
@@ -23,11 +23,12 @@ local MARKS = {
 }
 
 local CombatIndicator = platform.Feature("combat-indicator", {
-    title = "Can't Sap",
+    title = "Sap Check",
     icon = { spell = data.spells.sap[1] },
-    description = "Sap fails on an enemy in combat, on one your Saps and Gouges left immune, and on anything but a"
-        .. " Humanoid. A crossed-out Sap beside the nameplate marks every enemy you cannot Sap now, so you pick a target"
-        .. " that will sleep. Crossed swords mark combat alone, which also stops Pick Pocket.",
+    description = "Sap fails on an enemy in combat, on a player your Saps and Gouges left immune, and on anything but a"
+        .. " Humanoid, a druid in animal form too; Distract does not turn an enemy in combat. A crossed-out Sap beside"
+        .. " the nameplate marks every enemy you cannot Sap now, so you pick one that will sleep. Crossed swords mark"
+        .. " combat alone: no Sap, no Distract.",
     defaults = {
         enabled = true,
         mark = "sap",
@@ -38,7 +39,7 @@ local CombatIndicator = platform.Feature("combat-indicator", {
     options = {
         { key = "mark", kind = "select", label = "Icon", values = {
             { value = "sap", label = "Crossed-out Sap: can't Sap" },
-            { value = "swords", label = "Crossed swords: in combat" },
+            { value = "swords", label = "Crossed swords: in combat only" },
         } },
         { key = "side", kind = "select", label = "Nameplate side", values = {
             { value = "LEFT", label = "Left" },
