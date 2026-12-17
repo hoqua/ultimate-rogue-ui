@@ -5,11 +5,13 @@ ns.platform = ns.platform or {}
 local Store = {}
 ns.platform.Store = Store
 
+-- animations: theme name -> false for a theme whose animations the player turned off; every other theme animates.
 local DEFAULTS = {
     version = 1,
     theme = "blizzard",
     locked = true,
     features = {},
+    animations = {},
 }
 
 local function copy(value)
@@ -19,12 +21,19 @@ local function copy(value)
     return out
 end
 
+-- Every saved table that fill reached, with the defaults table it was filled from: a feature's db.layout -> the
+-- layout in the feature's defaults. Weak, so a table the player's settings dropped goes with them.
+local origins = setmetatable({}, { __mode = "k" })
+
 -- A list, such as SetPoint arguments, is one value: filling it by index would mix a saved point with the default.
 local function fill(target, defaults)
+    origins[target] = defaults
     for k, v in pairs(defaults) do
+        local isList = type(v) == "table" and #v > 0
         if target[k] == nil then
             target[k] = copy(v)
-        elseif type(v) == "table" and type(target[k]) == "table" and #v == 0 then
+            if type(v) == "table" and not isList then fill(target[k], v) end
+        elseif type(v) == "table" and type(target[k]) == "table" and not isList then
             fill(target[k], v)
         end
     end
@@ -51,4 +60,10 @@ end
 function Store.Feature(id, defaults)
     RogueUIDB.features[id] = fill(RogueUIDB.features[id] or {}, defaults)
     return RogueUIDB.features[id]
+end
+
+-- The defaults table a saved table was filled from, such as the default layout of a feature's db.layout, or nil for
+-- a table Store never filled. Read it, never change it: it is the feature's own defaults. For the anchors.
+function Store.Default(saved)
+    return origins[saved]
 end

@@ -11,7 +11,7 @@ local Events = ns.platform.Events
 -- Own hands widget parts to the registry; ActionButton took it before the seal, and a feature never needs it.
 local HIDDEN = {
     ["ns.platform"] = { Own = true },
-    ["ns.platform.Store"] = { Get = true, Set = true, Feature = true },
+    ["ns.platform.Store"] = { Get = true, Set = true, Feature = true, Default = true },
 }
 
 local views = {} -- a shared table -> its read-only view

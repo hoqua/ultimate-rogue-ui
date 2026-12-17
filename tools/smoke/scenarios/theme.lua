@@ -34,7 +34,15 @@ local BUILD = {
     energy = function(ui)
         local bar = ui.Bar(UIParent, { kind = "energy", text = true })
         bar:SetSize(180, 14)
-        bar:SetMarks({ 35, 40, 60 }, 100)
+        bar:SetMarks({ 35, 40, 60 })
+        return bar
+    end,
+    flowing = function(ui)
+        local bar = ui.Bar(UIParent, { kind = "energy", text = true, flow = true })
+        bar:SetSize(200, 16)
+        bar:SetRange(0, 100)
+        bar:SetMarks({ 25 })
+        bar:SetValue(70)
         return bar
     end,
     combo = function(ui)
@@ -50,6 +58,12 @@ local BUILD = {
     pips = function(ui)
         local pips = ui.Pips(UIParent, { count = 5 })
         pips:SetSize(100, 8)
+        return pips
+    end,
+    sizedPips = function(ui)
+        local pips = ui.Pips(UIParent, { count = 5 })
+        pips:SetPipSize(14)
+        pips:SetValue(2)
         return pips
     end,
     fewerPips = function(ui)
@@ -89,6 +103,12 @@ local BUILD = {
         button:SetIcon(132273)
         return button
     end,
+    mover = function(ui)
+        local frame = CreateFrame("Frame", nil, UIParent)
+        frame:SetSize(120, 30)
+        ui.anchors.Screen(frame, { point = { "CENTER", "UIParent", "CENTER", 0, 0 } }, "Проба")
+        return h.overlayOf(frame)
+    end,
 }
 local function buildAll(ns)
     local w = {}
@@ -97,8 +117,8 @@ local function buildAll(ns)
 end
 
 -- The look of a widget as text, one line per region shown: its place among the shown regions of the widget, type,
--- size, frame level, points with their relative frames by place, texture, color, font, and the last call of every
--- setter the stub records. Hidden regions, such as another theme's extras, are left out. A widget restyled into a
+-- size, frame level, points with their relative frames by place, texture, color, font, masks, and the last call of
+-- every setter the stub records. Hidden regions, such as another theme's extras, are left out. A widget restyled into a
 -- theme must look like one built in it: whatever a skin or a derive left from an earlier theme shows up here.
 local function look(widget)
     local places, order = {}, {}
@@ -125,11 +145,18 @@ local function look(widget)
         for _, k in ipairs(keys) do parts[#parts + 1] = tostring(k) .. "=" .. show(v[k]) end
         return "{" .. table.concat(parts, " ") .. "}"
     end
+    local function maskPlaces(masks)
+        local list = {}
+        for mask in pairs(masks or {}) do list[#list + 1] = places[mask] or "outside" end
+        table.sort(list)
+        return table.concat(list, ",")
+    end
     local lines = {}
     for _, obj in ipairs(order) do
         local fields = { places[obj], obj.objType, "size " .. show(obj.width) .. "x" .. show(obj.height),
             "level " .. show(obj.level), "alpha " .. show(obj.alpha), "texture " .. show(obj.texture),
-            "color " .. show(obj.color), "font " .. show(obj.font), "fontObject " .. show(obj.fontObject) }
+            "color " .. show(obj.color), "font " .. show(obj.font), "fontObject " .. show(obj.fontObject),
+            "masks " .. maskPlaces(obj.masks) }
         for _, p in ipairs(obj._points) do
             fields[#fields + 1] = "point " .. show({ p[1], p[2] or "parent", p[3], p[4], p[5] })
         end
@@ -170,7 +197,7 @@ scenario("theme_every_kind_and_tone_paints_in_every_theme", function()
         local pips = ui.Pips(UIParent, { count = 1 })
         local aura = ui.AuraIcon(UIParent, { unit = "player", filter = "HELPFUL" })
         local promised = {
-            combo = rgb(lastCall(pips.pips[1], "SetStatusBarColor")),
+            combo = rgb(lastCall(pips.pips[1].bar, "SetStatusBarColor")),
             duration = rgb(lastCall(aura.buttons[1].bar, "SetStatusBarColor")),
         }
         for _, kind in ipairs(ui.Theme.Kinds()) do
@@ -281,11 +308,12 @@ scenario("theme_register_refuses_gaps_and_strays", function()
         return {
             colors = { energy = { 1, 1, 0 }, combo = { 1, 0, 0 }, duration = { 1, 1, 1 } },
             tones = { normal = { 1, 1, 1 }, good = { 0, 1, 0 }, warn = { 1, 1, 0 }, bad = { 1, 0, 0 } },
-            Bar = skin, Pips = skin, AuraIcon = skin, Label = skin, Indicator = skin, ActionButton = skin,
+            Bar = skin, Pips = skin, AuraIcon = skin, Label = skin, Indicator = skin, ActionButton = skin, Mover = skin,
         }
     end
     local cases = {
         { "no skin for Pips", function(t) t.Pips = nil end, "theme broken has no skin for Pips" },
+        { "no skin for Mover", function(t) t.Mover = nil end, "theme broken has no skin for Mover" },
         { "no tones", function(t) t.tones = nil end, "theme broken has no tones" },
         { "a tone short", function(t) t.tones.warn = nil end, 'theme broken has no color for the tone "warn"' },
         { "a color not rgb", function(t) t.colors.combo = { r = 1, g = 0, b = 0 } end, 'no color for the kind "combo"' },

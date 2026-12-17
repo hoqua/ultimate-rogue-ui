@@ -168,6 +168,25 @@ scenario("settings_theme_and_lock", function()
     check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
 end)
 
+-- The animation checkbox is the current theme's: off in one theme, on in the others, and a theme pick rereads it.
+scenario("settings_animation_per_theme", function()
+    local ns = bootSettings()
+    SlashCmdList.ROGUEUI("config")
+    local w = RogueUISettingsFrame
+    local theme = findIn(w, function(o) return o.objType == "DropdownButton" and o.parent == w end)
+    local animate = checkboxFor("Анимация")
+    check(animate and animate:GetChecked() == true and ns.ui.Theme.Animated(), "themes animate by default")
+    animate:Click()
+    check(not ns.ui.Theme.Animated() and RogueUIDB.animations.blizzard == false, "off for blizzard, saved")
+    theme:Pick("tech")
+    check(animate:GetChecked() == true and ns.ui.Theme.Animated(), "tech still animates")
+    theme:Pick("blizzard")
+    check(animate:GetChecked() == false, "back to blizzard: off")
+    animate:Click()
+    check(ns.ui.Theme.Animated() and RogueUIDB.animations.blizzard == nil, "on again")
+    noErrors("animation checkbox")
+end)
+
 scenario("settings_in_combat", function()
     local ns, logs = bootSettings()
     wow.combat = true

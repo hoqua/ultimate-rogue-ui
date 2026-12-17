@@ -1,13 +1,19 @@
--- Blizzard theme: the client's bar texture, power colors, tooltip borders, cooldown swipes and number fonts.
+-- Blizzard theme: the client's bar texture, power colors, tooltip borders, cooldown swipes and number fonts; the
+-- player frame's energy fill and the client's own rogue combo point art.
 local _, ns = ...
+
+local Secret = ns.platform.Secret
+local Theme = ns.ui.Theme
 
 local BAR = "Interface\\TargetingFrame\\UI-StatusBar"
 local BORDER = "Interface\\Tooltips\\UI-Tooltip-Border"
-local ENERGY = PowerBarColor.ENERGY
--- One color per kind in Theme.lua: energy is the client's own power color.
+-- The player frame's energy fill, by the name Blizzard_UnitFrame builds from PowerBarColor.ENERGY.
+local ENERGY_FILL = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Energy"
+local ENERGY, COMBO = PowerBarColor.ENERGY, PowerBarColor.COMBO_POINTS
+-- One color per kind in Theme.lua: energy and combo are the client's own power colors.
 local COLORS = {
     energy = { ENERGY.r, ENERGY.g, ENERGY.b },
-    combo = { 1, 0.3, 0.1 },
+    combo = { COMBO.r, COMBO.g, COMBO.b },
     duration = { 1, 0.82, 0 },
 }
 local TONES = {
@@ -50,30 +56,156 @@ local function iconButton(button, big)
     button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
 end
 
+-- Combo point effects -------------------------------------------------------------------------------------------
+-- The animations of Blizzard_UnitFrame/Mainline/RogueComboPoint.xml, over the gem: unchargedEmptyToUnchargedFull when
+-- a point comes, unchargedFullToUnchargedEmpty when one goes. Pip -> its art, so the effects find it.
+local arts = setmetatable({}, { __mode = "k" })
+-- The slash flipbook is 43 pixels on a 20 pixel point.
+local SLASH = 43 / 20
+
+local function fade(group, target, from, to, seconds, delay)
+    local alpha = group:CreateAnimation("Alpha")
+    alpha:SetTarget(target)
+    alpha:SetFromAlpha(from)
+    alpha:SetToAlpha(to)
+    alpha:SetDuration(seconds)
+    alpha:SetStartDelay(delay or 0)
+    return alpha
+end
+
+local function artTexture(art, layer, atlas)
+    local texture = art:CreateTexture(nil, layer)
+    texture:SetAtlas(atlas)
+    texture:SetPoint("CENTER")
+    texture:SetAlpha(0)
+    return texture
+end
+
+local function rogueArt(pip)
+    local art = CreateFrame("Frame", nil, pip)
+    art:SetAllPoints()
+    art:SetFrameLevel(pip.bar:GetFrameLevel() + 2)
+    art.glow = artTexture(art, "ARTWORK", "uf-roguecp-bg")
+    art.glow:SetAllPoints()
+    art.glow:SetBlendMode("ADD")
+    art.fx = artTexture(art, "ARTWORK", "uf-roguecp-fx-red")
+    art.fx:SetAllPoints()
+    art.frameGlow = artTexture(art, "OVERLAY", "uf-roguecp-frame-glow")
+    art.frameGlow:SetAllPoints()
+    art.slash = artTexture(art, "OVERLAY", "uf-roguecp-slash-red")
+    art.gain = art:CreateAnimationGroup()
+    art.gain:SetToFinalAlpha(true)
+    fade(art.gain, art.slash, 0, 1, 0)
+    local flip = art.gain:CreateAnimation("FlipBook")
+    flip:SetTarget(art.slash)
+    flip:SetDuration(0.57)
+    flip:SetFlipBookRows(3)
+    flip:SetFlipBookColumns(6)
+    flip:SetFlipBookFrames(17)
+    flip:SetFlipBookFrameWidth(0)
+    flip:SetFlipBookFrameHeight(0)
+    fade(art.gain, art.slash, 1, 0, 0.05, 0.57)
+    fade(art.gain, art.glow, 0, 0.9, 0.17)
+    fade(art.gain, art.glow, 0.9, 0, 0.4, 0.17)
+    art.spend = art:CreateAnimationGroup()
+    art.spend:SetToFinalAlpha(true)
+    fade(art.spend, art.frameGlow, 1, 0, 0.5)
+    fade(art.spend, art.fx, 1, 0, 0.4)
+    return art
+end
+
+local function rogueGain(pips, pip)
+    local art = arts[pip]
+    if not (art and art:IsShown()) then return end
+    -- The slash outgrows the point by the client's own ratio; a pip on a nameplate may not tell its size.
+    local size = pip:GetWidth()
+    if not Secret.Is(size) then art.slash:SetSize(size * SLASH, size * SLASH) end
+    art.spend:Stop()
+    art.gain:Restart()
+end
+
+local function rogueSpend(pips, pip)
+    local art = arts[pip]
+    if not (art and art:IsShown()) then return end
+    art.gain:Stop()
+    art.spend:Restart()
+end
+
+-- Movers -----------------------------------------------------------------------------------------------------
+-- Edit Mode's own selection: its highlight nine-slice at rest, the selected one under the mouse. The layout is
+-- EditModeSystemTemplates.lua's, a local there. The pieces stand 8 pixels outside the frame; the tab sits on the
+-- top edge, so it stays as close to the frame as in the other themes.
+local EDIT_MODE = {
+    TopRightCorner = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = 8, y = 8 },
+    TopLeftCorner = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = -8, y = 8 },
+    BottomLeftCorner = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = -8, y = -8 },
+    BottomRightCorner = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = 8, y = -8 },
+    TopEdge = { atlas = "_%s-NineSlice-EdgeTop" },
+    BottomEdge = { atlas = "_%s-NineSlice-EdgeBottom" },
+    LeftEdge = { atlas = "!%s-NineSlice-EdgeLeft" },
+    RightEdge = { atlas = "!%s-NineSlice-EdgeRight" },
+    Center = { atlas = "%s-NineSlice-Center", x = -8, y = 8, x1 = 8, y1 = -8 },
+}
+local CLEAR = { shade = { 0, 0, 0, 0 } }
+
+-- Its own frame: the backdrop on the border uses the same piece names.
+local function editModeBox(mover, kit)
+    local box = CreateFrame("Frame", nil, mover)
+    box:SetAllPoints()
+    box:SetFrameLevel(mover:GetFrameLevel() + 1)
+    NineSliceUtil.ApplyLayout(box, EDIT_MODE, kit)
+    return box
+end
+
+local function mover(m)
+    m.border:SetBackdrop(nil)
+    m.idle, m.lit, m.lift = CLEAR, CLEAR, 2
+    Theme.Extra(m, "editModeHighlight", function() return editModeBox(m, "editmode-actionbar-highlight") end)
+    m.glow = Theme.Extra(m, "editModeSelected", function() return editModeBox(m, "editmode-actionbar-selected") end)
+    m.title:SetFontObject("GameFontNormal")
+    m.title:SetTextColor(1, 0.82, 0)
+    m.tab:SetColorTexture(0, 0, 0, 0.6)
+end
+
 ns.ui.Theme.Register("blizzard", {
     colors = COLORS,
     tones = TONES,
+    Mover = mover,
 
     Bar = function(bar)
         inset(bar.status, bar, 3)
-        bar.status:SetStatusBarTexture(BAR)
-        bar.status:SetStatusBarColor(unpack(COLORS[bar.kind]))
-        bar.background:SetColorTexture(0, 0, 0, 0.5)
-        tooltipBorder(bar.border, 0, 12)
-        if bar.text then font(bar.text, "GameFontHighlightSmall") end
-        for _, mark in ipairs(bar.marks) do
-            mark:SetColorTexture(1, 1, 1, 0.8)
-            mark:SetWidth(1)
+        -- The energy fill is drawn in its color already; other kinds tint the plain bar texture.
+        if bar.kind == "energy" then
+            bar.status:SetStatusBarTexture(ENERGY_FILL)
+            bar.status:SetStatusBarColor(1, 1, 1)
+        else
+            bar.status:SetStatusBarTexture(BAR)
+            bar.status:SetStatusBarColor(unpack(COLORS[bar.kind]))
         end
+        bar.background:SetColorTexture(0, 0, 0, 0.55)
+        tooltipBorder(bar.border, 0, 12)
+        if bar.text then font(bar.text, "TextStatusBarText") end
+        for _, mark in ipairs(bar.marks) do
+            mark:SetColorTexture(1, 1, 1, 0.9)
+            mark:SetSize(1, 4)
+        end
+        bar.glint = { 1, 1, 1, 0.35, width = 36, seconds = 1.4, pause = 2.2 }
     end,
 
+    -- The client's rogue combo points: a dark socket, a red gem that pours in from the bottom, and the client's slash
+    -- and glow when a point comes, its sparks and frame glow when one goes.
     Pips = function(pips)
-        pips.spacing = 3
-        for _, pip in ipairs(pips.pips) do
-            pip:SetStatusBarTexture(BAR)
-            pip:SetStatusBarColor(unpack(COLORS.combo))
-            pip.background:SetColorTexture(0, 0, 0, 0.5)
-            tooltipBorder(pip.border, 2, 8)
+        pips.spacing, pips.shape, pips.inset, pips.flow, pips.cascade = 4, "round", 0.1, true, 0.08
+        pips.gain, pips.spend = rogueGain, rogueSpend
+        for i, pip in ipairs(pips.pips) do
+            pip.background:SetAtlas("uf-roguecp-bg-dis")
+            pip.bar:SetStatusBarTexture("uf-roguecp-icon-red")
+            pip.bar:SetStatusBarColor(unpack(COLORS.combo))
+            pip.border:ClearAllPoints()
+            pip.border:SetAllPoints(pip)
+            pip.border:SetBackdrop(nil)
+            pip.border:SetBackdropBorderColor(0, 0, 0, 0)
+            arts[pip] = Theme.Extra(pips, "rogue" .. i, function() return rogueArt(pip) end)
         end
     end,
 

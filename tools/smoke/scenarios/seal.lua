@@ -58,12 +58,21 @@ scenario("seal_hides_store", function()
     local ns = boot(nil)
     local Store = ns.platform.Store
     check(type(Store.Init) == "function", "app/Init.lua still finds Store.Init")
-    for _, name in ipairs({ "Get", "Set", "Feature" }) do
+    for _, name in ipairs({ "Get", "Set", "Feature", "Default" }) do
         refused(function() return Store[name] end, "ns.platform.Store." .. name, "Store." .. name .. " above the shared layers")
     end
     ns.ui.Theme.Set("tech")
+    ns.ui.Theme.SetAnimated(false)
     ns.ui.anchors.SetLocked(false)
     check(RogueUIDB.theme == "tech" and RogueUIDB.locked == false, "the theme and the anchors still write through Store")
+    check(RogueUIDB.animations.tech == false, "so do the theme's animations")
+    -- The anchors still read the defaults: a right click puts a frame back.
+    local frame = h.screenFrame("Ресурсы")
+    local mover = h.overlayOf(frame)
+    frame._points = {}
+    RogueUIDB.features.resources.layout.point = { "CENTER", "UIParent", "CENTER", 8, 8 }
+    mover.scripts.OnMouseUp(mover, "RightButton")
+    check(RogueUIDB.features.resources.layout.point[5] == -184 and frame._points[1][5] == -184, "the anchors still find defaults")
     noErrors("with Store hidden")
 end)
 

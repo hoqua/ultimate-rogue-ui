@@ -59,7 +59,8 @@ Mixin = function(obj, ...)
 end
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 NUM_BAG_SLOTS = 4
-PowerBarColor = { ENERGY = { r = 1, g = 1, b = 0 } }
+PowerBarColor = { ENERGY = { r = 1, g = 1, b = 0 }, COMBO_POINTS = { r = 1, g = 0.96, b = 0.41 } }
+CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 Enum = {
     PowerType = { Energy = 3 },
     UnitAuraSoundTrigger = { Added = 0, ApplicationsIncreased = 1, Removed = 2 },
@@ -72,7 +73,8 @@ AnchorUtil = {
 }
 AuraContainerItemEnchantmentSlot = { MainHand = 0, OffHand = 1, Ranged = 2 }
 for _, name in ipairs({ "GameFontHighlightSmall", "GameFontHighlight", "GameFontNormal", "GameFontNormalSmall",
-    "NumberFontNormal", "NumberFontNormalSmall", "NumberFontNormalLarge", "GameFontHighlightOutline" }) do
+    "NumberFontNormal", "NumberFontNormalSmall", "NumberFontNormalLarge", "GameFontHighlightOutline",
+    "TextStatusBarText" }) do
     _G[name] = { fontObject = name }
 end
 UnitPower = function() return wow.secret("energy") end
@@ -92,8 +94,10 @@ local KINDS = {
     Cooldown = { Cooldown = true, Frame = true, Region = true },
     AuraContainer = { AuraContainer = true, Frame = true, Region = true },
     Texture = { Texture = true, Region = true },
+    MaskTexture = { MaskTexture = true, Texture = true, Region = true },
     FontString = { FontString = true, Region = true },
     AnimationGroup = { AnimationGroup = true },
+    Animation = { Animation = true },
 }
 -- Calls the client refuses on a protected frame in combat.
 local PROTECTED_IN_COMBAT = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, SetSize = true, SetWidth = true,
@@ -139,8 +143,29 @@ function Object:GetObjectType() return self.objType end
 function Object:GetParent() return self.parent end
 function Object:SetParent(p) self.parent = p end
 function Object:CreateTexture() return new("Texture", self) end
+function Object:CreateMaskTexture() return new("MaskTexture", self) end
 function Object:CreateFontString() return new("FontString", self) end
 function Object:CreateAnimationGroup() return new("AnimationGroup", self) end
+-- An animation group plays its animations; the stub counts the plays and keeps whether it plays now.
+function Object:CreateAnimation(kind)
+    assert(self.objType == "AnimationGroup", "CreateAnimation on an animation group")
+    local anim = new("Animation", self)
+    anim.animType = kind
+    return anim
+end
+function Object:Play() self.playing = true; self.plays = (self.plays or 0) + 1 end
+Object.Restart = Object.Play
+function Object:Stop() self.playing = false end
+function Object:IsPlaying() return self.playing == true end
+-- A texture's masks, by mask object.
+function Object:AddMaskTexture(mask)
+    assert(mask and mask.objType == "MaskTexture", "AddMaskTexture: a mask texture")
+    self.masks = self.masks or {}
+    self.masks[mask] = true
+end
+function Object:RemoveMaskTexture(mask)
+    if self.masks then self.masks[mask] = nil end
+end
 function Object:RegisterEvent(e) self.events[e] = true end
 function Object:RegisterUnitEvent(e, unit) self.events[e] = unit end
 function Object:UnregisterEvent(e) self.events[e] = nil end
@@ -174,6 +199,43 @@ end
 function Object:GetSize() return self.width or 0, self.height or 0 end
 function Object:GetWidth() return self.width or 0 end
 function Object:GetHeight() return self.height or 0 end
+-- Geometry: wow.rect resolves a frame's points into left, bottom, width and height in UIParent units, through the
+-- frames it is anchored to. Scale is 1 everywhere. Returns nil for a frame with no points or one it cannot resolve.
+local FRACTIONS = { TOPLEFT = { 0, 1 }, TOP = { 0.5, 1 }, TOPRIGHT = { 1, 1 }, LEFT = { 0, 0.5 }, CENTER = { 0.5, 0.5 },
+    RIGHT = { 1, 0.5 }, BOTTOMLEFT = { 0, 0 }, BOTTOM = { 0.5, 0 }, BOTTOMRIGHT = { 1, 0 } }
+function wow.rect(obj)
+    if obj == UIParent then return 0, 0, UIParent.width, UIParent.height end
+    local points = obj._points
+    if #points == 0 then return nil end
+    if points[1][1] == "ALL" then return wow.rect(points[1][2] or obj.parent) end
+    local xs, ys = {}, {}
+    for _, p in ipairs(points) do
+        local rel = p[2] or obj.parent
+        if not rel then return nil end
+        local rl, rb, rw, rh = wow.rect(rel)
+        if not rl then return nil end
+        local own, at = FRACTIONS[p[1]], FRACTIONS[p[3] or p[1]]
+        xs[own[1]] = rl + at[1] * rw + (p[4] or 0)
+        ys[own[2]] = rb + at[2] * rh + (p[5] or 0)
+    end
+    local w, h = obj.width or 0, obj.height or 0
+    local function span(at, size)
+        if at[0] and at[1] then return at[0], at[1] - at[0] end
+        if at[0] then return at[0], size end
+        if at[1] then return at[1] - size, size end
+        return at[0.5] - size / 2, size
+    end
+    local left, width = span(xs, w)
+    local bottom, height = span(ys, h)
+    return left, bottom, width, height
+end
+function Object:GetCenter()
+    local l, b, w, h = wow.rect(self)
+    if l then return l + w / 2, b + h / 2 end
+end
+function Object:GetLeft() return (wow.rect(self)) end
+function Object:GetBottom() return select(2, wow.rect(self)) end
+function Object:GetEffectiveScale() return 1 end
 function Object:Show() self.shown = true end
 function Object:Hide() self.shown = false end
 function Object:SetShown(v)
@@ -200,11 +262,24 @@ function Object:SetAttribute(k, v) self.attributes[k] = v end
 function Object:GetAttribute(k) return self.attributes[k] end
 function Object:SetText(v) self.text = v end
 function Object:GetText() return self.text end
--- A texture shows a file or a solid color, whichever was set last.
+-- A texture shows a file, an atlas or a solid color, whichever was set last.
 function Object:SetTexture(t) self.texture, self.color = t, nil end
+function Object:SetAtlas(name)
+    assert(type(name) == "string", "SetAtlas: an atlas name")
+    self.texture, self.color = "atlas:" .. name, nil
+end
 function Object:SetColorTexture(r, g, b, a) self.texture, self.color = nil, { r, g, b, a } end
 function Object:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
-function Object:SetValue(v) self.value = v end
+-- interpolation is an Enum.StatusBarInterpolation value or nil; the client never takes it secret.
+function Object:SetValue(v, interpolation)
+    assert(interpolation == nil or interpolation == 0 or interpolation == 1, "SetValue: interpolation")
+    self.value, self.interpolation = v, interpolation
+end
+-- A font string's width: six pixels a character, close enough for layout checks.
+function Object:GetStringWidth()
+    if isSecret(self.text) then return wow.secret("width") end
+    return utf8.len(tostring(self.text or "")) * 6
+end
 function Object:GetStatusBarTexture()
     if not self.fill then self.fill = new("Texture", self) end
     return self.fill
@@ -233,6 +308,22 @@ CreateFrame = function(kind, name, parent, template)
     return frame
 end
 UIParent = new("Frame", nil, "UIParent")
+-- The default UI scale on a 16:9 screen; wow.cursor is where GetCursorPosition puts the mouse, in the same units.
+UIParent.width, UIParent.height = 1366, 768
+wow.cursor = { 683, 384 }
+GetCursorPosition = function() return wow.cursor[1], wow.cursor[2] end
+GameTooltip = new("Frame", UIParent, "GameTooltip")
+GameTooltip.shown = false
+-- Blizzard_SharedXML/NineSlice.lua: one texture per piece the layout names, its atlas from the layout and the kit.
+NineSliceUtil = {
+    ApplyLayout = function(container, layout, kit)
+        for piece, info in pairs(layout) do
+            local texture = rawget(container, piece) or container:CreateTexture()
+            rawset(container, piece, texture)
+            texture:SetAtlas(info.atlas:format(kit))
+        end
+    end,
+}
 
 -- AuraContainer ------------------------------------------------------------------------------------------
 local Button = {}

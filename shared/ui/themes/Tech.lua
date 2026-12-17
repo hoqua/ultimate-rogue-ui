@@ -1,7 +1,9 @@
 -- Tech theme: near-black panels, thin cyan outlines with a soft cyan glow, bright corner brackets that make the
--- corners look cut, and the client's condensed Arial Narrow.
+-- corners look cut, and the client's condensed Arial Narrow. Combo points are square cells that switch on at once
+-- behind a scan line, as a display would.
 local _, ns = ...
 
+local Secret = ns.platform.Secret
 local Theme = ns.ui.Theme
 
 local FLAT = "Interface\\Buttons\\WHITE8X8"
@@ -87,9 +89,100 @@ local function iconButton(widget, name, button, big)
     button.count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
 end
 
+-- Combo point effects -------------------------------------------------------------------------------------------
+-- Over each cell, clipped to it: a flash that flickers like a display switching on, and a scan line that sweeps up
+-- when a point comes and down when one goes. Pip -> its scan frame.
+local scans = setmetatable({}, { __mode = "k" })
+
+local function flicker(group, target, steps)
+    for i, step in ipairs(steps) do
+        local alpha = group:CreateAnimation("Alpha")
+        alpha:SetTarget(target)
+        alpha:SetFromAlpha(step[1])
+        alpha:SetToAlpha(step[2])
+        alpha:SetDuration(step[3])
+        alpha:SetOrder(i)
+    end
+end
+
+local function sweep(group, line)
+    local move = group:CreateAnimation("Translation")
+    move:SetTarget(line)
+    move:SetDuration(0.16)
+    move:SetOrder(1)
+    local alpha = group:CreateAnimation("Alpha")
+    alpha:SetTarget(line)
+    alpha:SetFromAlpha(1)
+    alpha:SetToAlpha(0)
+    alpha:SetDuration(0.16)
+    alpha:SetOrder(1)
+    return move
+end
+
+local function newScan(pip)
+    local scan = CreateFrame("Frame", nil, pip)
+    scan:SetAllPoints(pip.bar)
+    scan:SetFrameLevel(pip.bar:GetFrameLevel() + 2)
+    scan:SetClipsChildren(true)
+    scan.flash = scan:CreateTexture(nil, "ARTWORK")
+    scan.flash:SetAllPoints()
+    scan.flash:SetColorTexture(0.7, 1, 1, 1)
+    scan.flash:SetBlendMode("ADD")
+    scan.flash:SetAlpha(0)
+    scan.line = scan:CreateTexture(nil, "OVERLAY")
+    scan.line:SetColorTexture(0.8, 1, 1, 1)
+    scan.line:SetHeight(2)
+    scan.line:SetAlpha(0)
+    scan.gain = scan:CreateAnimationGroup()
+    scan.gain:SetToFinalAlpha(true)
+    flicker(scan.gain, scan.flash, { { 0, 0.9, 0.04 }, { 0.9, 0.2, 0.05 }, { 0.2, 0.7, 0.05 }, { 0.7, 0, 0.12 } })
+    scan.up = sweep(scan.gain, scan.line)
+    scan.spend = scan:CreateAnimationGroup()
+    scan.spend:SetToFinalAlpha(true)
+    flicker(scan.spend, scan.flash, { { 0.6, 0.1, 0.05 }, { 0.1, 0.5, 0.05 }, { 0.5, 0, 0.1 } })
+    scan.down = sweep(scan.spend, scan.line)
+    return scan
+end
+
+-- The line starts at the edge it sweeps from and travels the cell's height; a cell on a nameplate may not tell it.
+local function scanFrom(scan, edge, group, move, other)
+    if not (scan and scan:IsShown()) then return end
+    local height = scan:GetHeight()
+    if Secret.Is(height) then return end
+    scan.line:ClearAllPoints()
+    scan.line:SetPoint(edge .. "LEFT")
+    scan.line:SetPoint(edge .. "RIGHT")
+    move:SetOffset(0, edge == "BOTTOM" and height or -height)
+    other:Stop()
+    group:Restart()
+end
+local function scanIn(pips, pip)
+    local scan = scans[pip]
+    if scan then scanFrom(scan, "BOTTOM", scan.gain, scan.up, scan.spend) end
+end
+local function scanOut(pips, pip)
+    local scan = scans[pip]
+    if scan then scanFrom(scan, "TOP", scan.spend, scan.down, scan.gain) end
+end
+
+-- Movers -----------------------------------------------------------------------------------------------------
+-- A dark panel in the cyan outline with corner brackets; under the mouse it tints cyan and glows.
+local MOVER_IDLE = { shade = { PANEL[1], PANEL[2], PANEL[3], 0.55 }, edge = { CYAN[1], CYAN[2], CYAN[3], 0.6 } }
+local MOVER_LIT = { shade = { CYAN[1], CYAN[2], CYAN[3], 0.12 }, edge = { CYAN[1], CYAN[2], CYAN[3], 1 } }
+
+local function mover(m)
+    outline(m.border, m)
+    Theme.Extra(m, "moverCorners", function() return corners(m, 8) end)
+    m.glow = Theme.Extra(m, "moverGlow", function() return glow(m, 2) end)
+    m.idle, m.lit, m.lift = MOVER_IDLE, MOVER_LIT, 3
+    font(m.title, 12)
+    m.tab:SetColorTexture(PANEL[1], PANEL[2], PANEL[3], 0.85)
+end
+
 Theme.Register("tech", {
     colors = COLORS,
     tones = TONES,
+    Mover = mover,
 
     Bar = function(bar)
         inset(bar.status, bar, 2)
@@ -100,18 +193,22 @@ Theme.Register("tech", {
         if bar.text then font(bar.text, 12) end
         for _, mark in ipairs(bar.marks) do
             mark:SetColorTexture(CYAN[1], CYAN[2], CYAN[3], 0.9)
-            mark:SetWidth(1)
+            mark:SetSize(1, 4)
         end
+        -- A thin bright scan line sweeping through the fill.
+        bar.glint = { 0.6, 1, 1, 0.8, width = 4, seconds = 1.1, pause = 1.4 }
     end,
 
     Pips = function(pips)
-        pips.spacing = 3
+        pips.spacing, pips.shape, pips.inset, pips.flow, pips.cascade = 2, "square", 0.18, false, 0.04
+        pips.gain, pips.spend = scanIn, scanOut
         for i, pip in ipairs(pips.pips) do
-            pip:SetStatusBarTexture(FLAT)
-            pip:SetStatusBarColor(unpack(COLORS.combo))
             pip.background:SetColorTexture(unpack(PANEL))
+            pip.bar:SetStatusBarTexture(FLAT)
+            pip.bar:SetStatusBarColor(unpack(COLORS.combo))
             outline(pip.border, pip)
             Theme.Extra(pips, "pipGlow" .. i, function() return glow(pip, 1) end)
+            scans[pip] = Theme.Extra(pips, "scan" .. i, function() return newScan(pip) end)
         end
     end,
 

@@ -19,6 +19,10 @@ local KINDS = { "energy", "combo", "duration" }
 local TONES = { "normal", "good", "warn", "bad" }
 local LISTS = { skin = SKINS, kind = KINDS, tone = TONES }
 
+-- Movers: the frame shared/ui/anchors/Screen.lua lays over each screen frame while the frames are unlocked. Kept in a
+-- block of its own, apart from the lists above, so names added to them merge without touching this one.
+SKINS[#SKINS + 1] = "Mover"
+
 local function listed(list, value)
     for _, name in ipairs(list) do
         if name == value then return true end
@@ -48,6 +52,13 @@ local extras = setmetatable({}, { __mode = "k" })
 -- The name of the theme in use. The saved name can outlive its theme, for one removed in a later version.
 function Theme.Current()
     return themes[Store.Get("theme")] and Store.Get("theme") or "blizzard"
+end
+
+-- Whether the current theme animates: bars that ease to a new value and carry a sheen, combo points that fill like
+-- paint. The player turns it off per theme; a theme animates until then.
+function Theme.Animated()
+    local off = Store.Get("animations")
+    return not (off and off[Theme.Current()] == false)
 end
 
 -- One restyle of one widget in the current theme: theme extras hidden, the skin, then what the widget derives from it.
@@ -169,6 +180,16 @@ function Theme.Set(name)
     Store.Set("theme", name)
     reconcile()
     return true
+end
+
+-- Saves whether the current theme animates, then restyles every widget as Set does, so a sheen comes or goes at once
+-- and every widget reads the new answer from Animated.
+function Theme.SetAnimated(on)
+    local off = Store.Get("animations")
+    if on then off[Theme.Current()] = nil else off[Theme.Current()] = false end
+    Store.Set("animations", off)
+    for widget in pairs(live) do applied[widget] = nil end
+    reconcile()
 end
 
 -- For skins: a region only this theme draws, such as a glow. create() builds it once; Extra shows it and returns it,
