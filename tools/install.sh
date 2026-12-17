@@ -7,9 +7,9 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 dest="/Applications/World of Warcraft/_forever_/Interface/AddOns/RogueUI"
 [ -L "$dest" ] && rm "$dest"
 mkdir -p "$dest"
-# The TOC is the manifest: the game loads exactly these files, so exactly these are copied.
+# The client loads Bindings.xml separately from the TOC.
 cd "$root"
-{ echo RogueUI.toc; grep -v '^#' RogueUI.toc | tr -d '\r' | tr '\\' '/' | sed 's/[[:space:]]*$//' | grep -v '^$'; } > "$root/.install-files"
+{ echo RogueUI.toc; echo Bindings.xml; grep -v '^#' RogueUI.toc | tr -d '\r' | tr '\\' '/' | sed 's/[[:space:]]*$//' | grep -v '^$'; } > "$root/.install-files"
 rsync -a --delete --files-from="$root/.install-files" "$root/" "$dest/"
 rm "$root/.install-files"
 echo "RogueUI installed to $dest"

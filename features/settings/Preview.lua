@@ -726,35 +726,86 @@ function pictures.weapons.draw(scene, read)
         ("Warn %d min early%s"):format(minutes, sound and " - " .. sound or ""))
 end
 
--- Lockpicking: the button over the backpack, and the one beside the trade window's slot for items not traded.
+-- The bag bar and the recipient's half of a trade. The two gold headings line up even though the buttons
+-- attach to different parts of the game's frames.
 pictures.lockpick = { scale = 1 }
+
+local function lockpickAtlas(parent, atlas, w, h, x, y)
+    local art = parent:CreateTexture(nil, "ARTWORK")
+    art:SetAtlas(atlas)
+    art:SetSize(w, h)
+    art:SetPoint("CENTER", x, y)
+    return art
+end
 
 function pictures.lockpick.build(scene)
     local world = scene.world
-    caption(scene, "Over your backpack", -10)
-    scene.backpack = world:CreateTexture(nil, "ARTWORK")
-    scene.backpack:SetAtlas("bag-main")
-    scene.backpack:SetSize(40, 40)
-    scene.backpack:SetPoint("TOP", 0, -110)
     local pick = spellIcon(data.spells.pickLock)
-    local over = icon(world, pick, 36)
-    over:SetPoint("BOTTOM", scene.backpack, "TOP", 0, 4)
-    caption(scene, "Beside the trade window", -180)
-    local slot = world:CreateTexture(nil, "ARTWORK")
-    slot:SetTexture("Interface\\Buttons\\UI-EmptySlot")
-    slot:SetSize(56, 56)
-    slot:SetPoint("TOP", -30, -220)
-    local slotName = text(world, "GameFontHighlightSmall", "Will not be traded")
-    slotName:SetPoint("TOP", slot, "BOTTOM", 0, 2)
-    local beside = icon(world, pick, 32)
-    beside:SetPoint("LEFT", slot, "RIGHT", 4, 0)
-    scene.ring = caption(scene, "", -320)
+    local panels = CreateFrame("Frame", nil, world)
+    panels:SetSize(520, 230)
+    scene.panels = panels
+    text(panels, "GameFontNormalLarge", "Backpack"):SetPoint("TOP", -132, 0)
+    text(panels, "GameFontNormalLarge", "Trade"):SetPoint("TOP", 132, 0)
+
+    local bag = lockpickAtlas(panels, "bag-main", 76, 76, -132, -60)
+    icon(panels, pick, 54):SetPoint("BOTTOM", bag, "TOP", 0, 10)
+
+    local trade = CreateFrame("Frame", nil, panels, "InsetFrameTemplate")
+    trade:SetSize(166, 170)
+    trade:SetPoint("CENTER", 98, -12)
+    for i = -1, 1 do
+        local slot = trade:CreateTexture(nil, "ARTWORK")
+        slot:SetTexture("Interface\\Buttons\\UI-EmptySlot")
+        slot:SetSize(44, 44)
+        slot:SetPoint("TOP", i * 46, -12)
+    end
+    text(trade, "GameFontNormalSmall", "Will not be traded"):SetPoint("TOP", 0, -68)
+    local sample = C_Item.GetItemIconByID(16885) or "Interface\\Icons\\INV_Box_01"
+    local box = icon(trade, sample, 52)
+    box:SetPoint("BOTTOM", 0, 16)
+    icon(panels, pick, 48):SetPoint("LEFT", trade, "RIGHT", 12, -43)
+
+    local queue = CreateFrame("Frame", nil, world)
+    scene.queue = queue
+    queue:SetSize(320, 100)
+    queue:SetPoint("BOTTOM", 0, 62)
+    lockpickAtlas(queue, "common-icon-checkmark", 28, 28, -125, 10)
+    scene.sample = icon(queue, sample, 48)
+    scene.sample:SetPoint("CENTER", -76, 10)
+    lockpickAtlas(queue, "common-icon-forwardarrow", 16, 26, 0, 10)
+    lockpickAtlas(queue, "common-icon-delete", 44, 44, 76, 10)
+    text(queue, "GameFontNormal", "Delete queue"):SetPoint("BOTTOM", 76, 0)
+    local drop = CreateFrame("Button", nil, queue)
+    drop:SetSize(120, 90)
+    drop:SetPoint("CENTER", -80, 0)
+    text(drop, "GameFontHighlightSmall", "Drop box to select"):SetPoint("BOTTOM")
+    local function selectBox()
+        local kind, id = GetCursorInfo()
+        if kind ~= "item" or platform.Secret.Is(id) then return end
+        for _, option in ipairs(scene.features.lockpick.options) do
+            if option.itemID and option.itemID == id then
+                ClearCursor()
+                scene:GetParent():SetOption(option.key, true)
+                return
+            end
+        end
+    end
+    drop:SetScript("OnReceiveDrag", selectBox)
+    drop:SetScript("OnClick", selectBox)
 end
 
 function pictures.lockpick.draw(scene, read)
-    local sound = soundLabel(read("tradeSound"))
-    scene.ring:SetText(sound and "When a locked box arrives in the trade window: " .. sound .. "."
-        or "No sound when a locked box arrives in the trade window.")
+    local on = read("autoDelete")
+    scene.panels:ClearAllPoints()
+    scene.panels:SetPoint("CENTER", 0, on and 74 or 12)
+    scene.queue:SetShown(on)
+    if on then
+        local id = 16885
+        for _, option in ipairs(scene.features.lockpick.options) do
+            if option.itemID and read(option.key) then id = option.itemID; break end
+        end
+        scene.sample.icon:SetTexture(C_Item.GetItemIconByID(id) or "Interface\\Icons\\INV_Box_01")
+    end
 end
 
 local Scene = {}

@@ -531,6 +531,11 @@ end
 local function newFeaturePage(tab)
     local host = tab.host
     local page, title = newPage(tab)
+    -- A drop on the picture can change a setting without clicking its control.
+    function page.picture:SetOption(key, value)
+        platform.SetOption(host.id, key, value)
+        refreshPage(tab)
+    end
     local enable = checkbox(page, "Enabled", "GameFontHighlightSmall")
     enable:SetPoint("TOPLEFT", title, "BOTTOMLEFT", -4, -2)
     enable:SetScript("OnClick", function(self)
