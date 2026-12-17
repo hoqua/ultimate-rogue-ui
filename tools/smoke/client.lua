@@ -113,6 +113,7 @@ local KINDS = {
     PlayerModel = { PlayerModel = true, Model = true, Frame = true, Region = true },
     Texture = { Texture = true, Region = true },
     MaskTexture = { MaskTexture = true, Texture = true, Region = true },
+    Line = { Line = true, Texture = true, Region = true },
     FontString = { FontString = true, Region = true },
     AnimationGroup = { AnimationGroup = true },
     Animation = { Animation = true },
@@ -206,6 +207,8 @@ function Object:GetParent() return self.parent end
 function Object:SetParent(p) self.parent = p end
 function Object:CreateTexture() return new("Texture", self) end
 function Object:CreateMaskTexture() return new("MaskTexture", self) end
+-- A line runs between two points; SetStartPoint, SetEndPoint and SetThickness are recorded as calls.
+function Object:CreateLine() return new("Line", self) end
 function Object:CreateFontString() return new("FontString", self) end
 function Object:CreateAnimationGroup() return new("AnimationGroup", self) end
 -- An animation group plays its animations; the stub counts the plays and keeps whether it plays now.
@@ -723,6 +726,17 @@ UnitGUID = function(unit) local u = wow.units[unit]; return u and u.guid end
 UnitName = function(unit) local u = wow.units[unit]; if u then return u.name, u.realm end end
 UnitIsPlayer = function(unit) local u = wow.units[unit]; if u then return u.player or false end return false end
 UnitExists = function(unit) return wow.units[unit] ~= nil end
+-- wow.units[token].creature is the creature type's ID, 7 for Humanoid, plain or secret, or "throw" to make
+-- UnitCreatureType refuse; a unit without one returns nothing.
+UnitCreatureType = function(unit)
+    assert(type(unit) == "string", "UnitCreatureType: unit")
+    local u = wow.units[unit]
+    local id = u and u.creature
+    if id == "throw" then error("UnitCreatureType: restricted", 2) end
+    if id == nil then return nil end
+    if issecretvalue(id) then return wow.secret("creature name"), id end
+    return id == 7 and "Humanoid" or "Creature " .. id, id
+end
 GetComboPoints = function(unit, target)
     assert(unit == "player" and target == "target", "GetComboPoints(player, target)")
     return wow.combo
