@@ -46,7 +46,7 @@ shared/data/         ID заклинаний, предметов и звуков
 ```
 RogueUI.toc
 app/
-	Init.lua             ADDON_LOADED, миграции RogueUIDB, включение фич
+	Init.lua             ADDON_LOADED: Store.Init, включение фич
 	Slash.lua            /rui и подкоманды
 shared/
 	data/
@@ -56,7 +56,7 @@ shared/
 	platform/
 		Secret.lua       isSecret(v) через pcall(issecretvalue, v)
 		Combat.lua       очередь «после боя» на PLAYER_REGEN_ENABLED
-		Events.lua       Listen(handlers) возвращает объект со Stop()
+		Events.lua       Listen(handlers, unit) возвращает объект со Stop()
 		Feature.lua      реестр фич и их жизненный цикл
 		Store.lua        RogueUIDB: значения по умолчанию, миграции, доступ по id фичи
 		Bags.lua         сканирование сумок; нужно weapons и lockpick
@@ -110,7 +110,7 @@ local Sap = platform.Feature("sap", {
 		enabled = true,
 		slots = 2,
 		sound = "alarm3",
-		layout = { to = "screen", point = { "CENTER", -220, 40 } },
+		layout = { to = "screen", point = { "CENTER", "UIParent", "CENTER", -220, 40 } },
 	},
 	options = {
 		{ key = "slots", kind = "range", min = 1, max = 2 },
@@ -135,6 +135,7 @@ function Sap:OnSettings(db) end -- настройки поменялись
 | Текущая тема | `shared/ui/Theme.lua` | Виджеты получают вид от темы. Фичи о теме не знают |
 | Настройки фичи | эта фича, через `db` | Окно настроек пишет только через схему `options` |
 | Положение элемента | якорь в `shared/ui/anchors` | Хранится в `db.layout` фичи. Пишет туда только якорь |
+| Закреплены ли рамки | `shared/ui/anchors/Screen.lua` | Хранится в `RogueUIDB.locked`. `/rui lock` и `/rui unlock` вызывают `SetLocked` |
 | Отложенные защищённые изменения | `shared/platform/Combat.lua` | Все остальные ставят изменения в его очередь |
 | Секретные значения | виджеты `shared/ui/widgets` | В Lua-логику фич не попадают |
 | Что лежит в сумках | `shared/platform/Bags.lua` | `weapons` и `lockpick` подписываются на изменения |
@@ -164,12 +165,12 @@ function Sap:OnSettings(db) end -- настройки поменялись
 
 ## Как правила проверяются
 
-Скрипт `tools/check.sh` запускается перед каждым коммитом. Он проверяет:
+Скрипт `tools/check.sh` запускается перед каждым коммитом и в начале `tools/install.sh`. Если проверка не прошла, `install.sh` ничего не копирует. Скрипт проверяет:
 
-1. Каждый `.lua` компилируется: `luac -p`.
-2. Каждый `.lua` перечислен в `RogueUI.toc`, и порядок в `RogueUI.toc` идёт по слоям.
+1. Каждый `.lua` компилируется: `luac -p`. `luac` из Homebrew понимает Lua 5.5, а WoW работает на Lua 5.1, поэтому синтаксис новее 5.1 (`goto`, `//`, `<const>`) проверка не ловит.
+2. Каждый `.lua` перечислен в `RogueUI.toc`, каждый файл из `RogueUI.toc` существует, и порядок в `RogueUI.toc` идёт по слоям.
 3. Файлы в `features/` не присваивают ничего в `ns.` и не обращаются к `ns.features`.
 4. `shared/platform` и `shared/data` не обращаются к `ns.ui`. `shared/data` не обращается к `ns.platform`.
-5. Нет случайных глобальных переменных: `luacheck` с белым списком API WoW. Утечка глобала может задеть защищённый код Blizzard.
+5. Нет случайных глобальных переменных. Скрипт ищет запись в `_ENV` (`SETTABUP`) в выводе `luac -l -l` и пропускает только имена из `allowed_globals`: `RogueUIDB` и `SLASH_ROGUEUI1`. Новое имя добавляется туда вместе с причиной. Утечка глобала может задеть защищённый код Blizzard.
 
 Правила записаны в скрипте, а не только здесь. Нарушение ломает проверку, а не ждёт ревью.
