@@ -119,6 +119,9 @@ function build.sound(row, feature, option)
     return function() menu:GenerateMenu() end
 end
 
+-- Builders drawn elsewhere: features/settings/Entries.lua hands over the one for offsets through this event.
+EventRegistry:RegisterCallback("RogueUI.SettingsKind", function(_, kind, builder) build[kind] = builder end)
+
 -- A feature's section: its title as the enable checkbox, one row per option, a line under it.
 local function newSection(feature)
     local section = CreateFrame("Frame", nil, content)

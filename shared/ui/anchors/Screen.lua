@@ -17,6 +17,7 @@ local Theme = ns.ui.Theme
 local GRID = 8
 local TAB_PAD, TAB_HEIGHT = 6, 16
 local NO_EDGE = { 0, 0, 0, 0 }
+local NO_NUDGE = { x = 0, y = 0 }
 local HINT = "Drag to move: the frame snaps to a grid of " .. GRID .. " points.\nRight-click: back to the default position."
 
 local movers = setmetatable({}, { __mode = "k" })
@@ -57,6 +58,17 @@ local function snap(value)
     return math.floor(value / GRID + 0.5) * GRID
 end
 
+-- Puts the frame at a layout's point, moved by nudge, { x, y } in the frame's own pixels, or nil for none.
+local function pin(frame, point, nudge)
+    frame:ClearAllPoints()
+    if nudge then
+        local anchor, relative, relativePoint, x, y = unpack(point)
+        frame:SetPoint(anchor, relative, relativePoint, x + nudge.x, y + nudge.y)
+    else
+        frame:SetPoint(unpack(point))
+    end
+end
+
 -- Ends a drag; the last point the frame took is its layout now.
 local function stopDrag(mover)
     local drag = mover.drag
@@ -65,8 +77,9 @@ local function stopDrag(mover)
     if drag and drag.point then mover.layout.point = drag.point end
 end
 
--- One frame of a drag: the frame's centre follows the cursor on the grid, as a point from UIParent's centre. Combat
--- ends the drag where it is: the client refuses to move protected frames then.
+-- One frame of a drag: the frame's centre follows the cursor on the grid, as a point from UIParent's centre. The
+-- layout keeps that point less the nudge, so the frame stays where it was dropped. Combat ends the drag where it is:
+-- the client refuses to move protected frames then.
 local function follow(mover)
     local drag = mover.drag
     if not Gate.Allows("protected") then return stopDrag(mover) end
@@ -74,9 +87,9 @@ local function follow(mover)
     local x, y = snap(cx + drag.dx), snap(cy + drag.dy)
     if x == drag.x and y == drag.y then return end
     drag.x, drag.y = x, y
-    drag.point = { "CENTER", "UIParent", "CENTER", x / drag.ratio, y / drag.ratio }
-    mover.frame:ClearAllPoints()
-    mover.frame:SetPoint(unpack(drag.point))
+    local nudge = mover.nudge or NO_NUDGE
+    drag.point = { "CENTER", "UIParent", "CENTER", x / drag.ratio - nudge.x, y / drag.ratio - nudge.y }
+    pin(mover.frame, drag.point, mover.nudge)
 end
 
 -- Keeps the cursor's offset from the frame's centre, so the frame does not jump to the cursor.
@@ -92,17 +105,14 @@ local function startDrag(mover)
     mover:SetScript("OnUpdate", follow)
 end
 
--- Back to the point the feature declared as the default for this layout, now or after combat.
+-- Back to the point the feature declared as the default for this layout, moved by the nudge, now or after combat.
 local function reset(mover)
     local default = mover.default or Store.Default(mover.layout)
     if not (default and default.point) then return end
     stopDrag(mover)
     mover.layout.point = { unpack(default.point) }
-    local frame, point = mover.frame, mover.layout.point
-    Gate.When("protected", function()
-        frame:ClearAllPoints()
-        frame:SetPoint(unpack(point))
-    end)
+    local frame, point, nudge = mover.frame, mover.layout.point, mover.nudge
+    Gate.When("protected", function() pin(frame, point, nudge) end)
 end
 
 local function newMover(frame)
@@ -152,20 +162,22 @@ end
 -- title names the frame on its mover, usually the feature's title. A layout from a feature's db resets to the point
 -- in the feature's defaults; a layout Store did not fill from defaults, such as a shared timer list's, passes default,
 -- a { point } to reset to. The frame's size is what the mover shows, so a feature sizes the frame to its content.
-function ns.ui.anchors.Screen(frame, layout, title, default)
+-- nudge, { x, y } in pixels or nil, moves the frame off the layout's point, as an offset option the player sets on top
+-- of where the frame was dragged: a drag or a reset changes the layout and keeps the nudge.
+function ns.ui.anchors.Screen(frame, layout, title, default, nudge)
     release(frame)
     local mover = movers[frame] or newMover(frame)
     movers[frame] = mover
     mover.layout = layout
     mover.default = default
+    mover.nudge = nudge
     mover.pinned = true
     mover.title:SetText(title)
     paint(mover)
     mover:SetShown(not Store.Get("locked"))
     Gate.When("protected", function()
         frame:SetParent(UIParent)
-        frame:ClearAllPoints()
-        frame:SetPoint(unpack(layout.point))
+        pin(frame, layout.point, nudge)
         frame:SetClampedToScreen(true)
     end)
 end

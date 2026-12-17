@@ -381,6 +381,18 @@ function Object:GetStatusBarTexture()
     if not self.fill then self.fill = new("Texture", self) end
     return self.fill
 end
+-- A button's state textures: each Set makes the texture once and shows the file in it; Get returns it.
+for _, state in ipairs({ "Normal", "Pushed", "Highlight", "Disabled" }) do
+    local key = state:lower() .. "Texture"
+    Object["Set" .. state .. "Texture"] = function(self, file, blend)
+        if not rawget(self, key) then self[key] = new("Texture", self) end
+        self[key]:SetTexture(file)
+        self[key].blend = blend
+    end
+    Object["Get" .. state .. "Texture"] = function(self) return rawget(self, key) end
+end
+-- Radians, counterclockwise.
+function Object:SetRotation(radians) self.rotation = radians end
 function Object:StartMoving() self.moving = true end
 function Object:StopMovingOrSizing() self.moving = false end
 -- A font string shows the font set last, its own through SetFont or a font object's through SetFontObject.
@@ -708,6 +720,9 @@ end
 -- "party", "raid" or "scenario". WoW Forever has no arena.
 wow.instanceType = "none"
 IsInInstance = function() return wow.instanceType ~= "none", wow.instanceType end
+-- wow.shift: whether Shift is held, as for a Shift-click.
+wow.shift = false
+IsShiftKeyDown = function() return wow.shift end
 UnitCanAttack = function(a, b)
     assert(type(a) == "string" and type(b) == "string", "UnitCanAttack: units")
     local v = wow.attackable[b]

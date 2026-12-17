@@ -21,6 +21,13 @@ local PIPS = {
 -- Under the target's plate the pips come first, then the energy: health bar, cast bar, combo points, energy bar.
 local PIPS_ORDER, ENERGY_ORDER = 1, 2
 local OTHER_SIDE = { TOP = "BOTTOM", BOTTOM = "TOP" }
+-- Where a frame's SetPoint point sits on it, as shares of its width and height from its bottom left corner.
+local SHARES = {
+    TOPLEFT = { 0, 1 }, TOP = { 0.5, 1 }, TOPRIGHT = { 1, 1 },
+    LEFT = { 0, 0.5 }, CENTER = { 0.5, 0.5 }, RIGHT = { 1, 0.5 },
+    BOTTOMLEFT = { 0, 0 }, BOTTOM = { 0.5, 0 }, BOTTOMRIGHT = { 1, 0 },
+}
+local NO_OFFSET = { x = 0, y = 0 }
 
 local Resources = platform.Feature("resources", {
     title = "Resources",
@@ -30,6 +37,8 @@ local Resources = platform.Feature("resources", {
         comboLayout = { point = { "CENTER", "UIParent", "CENTER", 0, -224 } },
         energy = "screen",
         combo = "with-energy",
+        energyOffset = { x = 0, y = 0 },
+        comboOffset = { x = 0, y = 0 },
         costMarks = false,
         text = true,
         width = 180,
@@ -41,6 +50,7 @@ local Resources = platform.Feature("resources", {
             { value = "screen", label = "On screen" },
             { value = "plate", label = "Below target nameplate" },
         } },
+        { key = "energyOffset", kind = "offset", label = "Energy bar offset", min = -100, max = 100 },
         { key = "combo", kind = "select", label = "Combo points", values = {
             { value = "with-energy", label = "Above the energy bar" },
             { value = "below-energy", label = "Below the energy bar" },
@@ -48,6 +58,7 @@ local Resources = platform.Feature("resources", {
             { value = "plate-top", label = "Above target nameplate" },
             { value = "plate-bottom", label = "Below target nameplate" },
         } },
+        { key = "comboOffset", kind = "offset", label = "Combo points offset", min = -100, max = 100 },
         { key = "costMarks", kind = "toggle", label = "Ability cost marks: 25, 35, 40, 60 energy" },
         { key = "text", kind = "toggle", label = "Energy value on the bar" },
         { key = "width", kind = "range", label = "Energy bar width", min = 60, max = 400, step = 5 },
@@ -76,25 +87,49 @@ local function updateAll()
     updateCombo(true)
 end
 
--- The energy's frame is as big as what it holds: the bar, and the pips above or below it when they go with the energy.
--- The pips' width comes from the theme's spacing, so the frame follows every change of their size, a theme switch too.
--- On a plate in a dungeon the width may read secret; the frame then keeps the bar's width.
-local function fit()
-    if PIPS[settings.combo][1] == "energy" then
-        local width = pips:GetWidth()
-        if platform.Secret.Is(width) then width = 0 end
-        holder:SetSize(math.max(settings.width, width), settings.height + GAP + settings.comboSize)
-    else
-        holder:SetSize(settings.width, settings.height)
-    end
+-- The energy's frame around what it holds: the bar, and the pips above or below it when they go with the energy, moved
+-- by the combo offset. Returns its bottom and top in pixels from the bar's bottom edge, its width, and the pips' bottom
+-- and top. The frame stays centred on the bar, so pips moved sideways widen it on both sides. The pips' width comes
+-- from the theme's spacing; on a plate in a dungeon it may read secret, and the frame then keeps the bar's width.
+local function frameAround(offset)
+    local height = settings.height
+    local where, side = unpack(PIPS[settings.combo])
+    if where ~= "energy" then return 0, height, settings.width end
+    local pipsWidth = pips:GetWidth()
+    if platform.Secret.Is(pipsWidth) then pipsWidth = 0 end
+    local low = side == "TOP" and height + GAP + offset.y or offset.y - GAP - settings.comboSize
+    local high = low + settings.comboSize
+    return math.min(0, low), math.max(height, high), math.max(settings.width, pipsWidth) + 2 * math.abs(offset.x), low, high
 end
 
--- Puts whatever follows the target onto its plate. With no target, or a target without a plate, it hides.
+-- The energy's frame is as big as what it holds, and follows every change of the pips' size, a theme switch too.
+local function fit()
+    local bottom, top, width = frameAround(settings.comboOffset)
+    holder:SetSize(width, top - bottom)
+end
+
+-- The energy's offset for the anchor that pins its frame by point. Pips moved with the energy grow the frame, and
+-- the offset takes that up, so the bar stays put and only the pips move.
+local function energyNudge(point)
+    local share = SHARES[point]
+    local bottom, top, width = frameAround(settings.comboOffset)
+    local plainBottom, plainTop, plainWidth = frameAround(NO_OFFSET)
+    local offset = settings.energyOffset
+    return {
+        x = offset.x + (share[1] - 0.5) * (width - plainWidth),
+        y = offset.y + bottom + share[2] * (top - bottom) - plainBottom - share[2] * (plainTop - plainBottom),
+    }
+end
+
+-- Puts whatever follows the target onto its plate, moved by its offset. With no target, or a target without a plate,
+-- it hides. The stack hangs a frame by its top.
 local function follow()
     local where, side = unpack(PIPS[settings.combo])
-    if settings.energy == "plate" then Nameplates.Below(holder, "target", ENERGY_ORDER, GAP) end
-    if where == "below" then Nameplates.Below(pips, "target", PIPS_ORDER, GAP) end
-    if where == "plate" then Nameplates.Attach(pips, "target", side, GAP) end
+    if settings.energy == "plate" then
+        Nameplates.Below(holder, "target", ENERGY_ORDER, GAP, energyNudge("TOP"))
+    end
+    if where == "below" then Nameplates.Below(pips, "target", PIPS_ORDER, GAP, settings.comboOffset) end
+    if where == "plate" then Nameplates.Attach(pips, "target", side, GAP, settings.comboOffset) end
 end
 
 function Resources:OnEnable(db)
@@ -131,21 +166,24 @@ function Resources:OnSettings(db)
     fit()
     bar:ClearAllPoints()
     if where == "energy" then
-        bar:SetPoint(OTHER_SIDE[side], holder, OTHER_SIDE[side])
+        -- The bar on one edge of the frame and the pips on the other, each as far in as the other one reaches out.
+        local bottom, top, _, low, high = frameAround(db.comboOffset)
+        local other = OTHER_SIDE[side]
+        bar:SetPoint(other, holder, other, 0, other == "BOTTOM" and -bottom or db.height - top)
         ui.anchors.Unpin(pips)
         pips:SetParent(holder)
         pips:ClearAllPoints()
-        pips:SetPoint(side, holder, side)
+        pips:SetPoint(side, holder, side, db.comboOffset.x, side == "TOP" and high - top or low - bottom)
         pips:Show()
     else
         bar:SetPoint("CENTER", holder, "CENTER")
     end
     if db.energy == "screen" then
-        ui.anchors.Screen(holder, db.layout, self.title)
+        ui.anchors.Screen(holder, db.layout, self.title, nil, energyNudge(db.layout.point[1]))
         holder:Show()
     end
     if where == "screen" then
-        ui.anchors.Screen(pips, db.comboLayout, "Combo Points")
+        ui.anchors.Screen(pips, db.comboLayout, "Combo Points", nil, db.comboOffset)
         pips:Show()
     end
     follow()

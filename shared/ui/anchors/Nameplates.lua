@@ -30,15 +30,16 @@ local function partsOf(plate)
     end
 end
 
--- The stack under the cast bars: frame -> { plate, order, gap } for every frame in it. rank keeps frames of equal
--- order in the order they first joined.
+-- The stack under the cast bars: frame -> { plate, order, gap, x, y } for every frame in it, x and y its nudge. rank
+-- keeps frames of equal order in the order they first joined.
 local stacked = {}
 local ranks = setmetatable({}, { __mode = "k" })
 local joined = 0
 
 -- Lays out the stack of one plate, by order: the first frame gap pixels under the cast bar, each next gap pixels
--- under the one before. Only anchors are set, so nothing reads the plate's geometry, which may be secret. A frame the
--- plate refuses leaves the stack hidden, and the next takes its place.
+-- under the one before, each moved by its nudge. A frame nudged up or down takes the frames under it along, so the
+-- gaps stay; one nudged sideways moves alone. Only anchors are set, so nothing reads the plate's geometry, which may
+-- be secret. A frame the plate refuses leaves the stack hidden, and the next takes its place.
 local function layout(plate)
     local list = {}
     for frame, entry in pairs(stacked) do
@@ -51,18 +52,19 @@ local function layout(plate)
     end)
     local readable, bar, cast = pcall(partsOf, plate)
     if not readable then bar, cast = nil, nil end
-    local above, reserve = cast, 0
+    -- shift: how far sideways the frame above was nudged, which a frame under it takes back.
+    local above, reserve, shift = cast, 0, 0
     if not cast then above, reserve = bar or plate, CAST_RESERVE end
     for _, frame in ipairs(list) do
-        local gap = stacked[frame].gap
+        local entry = stacked[frame]
         local placed = readable and pcall(function()
             frame:SetParent(plate)
             frame:SetFrameLevel((bar or plate):GetFrameLevel() + 5)
             frame:ClearAllPoints()
-            frame:SetPoint("TOP", above, "BOTTOM", 0, -(reserve + gap))
+            frame:SetPoint("TOP", above, "BOTTOM", entry.x - shift, entry.y - reserve - entry.gap)
         end)
         if placed then
-            above, reserve = frame, 0
+            above, reserve, shift = frame, 0, entry.x
         else
             stacked[frame] = nil
             frame:Hide()
@@ -124,13 +126,16 @@ local SIDES = {
 }
 
 -- Puts frame on the plate of unit, outside the health bar's side, offset pixels away: centred above it, or beside it
--- on its bottom edge. The frame becomes the plate's child, so it hides and scales with the plate. For plain frames
--- only: secure ones cannot follow a plate in combat.
+-- on its bottom edge. nudge, { x, y } in pixels or nil, moves it from there, as an offset option the player sets.
+-- The frame becomes the plate's child, so it hides and scales with the plate. For plain frames only: secure ones
+-- cannot follow a plate in combat.
 -- Returns false, with the frame hidden, when the unit has no plate or the plate refuses the anchor, as plates with
 -- secret geometry in dungeons may.
-function Nameplates.Attach(frame, unit, side, offset)
+function Nameplates.Attach(frame, unit, side, offset, nudge)
     local where = assert(SIDES[side], "side must be TOP, LEFT or RIGHT; under the plate use Nameplates.Below")
     offset = offset or 0
+    local x, y = where[3] * offset, where[4] * offset
+    if nudge then x, y = x + nudge.x, y + nudge.y end
     ns.ui.anchors.Unpin(frame)
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
     local bar = Nameplates.HealthBar(unit)
@@ -138,18 +143,20 @@ function Nameplates.Attach(frame, unit, side, offset)
         frame:SetParent(plate)
         frame:SetFrameLevel(bar:GetFrameLevel() + 5)
         frame:ClearAllPoints()
-        frame:SetPoint(where[1], bar, where[2], where[3] * offset, where[4] * offset)
+        frame:SetPoint(where[1], bar, where[2], x, y)
     end)
     frame:SetShown(ok)
     return ok
 end
 
--- Puts frame in the stack under the cast bar of unit's plate, centred. The cast bar's room is kept even while the
--- enemy is not casting, and a plate whose cast bar is not found keeps CAST_RESERVE pixels for it. Frames of one plate
--- stack by order, lowest first: each gap pixels under the one above it. The frame becomes the plate's child, as with
--- Attach. It leaves the stack when another anchor places it, Unpin included, or when its plate goes away, and the
--- frames under it move up. Returns false, with the frame hidden, when the unit has no plate or the plate refuses it.
-function Nameplates.Below(frame, unit, order, gap)
+-- Puts frame in the stack under the cast bar of unit's plate: its top centred under the cast bar. The cast bar's
+-- room is kept even while the enemy is not casting, and a plate whose cast bar is not found keeps CAST_RESERVE pixels
+-- for it. Frames of one plate stack by order, lowest first: each gap pixels under the one above it. nudge, { x, y } in
+-- pixels or nil, moves the frame from its place in the stack, and the frames under it up or down with it. The frame
+-- becomes the plate's child, as with Attach. It leaves the stack when another anchor places it, Unpin included, or
+-- when its plate goes away, and the frames under it move up. Returns false, with the frame hidden, when the unit has
+-- no plate or the plate refuses it.
+function Nameplates.Below(frame, unit, order, gap, nudge)
     assert(type(order) == "number", "order must be a number")
     ns.ui.anchors.Unpin(frame)
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
@@ -158,7 +165,8 @@ function Nameplates.Below(frame, unit, order, gap)
             joined = joined + 1
             ranks[frame] = joined
         end
-        stacked[frame] = { plate = plate, order = order, gap = gap or 0 }
+        stacked[frame] = { plate = plate, order = order, gap = gap or 0, x = nudge and nudge.x or 0,
+            y = nudge and nudge.y or 0 }
         layout(plate)
     end
     local ok = stacked[frame] ~= nil
