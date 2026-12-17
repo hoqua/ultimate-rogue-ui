@@ -1,4 +1,5 @@
--- Scenarios for features/resources and features/combat-indicator.
+-- Scenarios for features/resources and features/combat-indicator with its crossed swords; the crossed-out Sap has
+-- its own in cant-sap.lua.
 local h = ...
 local wow, scenario, check, throws, noErrors, boot = h.wow, h.scenario, h.check, h.throws, h.noErrors, h.boot
 local overlayOf = h.overlayOf
@@ -676,6 +677,7 @@ end
 scenario("combat_indicator", function()
     local ns = boot(nil)
     local p = ns.platform
+    p.SetOption("combat-indicator", "mark", "swords")
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.plates.nameplate2 = wow.platerPlate()
     wow.inCombat.nameplate1 = true
@@ -716,6 +718,7 @@ end)
 scenario("combat_indicator_secret_and_lifecycle", function()
     local ns = boot(nil)
     local p = ns.platform
+    p.SetOption("combat-indicator", "mark", "swords")
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.plates.nameplate2 = wow.blizzardPlate()
     wow.plates.nameplate3 = wow.forbiddenPlate()

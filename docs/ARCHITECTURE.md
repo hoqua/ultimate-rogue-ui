@@ -77,7 +77,7 @@ shared/
 			Pips.lua         точки комбо: круглые или квадратные, в каждой вертикальный StatusBar с SetMinMaxValues(i-1, i), эффекты на выбор и свечение полного ряда
 			AuraIcon.lua     AuraIcon и EnchantIcon: ауры и зачарование оружия через AuraContainer
 			TimerList.lua    общий список таймеров по имени: строки аур и строки Lua в одном порядке, высота строк, образец строки для картинок
-			Indicator.lua    значок по секретному bool через SetAlphaFromBoolean
+			Indicator.lua    значок по секретному bool через SetAlphaFromBoolean, по желанию перечёркнутый
 			ActionButton.lua защищённая кнопка; атрибуты через Gate, и только пока фича включена
 			Menu.lua         контекстное меню клиента, только вне боя
 		anchors/
@@ -90,7 +90,7 @@ features/
 	resources/           энергия с метками и комбо-точки над ней, под ней, отдельно или у плашки
 	trackers/            SnD, Garrote, Rupture, Expose Armor, Adrenaline Rush, Blade Flurry в списке таймеров, Death Mark
 	sap/                 Sap на двух целях: таймер от каста с диминишингом, слоты по GUID или имени игрока, точное время цели и фокуса от клиента, конец по флагу боя
-	combat-indicator/    значок «в бою» у плашки врага
+	combat-indicator/    Sap Helper: значок боя и отдельный значок типа существа или иммунитета по DR
 	cc-portrait/         крупный контроль на цели: на её теле под плашкой и на портрете, у каждого свой флажок
 	stealth-guard/       можно ли уйти в стелс: бой, перезарядка Stealth и дебаффы-помехи
 	dr/                  диминишинг твоего контроля на цели, только на поле боя
@@ -178,6 +178,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 
 - `spells.<имя>`: список ID по рангам, первый ранг первым. Имена: `sliceAndDice`, `rupture`, `garrote`, `sap`, `kidneyShot`, `cheapShot`, `gouge`, `blind`, `deathMark`, `adrenalineRush`, `bladeFlurry`, `exposeArmor`, `faerieFire`, `pickLock`, `vanish`, `stealth`, `shank`, `poised`, `evasion`, `sprint`, `kick`.
 - `sapDurations[spellID]`: длительность Sap этого ранга в секундах.
+- `sapCreatureTypes[id]`: `true` для типов существ, на которых действует Sap, по ID, который `UnitCreatureType` отдаёт вторым. Сейчас только Humanoid, 7.
 - `drCategories.<категория>`: списки ID по категориям DR: `stun`, `kidneyShot`, `incapacitate`, `disorient`.
 - `drShares`: доли полной длительности для первого, второго и третьего контроля одной категории на одной цели, `{ 1, 0.5, 0.25 }`. Четвёртый попадает в иммунитет.
 - `drReset`: через сколько секунд после конца последнего контроля категории счёт начинается заново, 18.
@@ -251,8 +252,10 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 - `AuraIcon(parent, { unit, filter, spellIDs, candidate, size, max, grow })`: одна аура при `max = 1` или ряд до 10 аур. `filter` это фильтр клиента, например `"HARMFUL|PLAYER"`. `spellIDs` пропускает только эти ауры, и клиент применяет его только к полезным аурам на союзниках и к вредным на врагах. `candidate` это прочие фильтры кандидатов `AuraContainer`. `size` равен `"normal"` (32) или `"big"` (56). `grow` задаёт направление ряда: `RIGHT`, `LEFT`, `UP` или `DOWN`. Рамка сразу имеет размер `max` иконок и стоит на месте, а кнопки аур появляются, когда шлюз разрешает `auraFrames`.
   - `icon:SetUnit(unit)`, `icon:SetCandidate(candidate)`: применяются сейчас или после боя, а до появления кнопок их получат сами кнопки. `spellIDs` остаются прежними.
 - `EnchantIcon(parent, { slot, size })`: временное зачарование оружия, например яд, в слоте `MainHand` или `OffHand`. Показывает иконку, время и заряды, в бою тоже. Кнопка появляется, когда шлюз разрешает `auraFrames`.
-- `Indicator(parent, { icon, size })`: значок, по умолчанию 16 пикселей. Создаётся скрытым.
+- `Indicator(parent, { icon, size, crossed })`: значок, по умолчанию 16 пикселей. Создаётся скрытым. `crossed = true` перечёркивает его красной косой чертой из угла в угол, знак «нельзя».
   - `indicator:SetActive(active)`: показывает или прячет значок. Значение может быть секретным.
+  - `indicator:SetIcon(texture)`: другая картинка, путь или FileDataID. `indicator:SetCrossed(crossed)`: есть ли черта, значение обычное.
+  - Черта это две линии клиента (`CreateLine`) в своей рамке `cross` над краем значка: `slash` и под ней `slashEdge`, на 2 пикселя толще, чтобы черта читалась на пёстрой иконке. Скин темы задаёт им цвет и точки и долю `slashWidth`: толщина черты это сторона значка на эту долю, поэтому черта одинаково читается при 10 и при 40 пикселях. Blizzard: красная черта с чёрным краем. Minimal: тоньше, ярко-красная. Tech: черта цвета тона `bad` на тёмном крае панели, отступ 2 пикселя, как у иконки.
 - `Label(parent, { size })`: одна строка текста, `size` равен `"normal"` или `"big"`. Шрифт задаёт тема.
   - `label:SetText(text)`, `label:SetTone(tone)`: `tone` это один из `Theme.Tones()`: `normal`, `good`, `warn` или `bad`, цвет для него задаёт тема. Другое имя бросает ошибку в строке вызова, а тон остаётся прежним.
 - `ActionButton(parent, { name })`: защищённая кнопка 36 пикселей. `name` начинается с `RogueUI`, тогда макрос может нажать её через `/click`. Кнопка действует, только пока включена фича, которая её создала.
@@ -323,6 +326,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 
 - `Bar`: `glint`, блик текучей полосы `{ r, g, b, a, width = пиксели, seconds = один проход, pause = пауза между проходами }`, или `nil` без блика. Blizzard: белый широкий блик по заливке энергии рамки игрока `UI-HUD-UnitFrame-Player-PortraitOn-Bar-Energy`, текст шрифтом `TextStatusBarText`. Minimal: тусклый белый блик. Tech: тонкая голубая линия развёртки.
 - `Pips`: `spacing` (промежуток), `shape` (`"round"` или `"square"`), `inset` (доля размера точки между краем и заливкой), `flow` (плавная заливка), `gain` и `spend` (`function(pips, pip)`, эффект прихода и расхода точки, или `nil`), `cascade` (секунды между эффектами соседних точек), `tint` (`{ r, g, b }`, цвет эффектов виджета и свечения полного ряда: Blizzard красно-оранжевый свет камня, Minimal цвет `combo`, Tech голубой). Круглую точку виджет закрывает маской круга `Interface\CharacterFrame\TempPortraitAlphaMask`, и фон, и заливку. Blizzard: гнездо `uf-roguecp-bg-dis` и камень `uf-roguecp-icon-red` из `Blizzard_UnitFrame/Mainline/RogueComboPoint.xml`, при приходе росчерк `uf-roguecp-slash-red` (флипбук 3×6, 17 кадров, 0,57 с) и вспышка гнезда, при расходе искры `uf-roguecp-fx-red` и свечение `uf-roguecp-frame-glow`, как анимации клиента. Minimal: кружок в тёмном кольце, при приходе круг расходится и гаснет, при расходе капля сжимается. Tech: квадратные ячейки включаются сразу, без плавности, как на табло: вспышка мерцает, линия развёртки идёт вверх при приходе и вниз при расходе. Области эффектов скин делает через `Theme.Extra` под точкой, поэтому смена темы их прячет, а эффект, который ждал своей очереди, не играет в чужой теме.
+- `Indicator`: `slashWidth`, толщина черты перечёркнутого значка долей его стороны. Толщину ставит `derive` виджета при каждой сборке и при смене размера; сторону, которая читается секретной, он пропускает, и черта остаётся прежней толщины.
 - `Mover`: `idle` и `lit`, вид в покое и под мышью, `{ shade = { r, g, b, a }, edge = { r, g, b, a } или nil }`; `glow`, область, которая видна только под мышью, или `nil`; `lift`, пиксели между рамкой и ярлыком. Blizzard: девятичастная рамка Edit Mode `editmode-actionbar-highlight`, под мышью `editmode-actionbar-selected`, раскладка из `EditModeSystemTemplates.lua`. Minimal: полупрозрачная тень и белая линия в 1 пиксель, ярче под мышью. Tech: тёмная панель, голубой контур, уголки и свечение под мышью.
 
 Анимации тема включает и выключает сама: виджет спрашивает `Theme.Animated()` при каждом значении, а `Theme.SetAnimated` пересобирает вид, и `derive` полосы прячет блик. Выключенная анимация значит: заливка сразу, без блика и эффектов. Энергия при этом не читается ни в каком случае: плавность и блик делает клиент.
@@ -380,7 +384,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 | Звук списка таймеров | `shared/ui/widgets/TimerList.lua` | Хранится в `RogueUIDB.listSounds.<имя списка>`, пишет туда только список. Окно настроек показывает его на вкладке General списком «Timer sound» и меняет через `SetSound`. Фичи читают его через `SoundOf` и подписываются на `OnSoundChange`: в списке таймеры двух фич, поэтому общий звук не принадлежит ни одной |
 | Свой цвет и свой звук таймера | фича таймера, настройки `color` и `timerSound` | Фича передаёт цвет строке через `SetColor`, а звук разрешает через `SoundOf`. Тема и список своих значений игрока не хранят |
 | Высота строк списка таймеров | `shared/ui/widgets/TimerList.lua` | Хранится в `RogueUIDB.rowHeights.<имя списка>`, пишет туда только список. Окно настроек показывает её на вкладке General ползунком «Timer row height» и меняет через `SetRowHeight`. Фичи о ней не знают: в списке строки двух фич, поэтому высота не принадлежит ни одной |
-| Счёт диминишинга | счётчик `Diminish.Tracker()` каждой фичи | Правила общие: `shared/platform/Diminish.lua` и числа в `shared/data`. Состояние у `dr` и `sap` своё, каждая считает касты, которые слышит сама, и не видит счётчика другой |
+| Счёт диминишинга | счётчик `Diminish.Tracker()` каждой фичи | Правила общие: `shared/platform/Diminish.lua` и числа в `shared/data`. Состояние у `dr`, `sap` и `combat-indicator` своё, каждая считает касты, которые слышит сама, и не видит счётчика другой |
 | Стопка под плашкой | `shared/ui/anchors/Nameplates.lua` | Какие рамки в стопке какой плашки и в каком порядке, знает только якорь. Фича даёт рамке `order` и ставит её через `Below`. Рамки разных фич стоят в одной стопке и друг о друге не знают |
 | Закреплены ли рамки | `shared/ui/anchors/Screen.lua` | Хранится в `RogueUIDB.locked`. `/rui lock`, `/rui unlock` и окно настроек вызывают `SetLocked` |
 | Место рамки по умолчанию | фича, в `defaults.layout` | `Store` помнит, из какой таблицы по умолчанию заполнен каждый `db.layout`. Якорь `Screen` читает её через `Store.Default` при правом клике и копирует точку в `db.layout` |
@@ -404,7 +408,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 | resources | `Bar`, `Pips`, якоря `Screen` и `Nameplates` | `Events` |
 | trackers | `TimerList` (строки ауры, `SetColor`, `SoundOf`, `OnSoundChange`), `AuraIcon`, якорь `Screen` | `Sound` |
 | sap | `TimerList`: строки Lua и строки ауры на цели и фокусе, `SetColor`, `SoundOf`; `Nameplates.Watch` | `Events`, `Sound`, `Secret`, `Gate`, `Diminish` |
-| combat-indicator | `Indicator`, якорь `Nameplates` | `Events` |
+| combat-indicator | `Indicator`, якорь `Nameplates` | `Events`, `Secret`, `Diminish` |
 | cc-portrait | `AuraIcon`, якоря `Nameplates` (`Attach` с `CENTER`, `Watch`) и `Portrait` | `Events` |
 | stealth-guard | `AuraIcon`, `AuraList`, `Label`, якорь `Screen` | `Events`, `Sound`, `Gate`, `Secret` |
 | dr | `Indicator`, `Label`, якоря `Screen` и `Nameplates` | `Events`, `Secret`, `Diminish` |
@@ -414,7 +418,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 
 Картинки вкладок лежат в `features/settings`, а не в фичах. Картинка собирает части нескольких фич и рамки игры в одну сцену: энергию и комбо-точки под полосой заклинаний плашки, контроль на портрете рамки цели. Объявить такую сцену в самой фиче значило бы придумать язык раскладки ради одной вкладки. Поэтому фича объявляет только данные, `icon`, `description` и `options`, а `Preview.lua` знает картинки по `id` фичи и читает настройки только по ключам из её `options`. Связь идёт через публичную схему настроек, как у строк окна. Если фича переименует настройку или добавит значение `select`, картинка покажет «No picture for: …», а сценарий `settings_preview_knows_every_value`, который перебирает каждое значение каждой настройки каждой фичи, упадёт, пока картинка его не узнает.
 
-`Nameplates` нужен четырём фичам, `Bags` двум. Поэтому оба лежат в `shared`. Список таймеров общий у `trackers` и `sap`: обе ставят строки в список `timers`, и порядок между ними задают только числа `order`. Модель диминишинга нужна `dr` и `sap`: `dr` показывает, что будет со следующим контролем, а `sap` сокращает повторный Sap. Поэтому правила лежат в `shared/platform/Diminish.lua`, числа в `shared/data`, а счётчик у каждой фичи свой. `EnchantIcon` лежит рядом с `AuraIcon`, потому что это тот же `AuraContainer`. Какой яд нанесён, знает только `weapons`, поэтому это живёт в её папке.
+`Nameplates` нужен четырём фичам, `Bags` двум. Поэтому оба лежат в `shared`. Список таймеров общий у `trackers` и `sap`: обе ставят строки в список `timers`, и порядок между ними задают только числа `order`. Модель диминишинга нужна `dr`, `sap` и `combat-indicator`: `dr` показывает, что будет со следующим контролем, `sap` сокращает повторный Sap, а `combat-indicator` показывает часы у плашки игрока при иммунитете к Sap. Поэтому правила лежат в `shared/platform/Diminish.lua`, числа в `shared/data`, а счётчик у каждой фичи свой. `EnchantIcon` лежит рядом с `AuraIcon`, потому что это тот же `AuraContainer`. Какой яд нанесён, знает только `weapons`, поэтому это живёт в её папке.
 
 ## Порядок загрузки
 

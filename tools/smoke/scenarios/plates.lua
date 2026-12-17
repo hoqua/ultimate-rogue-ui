@@ -265,6 +265,7 @@ for _, kind in ipairs(KINDS) do
         target("nameplate1", plate)
         p.SetOption("resources", "energy", "plate")
         p.SetOption("dr", "anchor", "nameplate")
+        p.SetOption("combat-indicator", "mark", "swords")
         local row = h.screenFrame("Diminishing Returns")
         check(row.shown and row.parent == plate, "the DR row on the plate")
         local indicator

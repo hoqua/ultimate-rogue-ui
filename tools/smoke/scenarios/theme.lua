@@ -90,6 +90,11 @@ local BUILD = {
         return label
     end,
     indicator = function(ui) return ui.Indicator(UIParent, { icon = 132147, size = 14 }) end,
+    crossedIndicator = function(ui)
+        local indicator = ui.Indicator(UIParent, { icon = 132147, size = 14, crossed = true })
+        indicator:SetSize(30, 30)
+        return indicator
+    end,
     slot = function(ui, data)
         return ui.AuraIcon(UIParent, { unit = "player", filter = "HELPFUL|PLAYER", spellIDs = data.spells.sliceAndDice })
     end,
