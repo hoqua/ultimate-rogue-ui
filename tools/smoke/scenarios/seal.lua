@@ -1,0 +1,104 @@
+-- Scenarios for shared/Seal.lua: after the shared layers load, ns and the shared API under it are read-only.
+local h = ...
+local wow, scenario, check, throws, noErrors, boot, bootWith = h.wow, h.scenario, h.check, h.throws, h.noErrors, h.boot, h.bootWith
+
+-- The error fn raises, or nil if it raises none.
+local function errorOf(fn)
+    local ok, err = pcall(fn)
+    return not ok and tostring(err) or nil
+end
+local function refused(fn, needle, what)
+    local err = errorOf(fn)
+    check(err and err:find("sealed: ", 1, true) and err:find(needle, 1, true), what .. ": " .. tostring(err))
+end
+
+-- tools/violations/run.sh runs this one against each violation: a clean boot with every default feature started.
+scenario("seal_reads", function()
+    local ns = boot(nil)
+    check(type(ns.ui.Bar) == "function" and type(ns.platform.Feature) == "function" and type(ns.data.Set) == "function",
+        "the shared API reads as before")
+    check(ns.ui == ns.ui and ns.platform.Combat == ns.platform.Combat, "a table reads as the same view every time")
+    local spells = 0
+    for _, ranks in pairs(ns.data.spells) do spells = spells + #ranks end
+    check(spells > 20, "pairs walks a data table")
+    check(#ns.data.sounds > 0 and ns.data.sounds[1].id == "alarm3", "# and indexing reach a data list")
+    local poisons = 0
+    for _ in ipairs(ns.data.poisons) do poisons = poisons + 1 end
+    check(poisons == #ns.data.poisons and poisons > 0, "ipairs walks a data list")
+    check(getmetatable(ns) == false and getmetatable(ns.ui) == false, "the seal's metatable is hidden")
+    check(EventRegistry:HasRegistrantsForEvent("RogueUI.Probe"), "dev/Probe.lua listens for /rui probe")
+    noErrors("on a sealed boot")
+end)
+
+scenario("seal_refuses_writes", function()
+    local ns = boot(nil)
+    local ui, platform, data = ns.ui, ns.platform, ns.data
+    local run = platform.Combat.Run
+    refused(function() ns.sapExport = {} end, "ns.sapExport", "a new key in ns")
+    refused(function() ns.platform = {} end, "ns.platform", "replacing a layer")
+    refused(function() ui.SapSlots = function() end end, "ns.ui.SapSlots", "an export through the ui alias")
+    refused(function() platform.sapSlots = function() end end, "ns.platform.sapSlots", "an export through the platform alias")
+    refused(function() platform.Combat.Run = function(fn) return run(fn) end end, "ns.platform.Combat.Run",
+        "a wrapper over a shared function")
+    refused(function() ui.anchors.Nameplates.Attach = function() end end, "ns.ui.anchors.Nameplates.Attach", "a nested module")
+    refused(function() ui.Theme.themes.tech.Bar = function() end end, "ns.ui.Theme.themes.tech.Bar", "a theme")
+    refused(function() data.Set = function() end end, "ns.data.Set", "a data function")
+    refused(function() data.spells.sapExport = {} end, "ns.data.spells.sapExport", "a new key in a data table")
+    refused(function() data.sounds[#data.sounds + 1] = {} end, "ns.data.sounds", "a new entry in a data list")
+    check(throws(setmetatable, ns, nil) and throws(setmetatable, ui, nil), "the seal cannot be taken off")
+    check(platform.Combat.Run == run, "Combat.Run is still the shared one")
+    local ran = false
+    platform.Combat.Run(function() ran = true end)
+    check(ran, "the shared API still works")
+    noErrors("after refused writes")
+end)
+
+scenario("seal_hides_store", function()
+    local ns = boot(nil)
+    local Store = ns.platform.Store
+    check(type(Store.Init) == "function", "app/Init.lua still finds Store.Init")
+    for _, name in ipairs({ "Get", "Set", "Feature" }) do
+        refused(function() return Store[name] end, "ns.platform.Store." .. name, "Store." .. name .. " above the shared layers")
+    end
+    ns.ui.Theme.Set("tech")
+    ns.ui.anchors.SetLocked(false)
+    check(RogueUIDB.theme == "tech" and RogueUIDB.locked == false, "the theme and the anchors still write through Store")
+    noErrors("with Store hidden")
+end)
+
+-- rawset goes around the seal, so the seal looks for keys rawset left after the files load and after the features start.
+scenario("seal_rawset_on_load", function()
+    local err = errorOf(function()
+        bootWith(function(ns) rawset(ns, "sapExport", {}) end)
+    end)
+    check(err and err:find("sealed: ns.sapExport was set with rawset", 1, true), "rawset into ns found: " .. tostring(err))
+end)
+
+scenario("seal_rawset_on_enable", function()
+    local err = errorOf(function()
+        bootWith(function(ns)
+            local platform = ns.platform
+            local f = platform.Feature("rawsetter", { title = "Тест", defaults = { enabled = true } })
+            function f:OnEnable() rawset(platform, "sapSlots", function() end) end
+            function f:OnDisable() end
+            function f:OnSettings() end
+        end)
+    end)
+    check(err and err:find("sealed: ns.platform.sapSlots was set with rawset", 1, true),
+        "rawset into a view found after the features start: " .. tostring(err))
+end)
+
+-- A refused write inside OnEnable reaches the error handler, so smoke.lua fails any scenario where it happens.
+scenario("seal_refuses_in_on_enable", function()
+    wow.echoErrors = false
+    bootWith(function(ns)
+        local ui = ns.ui
+        local f = ns.platform.Feature("exporter", { title = "Тест", defaults = { enabled = true } })
+        function f:OnEnable() ui.SapSlots = function() end end
+        function f:OnDisable() end
+        function f:OnSettings() end
+    end)
+    check(#wow.errors == 1 and wow.errors[1]:find("sealed: ns.ui.SapSlots cannot be set", 1, true),
+        "the write in OnEnable was refused: " .. table.concat(wow.errors, "; "))
+    wow.errors = {}
+end)

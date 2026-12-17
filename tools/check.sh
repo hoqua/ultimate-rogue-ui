@@ -40,19 +40,20 @@ for f in $toc_files; do
     [ -f "$f" ] || fail "[toc] RogueUI.toc lists $f, which does not exist"
 done
 
-# Rule: RogueUI.toc loads the layers bottom up.
+# Rule: RogueUI.toc loads the layers bottom up, with the seal between the shared layers and the features.
 layer() {
     case $1 in
         shared/data/*) echo 1 ;;
         shared/platform/*) echo 2 ;;
         shared/ui/*) echo 3 ;;
-        features/*) echo 4 ;;
-        dev/*) echo 5 ;;
-        app/*) echo 6 ;;
+        shared/Seal.lua) echo 4 ;;
+        features/*) echo 5 ;;
+        dev/*) echo 6 ;;
+        app/*) echo 7 ;;
         *) echo 0 ;;
     esac
 }
-layers="shared/data, shared/platform, shared/ui, features, dev, app"
+layers="shared/data, shared/platform, shared/ui, shared/Seal.lua, features, dev, app"
 prev=0
 prev_file=
 for f in $toc_files; do
