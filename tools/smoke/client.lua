@@ -110,6 +110,7 @@ local KINDS = {
     StatusBar = { StatusBar = true, Frame = true, Region = true },
     Cooldown = { Cooldown = true, Frame = true, Region = true },
     AuraContainer = { AuraContainer = true, Frame = true, Region = true },
+    PlayerModel = { PlayerModel = true, Model = true, Frame = true, Region = true },
     Texture = { Texture = true, Region = true },
     MaskTexture = { MaskTexture = true, Texture = true, Region = true },
     FontString = { FontString = true, Region = true },
@@ -1163,6 +1164,21 @@ function wow.forbiddenPlate()
         if k == "UnitFrame" or k == "unitFrame" then error("forbidden", 2) end
         return meta.__index(plate, k)
     end })
+end
+
+-- SetPortraitTexture (UnitDocumentation.lua): draws unit's portrait into a texture, round unless disableMasking.
+function SetPortraitTexture(texture, unit, disableMasking)
+    assert(texture and texture.objType == "Texture", "SetPortraitTexture: a texture")
+    assert(type(unit) == "string", "SetPortraitTexture: a unit token")
+    texture.texture, texture.color = "portrait:" .. unit, nil
+    texture.masked = not disableMasking
+end
+-- A PlayerModel shows the unit it was set to (FrameAPICharacterModelBaseDocumentation.lua).
+function Object:SetUnit(unit)
+    assert(self.objType == "PlayerModel", "SetUnit on " .. self.objType)
+    assert(type(unit) == "string", "SetUnit: a unit token")
+    self.unit = unit
+    return true
 end
 
 -- Blizzard frames the anchors use.

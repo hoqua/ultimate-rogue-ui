@@ -112,7 +112,7 @@ scenario("trackers_settings", function()
     p.SetOption("trackers", "rupture", true)
     p.SetOption("trackers", "sliceAndDice", true)
     check(enabledRows(ns) == "sap1,sap2,sapTarget,sapFocus," .. AURA_ROWS, "back in their places: " .. enabledRows(ns))
-    check(#list.rows == 10 and #containers() == 8, "nothing built twice")
+    check(#list.rows == 10 and #containers() == 9, "nothing built twice")
     noErrors("changing settings")
 end)
 
@@ -306,7 +306,7 @@ scenario("trackers_migrate_the_shared_sounds", function()
         trackers = { sound = "bell", targetSound = "raidWarning", garroteSound = "flagTaken" }, sap = { sound = "bell" } } })
     local s = ns.data.spells
     local db, sap = RogueUIDB.features.trackers, RogueUIDB.features.sap
-    check(RogueUIDB.version == 4 and RogueUIDB.listSounds.timers == "bell", "the buffs' sound is the list's")
+    check(RogueUIDB.version >= 4 and RogueUIDB.listSounds.timers == "bell", "the buffs' sound is the list's")
     check(db.sound == nil and db.targetSound == nil, "the old keys are gone")
     check(db.ruptureSound == "raidWarning" and db.garroteSound == "flagTaken" and db.exposeArmorSound == false
         and db.sliceAndDiceSound == nil, "Rupture keeps the bleeds' sound, a sound of its own stays, Expose Armor silent")

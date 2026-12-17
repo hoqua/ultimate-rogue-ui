@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 4
+local LATEST = 5
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -25,13 +25,9 @@ local MIGRATIONS = {
         db.rowHeights.timers = db.rowHeights.timers or size * 22 / 32
         trackers.size = nil
     end,
-    -- 3: the crowd control icon stands on the target's body under its nameplate by default. Its old default, the
-    -- target frame's portrait, was saved like every default; the player's own unit frames often hide that portrait,
-    -- and then the icon showed nowhere. The screen stays the screen.
-    [3] = function(db)
-        local cc = featureIn(db, "cc-portrait")
-        if cc and cc.place == "portrait" then cc.place = "plate" end
-    end,
+    -- 3: moved the crowd control icon from the portrait to the body. Version 5 drops the place it set, so nothing is
+    -- left to do.
+    [3] = function() end,
     -- 4: every timer rings a sound of its own, or the timer list's while its own is nil. The trackers' two shared
     -- sounds go: "sound", the buffs', becomes the list's sound; "targetSound", the bleeds', becomes Rupture's and
     -- Garrote's own where it differed. Expose Armor rang nothing and stays silent. Sap's sound stays its own where it
@@ -55,6 +51,16 @@ local MIGRATIONS = {
             trackers.sound, trackers.targetSound = nil, nil
         end
         if sap and sap.sound == shared then sap.sound = nil end
+    end,
+    -- 5: the crowd control icon's one place, "place" = "plate", "portrait" or "screen", becomes two toggles that may
+    -- both be on, "body" and "portrait", and the fixed place on the screen goes. Every old place ends with both on,
+    -- their defaults: the body is where the player looks, and the portrait icon shows only with a target frame. The
+    -- offset stays the body's.
+    [5] = function(db)
+        local cc = featureIn(db, "cc-portrait")
+        if not cc then return end
+        cc.place, cc.layout = nil, nil
+        cc.body, cc.portrait = true, true
     end,
 }
 
