@@ -54,7 +54,7 @@ shared/
 		Items.lua        яды, камни, прочие предметы разбойника
 		Sounds.lua       пресеты звука: id, подпись, FileDataID
 	platform/
-		Secret.lua       Secret.Is(v) через pcall(issecretvalue, v)
+		Secret.lua       Secret.Is(v) и Secret.AurasReadable()
 		Store.lua        RogueUIDB: значения по умолчанию, миграции, доступ по id фичи
 		Events.lua       Listen(handlers, unit) возвращает объект со Stop()
 		Combat.lua       очередь «после боя» на PLAYER_REGEN_ENABLED
@@ -160,6 +160,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 ### `ns.platform`
 
 - `Secret.Is(value)`: `true`, если значение секретное.
+- `Secret.AurasReadable()`: можно ли сейчас читать ауры из Lua. Нельзя в бою, в боях с боссами и в PvP-матчах: там чтение бросает ошибку и портит аддон. Каждое чтение аур проверяет это первым.
 - `Combat.Run(fn)`: вызывает `fn` сейчас, а в бою ставит в очередь до его конца. Ошибка в `fn` уходит в обработчик ошибок и не останавливает следующие вызовы.
 - `Events.Listen(handlers, unit)`: вызывает `handlers[event](...)`. С `unit` события `UNIT_` приходят только для него. Возвращает объект со `Stop()`.
 - `Feature(id, spec)`: регистрирует фичу и возвращает объект для `OnEnable`, `OnDisable` и `OnSettings`.
@@ -197,6 +198,8 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 - `ActionButton(parent, { name })`: защищённая кнопка 36 пикселей. `name` начинается с `RogueUI`, тогда макрос может нажать её через `/click`.
   - `button:SetAttributes(attributes)`: атрибуты применяются сейчас или после боя, `false` стирает атрибут.
   - `button:SetIcon(texture)`, `button:SetCount(count)`, `button:SetCooldown(start, duration)`: `count` может быть секретным, `nil` его стирает.
+- `AuraList(parent, { size, max, grow })`: ряд иконок, который заполняет Lua из ауры, прочитанной вне боя. Вид как у `AuraIcon`.
+  - `list:SetAuras(auras)`: список `AuraData`. Нужен там, где `AuraIcon` не умеет отбирать ауры, например вредные ауры на игроке по `spellID`.
 - `Menu(owner, items)`: контекстное меню клиента. `items` это список `{ text, icon, checked, onClick }`, и пункт с `checked` рисуется переключателем. Меню открывается только вне боя и возвращает, открылось ли оно. Во всех темах оно выглядит одинаково.
 
 Якоря лежат в `ns.ui.anchors`. `Screen`, `Portrait`, `Bags` и `Trade` ставят рамку сейчас или после боя, поэтому подходят и защищённым кнопкам. `Nameplates.Attach` ставит рамку сразу, в бою тоже.
@@ -232,16 +235,16 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 
 | Фича | ui | platform |
 |---|---|---|
-| resources | `Bar`, `Pips`, якоря `Screen` и `Nameplates` | `Events` |
+| resources | `Bar`, `Pips`, `Label`, якоря `Screen` и `Nameplates` | `Events` |
 | trackers | `AuraIcon`, якорь `Screen` | `Sound` |
-| sap | `AuraIcon`, якорь `Screen` | `Events`, `Sound` |
+| sap | `AuraIcon`, `Bar`, `Label`, якорь `Screen`, `Nameplates.Watch` | `Events`, `Sound`, `Secret` |
 | combat-indicator | `Indicator`, якорь `Nameplates` | `Events` |
-| cc-portrait | `AuraIcon`, якорь `Portrait` | |
-| stealth-guard | `AuraIcon`, якорь `Screen` | `Events`, `Sound` |
-| dr | `AuraIcon`, якоря `Portrait` и `Nameplates` | `Events` |
+| cc-portrait | `AuraIcon`, якоря `Portrait` и `Screen` | |
+| stealth-guard | `AuraIcon`, `AuraList`, `Label`, якорь `Screen` | `Events`, `Sound`, `Secret` |
+| dr | `Indicator`, `Label`, якоря `Screen` и `Nameplates` | `Events`, `Secret` |
 | weapons | `ActionButton`, `EnchantIcon`, `Menu`, якорь `Screen` | `Bags`, `Sound` |
 | lockpick | `ActionButton`, якоря `Bags` и `Trade` | `Bags` |
-| settings | `Theme`, `Menu`, якоря `IsLocked` и `SetLocked` | `Features`, `SetEnabled`, `SetOption`, `Sound.Play` |
+| settings | `Theme`, `Menu`, якоря `IsLocked` и `SetLocked`. `/rui` открывает окно событием `RogueUI.OpenSettings` в `EventRegistry` | `Features`, `SetEnabled`, `SetOption`, `Sound.Play` |
 
 `Nameplates` нужен трём фичам, `Bags` двум. Поэтому оба лежат в `shared`. `EnchantIcon` лежит рядом с `AuraIcon`, потому что это тот же `AuraContainer`. Какой яд нанесён, знает только `weapons`, поэтому это живёт в её папке.
 
