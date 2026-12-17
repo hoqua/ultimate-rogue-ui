@@ -15,7 +15,8 @@ local LEVELS = {
 }
 local CATEGORIES = { "stun", "kidneyShot", "incapacitate", "disorient" }
 local TICK = 0.5
-local ICON, LABEL_HEIGHT, GAP = 22, 14, 4
+-- Each cell is a column as wide as its widest label, "immune", so labels of neighbours never run together.
+local ICON, LABEL_HEIGHT, COLUMN = 22, 14, 40
 
 local DR = platform.Feature("dr", {
     title = "Diminishing Returns",
@@ -62,7 +63,7 @@ local function render()
             cell.label:SetTone(level.tone)
             cell:ClearAllPoints()
             cell:SetPoint("TOPLEFT", x, 0)
-            x = x + ICON + GAP
+            x = x + COLUMN
         end
     end
 end
@@ -99,11 +100,11 @@ end
 
 local function newRow()
     local frame = CreateFrame("Frame", nil, UIParent)
-    frame:SetSize(#CATEGORIES * (ICON + GAP) - GAP, ICON + LABEL_HEIGHT)
+    frame:SetSize(#CATEGORIES * COLUMN, ICON + LABEL_HEIGHT)
     cells = {}
     for _, category in ipairs(CATEGORIES) do
         local cell = CreateFrame("Frame", nil, frame)
-        cell:SetSize(ICON, ICON + LABEL_HEIGHT)
+        cell:SetSize(COLUMN, ICON + LABEL_HEIGHT)
         cell.icon = ui.Indicator(cell, { icon = C_Spell.GetSpellTexture(data.drCategories[category][1]), size = ICON })
         cell.icon:SetPoint("TOP")
         cell.icon:SetActive(true)

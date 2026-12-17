@@ -1075,7 +1075,7 @@ scenario("dr_levels", function()
     cast(1833)
     cast(8643)
     check(said(stun) == "immune", "a cast on an immune target changes nothing")
-    check(kidney.shown and said(kidney) == "50%" and kidney._points[1][4] == 26, "Kidney Shot apart from Cheap Shot, packed")
+    check(kidney.shown and said(kidney) == "50%" and kidney._points[1][4] == 40, "Kidney Shot apart from Cheap Shot, packed one column on")
     -- The third Cheap Shot lasts a quarter of 4 s, so the window closes 1 s + 18 s after it.
     wow.advance(13.9)
     check(stun.shown, "the window holds until 1 s + 18 s after the third Cheap Shot")
