@@ -27,6 +27,7 @@ local spells = {
     ambush = { 8676, 8724, 8725, 11267, 11268, 11269 },
     vanish = { 1856, 1857 },
     stealth = { 1784, 1785, 1786, 1787 },
+    huntersMark = { 1130, 14323, 14324, 14325 },
     -- The probe saw 1329549 on the player; the catalogue lists it as rank 2 of 1329283.
     shank = { 1329283, 1329549 },
     poised = { 1328825 },

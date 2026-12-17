@@ -1,110 +1,58 @@
--- Stealth guard: says whether Stealth can be cast, what is in the way and when it will not be, and rings when Stealth
--- comes back after combat or a debuff kept the player from it.
--- What Lua can read, from the client's API documentation (Blizzard_APIDocumentationGenerated):
---   combat     PLAYER_REGEN_DISABLED and PLAYER_REGEN_ENABLED; InCombatLockdown and UnitAffectingCombat return plain
---              booleans (RestrictedActionsDocumentation.lua, UnitDocumentation.lua);
---   stealthed  IsStealthed, a plain boolean, and UPDATE_STEALTH (PlayerScriptDocumentation.lua, UnitDocumentation.lua);
---   cooldown   C_Spell.GetSpellCooldown: isActive and isOnGCD are never secret, startTime and duration are secret while
---              cooldowns are restricted, in combat, encounters, keys and PvP matches (SpellDocumentation.lua,
---              SpellSharedDocumentation.lua). Then the label says the cooldown runs, without its time;
---   debuffs    read with their tooltips only while auras are not secret; in combat, encounters, keys and PvP matches
---              the client's container shows every timed debuff, and the feature knows none of them.
+-- Two routes into stealth. Lua handles readable obstacles, the client owns all secret timers.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
 local StealthGuard = platform.Feature("stealth-guard", {
-    title = "Stealth Blockers",
-    icon = { spell = data.spells.faerieFire[1] },
-    description = "You cannot stealth in combat or while Stealth is on cooldown, some debuffs keep you out of stealth,"
-        .. " as Faerie Fire does, and damage over time breaks it. This says what is in the way and when you can stealth"
-        .. " again, and rings when you can, so you do not press Stealth in vain.",
+    title = "Stealth",
+    icon = { spell = data.spells.stealth[1] },
+    description = "Combat stops Stealth but leaves Vanish open. Red means blocked, orange means damage can break"
+        .. " stealth, purple means you can still be seen. In combat, green means off cooldown. Check the debuffs below.",
     defaults = {
-        enabled = true,
-        onlyProblems = true,
-        label = true,
-        combat = true,
-        sound = "bell",
-        -- Right of the timer list's top, under Poisons & Stones.
-        layout = { point = { "CENTER", "UIParent", "CENTER", 224, -160 } },
+        enabled = true, showStealth = true, showVanish = true, warnReveal = true,
+        sound = "bell", revealSound = false,
+        layout = { point = { "CENTER", "UIParent", "CENTER", 240, -200 } },
     },
     options = {
-        { key = "onlyProblems", kind = "toggle", label = "Out of combat, show only stealth blockers" },
-        { key = "label", kind = "toggle", label = "Text above the icons: \"No stealth\", \"Stealth in 35s\"" },
-        { key = "combat", kind = "toggle", label = "In combat, say \"No stealth: in combat\"" },
-        { key = "sound", kind = "sound", label = "Sound when you can stealth again after combat or a debuff" },
+        { key = "showStealth", kind = "toggle", label = "Show Stealth" },
+        { key = "showVanish", kind = "toggle", label = "Show Vanish" },
+        { key = "warnReveal", kind = "toggle", label = "Warn when visible in stealth" },
+        { key = "sound", kind = "sound", label = "Stealth back after combat or a debuff" },
+        { key = "revealSound", kind = "sound", label = "Mark applied or removed" },
     },
 })
 
-local FILTER = "HARMFUL"
-local ICONS = 6
--- Hides permanent debuffs, and long ones such as resurrection sickness.
-local MAX_DURATION = 300
-local TICK = 0.25
--- How long "Stealth ready" stays after the sound.
-local READY_SHOWN = 3
-
--- Checked in order against every lower-cased tooltip line; the first rule that matches any line decides.
+local FILTER, ICONS = "HARMFUL", 6
+local SWORDS = "Interface\\Icons\\Ability_DualWield"
+local COLORS = {
+    ready = { 0.24, 0.95, 0.43 }, cooldown = { 0.56, 0.62, 0.7 },
+    combat = { 1, 0.27, 0.18 }, blocks = { 1, 0.15, 0.2 },
+    breaks = { 1, 0.56, 0.08 }, reveals = { 0.78, 0.36, 1 },
+}
 local RULES = {
-    { kind = "blocks", pattern = "cannot stealth" },
-    { kind = "blocks", pattern = "can't stealth" },
-    { kind = "blocks", pattern = "unable to stealth" },
-    { kind = "blocks", pattern = "prevents? .-stealth" },
-    { kind = "blocks", pattern = "cannot .-invisib" },
-    { kind = "blocks", pattern = "prevents? .-invisib" },
-    { kind = "breaks", pattern = "damage every" },
-    { kind = "breaks", pattern = "every %d+ sec" },
-    { kind = "breaks", pattern = "damage per sec" },
-    { kind = "breaks", pattern = "bleeding" },
-    { kind = "breaks", pattern = "%d+ .-damage over" },
+    { "blocks", "cannot stealth" }, { "blocks", "can't stealth" }, { "blocks", "unable to stealth" },
+    { "blocks", "prevents? .-stealth" }, { "blocks", "cannot .-invisib" }, { "blocks", "prevents? .-invisib" },
+    { "reveals", "always .-seen.-stealth" }, { "reveals", "always .-see .-invisib" },
+    { "reveals", "visible .-stealth" }, { "reveals", "seen .-invisib" }, { "reveals", "seen .-stealth" },
+    { "breaks", "damage every" }, { "breaks", "damage per sec" }, { "breaks", "bleeding" },
+    { "breaks", "%d+ .-damage over" }, { "breaks", "every %d+ sec.-damage" },
 }
-
--- What Stealth's availability is, one state at a time, and what each does to the alarm: combat and debuffs raise
--- it, Stealth's own cooldown keeps it, being stealthed or blind to debuffs drops it, and ready rings it if raised.
--- A state that ticks counts its wait down and notices a cooldown end that comes with no event.
---   stealthed  the player is stealthed already;
---   combat     in combat, where Stealth cannot be cast;
---   blocked    out of combat, debuffs in the way, and Stealth's cooldown with them if it runs;
---   cooldown   out of combat, only Stealth's cooldown in the way;
---   unknown    out of combat, cooldown done, debuffs secret: whether Stealth can be cast is not known;
---   ready      out of combat, nothing in the way.
-local STATES = {
-    stealthed = { alarm = "drop" },
-    combat = { alarm = "raise" },
-    blocked = { alarm = "raise", ticks = true },
-    cooldown = { alarm = "keep", ticks = true },
-    unknown = { alarm = "drop" },
-    ready = { alarm = "ring" },
-}
-
-local faerieFire = data.Set(data.spells.faerieFire)
-
-local settings, events, gate, ticker
-local frame, row, list, label
--- The debuffs in the way while auras are readable; nil while they are secret.
-local problems
--- Combat runs from PLAYER_REGEN_DISABLED to PLAYER_REGEN_ENABLED; the lockdown starts only after the first of them.
-local fighting = false
--- Whether combat or a debuff kept the player from Stealth since it was last ready or dropped.
-local alarmed = false
--- Until when the label says "Stealth ready", after the sound.
-local readyUntil = 0
+local faerieFire, huntersMark = data.Set(data.spells.faerieFire), data.Set(data.spells.huntersMark)
 
 local function classify(aura)
-    if faerieFire[aura.spellId] then return "blocks" end
     local tooltip = C_TooltipInfo.GetUnitDebuffByAuraInstanceID("player", aura.auraInstanceID, FILTER)
-    if not tooltip then return nil end
     local lines = {}
-    for _, line in ipairs(tooltip.lines) do
-        if line.leftText then lines[#lines + 1] = line.leftText:lower() end
+    for _, line in ipairs(tooltip and tooltip.lines or {}) do
+        if not platform.Secret.Is(line.leftText) and line.leftText then lines[#lines + 1] = line.leftText end
     end
+    local text = table.concat(lines, " "):lower()
     for _, rule in ipairs(RULES) do
-        for _, text in ipairs(lines) do
-            if text:find(rule.pattern) then return rule.kind end
-        end
+        if text:find(rule[2]) then return rule[1] end
     end
+    -- Short aura text, another language or no tooltip. See Spells.lua for rank sources.
+    if huntersMark[aura.spellId] then return "reveals" end
+    if faerieFire[aura.spellId] then return "blocks" end
 end
 
--- Only while readable. A debuff the client keeps secret even then is skipped unread.
 local function readProblems()
     local found = {}
     for i = 1, 40 do
@@ -118,65 +66,109 @@ local function readProblems()
     return found
 end
 
--- The highest rank the player knows; all ranks share one cooldown.
-local function stealthSpell()
-    local ranks = data.spells.stealth
+-- SpellSharedDocumentation: isActive and isOnGCD are never secret. Never inspect the duration.
+local function route(ranks)
     for i = #ranks, 1, -1 do
-        if C_SpellBook.IsSpellKnown(ranks[i]) then return ranks[i] end
+        local id = ranks[i]
+        if C_SpellBook.IsSpellKnown(id) then
+            local info = C_Spell.GetSpellCooldown(id)
+            if info then return { id = id, cooling = info.isActive and not info.isOnGCD } end
+        end
     end
-    return ranks[1]
 end
 
--- Stealth's cooldown as a wait, { kind = "cooldown", ends }, or nil when it is not running. ends is nil while the
--- client keeps the time secret. The global cooldown is not Stealth's own.
-local function readCooldown()
-    local info = C_Spell.GetSpellCooldown(stealthSpell())
-    if not info or not info.isActive or info.isOnGCD then return nil end
-    if platform.Secret.Is(info.startTime) or platform.Secret.Is(info.duration) then return { kind = "cooldown" } end
-    return { kind = "cooldown", ends = info.startTime + info.duration }
+-- Keep the badge even when the spell also has a countdown. A bleed threatens the next tick,
+-- unlike a hard block. A mark never prevents entering stealth.
+local function chip(spell, obstacle)
+    if not spell then return end
+    return {
+        color = obstacle and obstacle.kind or (spell.cooling and "cooldown" or "ready"),
+        badge = obstacle and obstacle.icon,
+        cooldown = spell.cooling and spell.id or nil,
+    }
 end
 
--- The state from what the client says now: { kind, waits }, waits being { kind, ends } with kind blocks, breaks or
--- cooldown and ends nil for a wait with no end Lua can read.
-local function assess()
-    if IsStealthed() then return { kind = "stealthed" } end
-    if fighting then return { kind = "combat" } end
-    local waits = {}
-    for _, aura in ipairs(problems or {}) do
-        waits[#waits + 1] = { kind = aura.kind, ends = aura.expirationTime > 0 and aura.expirationTime or nil }
+-- Pure display decision. nil auras means unknown, distinct from a known empty list.
+local function assess(stealth, vanish, combat, auras, hidden, db, announce)
+    local view = { native = not auras, combat = combat, icons = {} }
+    local block, damage, mark
+    for _, aura in ipairs(auras or {}) do
+        if aura.kind == "blocks" then block = block or aura
+        elseif aura.kind == "breaks" then damage = damage or aura
+        elseif aura.kind == "reveals" then mark = mark or aura end
     end
-    local debuffs = #waits > 0
-    local cooldown = readCooldown()
-    if cooldown then waits[#waits + 1] = cooldown end
-    if debuffs then return { kind = "blocked", waits = waits } end
-    if #waits > 0 then return { kind = "cooldown", waits = waits } end
-    if not problems then return { kind = "unknown" } end
-    return { kind = "ready" }
+    -- Keep each kind represented even in a crowd. Preserve aura order within the remaining slots.
+    if mark then view.icons[1] = mark end
+    if block and #auras > ICONS then view.icons[#view.icons + 1] = block end
+    if damage and #auras > ICONS then view.icons[#view.icons + 1] = damage end
+    for _, aura in ipairs(auras or {}) do
+        if aura ~= mark and (#auras <= ICONS or (aura ~= block and aura ~= damage)) then
+            view.icons[#view.icons + 1] = aura
+        end
+    end
+    view.marked = mark ~= nil
+    view.emphasize = hidden and view.marked and db.warnReveal
+    local stop = block or damage
+    if not hidden then
+        if db.showStealth then
+            view.stealth = chip(stealth, combat and { kind = "combat", icon = SWORDS } or stop)
+        end
+        if db.showVanish then view.vanish = chip(vanish, stop) end
+    end
+    if hidden or not stealth then view.alarm = "drop"
+    elseif combat or stop then view.alarm = "raise"
+    elseif not auras then view.alarm = "drop"
+    elseif stealth.cooling then view.alarm = "keep"
+    else view.alarm = "ring" end
+
+    if mark and db.warnReveal then
+        view.text, view.tone = "Marked: seen in stealth", "bad"
+    elseif not hidden then
+        if block then view.text, view.tone = "Stealth blocked", "bad"
+        elseif damage then view.text, view.tone = "Damage breaks stealth", "warn"
+        elseif view.vanish and view.vanish.color == "ready" and (combat or (stealth and stealth.cooling)) then
+            view.text, view.tone = auras and "Vanish ready" or "Vanish off cooldown", auras and "good" or "normal"
+        elseif view.alarm == "ring" and announce then view.text, view.tone = "Stealth ready", "good" end
+    end
+    return view
 end
 
--- The label's text and tone for the waits. A single debuff's icon already shows its time, so the label only says
--- what it does; otherwise it gives the longest wait, or names the worst when one of them has no end Lua can read.
-local function describe(waits, now)
-    local tone, ends = "warn", 0
-    for _, wait in ipairs(waits) do
-        if wait.kind ~= "breaks" then tone = "bad" end
-        ends = math.max(ends, wait.ends or math.huge)
-    end
-    local only = #waits == 1 and waits[1]
-    if only and only.kind == "cooldown" and not only.ends then return "Stealth on cooldown", tone end
-    if (only and only.kind ~= "cooldown") or ends == math.huge then
-        return tone == "bad" and "No stealth" or "Damage breaks stealth", tone
-    end
-    local left = math.max(math.ceil(ends - now), 1)
-    if left >= 60 then return string.format("Stealth in %dm", math.ceil(left / 60)), tone end
-    return string.format("Stealth in %ds", left), tone
+local settings, events, gate, ticker
+local frame, row, list, label, swords, stealthChip, vanishChip
+local slots = {}
+local fighting, problems, alarmed, marked, readyUntil
+
+local function drawChip(widget, state, x)
+    widget:SetShown(state ~= nil)
+    if not state then return end
+    widget:ClearAllPoints()
+    widget:SetPoint("CENTER", frame, "TOP", x, -46)
+    local duration = state.cooldown and C_Spell.GetSpellCooldownDuration(state.cooldown, true)
+    widget:Display(COLORS[state.color], state.badge, duration)
 end
 
--- The label's text and tone in a state; nil when it has nothing to say.
-local function say(state, now)
-    if state.kind == "combat" and settings.combat then return "No stealth: in combat", "bad" end
-    if state.waits then return describe(state.waits, now) end
-    if state.kind == "ready" and now < readyUntil then return "Stealth ready", "good" end
+local function draw(view)
+    drawChip(stealthChip, view.stealth, view.vanish and -24 or 0)
+    drawChip(vanishChip, view.vanish, view.stealth and 28 or 0)
+    label:SetShown(view.text ~= nil)
+    if view.text then
+        label:SetText(view.text)
+        label:SetTone(view.tone)
+    end
+    swords:SetShown(view.combat)
+    row:SetShown(view.native)
+    for _, slot in ipairs(slots) do slot:SetShown(view.native) end
+    list:SetShown(not view.native)
+    list:SetAuras(view.icons)
+    list:ClearAllPoints()
+    local count = math.min(#view.icons, ICONS)
+    -- In stealth the warning takes the place of the route chips, with a larger icon and timer.
+    local scale = view.emphasize and math.min(1.75, 7 / count) or 1
+    list:SetScale(scale)
+    list:SetPoint("LEFT", frame, "TOP", 1 - 17 * count, (view.emphasize and -60 or -96) / scale)
+    for i, button in ipairs(list.buttons) do
+        if view.icons[i] then button.edge:SetColor(COLORS[view.icons[i].kind]) end
+    end
 end
 
 local function stopTicker()
@@ -184,75 +176,90 @@ local function stopTicker()
     ticker = nil
 end
 
--- Moves to the state the client gives now: the alarm, the sound, the label, and the ticker while a state needs it.
-local function update()
-    local now = GetTime()
-    local state = assess()
-    local alarm = STATES[state.kind].alarm
-    if alarm == "raise" then
-        alarmed = true
-    elseif alarm == "drop" then
-        alarmed = false
-    elseif alarm == "ring" and alarmed then
-        alarmed = false
-        readyUntil = now + READY_SHOWN
-        platform.Sound.Play(settings.sound)
-    end
-    local text, tone = say(state, now)
-    label:SetShown(settings.label and text ~= nil)
-    if text then
-        label:SetText(text)
-        label:SetTone(tone)
-    end
-    if STATES[state.kind].ticks or (state.kind == "ready" and now < readyUntil) then
-        ticker = ticker or C_Timer.NewTicker(TICK, update)
-    else
-        stopTicker()
-    end
+-- A long Vanish cooldown should not reset both swipes and every aura timer four times a second.
+-- Poll only for a missing end event. Ordinary cooldown updates also catch a changed duration.
+local waitingStealth, waitingVanish
+local function finished(id)
+    if not id then return false end
+    local info = C_Spell.GetSpellCooldown(id)
+    return not info or not info.isActive or info.isOnGCD
 end
 
--- Auras readable: the debuffs in the way, in the Lua list or among all of them in the container row. Secret: the
--- container shows every timed debuff, and the feature knows none of them; debuffs that end then end unheard.
-local function showIcons()
-    local readable = problems ~= nil
-    row:SetShown(not readable or not settings.onlyProblems)
-    list:SetShown(readable and settings.onlyProblems)
-    list:SetAuras(readable and settings.onlyProblems and problems or {})
+local function update()
+    if not settings then return end
+    local now = GetTime()
+    local stealth, vanish = route(data.spells.stealth), route(data.spells.vanish)
+    local view = assess(stealth, vanish, fighting, problems, IsStealthed(), settings, alarmed or now < readyUntil)
+    if view.alarm == "ring" and alarmed then
+        platform.Sound.Play(settings.sound)
+        readyUntil = now + 3
+    elseif view.alarm ~= "ring" then readyUntil = 0 end
+    if view.alarm ~= "keep" then alarmed = view.alarm == "raise" end
+    -- Losing access is not a removal, and regaining it is not an application.
+    if not view.native and marked ~= nil and marked ~= view.marked and settings.warnReveal then
+        platform.Sound.Play(settings.revealSound)
+    end
+    marked = view.marked
+    if view.native then marked = nil end
+    if readyUntil <= now then readyUntil = 0 end
+    draw(view)
+    waitingStealth = stealth and stealth.cooling and stealth.id
+    waitingVanish = view.vanish and view.vanish.cooldown
+    if waitingStealth or waitingVanish or now < readyUntil then
+        ticker = ticker or C_Timer.NewTicker(0.25, function()
+            if (readyUntil > 0 and GetTime() >= readyUntil) or finished(waitingStealth) or finished(waitingVanish) then
+                update()
+            end
+        end)
+    else stopTicker() end
 end
 
 local function refresh()
     if not settings then return end
-    problems = platform.Gate.Allows("auraRead") and readProblems() or nil
-    showIcons()
+    problems = not fighting and platform.Gate.Allows("auraRead") and readProblems() or nil
     update()
 end
 
--- The lockdown has not started yet, so the gate would still allow reads: auras go secret now.
-local function enterCombat()
-    fighting = true
-    problems = nil
-    showIcons()
-    update()
+-- Blizzard_AuraContainerUtil.CanApplyIdentityCandidateFilters rejects harmful player auras
+-- except NeverSecret spells. A dispel type alone cannot identify either effect.
+local function nativeRow(box)
+    local excluded = {}
+    slots = {}
+    for _, ranks in ipairs({ data.spells.huntersMark, data.spells.faerieFire }) do
+        local ids = {}
+        for _, id in ipairs(ranks) do
+            if C_Secrets.GetSpellAuraSecrecy and C_Secrets.GetSpellAuraSecrecy(id) == Enum.SecrecyLevel.NeverSecret then
+                ids[#ids + 1], excluded[id] = id, true
+            end
+        end
+        if #ids > 0 then
+            local slot = ui.AuraIcon(box, { unit = "player", filter = FILTER, spellIDs = ids })
+            slot:SetPoint("BOTTOMLEFT", 34 * (#slots + 1), 4)
+            slots[#slots + 1] = slot
+        end
+    end
+    local icons = ui.AuraIcon(box, {
+        unit = "player", filter = FILTER, max = ICONS - #slots,
+        candidate = { maxDuration = 300, excludeSpellIDs = next(excluded) and excluded or nil },
+    })
+    icons:SetPoint("BOTTOMLEFT", 34 * (#slots + 1), 4)
+    return icons
 end
 
-local function leaveCombat()
-    fighting = false
-    refresh()
-end
-
--- The parts are kept only once all of them exist, so an OnEnable that failed here builds them again next time.
 local function build()
     local box = CreateFrame("Frame", nil, UIParent)
-    local icons = ui.AuraIcon(box, {
-        unit = "player", filter = FILTER, candidate = { maxDuration = MAX_DURATION }, max = ICONS,
-    })
-    local lua = ui.AuraList(box, { max = ICONS })
-    local text = ui.Label(box, { size = "big" })
-    box:SetSize(icons:GetSize())
-    icons:SetPoint("TOPLEFT")
-    lua:SetPoint("TOPLEFT")
-    text:SetPoint("BOTTOM", box, "TOP", 0, 14)
-    frame, row, list, label = box, icons, lua, text
+    box:SetSize(236, 116)
+    label = ui.Label(box, { size = "big" })
+    label:SetPoint("TOP", 0, -10)
+    stealthChip = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.stealth[1]), 44)
+    vanishChip = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.vanish[1]), 36)
+    swords = ui.Icon(box, { icon = SWORDS, size = 32 })
+    swords:SetPoint("BOTTOMLEFT", 0, 4)
+    ui.IconEdge(swords):SetColor(COLORS.combat)
+    row = nativeRow(box)
+    list = ui.AuraList(box, { max = ICONS })
+    for _, button in ipairs(list.buttons) do button.edge = ui.IconEdge(button) end
+    frame = box
 end
 
 function StealthGuard:OnEnable(db)
@@ -260,14 +267,14 @@ function StealthGuard:OnEnable(db)
     ui.anchors.Screen(frame, db.layout, self.title)
     frame:Show()
     fighting = InCombatLockdown() or UnitAffectingCombat("player")
-    alarmed, readyUntil = false, 0
-    -- Every other restriction change comes through the gate.
+    alarmed, readyUntil, marked = false, 0, nil
     events = platform.Events.Listen({
         UNIT_AURA = refresh,
-        PLAYER_REGEN_DISABLED = enterCombat,
-        PLAYER_REGEN_ENABLED = leaveCombat,
+        PLAYER_REGEN_DISABLED = function() fighting = true refresh() end,
+        PLAYER_REGEN_ENABLED = function() fighting = false refresh() end,
         UPDATE_STEALTH = update,
         SPELL_UPDATE_COOLDOWN = update,
+        SPELLS_CHANGED = update,
     }, "player")
     gate = platform.Gate.OnChange(refresh)
     self:OnSettings(db)
@@ -282,7 +289,6 @@ function StealthGuard:OnDisable()
     if events then events.Stop() end
     if gate then gate.Stop() end
     stopTicker()
-    settings = nil
-    problems = nil
+    settings, problems = nil, nil
     if frame then frame:Hide() end
 end

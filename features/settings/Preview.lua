@@ -596,41 +596,57 @@ function pictures.dr.draw(scene, read)
     scene.cells:SetShown(DR_PLACES[anchor] == true)
 end
 
--- Stealth Blockers: the debuffs on you right of the timer list's top, with the text over them.
-pictures["stealth-guard"] = { scale = 0.8 }
+-- Stealth: the same chips as in play, with frozen example timers.
+pictures["stealth-guard"] = { scale = 1.15 }
+
+local function obstacle(parent, texture, color, timer, x)
+    local sample = icon(parent, texture, 36)
+    sample:SetPoint("CENTER", x, -44)
+    local edge = ui.IconEdge(sample)
+    edge:SetColor(color)
+    if timer then text(edge, "NumberFontNormal", timer):SetPoint("CENTER") end
+end
 
 pictures["stealth-guard"].build = function(scene)
-    local world = scene.world
-    caption(scene, "Under your character, right of the timer list", -10)
-    scene.you = newCharacter(world)
-    scene.you:SetPoint("CENTER", world, "TOPLEFT", 110, -80)
-    scene.box = CreateFrame("Frame", nil, world)
-    scene.box:SetSize(3 * 36 - 4, 32)
-    scene.box:SetPoint("CENTER", scene.you, "CENTER", 224, -160)
-    scene.blocks = icon(scene.box, spellIcon(data.spells.faerieFire), 32)
-    scene.blocks:SetPoint("TOPLEFT")
-    scene.breaks = icon(scene.box, spellIcon(data.spells.rupture), 32)
-    scene.breaks:SetPoint("TOPLEFT", 36, 0)
-    scene.other = icon(scene.box, poisonIcon("crippling"), 32)
-    scene.other:SetPoint("TOPLEFT", 72, 0)
-    scene.label = ui.Label(world, { size = "big" })
-    scene.label:SetPoint("BOTTOM", scene.box, "TOP", 0, 14)
-    scene.label:SetText("Stealth in 35s")
-    scene.label:SetTone("bad")
-    scene.which = caption(scene, "", -250)
-    scene.combat = caption(scene, "", -290)
+    local spells = data.spells
+    local green, red = { 0.24, 0.95, 0.43 }, { 1, 0.15, 0.2 }
+    local fire = spellIcon(spells.faerieFire)
+    scene.examples = {}
+    for i, title in ipairs({ "Vanish up", "Blocked", "Seen in stealth" }) do
+        local group = CreateFrame("Frame", nil, scene.world)
+        group:SetSize(150, 160)
+        group:SetPoint("CENTER", scene.world, "CENTER", (i - 2) * 164, 0)
+        group.title = text(group, "GameFontNormal", title)
+        group.title:SetPoint("CENTER", 0, 68)
+        group.stealth = ui.SpellChip(group, spellIcon(spells.stealth), 44)
+        group.vanish = ui.SpellChip(group, spellIcon(spells.vanish), 36)
+        local badge = i == 1 and SWORDS or i == 2 and fire or nil
+        group.stealth:Display(badge and red or green, badge)
+        group.vanish:Display(i == 2 and red or green, i == 2 and fire or nil)
+        scene.examples[i] = group
+    end
+    local fight, blocked, marked = unpack(scene.examples)
+    text(fight.stealth.edge, "NumberFontNormal", "7"):SetPoint("CENTER")
+    obstacle(fight, SWORDS, red, nil, 0)
+    obstacle(blocked, fire, red, "35", -22)
+    obstacle(blocked, spellIcon(spells.rupture), { 1, 0.56, 0.08 }, "9", 22)
+    obstacle(marked, spellIcon(spells.huntersMark), { 0.78, 0.36, 1 }, "2m", 0)
 end
 
 pictures["stealth-guard"].draw = function(scene, read)
-    local onlyProblems = read("onlyProblems") == true
-    scene.other:SetShown(not onlyProblems)
-    scene.label:SetShown(read("label") == true)
-    scene.which:SetText(onlyProblems and "Faerie Fire keeps you out of stealth, a bleed would break it. Out of combat"
-        .. " other debuffs stay hidden." or "Faerie Fire keeps you out of stealth, a bleed would break it, and every"
-        .. " other debuff on you shows too, such as a slow.")
-    scene.combat:SetText((read("combat") and "In combat the text says \"No stealth: in combat\". " or "")
-        .. "When Stealth is back after combat or a debuff, it says \"Stealth ready\" and rings.")
+    local stealth, vanish = read("showStealth"), read("showVanish")
+    for _, group in ipairs(scene.examples) do
+        group.stealth:SetShown(stealth)
+        group.vanish:SetShown(vanish)
+        group.stealth:ClearAllPoints()
+        group.vanish:ClearAllPoints()
+        group.stealth:SetPoint("CENTER", vanish and -24 or 0, 14)
+        group.vanish:SetPoint("CENTER", stealth and 28 or 0, 14)
+    end
+    scene.examples[1].title:SetText(vanish and "Vanish up" or "In combat")
+    scene.examples[3].title:SetShown(read("warnReveal"))
 end
+
 
 -- Poisons & Stones: right of the energy bar, a button per hand between the icons with the time left.
 pictures.weapons = { scale = 0.7 }
