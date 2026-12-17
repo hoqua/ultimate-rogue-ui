@@ -490,52 +490,91 @@ pictures["combat-indicator"].draw = function(scene, read)
     end
 end
 
--- CC on Target: an enemy standing in the game world, its nameplate over its head and the icon big on the middle of
--- its body, and the target frame with the icon on its portrait while that toggle is on. Your own character stands in
--- for the enemy. The icon's centre stands CC_BODY under the centre of the plate's health bar, moved by the offset, as
--- cc-portrait puts it, and the model's middle stands there too, so the picture shows the place the icon aims at.
-local CC_BODY = 100
-local CC_ICON, CC_TIME = 56, "3.2"
-local MODEL_WIDTH = 150
-
+-- CC on Target. Keep the portrait at the client's size, independent of the two body icons.
+local CC_BODY, CC_ICON = 100, 56
 pictures["cc-portrait"] = { scale = 1 }
 
--- The icon the client shows for a crowd control: Cheap Shot with its time left.
-local function ccIcon(parent)
-    local cc = icon(parent, spellIcon(data.spells.cheapShot), CC_ICON)
-    local time = text(cc, "NumberFontNormalLarge", CC_TIME)
-    time:SetPoint("CENTER")
-    return cc
+local function ccLabel(cc, time, caster)
+    local timer = text(cc, "NumberFontNormalLarge", time)
+    timer:SetPoint("CENTER")
+    cc.caster = text(cc, "GameFontHighlightSmall", caster)
+    cc.caster:SetPoint("TOP", cc, "BOTTOM", 0, -10)
+end
+
+-- TargetFrame.xml centres the native atlas. Stretching it to the 232x100 frame moves the ring off the portrait.
+local function ccTarget(world)
+    local frame = CreateFrame("Frame", nil, world)
+    frame:SetSize(232, 100)
+    frame:SetPoint("TOP", 0, -24)
+    local art = frame:CreateTexture(nil, "ARTWORK")
+    art:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn", true)
+    art:SetPoint("CENTER")
+    local health = frame:CreateTexture(nil, "BORDER")
+    health:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn-Bar-Health", true)
+    health:SetPoint("TOPLEFT", 22, -28)
+    local name = text(frame, "GameFontNormalSmall", "Target")
+    name:SetPoint("TOPLEFT", 26, -12)
+    frame.portrait = portrait(frame, 58)
+    frame.portrait:SetPoint("TOPRIGHT", -26, -19)
+    local cc = CreateFrame("Frame", nil, frame.portrait)
+    cc:SetAllPoints(frame.portrait)
+    cc.icon = cc:CreateTexture(nil, "ARTWORK")
+    cc.icon:SetTexture(spellIcon(data.spells.cheapShot))
+    cc.icon:SetAllPoints()
+    local mask = cc:CreateMaskTexture()
+    mask:SetAtlas("CircleMask")
+    mask:SetAllPoints()
+    cc.icon:AddMaskTexture(mask)
+    ccLabel(cc, "3.2", "You")
+    return frame, cc
+end
+
+local function ccEnemy(world, name, spell, time, caster)
+    local plate = newPlate(world, name, ENEMY, false)
+    local model = CreateFrame("PlayerModel", nil, world)
+    model:SetSize(150, 2 * (CC_BODY - HEALTH_HEIGHT / 2 - 8))
+    model:SetPoint("CENTER", plate, "CENTER", 0, -CC_BODY)
+    model:SetUnit("player")
+    model:SetPortraitZoom(0)
+    model:SetCamDistanceScale(1)
+    local cc = icon(world, spellIcon(spell), CC_ICON)
+    cc:SetFrameLevel(model:GetFrameLevel() + 5)
+    ccLabel(cc, time, caster)
+    return plate, model, cc
 end
 
 pictures["cc-portrait"].build = function(scene)
-    local world = scene.world
-    scene.target = newTargetFrame(world, "Enemy")
-    scene.target:SetPoint("TOP", 0, -6)
-    scene.portraitCc = ccIcon(scene.target)
-    scene.portraitCc:SetPoint("CENTER", scene.target.portrait, "CENTER")
-    scene.plate = newPlate(world, "Enemy", ENEMY, false)
-    scene.plate:SetPoint("TOP", 0, -136)
-    -- The model from just under the plate down, its middle CC_BODY under the plate's centre.
-    local top = HEALTH_HEIGHT / 2 + 8
-    scene.model = CreateFrame("PlayerModel", nil, world)
-    scene.model:SetSize(MODEL_WIDTH, 2 * (CC_BODY - top))
-    scene.model:SetPoint("CENTER", scene.plate, "CENTER", 0, -CC_BODY)
-    scene.model:SetUnit("player")
-    scene.model:SetPortraitZoom(0)
-    scene.model:SetCamDistanceScale(1)
-    scene.cc = ccIcon(world)
-    scene.cc:SetFrameLevel(scene.model:GetFrameLevel() + 5)
-    scene.whose = caption(scene, "", -346)
+    scene.target, scene.portraitCc = ccTarget(scene.world)
+    scene.plate, scene.model, scene.cc = ccEnemy(scene.world, "Target", data.spells.cheapShot, "3.2", "You")
+    scene.otherPlate, scene.otherModel, scene.otherCc = ccEnemy(scene.world, "Enemy", data.spells.blind, "7.5", "Vale")
+    scene.otherModel:SetFacing(0.35)
 end
 
 pictures["cc-portrait"].draw = function(scene, read)
-    local offset = read("offset") or STILL
-    scene.cc:ClearAllPoints()
-    scene.cc:SetPoint("CENTER", scene.plate, "CENTER", offset.x, offset.y - CC_BODY)
-    scene.cc:SetAlpha(read("body") == true and 1 or DIM)
+    local offset, size = read("offset") or STILL, read("size") or CC_ICON
+    local both = read("body") and read("everyPlate")
+    local caster = read("caster") == true
     scene.target:SetShown(read("portrait") == true)
-    scene.whose:SetText(read("onlyMine") and "Shows only your own crowd control." or "Shows crowd control from anyone.")
+    scene.portraitCc.caster:SetShown(caster)
+    scene.otherCc.caster:SetText(read("onlyMine") and "You" or "Vale")
+    scene.otherPlate:SetShown(both)
+    scene.otherModel:SetShown(both)
+    scene.otherCc:SetShown(both)
+    scene.cc:SetAlpha(read("body") == true and 1 or DIM)
+    -- Extreme in-game offsets can leave the mock enemy's column. Keep each sample clear of the other and its plate.
+    local x = math.max(-76, math.min(76, offset.x))
+    local y = math.max(-90, math.min(38, offset.y))
+    local function place(plate, cc, column)
+        plate:ClearAllPoints()
+        plate:SetPoint("TOP", column, -184)
+        local scale = size / CC_ICON
+        cc:SetScale(scale)
+        cc:ClearAllPoints()
+        cc:SetPoint("CENTER", plate, "CENTER", x / scale, (y - CC_BODY) / scale)
+        cc.caster:SetShown(caster)
+    end
+    place(scene.plate, scene.cc, both and -136 or 0)
+    place(scene.otherPlate, scene.otherCc, 136)
 end
 
 -- Diminishing Returns: a cell per kind of control, under the target frame or beside the target's nameplate.

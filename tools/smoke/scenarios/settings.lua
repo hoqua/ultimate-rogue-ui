@@ -624,6 +624,23 @@ scenario("settings_cc_picture", function()
     for _, o in ipairs(descendants(page.picture)) do
         check(not (type(o.texture) == "string" and o.texture:find("TempPortrait", 1, true)), "no question mark")
     end
+    local mask = next(scene.portraitCc.icon.masks or {})
+    check(mask and mask.texture == "atlas:CircleMask" and scene.portraitCc._points[1][2] == scene.target.portrait,
+        "round icon fills the target portrait")
+    check(scene.otherModel.shown and scene.otherCc.shown and scene.otherCc.caster.text == "Vale", "a second enemy")
+    local every = checkboxIn(page, "On every enemy nameplate")
+    every:Click()
+    check(not scene.otherCc.shown and not scene.otherModel.shown and not scene.otherPlate.shown, "only the target")
+    every:Click()
+    local caster = checkboxIn(page, "Show caster name")
+    caster:Click()
+    check(not scene.cc.caster.shown and not scene.otherCc.caster.shown and not scene.portraitCc.caster.shown, "no names")
+    caster:Click()
+    local size = sliderIn(rowIn(page, "Icon size"))
+    size:SetValue(96)
+    check(select(3, wow.rect(scene.cc)) == 96 and select(3, wow.rect(scene.otherCc)) == 96
+        and select(3, wow.rect(scene.portraitCc)) == 58, "only the two body icons grow")
+    size:SetValue(56)
     local frame = box(page.picture)
     for name, part in pairs({ model = scene.model, plate = scene.plate, cc = scene.cc, target = scene.target }) do
         local p = box(part)
@@ -1063,7 +1080,7 @@ end
 
 -- The parts a picture puts over one another on purpose, by tab: the CC icon on the middle of the enemy's body.
 local OVERLAPS = {
-    ["cc-portrait"] = { ["cc+model"] = true },
+    ["cc-portrait"] = { ["cc+model"] = true, ["otherCc+otherModel"] = true },
 }
 -- Tabs whose picture still breaks these rules and is being redrawn. Whoever redraws a picture takes its tab out of
 -- here; the list ends empty and then goes.
