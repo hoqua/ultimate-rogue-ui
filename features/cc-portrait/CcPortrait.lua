@@ -5,6 +5,9 @@ local ui = ns.ui
 
 local CcPortrait = ns.platform.Feature("cc-portrait", {
     title = "CC on Portrait",
+    icon = { spell = ns.data.spells.kidneyShot[1] },
+    description = "The crowd control on your target, big over its portrait, with its time. You see whether your Sap,"
+        .. " Blind or Gouge still holds, or someone else's stun, before you hit and break it.",
     defaults = {
         enabled = true,
         onlyMine = false,

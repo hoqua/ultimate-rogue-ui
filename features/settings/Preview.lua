@@ -1,0 +1,703 @@
+-- Pictures for the settings window: on each tab, where the feature's frames show in the game and how its options
+-- change them. The parts RogueUI draws are the theme's own widgets, so the picture wears the theme in use and follows a
+-- theme switch; around them stand mock-ups of the game's frames, from the game's own art: an enemy nameplate with its
+-- cast bar, the target frame, your character, the backpack, the trade window. The window sends
+-- "RogueUI.SettingsPreview" (the page's picture frame, the tab's id) after every change, and the picture is drawn again
+-- from what is saved.
+-- A picture knows its feature only through the options the feature declares, read here by key. A key the feature does
+-- not declare, or a select value no picture knows, shows a note in the picture instead of an error, and the smoke
+-- scenario that turns every value of every option fails on that note: a renamed option or a new value cannot slip by.
+local _, ns = ...
+local ui, platform, data = ns.ui, ns.platform, ns.data
+
+-- The alpha of what a turned-off feature would show, and of the parts of other features a picture shows for context.
+local DIM, CONTEXT = 0.3, 0.45
+local PLATE_WIDTH, HEALTH_HEIGHT, CAST_HEIGHT, GAP = 110, 12, 10, 2
+local ENEMY, FRIEND = { 0.85, 0.1, 0.1 }, { 0.1, 0.8, 0.1 }
+local PORTRAIT = "Interface\\CharacterFrame\\TempPortrait"
+local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local SWORDS = "Interface\\Icons\\Ability_DualWield"
+-- The timer list's rows: 22 pixels tall at scale 1, with a gap of 2 below.
+local ROW_HEIGHT, ROW = 22, 24
+
+local function spellIcon(spells)
+    return C_Spell.GetSpellTexture(spells[1])
+end
+
+local function poisonIcon(kind)
+    for _, poison in ipairs(data.poisons) do
+        if poison.kind == kind then return C_Spell.GetSpellTexture(poison.spellID) end
+    end
+end
+
+local function soundLabel(id)
+    for _, preset in ipairs(data.sounds) do
+        if preset.id == id then return preset.label end
+    end
+end
+
+local function text(parent, font, value)
+    local label = parent:CreateFontString(nil, "OVERLAY", font)
+    label:SetText(value)
+    return label
+end
+
+-- A caption in the picture's own scale, top left, with its width fixed so it wraps.
+local function caption(scene, value, y)
+    local label = text(scene, "GameFontNormalSmall", value)
+    label:SetPoint("TOPLEFT", 10, y)
+    label:SetWidth(scene.width - 20)
+    label:SetJustifyH("LEFT")
+    return label
+end
+
+local function round(parent, texture, size)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetSize(size, size)
+    frame.face = frame:CreateTexture(nil, "ARTWORK")
+    frame.face:SetTexture(texture)
+    frame.face:SetAllPoints()
+    local mask = frame:CreateMaskTexture()
+    mask:SetTexture(ROUND)
+    mask:SetAllPoints(frame.face)
+    frame.face:AddMaskTexture(mask)
+    return frame
+end
+
+-- The game's enemy nameplate: the name over the health bar, and the cast bar under it when cast is true.
+local function newPlate(parent, name, color, cast)
+    local plate = CreateFrame("Frame", nil, parent)
+    plate:SetSize(PLATE_WIDTH, HEALTH_HEIGHT)
+    local back = plate:CreateTexture(nil, "BACKGROUND")
+    back:SetAtlas("UI-HUD-CoolDownManager-Bar-BG")
+    back:SetAllPoints()
+    local health = plate:CreateTexture(nil, "ARTWORK")
+    health:SetAtlas("UI-HUD-CoolDownManager-Bar")
+    health:SetVertexColor(unpack(color))
+    health:SetPoint("TOPLEFT")
+    health:SetPoint("BOTTOMLEFT")
+    health:SetWidth(PLATE_WIDTH * 0.8)
+    plate.name = text(plate, "GameFontNormalSmall", name)
+    plate.name:SetPoint("BOTTOM", plate, "TOP", 0, 2)
+    if cast then
+        plate.cast = CreateFrame("Frame", nil, plate)
+        plate.cast:SetSize(PLATE_WIDTH, CAST_HEIGHT)
+        plate.cast:SetPoint("TOP", plate, "BOTTOM", 0, -GAP)
+        local castBack = plate.cast:CreateTexture(nil, "BACKGROUND")
+        castBack:SetAtlas("ui-castingbar-background")
+        castBack:SetAllPoints()
+        local fill = plate.cast:CreateTexture(nil, "ARTWORK")
+        fill:SetAtlas("ui-castingbar-filling-standard")
+        fill:SetPoint("TOPLEFT")
+        fill:SetPoint("BOTTOMLEFT")
+        fill:SetWidth(PLATE_WIDTH * 0.6)
+    end
+    return plate
+end
+
+-- You on the screen: a round portrait with "You" under it.
+local function newCharacter(parent)
+    local you = round(parent, PORTRAIT, 40)
+    local name = text(you, "GameFontHighlightSmall", "You")
+    name:SetPoint("TOP", you, "BOTTOM", 0, -2)
+    return you
+end
+
+-- The game's target frame: its art, the round portrait on the right, the health and mana bars on the left.
+local function newTargetFrame(parent, name)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetSize(232, 100)
+    frame.portrait = round(frame, PORTRAIT, 58)
+    frame.portrait:SetPoint("TOPRIGHT", -26, -19)
+    local health = frame:CreateTexture(nil, "BORDER")
+    health:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn-Bar-Health")
+    health:SetSize(126, 20)
+    health:SetPoint("TOPLEFT", 22, -28)
+    local mana = frame:CreateTexture(nil, "BORDER")
+    mana:SetAtlas("UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana")
+    mana:SetSize(134, 10)
+    mana:SetPoint("TOPRIGHT", health, "BOTTOMRIGHT", 8, -1)
+    local art = frame:CreateTexture(nil, "ARTWORK")
+    art:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn")
+    art:SetAllPoints()
+    local label = text(frame, "GameFontNormalSmall", name)
+    label:SetPoint("BOTTOMLEFT", health, "TOPLEFT", 4, 3)
+    return frame
+end
+
+-- A themed icon, shown.
+local function icon(parent, texture, size)
+    local indicator = ui.Indicator(parent, { icon = texture, size = size })
+    indicator:SetActive(true)
+    return indicator
+end
+
+-- No offset.
+local STILL = { x = 0, y = 0 }
+
+-- Puts items under anchor, the first one first pixels below it and the next ones GAP pixels apart, each moved by
+-- moved[item], { x, y } or nil, from where it would stand unmoved; returns the last and how far it moved.
+local function stack(items, anchor, first, moved)
+    local above, gap, from = anchor, first, STILL
+    for _, item in ipairs(items) do
+        local by = moved and moved[item] or STILL
+        item:ClearAllPoints()
+        item:SetPoint("TOP", above, "BOTTOM", by.x - from.x, by.y - from.y - gap)
+        above, gap, from = item, GAP, by
+    end
+    return above, from
+end
+
+-- picture.scale is the size of the game's pixels in the picture; build(scene) makes the parts once, draw(scene, read)
+-- places them from the saved settings. read(key) is the saved value of a declared option; scene:Pick(key, map, value)
+-- looks value up in map. Both note what they do not know.
+local pictures = {}
+
+-- The theme on its own: a bar, combo points, timer rows and an icon with its text, moving while the page shows, so
+-- the animation and the row height show at once.
+pictures.general = { scale = 1 }
+
+function pictures.general.build(scene)
+    local world = scene.world
+    caption(scene, "How RogueUI frames look", -10)
+    scene.pips = ui.Pips(world, { count = 5 })
+    scene.pips:SetPipSize(16)
+    scene.pips:SetPoint("TOP", 0, -40)
+    scene.bar = ui.Bar(world, { kind = "energy", text = true, flow = true })
+    scene.bar:SetSize(200, 16)
+    scene.bar:SetPoint("TOP", scene.pips, "BOTTOM", 0, -4)
+    scene.bar:SetRange(0, 100)
+    scene.rows = CreateFrame("Frame", nil, world)
+    scene.rows:SetSize(210, 2 * ROW)
+    scene.rows:SetPoint("TOP", scene.bar, "BOTTOM", 0, -16)
+    local samples = {
+        { kind = "sliceAndDice", icon = spellIcon(data.spells.sliceAndDice), name = "Slice and Dice", time = "21", fill = 0.7 },
+        { kind = "rupture", icon = spellIcon(data.spells.rupture), name = "Rupture", time = "9", fill = 0.4 },
+    }
+    for i, sample in ipairs(samples) do
+        local row = ui.TimerRowSample(scene.rows, sample)
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+    end
+    scene.mark = icon(world, spellIcon(data.spells.faerieFire), 28)
+    scene.label = ui.Label(world, {})
+    scene.label:SetText("Stealth in 35s")
+    scene.label:SetTone("warn")
+    scene.motion = caption(scene, "", -300)
+    scene.lock = caption(scene, "", -336)
+    -- While the page shows, the bar and the points change every second and a half, as in a fight.
+    local points, since = 3, 0
+    scene.pips:SetValue(points, true)
+    scene.bar:SetValue(60)
+    scene:SetScript("OnUpdate", function(_, elapsed)
+        since = since + elapsed
+        if since < 1.5 then return end
+        since = 0
+        points = points % 5 + 1
+        scene.pips:SetValue(points)
+        scene.bar:SetValue(points * 20)
+    end)
+end
+
+function pictures.general.draw(scene)
+    local timers = ui.TimerList("timers")
+    scene.rows:SetScale(timers:RowHeight() / ROW_HEIGHT)
+    scene.mark:ClearAllPoints()
+    scene.mark:SetPoint("TOP", scene.rows, "BOTTOM", 0, -36)
+    scene.label:ClearAllPoints()
+    scene.label:SetPoint("BOTTOM", scene.mark, "TOP", 0, 10)
+    scene.motion:SetText(ui.Theme.Animated() and "Animation on: bars flow and combo points fill smoothly."
+        or "Animation off: bars and combo points jump to each value.")
+    scene.lock:SetText(ui.anchors.IsLocked() and "Frames are locked."
+        or "Frames are unlocked: drag them on the screen by their titles, right-click one to put it back.")
+end
+
+-- Resources: where the energy bar and the combo points go, by energy and then combo placement. On the nameplate they
+-- stack under the cast bar in list order; top puts the points over the plate, apart on the screen below the energy;
+-- held, the energy's frame holds the points.
+local RESOURCES = {
+    screen = {
+        ["with-energy"] = { screen = { "combo", "energy" }, held = true },
+        ["below-energy"] = { screen = { "energy", "combo" }, held = true },
+        separate = { screen = { "energy" }, apart = true },
+        ["plate-top"] = { screen = { "energy" }, top = true },
+        ["plate-bottom"] = { screen = { "energy" }, plate = { "combo" } },
+    },
+    plate = {
+        ["with-energy"] = { plate = { "combo", "energy" }, held = true },
+        ["below-energy"] = { plate = { "energy", "combo" }, held = true },
+        separate = { plate = { "energy" }, apart = true },
+        ["plate-top"] = { plate = { "energy" }, top = true },
+        ["plate-bottom"] = { plate = { "combo", "energy" } },
+    },
+}
+
+-- How far the offsets move each part from where it would stand with none, as in the game: points the energy's frame
+-- holds move with the energy, and in the stack under the plate a part moved up or down takes the parts under it along,
+-- while one moved sideways moves alone.
+local function moves(place, energy, combo)
+    if place.held then
+        return { energy = energy, combo = { x = energy.x + combo.x, y = energy.y + combo.y } }
+    end
+    local own, moved, down = { energy = energy, combo = combo }, {}, 0
+    for _, name in ipairs(place.plate or {}) do
+        moved[name] = { x = own[name].x, y = own[name].y + down }
+        down = moved[name].y
+    end
+    for name, by in pairs(own) do moved[name] = moved[name] or by end
+    return moved
+end
+local COST_MARKS = { 25, 35, 40, 60 }
+
+pictures.resources = { scale = 0.8 }
+
+function pictures.resources.build(scene)
+    local world = scene.world
+    caption(scene, "Target nameplate", -10)
+    scene.plate = newPlate(world, "Enemy", ENEMY, true)
+    scene.plate:SetPoint("TOP", 0, -70)
+    caption(scene, "Your character", -168)
+    scene.you = newCharacter(world)
+    scene.you:SetPoint("TOP", 0, -230)
+    scene.bar = ui.Bar(world, { kind = "energy", text = true, flow = true })
+    scene.bar:SetRange(0, 100)
+    scene.bar:SetValue(65)
+    scene.pips = ui.Pips(world, { count = 5 })
+    scene.pips:SetValue(3, true)
+    scene.parts = { energy = scene.bar, combo = scene.pips }
+end
+
+function pictures.resources.draw(scene, read)
+    scene.bar:SetSize(read("width") or 180, read("height") or 16)
+    scene.bar:SetTextShown(read("text") == true)
+    scene.bar:SetMarks(read("costMarks") and COST_MARKS or {})
+    scene.pips:SetPipSize(read("comboSize") or 14)
+    local byEnergy = scene:Pick("energy", RESOURCES, read("energy"))
+    local place = byEnergy and scene:Pick("combo", byEnergy, read("combo"))
+    if not place then
+        scene.bar:Hide()
+        scene.pips:Hide()
+        return
+    end
+    scene.bar:Show()
+    scene.pips:Show()
+    local moved = {}
+    for name, by in pairs(moves(place, read("energyOffset") or STILL, read("comboOffset") or STILL)) do
+        moved[scene.parts[name]] = by
+    end
+    local function parts(names)
+        local list = {}
+        for i, name in ipairs(names or {}) do list[i] = scene.parts[name] end
+        return list
+    end
+    stack(parts(place.plate), scene.plate.cast, GAP, moved)
+    -- Under the character, below its name.
+    local last, from = stack(parts(place.screen), scene.you, 18, moved)
+    local combo = moved[scene.pips]
+    if place.apart then
+        scene.pips:ClearAllPoints()
+        scene.pips:SetPoint("TOP", last, "BOTTOM", combo.x - from.x, combo.y - from.y - 24)
+    elseif place.top then
+        scene.pips:ClearAllPoints()
+        scene.pips:SetPoint("BOTTOM", scene.plate.name, "TOP", combo.x, combo.y + 4)
+    end
+end
+
+-- Timers: the list left of the character and Death Mark under it, with the rows the options turn on.
+local TIMERS = {
+    { key = "sliceAndDice", spells = data.spells.sliceAndDice, time = "24", fill = 0.8 },
+    { key = "rupture", spells = data.spells.rupture, time = "11", fill = 0.5 },
+    { key = "garrote", spells = data.spells.garrote, time = "15", fill = 0.85 },
+    { key = "exposeArmor", spells = data.spells.exposeArmor, time = "27", fill = 0.9 },
+    { key = "adrenalineRush", spells = data.spells.adrenalineRush, time = "12", fill = 0.8 },
+    { key = "bladeFlurry", spells = data.spells.bladeFlurry, time = "8", fill = 0.55 },
+}
+
+pictures.trackers = { scale = 0.75 }
+
+function pictures.trackers.build(scene)
+    local world = scene.world
+    caption(scene, "Left of your character", -10)
+    scene.you = newCharacter(world)
+    scene.you:SetPoint("CENTER", world, "TOPLEFT", 380, -110)
+    scene.rows = CreateFrame("Frame", nil, world)
+    scene.rows:SetSize(210, #TIMERS * ROW)
+    scene.rows:SetPoint("TOPRIGHT", scene.you, "CENTER", -110, -40)
+    scene.timers = {}
+    for _, timer in ipairs(TIMERS) do
+        scene.timers[timer.key] = ui.TimerRowSample(scene.rows, { kind = timer.key, icon = spellIcon(timer.spells),
+            name = scene:Label(timer.key), time = timer.time, fill = timer.fill })
+    end
+    scene.mark = icon(world, spellIcon(data.spells.deathMark), 56)
+    scene.mark:SetPoint("CENTER", scene.you, "CENTER", 0, -70)
+    scene.markCaption = text(scene, "GameFontNormalSmall", "Death Mark")
+    scene.markCaption:SetPoint("TOP", scene.mark, "BOTTOM", 0, -4)
+end
+
+function pictures.trackers.draw(scene, read)
+    scene.rows:SetScale(ui.TimerList("timers"):RowHeight() / ROW_HEIGHT)
+    local y = 0
+    for _, timer in ipairs(TIMERS) do
+        local row = scene.timers[timer.key]
+        row:SetShown(read(timer.key) == true)
+        if row:IsShown() then
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", 0, y)
+            y = y - ROW
+        end
+    end
+    local size = read("deathMarkSize") or 56
+    scene.mark:SetShown(read("deathMark") == true)
+    scene.mark:SetSize(size, size)
+    scene.markCaption:SetShown(scene.mark:IsShown())
+end
+
+-- Sap: two Saps at the top of the timer list, on another enemy and on your target, above the trackers' rows.
+pictures.sap = { scale = 0.85 }
+
+function pictures.sap.build(scene)
+    local world = scene.world
+    caption(scene, "Top of the timer list", -10)
+    scene.rows = CreateFrame("Frame", nil, world)
+    scene.rows:SetSize(210, 4 * ROW)
+    scene.rows:SetPoint("TOP", 0, -40)
+    local sap = spellIcon(data.spells.sap)
+    local function row(i, opts)
+        local sample = ui.TimerRowSample(scene.rows, opts)
+        sample:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+        return sample
+    end
+    row(1, { kind = "sap", icon = sap, name = "Defias Pillager", time = "18", fill = 0.4 })
+    scene.slot = row(2, { kind = "sap", icon = sap, name = "Defias Mystic", time = "31", fill = 0.7 })
+    scene.client = row(2, { kind = "sap", icon = sap, name = "Sap", time = "31", fill = 0.7 })
+    row(3, { kind = "sliceAndDice", icon = spellIcon(data.spells.sliceAndDice), name = "Slice and Dice", time = "24",
+        fill = 0.8 }):SetAlpha(CONTEXT)
+    row(4, { kind = "rupture", icon = spellIcon(data.spells.rupture), name = "Rupture", time = "11", fill = 0.5 })
+        :SetAlpha(CONTEXT)
+    scene.note = caption(scene, "", 0)
+    scene.note:ClearAllPoints()
+    scene.note:SetPoint("TOP", scene.rows, "BOTTOM", 0, -12)
+end
+
+function pictures.sap.draw(scene, read)
+    scene.rows:SetScale(ui.TimerList("timers"):RowHeight() / ROW_HEIGHT)
+    local exact = read("exactTarget") == true
+    scene.client:SetShown(exact)
+    scene.slot:SetShown(not exact)
+    scene.note:SetText(exact and "The first row times a Sap on another enemy from your cast. The Sap on your target"
+        .. " or focus shows the client's exact time, named Sap."
+        or "Each row times a Sap from your cast, named after its target, the one on your target too.")
+end
+
+-- Combat Indicator: an enemy in combat, one out of combat, and a friend in combat. TOP puts the swords over the name.
+local SIDES = {
+    LEFT = { "RIGHT", "LEFT", -4, 0 },
+    RIGHT = { "LEFT", "RIGHT", 4, 0 },
+    TOP = { "BOTTOM", "TOP", 0, 2, name = true },
+}
+local PLATES = {
+    { name = "Defias Pillager", color = ENEMY, combat = true, note = "In combat" },
+    { name = "Defias Mystic", color = ENEMY, combat = false, note = "Out of combat: you can still Sap it" },
+    { name = "Your party member", color = FRIEND, combat = true, friend = true, note = "A friend in combat" },
+}
+
+pictures["combat-indicator"] = { scale = 1 }
+
+pictures["combat-indicator"].build = function(scene)
+    local world = scene.world
+    caption(scene, "Nameplates around you", -10)
+    scene.plates = {}
+    for i, spec in ipairs(PLATES) do
+        local plate = newPlate(world, spec.name, spec.color, false)
+        plate:SetPoint("TOP", 0, -70 - (i - 1) * 100)
+        plate.spec = spec
+        local note = text(plate, "GameFontHighlightSmall", spec.note)
+        note:SetPoint("TOP", plate, "BOTTOM", 0, -6)
+        plate.swords = icon(world, SWORDS, 16)
+        scene.plates[i] = plate
+    end
+end
+
+pictures["combat-indicator"].draw = function(scene, read)
+    local side = scene:Pick("side", SIDES, read("side"))
+    local size = read("size") or 16
+    local attackableOnly = read("attackableOnly") == true
+    for _, plate in ipairs(scene.plates) do
+        local swords = plate.swords
+        swords:SetSize(size, size)
+        swords:ClearAllPoints()
+        if side then
+            swords:SetPoint(side[1], side.name and plate.name or plate, side[2], side[3], side[4])
+        end
+        swords:SetShown(side ~= nil and plate.spec.combat and not (plate.spec.friend and attackableOnly))
+    end
+end
+
+-- CC on Portrait: the target frame, and you below with the icon's own place on the screen above you.
+local CC_PLACES = { portrait = true, screen = true }
+
+pictures["cc-portrait"] = { scale = 0.8 }
+
+pictures["cc-portrait"].build = function(scene)
+    local world = scene.world
+    caption(scene, "Target frame", -10)
+    scene.target = newTargetFrame(world, "Defias Pillager")
+    scene.target:SetPoint("TOP", 0, -30)
+    scene.you = newCharacter(world)
+    scene.you:SetPoint("CENTER", world, "TOP", 0, -420)
+    scene.cc = icon(world, spellIcon(data.spells.kidneyShot), 58)
+    scene.whose = caption(scene, "", -372)
+end
+
+pictures["cc-portrait"].draw = function(scene, read)
+    local place = read("place")
+    scene.cc:ClearAllPoints()
+    if scene:Pick("place", CC_PLACES, place) then
+        if place == "portrait" then
+            scene.cc:SetSize(58, 58)
+            scene.cc:SetPoint("CENTER", scene.target.portrait, "CENTER")
+        else
+            scene.cc:SetSize(48, 48)
+            scene.cc:SetPoint("CENTER", scene.you, "CENTER", 0, 160)
+        end
+    end
+    scene.cc:SetShown(CC_PLACES[place] == true)
+    scene.whose:SetText(read("onlyMine") and "Only your own crowd control shows: your Sap, Gouge, Blind or stun."
+        or "Crowd control from anyone shows, yours and other players'.")
+end
+
+-- Diminishing Returns: a cell per kind of control, under the target frame or beside the target's nameplate.
+local DR_PLACES = { screen = true, nameplate = true }
+local CELL, LABEL_HEIGHT = 22, 14
+local CELLS = {
+    { spells = data.spells.cheapShot, text = "50%", tone = "good" },
+    { spells = data.spells.kidneyShot, text = "25%", tone = "warn" },
+    { spells = data.spells.gouge, text = "immune", tone = "bad" },
+    { spells = data.spells.blind },
+}
+
+pictures.dr = { scale = 0.8 }
+
+function pictures.dr.build(scene)
+    local world = scene.world
+    caption(scene, "Target frame and nameplate", -10)
+    scene.target = newTargetFrame(world, "Enemy Rogue")
+    scene.target:SetPoint("TOP", 0, -30)
+    scene.plate = newPlate(world, "Enemy Rogue", ENEMY, true)
+    scene.plate:SetPoint("TOP", -60, -300)
+    scene.cells = CreateFrame("Frame", nil, world)
+    scene.cells:SetSize(#CELLS * (CELL + 4) - 4, CELL + LABEL_HEIGHT)
+    for i, spec in ipairs(CELLS) do
+        local cell = icon(scene.cells, spellIcon(spec.spells), CELL)
+        cell:SetPoint("TOPLEFT", (i - 1) * (CELL + 4), 0)
+        if spec.text then
+            local label = ui.Label(scene.cells, {})
+            label:SetPoint("CENTER", cell, "BOTTOM", 0, -LABEL_HEIGHT / 2)
+            label:SetText(spec.text)
+            label:SetTone(spec.tone)
+        end
+    end
+    scene.who = caption(scene, "", -372)
+end
+
+function pictures.dr.draw(scene, read)
+    local anchor = read("anchor")
+    scene.cells:ClearAllPoints()
+    if scene:Pick("anchor", DR_PLACES, anchor) then
+        if anchor == "screen" then
+            scene.cells:SetPoint("TOPLEFT", scene.target, "BOTTOMLEFT", 20, -6)
+        else
+            scene.cells:SetPoint("LEFT", scene.plate, "RIGHT", 4, 0)
+        end
+    end
+    scene.cells:SetShown(DR_PLACES[anchor] == true)
+    scene.who:SetText(read("npcs") and "Counts on mobs too, though mobs have no diminishing returns."
+        or "Counts on players only: mobs have no diminishing returns.")
+end
+
+-- Stealth Blockers: the debuffs on you under your character, with the text over them.
+pictures["stealth-guard"] = { scale = 0.8 }
+
+pictures["stealth-guard"].build = function(scene)
+    local world = scene.world
+    caption(scene, "Under your character", -10)
+    scene.you = newCharacter(world)
+    scene.you:SetPoint("CENTER", world, "TOP", 0, -80)
+    scene.box = CreateFrame("Frame", nil, world)
+    scene.box:SetSize(3 * 36 - 4, 32)
+    scene.box:SetPoint("CENTER", scene.you, "CENTER", 0, -280)
+    scene.blocks = icon(scene.box, spellIcon(data.spells.faerieFire), 32)
+    scene.blocks:SetPoint("TOPLEFT")
+    scene.breaks = icon(scene.box, spellIcon(data.spells.rupture), 32)
+    scene.breaks:SetPoint("TOPLEFT", 36, 0)
+    scene.other = icon(scene.box, poisonIcon("crippling"), 32)
+    scene.other:SetPoint("TOPLEFT", 72, 0)
+    scene.label = ui.Label(world, { size = "big" })
+    scene.label:SetPoint("BOTTOM", scene.box, "TOP", 0, 14)
+    scene.label:SetText("Stealth in 35s")
+    scene.label:SetTone("bad")
+    scene.which = caption(scene, "", -150)
+end
+
+pictures["stealth-guard"].draw = function(scene, read)
+    local onlyProblems = read("onlyProblems") == true
+    scene.other:SetShown(not onlyProblems)
+    scene.label:SetShown(read("label") == true)
+    scene.which:SetText(onlyProblems and "Faerie Fire keeps you out of stealth, a bleed would break it. Out of combat"
+        .. " other debuffs stay hidden." or "Faerie Fire keeps you out of stealth, a bleed would break it, and every"
+        .. " other debuff on you shows too, such as a slow.")
+end
+
+-- Poisons & Stones: right of the energy bar, a button per hand between the icons with the time left.
+pictures.weapons = { scale = 0.7 }
+
+function pictures.weapons.build(scene)
+    local world = scene.world
+    caption(scene, "Right of your energy bar", -10)
+    scene.you = newCharacter(world)
+    scene.you:SetPoint("CENTER", world, "TOP", -150, -90)
+    scene.energy = ui.Bar(world, { kind = "energy" })
+    scene.energy:SetSize(180, 16)
+    scene.energy:SetPoint("CENTER", scene.you, "CENTER", 0, -184 + 90)
+    scene.energy:SetRange(0, 100)
+    scene.energy:SetValue(65)
+    scene.energy:SetAlpha(CONTEXT)
+    scene.row = CreateFrame("Frame", nil, world)
+    scene.row:SetPoint("LEFT", scene.energy, "RIGHT", 30, 0)
+    local mainHand, offHand = poisonIcon("instant"), poisonIcon("deadly")
+    scene.icons = { icon(scene.row, mainHand, 32), icon(scene.row, mainHand, 32), icon(scene.row, offHand, 32),
+        icon(scene.row, offHand, 32) }
+    local times = { "28m", "", "", "4m" }
+    for i, part in ipairs(scene.icons) do
+        if times[i] ~= "" then
+            local left = text(part, "NumberFontNormalSmall", times[i])
+            left:SetPoint("TOP", part, "BOTTOM", 0, -2)
+        end
+    end
+    scene.warn = caption(scene, "", -200)
+end
+
+function pictures.weapons.draw(scene, read)
+    local size = read("size") or 36
+    for i, part in ipairs(scene.icons) do
+        part:SetSize(size, size)
+        part:ClearAllPoints()
+        part:SetPoint("LEFT", (i - 1) * (size + 6), 0)
+    end
+    scene.row:SetSize(4 * (size + 6) - 6, size)
+    local minutes = read("warnMinutes") or 0
+    local sound = soundLabel(read("sound"))
+    if minutes == 0 then
+        scene.warn:SetText("No warning before a poison or stone wears off.")
+    else
+        scene.warn:SetText(("Out of combat, a warning %d min before a poison or stone wears off%s."):format(minutes,
+            sound and ", with the sound " .. sound or ""))
+    end
+end
+
+-- Lockpicking: the button over the backpack, and the one beside the trade window's slot for items not traded.
+pictures.lockpick = { scale = 1 }
+
+function pictures.lockpick.build(scene)
+    local world = scene.world
+    caption(scene, "Over your backpack", -10)
+    scene.backpack = world:CreateTexture(nil, "ARTWORK")
+    scene.backpack:SetAtlas("bag-main")
+    scene.backpack:SetSize(40, 40)
+    scene.backpack:SetPoint("TOP", 0, -110)
+    local pick = spellIcon(data.spells.pickLock)
+    local over = icon(world, pick, 36)
+    over:SetPoint("BOTTOM", scene.backpack, "TOP", 0, 4)
+    caption(scene, "Beside the trade window", -180)
+    local slot = world:CreateTexture(nil, "ARTWORK")
+    slot:SetTexture("Interface\\Buttons\\UI-EmptySlot")
+    slot:SetSize(56, 56)
+    slot:SetPoint("TOP", -30, -220)
+    local slotName = text(world, "GameFontHighlightSmall", "Will not be traded")
+    slotName:SetPoint("TOP", slot, "BOTTOM", 0, 2)
+    local beside = icon(world, pick, 32)
+    beside:SetPoint("LEFT", slot, "RIGHT", 4, 0)
+    scene.ring = caption(scene, "", -320)
+end
+
+function pictures.lockpick.draw(scene, read)
+    local sound = soundLabel(read("tradeSound"))
+    scene.ring:SetText(sound and "When a locked box arrives in the trade window: " .. sound .. "."
+        or "No sound when a locked box arrives in the trade window.")
+end
+
+local Scene = {}
+
+function Scene:Gap(what)
+    self.gaps[#self.gaps + 1] = what
+end
+
+-- The entry of map for value, or nil with the gap noted under key.
+function Scene:Pick(key, map, value)
+    local entry = map[value]
+    if entry == nil then self:Gap(key .. " = " .. tostring(value)) end
+    return entry
+end
+
+-- The caption the feature gives the option, for names in the picture; the key itself if it has none.
+function Scene:Label(key)
+    for _, option in ipairs(self.feature and self.feature.options or {}) do
+        if option.key == key then return option.label end
+    end
+    return key
+end
+
+-- The saved value of an option the feature declares; any other key reads nil and is noted.
+local function reader(scene)
+    local declared = {}
+    for _, option in ipairs(scene.feature.options) do declared[option.key] = true end
+    return function(key)
+        if not declared[key] then
+            scene:Gap(key)
+            return nil
+        end
+        return scene.feature.db[key]
+    end
+end
+
+-- A picture's frame: the parts in a world of the game's pixels at the picture's scale, and two lines at the bottom,
+-- one that says the feature is off and one that names what the picture does not know.
+local function newScene(panel, picture, feature)
+    local scene = Mixin(CreateFrame("Frame", nil, panel), Scene)
+    scene:SetAllPoints()
+    scene:SetClipsChildren(true)
+    scene.width, scene.height = panel:GetSize()
+    scene.feature = feature
+    scene.gaps = {}
+    scene.world = CreateFrame("Frame", nil, scene)
+    scene.world:SetScale(picture.scale)
+    scene.world:SetPoint("TOPLEFT")
+    scene.world:SetSize(scene.width / picture.scale, scene.height / picture.scale)
+    scene.off = text(scene, "GameFontRedSmall", "Turned off: none of this shows in the game.")
+    scene.off:SetPoint("BOTTOMLEFT", 10, 26)
+    scene.missing = text(scene, "GameFontRedSmall", "")
+    scene.missing:SetPoint("BOTTOMLEFT", 10, 10)
+    picture.build(scene, feature)
+    return scene
+end
+
+-- A tab with no picture of its own gets a scene that says so.
+local NONE = { scale = 1, build = function() end, draw = function(scene) scene:Gap("this tab") end }
+
+local scenes = setmetatable({}, { __mode = "k" })
+
+EventRegistry:RegisterCallback("RogueUI.SettingsPreview", function(_, panel, id)
+    local feature
+    for _, entry in ipairs(platform.Features()) do
+        if entry.id == id then feature = entry end
+    end
+    local picture = pictures[id] or NONE
+    if id ~= "general" and not feature then return end
+    local scene = scenes[panel] or newScene(panel, picture, feature)
+    scenes[panel] = scene
+    scene.gaps = {}
+    picture.draw(scene, feature and reader(scene))
+    local on = not feature or feature.db.enabled == true
+    scene.world:SetAlpha(on and 1 or DIM)
+    scene.off:SetShown(not on)
+    scene.missing:SetText(#scene.gaps > 0 and "No picture for: " .. table.concat(scene.gaps, ", ") or "")
+end)

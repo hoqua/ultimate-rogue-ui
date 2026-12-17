@@ -205,6 +205,14 @@ function Theme.SetAnimated(on)
     reconcile()
 end
 
+-- Back to the default theme with every theme animating, then restyles every widget as SetAnimated does.
+function Theme.Reset()
+    Store.Reset("theme")
+    Store.Reset("animations")
+    for widget in pairs(live) do applied[widget] = nil end
+    reconcile()
+end
+
 -- For skins, in place of frame:SetBackdrop(info): the backdrop, or none with nil. A backdrop lays its edge out from the
 -- frame's width and height (Blizzard_SharedXML/Backdrop.lua:221-226), and those read secret while the frame hangs from
 -- an aura button with auras secret, as before login in a key or a match, or from a plate with secret geometry; the

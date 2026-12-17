@@ -58,7 +58,7 @@ scenario("seal_hides_store", function()
     local ns = boot(nil)
     local Store = ns.platform.Store
     check(type(Store.Init) == "function", "app/Init.lua still finds Store.Init")
-    for _, name in ipairs({ "Get", "Set", "Feature", "Default" }) do
+    for _, name in ipairs({ "Get", "Set", "Reset", "Feature", "Default" }) do
         refused(function() return Store[name] end, "ns.platform.Store." .. name, "Store." .. name .. " above the shared layers")
     end
     ns.ui.Theme.Set("tech")
@@ -96,7 +96,7 @@ scenario("seal_rawset_on_enable", function()
     local err = errorOf(function()
         bootWith(function(ns)
             local platform = ns.platform
-            local f = platform.Feature("rawsetter", { title = "Test", defaults = { enabled = true } })
+            local f = platform.Feature("rawsetter", { title = "Test", icon = { file = "Interface\\Icons\\Ability_Stealth" }, description = "Test.", defaults = { enabled = true } })
             function f:OnEnable() rawset(platform, "sapSlots", function() end) end
             function f:OnDisable() end
             function f:OnSettings() end
@@ -111,7 +111,7 @@ scenario("seal_refuses_in_on_enable", function()
     wow.echoErrors = false
     bootWith(function(ns)
         local ui = ns.ui
-        local f = ns.platform.Feature("exporter", { title = "Test", defaults = { enabled = true } })
+        local f = ns.platform.Feature("exporter", { title = "Test", icon = { file = "Interface\\Icons\\Ability_Stealth" }, description = "Test.", defaults = { enabled = true } })
         function f:OnEnable() ui.SapSlots = function() end end
         function f:OnDisable() end
         function f:OnSettings() end

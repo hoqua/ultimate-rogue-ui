@@ -1,23 +1,64 @@
--- The settings window: theme, its animations and frame lock on top, then the shared timer list's row height, then one
--- section per feature drawn from its options.
--- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment send.
+-- The settings window: a list of tabs on the left, General first and then one tab per feature, and the chosen tab's
+-- page on the right. A feature's page shows its icon, its title, an "Enabled" checkbox and the description of why the
+-- feature exists, then a row per option and beside them a picture of what the options change; Preview.lua draws it.
+-- General holds what belongs to RogueUI rather than to a feature: the theme, its animation, the frame lock and the
+-- timer list's row height, and the reset of everything. Every page puts its own settings back to their defaults.
+-- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment
+-- send. After every change it sends "RogueUI.SettingsPreview" with the page's picture frame and the tab's id.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
 local NAME = "RogueUISettingsFrame"
-local WIDTH, HEIGHT = 540, 600
-local CONTENT_WIDTH = WIDTH - 46
-local LABEL_X, CONTROL_X = 30, 214
-local ROW = 34
+local RESET_ALL = "ROGUEUI_RESET_ALL"
+local GENERAL = "general"
+-- The window fits a 1366x768 screen at the default UI scale with room to spare.
+local WIDTH, HEIGHT = 1000, 620
+-- The tab list, left of the pages and below the portrait.
+local LIST_X, LIST_TOP, LIST_WIDTH, TAB_HEIGHT, TAB_GAP = 10, -66, 180, 26, 8
+-- The page area is the window's inset, moved right of the list: PAGE_WIDTH by PAGE_HEIGHT.
+local PAGE_X, PAGE_TOP, PAGE_BOTTOM = LIST_X + LIST_WIDTH + 6, -28, 26
+local PAGE_WIDTH, PAGE_HEIGHT = WIDTH - PAGE_X - 6, HEIGHT + PAGE_TOP - PAGE_BOTTOM
+-- On a page: the header with icon, title and description down to BODY_TOP, then the options and the picture side by
+-- side down to FOOT above the page's bottom, where the reset buttons sit.
+local ICON, BODY_TOP, FOOT = 40, -130, 44
+local BODY_HEIGHT = PAGE_HEIGHT + BODY_TOP - FOOT
+local OPTIONS_X, OPTIONS_WIDTH = 6, 400
+local PICTURE_X = OPTIONS_X + OPTIONS_WIDTH + 26
+local PICTURE_WIDTH = PAGE_WIDTH - PICTURE_X - 10
+-- An option row: its caption from LABEL_X, its control from CONTROL_X.
+local LABEL_X, CONTROL_X, ROW = 12, 190, 30
 
 local SOUNDS = { { value = false, label = "No sound" } }
 for _, preset in ipairs(data.sounds) do SOUNDS[#SOUNDS + 1] = { value = preset.id, label = preset.label } end
 
-local window, content, footer, refreshHeader, listSection
-local sections = {}
+local GENERAL_TAB = {
+    id = GENERAL,
+    title = "General",
+    icon = { file = "Interface\\Icons\\Ability_Stealth" },
+    description = "What every RogueUI frame shares: the theme that draws them, whether they animate, whether you can"
+        .. " drag them around the screen, and the height of the rows in the timer list, where Timers and Sap put"
+        .. " their bars.",
+}
+
+local window, list, footer
+-- tabs: in list order; byId: tab id -> tab. A tab is { id, title, icon, description, feature (nil for General),
+-- button, page }.
+local tabs, byId = {}, {}
+local current = GENERAL
 
 local function clickSound(checked)
     PlaySound(checked and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+end
+
+-- A feature's icon as Feature declares it: { spell = id }, { file = texture } or { atlas = name }.
+local function setIcon(texture, icon)
+    if icon.atlas then
+        texture:SetAtlas(icon.atlas)
+    elseif icon.spell then
+        texture:SetTexture(C_Spell.GetSpellTexture(icon.spell))
+    else
+        texture:SetTexture(icon.file)
+    end
 end
 
 local function checkbox(parent, text, font)
@@ -49,19 +90,6 @@ local function dropdown(parent, width, choices, read, write)
     return menu
 end
 
--- One builder per option kind. Each draws its control in row and returns a function that shows the saved value.
-local build = {}
-
-function build.toggle(row, feature, option)
-    local box = checkbox(row, option.label, "GameFontHighlightSmall")
-    box:SetPoint("LEFT", LABEL_X - 4, 0)
-    box:SetScript("OnClick", function(self)
-        clickSound(self:GetChecked())
-        platform.SetOption(feature.id, option.key, self:GetChecked())
-    end)
-    return function() box:SetChecked(feature.db[option.key]) end
-end
-
 -- A slider from low to high by step, captioned label. It shows what read() returns; a move to another step goes to
 -- write(value). Returns a function that shows the saved value again.
 local function slider(row, label, low, high, step, read, write)
@@ -80,6 +108,22 @@ local function slider(row, label, low, high, step, read, write)
     return function() control:SetValue(read()) end
 end
 
+-- One builder per option kind, build[kind](row, feature, option). Each draws its control in row, ROW pixels tall and
+-- OPTIONS_WIDTH wide, and returns a function that shows the saved value, and the row's height when it needs more than
+-- ROW. A control saves through platform.SetOption; the picture follows through platform.WatchSettings, whatever kind
+-- of control saved.
+local build = {}
+
+function build.toggle(row, feature, option)
+    local box = checkbox(row, option.label, "GameFontHighlightSmall")
+    box:SetPoint("LEFT", LABEL_X - 4, 0)
+    box:SetScript("OnClick", function(self)
+        clickSound(self:GetChecked())
+        platform.SetOption(feature.id, option.key, self:GetChecked())
+    end)
+    return function() box:SetChecked(feature.db[option.key]) end
+end
+
 function build.range(row, feature, option)
     return slider(row, option.label, option.min, option.max, option.step,
         function() return feature.db[option.key] end,
@@ -93,87 +137,351 @@ function build.select(row, feature, option)
     for i, entry in ipairs(option.values) do
         choices[i] = type(entry) == "table" and entry or { value = entry, label = tostring(entry) }
     end
-    local menu = dropdown(row, 170, choices,
+    local menu = dropdown(row, 180, choices,
         function() return feature.db[option.key] end,
         function(value) platform.SetOption(feature.id, option.key, value) end)
     menu:SetPoint("LEFT", CONTROL_X, 0)
     return function() menu:GenerateMenu() end
 end
 
+-- A pick plays the sound at once, and the speaker beside the dropdown plays the saved one again. "No sound" is false,
+-- which Sound.Play plays as nothing.
 function build.sound(row, feature, option)
     caption(row, option.label)
     local function read() return feature.db[option.key] end
-    local menu = dropdown(row, 140, SOUNDS, read, function(value)
+    local menu = dropdown(row, 150, SOUNDS, read, function(value)
         platform.SetOption(feature.id, option.key, value)
         platform.Sound.Play(value)
     end)
     menu:SetPoint("LEFT", CONTROL_X, 0)
-    -- The game's own right-pointing arrow: the default font may lack the ▶ glyph.
     local play = CreateFrame("Button", nil, row)
-    play:SetSize(26, 26)
-    play:SetPoint("LEFT", menu, "RIGHT", 4, 0)
-    play:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
-    play:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Down")
+    play:SetSize(22, 22)
+    play:SetPoint("LEFT", menu, "RIGHT", 6, 0)
+    play:SetNormalAtlas("voicechat-icon-speaker")
     play:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     play:SetScript("OnClick", function() platform.Sound.Play(read()) end)
+    play:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Play the sound", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    play:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return function() menu:GenerateMenu() end
 end
 
--- Builders drawn elsewhere: features/settings/Entries.lua hands over the one for offsets through this event.
-EventRegistry:RegisterCallback("RogueUI.SettingsKind", function(_, kind, builder) build[kind] = builder end)
+-- An offset: four arrows that move the value a pixel a click, ten with Shift, the value as "x, y", and a button that
+-- puts it back to 0, 0. The value stays within the option's min and max. Each arrow is the game's page arrow, turned
+-- to point its way.
+local ARROW, NUDGE, SHIFT_NUDGE = 22, 1, 10
+local NUDGE_HINT = "One pixel a click, ten with Shift."
+local ARROWS = {
+    { texture = "PrevPage", rotation = 0, x = -1, y = 0 },
+    { texture = "NextPage", rotation = 0, x = 1, y = 0 },
+    { texture = "NextPage", rotation = math.pi / 2, x = 0, y = 1 },
+    { texture = "NextPage", rotation = -math.pi / 2, x = 0, y = -1 },
+}
 
--- A feature's section: its title as the enable checkbox, one row per option, a line under it.
-local function newSection(feature)
-    local section = CreateFrame("Frame", nil, content)
-    local enable = checkbox(section, feature.title, "GameFontNormal")
-    enable:SetPoint("TOPLEFT", 6, -6)
+function build.offset(row, feature, option)
+    caption(row, option.label)
+    local value = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    value:SetPoint("LEFT", CONTROL_X + #ARROWS * ARROW + 6, 0)
+    value:SetWidth(60)
+    value:SetJustifyH("CENTER")
+    local function refresh()
+        local offset = feature.db[option.key]
+        value:SetText(("%g, %g"):format(offset.x, offset.y))
+    end
+    local function within(n)
+        return math.max(option.min, math.min(option.max, n))
+    end
+    local function set(x, y)
+        platform.SetOption(feature.id, option.key, { x = within(x), y = within(y) })
+        refresh()
+    end
+    for i, arrow in ipairs(ARROWS) do
+        local button = CreateFrame("Button", nil, row)
+        button:SetSize(ARROW, ARROW)
+        button:SetPoint("LEFT", CONTROL_X + (i - 1) * ARROW, 0)
+        local path = "Interface\\Buttons\\UI-SpellbookIcon-" .. arrow.texture
+        button:SetNormalTexture(path .. "-Up")
+        button:SetPushedTexture(path .. "-Down")
+        button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        button:GetNormalTexture():SetRotation(arrow.rotation)
+        button:GetPushedTexture():SetRotation(arrow.rotation)
+        button:SetScript("OnClick", function()
+            local step = IsShiftKeyDown() and SHIFT_NUDGE or NUDGE
+            local offset = feature.db[option.key]
+            set(offset.x + arrow.x * step, offset.y + arrow.y * step)
+        end)
+        button:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(NUDGE_HINT, 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    local zero = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+    zero:SetSize(28, 22)
+    zero:SetPoint("LEFT", value, "RIGHT", 4, 0)
+    zero:SetText("0")
+    zero:SetScript("OnClick", function() set(0, 0) end)
+    return refresh
+end
+
+-- A tab's look, as the game's own settings list draws its categories: lit when chosen, a softer light under the
+-- mouse; grey text and icon while the feature is off.
+local function paintTab(tab)
+    local button = tab.button
+    local chosen = tab.id == current
+    if chosen then
+        button.back:SetAtlas("Options_List_Active")
+        button.back:Show()
+    elseif button.over then
+        button.back:SetAtlas("Options_List_Hover")
+        button.back:Show()
+    else
+        button.back:Hide()
+    end
+    local off = tab.feature ~= nil and not tab.feature.db.enabled
+    button.label:SetFontObject(chosen and "GameFontHighlight" or off and "GameFontDisable" or "GameFontNormal")
+    button.icon:SetDesaturated(off)
+end
+
+-- Tells Preview.lua to draw the tab's picture from what is saved now.
+local function picture(tab)
+    if tab.page then EventRegistry:TriggerEvent("RogueUI.SettingsPreview", tab.page.picture, tab.id) end
+end
+
+-- A page's frame: the header, a scrolling column for the rows, the picture beside it and the reset button below.
+-- Returns the page and its title.
+local function newPage(tab)
+    local page = CreateFrame("Frame", nil, window.Inset)
+    page:SetAllPoints()
+    page:Hide()
+    page.refreshers = {}
+    local icon = page:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(ICON, ICON)
+    icon:SetPoint("TOPLEFT", 14, -12)
+    setIcon(icon, tab.icon)
+    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -2)
+    title:SetText(tab.title)
+    local about = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    about:SetPoint("TOPLEFT", icon, "BOTTOMLEFT", 0, -10)
+    about:SetWidth(PAGE_WIDTH - 30)
+    about:SetJustifyH("LEFT")
+    about:SetJustifyV("TOP")
+    about:SetText(tab.description)
+    local line = page:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 1, 1, 0.12)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", 12, BODY_TOP + 6)
+    line:SetPoint("TOPRIGHT", -12, BODY_TOP + 6)
+
+    local scroll = CreateFrame("ScrollFrame", nil, page, "ScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", OPTIONS_X, BODY_TOP)
+    scroll:SetSize(OPTIONS_WIDTH, BODY_HEIGHT)
+    scroll.ScrollBar:SetHideIfUnscrollable(true)
+    page.rows = CreateFrame("Frame", nil, scroll)
+    page.rows:SetSize(OPTIONS_WIDTH, 1)
+    scroll:SetScrollChild(page.rows)
+    page.y = 0
+
+    page.picture = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
+    page.picture:SetPoint("TOPLEFT", PICTURE_X, BODY_TOP)
+    page.picture:SetSize(PICTURE_WIDTH, BODY_HEIGHT)
+
+    page.reset = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+    page.reset:SetSize(160, 22)
+    page.reset:SetPoint("BOTTOMLEFT", 12, 12)
+    page.reset:SetText("Reset to defaults")
+    return page, title
+end
+
+-- Adds a row to the page's column. fill(row) draws it and returns its refresher and, if taller than ROW, its height.
+local function addRow(page, fill)
+    local row = CreateFrame("Frame", nil, page.rows)
+    row:SetPoint("TOPLEFT", 0, page.y)
+    row:SetSize(OPTIONS_WIDTH, ROW)
+    local refresh, height = fill(row)
+    row:SetHeight(height or ROW)
+    page.y = page.y - (height or ROW)
+    page.rows:SetHeight(math.max(1, -page.y))
+    page.refreshers[#page.refreshers + 1] = refresh
+end
+
+local function refreshPage(tab)
+    for _, refresh in ipairs(tab.page.refreshers) do refresh() end
+end
+
+-- Back to the feature's defaults: every place it keeps on the screen, then enabled and every option. The screen
+-- anchor resets the layouts among the feature's settings and leaves every other table, such as the chosen poisons.
+local function resetFeature(feature)
+    for _, value in pairs(feature.db) do
+        if type(value) == "table" then ui.anchors.Reset(value) end
+    end
+    platform.Reset(feature.id)
+end
+
+local function resetGeneral()
+    ui.Theme.Reset()
+    ui.anchors.ResetLock()
+    ui.TimerList("timers"):Reset()
+end
+
+-- Redraws every tab and the page shown, after a change that no control on the page made itself.
+local function refreshAll()
+    for _, tab in ipairs(tabs) do paintTab(tab) end
+    local tab = byId[current]
+    if tab.page then
+        refreshPage(tab)
+        picture(tab)
+    end
+end
+
+local function resetAll()
+    resetGeneral()
+    for _, tab in ipairs(tabs) do
+        if tab.feature then resetFeature(tab.feature) end
+    end
+    refreshAll()
+end
+
+local function newFeaturePage(tab)
+    local feature = tab.feature
+    local page, title = newPage(tab)
+    local enable = checkbox(page, "Enabled", "GameFontHighlightSmall")
+    enable:SetPoint("TOPLEFT", title, "BOTTOMLEFT", -4, -2)
     enable:SetScript("OnClick", function(self)
         clickSound(self:GetChecked())
         platform.SetEnabled(feature.id, self:GetChecked())
     end)
-    local refreshers = { function() enable:SetChecked(feature.db.enabled) end }
-    local y = -36
+    page.refreshers[1] = function() enable:SetChecked(feature.db.enabled) end
     for _, option in ipairs(feature.options) do
-        local row = CreateFrame("Frame", nil, section)
-        row:SetPoint("TOPLEFT", 0, y)
-        row:SetSize(CONTENT_WIDTH, ROW)
-        refreshers[#refreshers + 1] = build[option.kind](row, feature, option)
-        y = y - ROW
+        local builder = build[option.kind]
+        assert(builder, "the settings window has no control for option kind " .. tostring(option.kind))
+        addRow(page, function(row) return builder(row, feature, option) end)
     end
-    section:SetSize(CONTENT_WIDTH, 8 - y)
-    local line = section:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(1, 1, 1, 0.12)
-    line:SetHeight(1)
-    line:SetPoint("BOTTOMLEFT", 6, 0)
-    line:SetPoint("BOTTOMRIGHT", -6, 0)
-    function section.Refresh()
-        for _, refresh in ipairs(refreshers) do refresh() end
-    end
-    return section
+    page.reset:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        resetFeature(feature)
+        refreshPage(tab)
+        picture(tab)
+    end)
+    return page
 end
 
--- The shared timer list, above the features: trackers and Sap both put rows in it, so the height of its rows is the
--- list's own setting, and the list keeps it.
-local function newListSection()
-    local section = CreateFrame("Frame", nil, content)
-    local title = section:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    title:SetPoint("TOPLEFT", 12, -12)
-    title:SetText("Timer list")
-    local row = CreateFrame("Frame", nil, section)
-    row:SetPoint("TOPLEFT", 0, -36)
-    row:SetSize(CONTENT_WIDTH, ROW)
-    local list = ui.TimerList("timers")
-    local low, high, step = list:RowHeights()
-    section.Refresh = slider(row, "Row height", low, high, step,
-        function() return list:RowHeight() end,
-        function(value) list:SetRowHeight(value) end)
-    section:SetSize(CONTENT_WIDTH, 44 + ROW)
-    local line = section:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(1, 1, 1, 0.12)
-    line:SetHeight(1)
-    line:SetPoint("BOTTOMLEFT", 6, 0)
-    line:SetPoint("BOTTOMRIGHT", -6, 0)
-    return section
+-- The general page's controls call the ui layer, which tells no watcher, so each redraws the picture itself.
+local function newGeneralPage(tab)
+    local page = newPage(tab)
+    local themes = {}
+    for i, name in ipairs(ui.Theme.Names()) do themes[i] = { value = name, label = name } end
+    local animate
+    addRow(page, function(row)
+        caption(row, "Theme")
+        -- Animations are on or off per theme, so a theme pick rereads the animation checkbox.
+        local menu = dropdown(row, 150, themes, ui.Theme.Current, function(name)
+            ui.Theme.Set(name)
+            animate:SetChecked(ui.Theme.Animated())
+            picture(tab)
+        end)
+        menu:SetPoint("LEFT", CONTROL_X, 0)
+        return function() menu:GenerateMenu() end
+    end)
+    addRow(page, function(row)
+        animate = checkbox(row, "Animation", "GameFontHighlightSmall")
+        animate:SetPoint("LEFT", LABEL_X - 4, 0)
+        animate:SetScript("OnClick", function(self)
+            clickSound(self:GetChecked())
+            ui.Theme.SetAnimated(self:GetChecked())
+            picture(tab)
+        end)
+        return function() animate:SetChecked(ui.Theme.Animated()) end
+    end)
+    addRow(page, function(row)
+        local lock = checkbox(row, "Lock frames", "GameFontHighlightSmall")
+        lock:SetPoint("LEFT", LABEL_X - 4, 0)
+        lock:SetScript("OnClick", function(self)
+            clickSound(self:GetChecked())
+            ui.anchors.SetLocked(self:GetChecked())
+            picture(tab)
+        end)
+        return function() lock:SetChecked(ui.anchors.IsLocked()) end
+    end)
+    -- The timer list's row height is the list's own: trackers and Sap both put rows in it.
+    local timers = ui.TimerList("timers")
+    local low, high, step = timers:RowHeights()
+    addRow(page, function(row)
+        return slider(row, "Timer row height", low, high, step,
+            function() return timers:RowHeight() end,
+            function(value)
+                timers:SetRowHeight(value)
+                picture(tab)
+            end)
+    end)
+    page.reset:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        resetGeneral()
+        refreshAll()
+    end)
+    local everything = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+    everything:SetSize(160, 22)
+    everything:SetPoint("LEFT", page.reset, "RIGHT", 8, 0)
+    everything:SetText("Reset everything...")
+    everything:SetScript("OnClick", function() StaticPopup_Show(RESET_ALL) end)
+    return page
+end
+
+local function choose(id)
+    current = id
+    for _, tab in ipairs(tabs) do
+        if tab.id == id and not tab.page then
+            tab.page = tab.feature and newFeaturePage(tab) or newGeneralPage(tab)
+        end
+        if tab.page then tab.page:SetShown(tab.id == id) end
+        paintTab(tab)
+    end
+    local tab = byId[id]
+    refreshPage(tab)
+    picture(tab)
+end
+
+local function newTab(tab)
+    local index = #tabs + 1
+    -- General stands apart from the features below it.
+    local y = -(index - 1) * TAB_HEIGHT - (index > 1 and TAB_GAP or 0)
+    local button = CreateFrame("Button", nil, list)
+    button:SetSize(LIST_WIDTH, TAB_HEIGHT)
+    button:SetPoint("TOPLEFT", 0, y)
+    button.back = button:CreateTexture(nil, "BACKGROUND")
+    button.back:SetAllPoints()
+    button.back:Hide()
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetSize(20, 20)
+    button.icon:SetPoint("LEFT", 6, 0)
+    setIcon(button.icon, tab.icon)
+    button.label = button:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    button.label:SetPoint("LEFT", button.icon, "RIGHT", 8, 0)
+    button.label:SetPoint("RIGHT", -4, 0)
+    button.label:SetJustifyH("LEFT")
+    button.label:SetWordWrap(false)
+    button.label:SetText(tab.title)
+    button:SetScript("OnEnter", function(self)
+        self.over = true
+        paintTab(tab)
+    end)
+    button:SetScript("OnLeave", function(self)
+        self.over = false
+        paintTab(tab)
+    end)
+    button:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        choose(tab.id)
+    end)
+    tab.button = button
+    tabs[index] = tab
+    byId[tab.id] = tab
+    paintTab(tab)
 end
 
 local function showCombat(inCombat)
@@ -195,66 +503,53 @@ local function create()
     window:SetTitle("RogueUI")
     window:SetPortraitToAsset("Interface\\Icons\\Ability_Stealth")
     tinsert(UISpecialFrames, NAME)
+    window.Inset:ClearAllPoints()
+    window.Inset:SetPoint("TOPLEFT", PAGE_X, PAGE_TOP)
+    window.Inset:SetPoint("BOTTOMRIGHT", -6, PAGE_BOTTOM)
 
-    local themeLabel = window:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    themeLabel:SetPoint("TOPLEFT", 66, -36)
-    themeLabel:SetText("Theme")
-    local themes = {}
-    for i, name in ipairs(ui.Theme.Names()) do themes[i] = { value = name, label = name } end
-    -- Animations are on or off per theme, so a theme pick rereads the checkbox.
-    local theme = dropdown(window, 120, themes, ui.Theme.Current, function(name)
-        ui.Theme.Set(name)
-        refreshHeader()
-    end)
-    theme:SetPoint("LEFT", themeLabel, "RIGHT", 10, 0)
-    local animate = checkbox(window, "Animation", "GameFontNormal")
-    animate:SetPoint("LEFT", theme, "RIGHT", 12, 0)
-    animate:SetScript("OnClick", function(self)
-        clickSound(self:GetChecked())
-        ui.Theme.SetAnimated(self:GetChecked())
-    end)
-    local lock = checkbox(window, "Lock frames", "GameFontNormal")
-    lock:SetPoint("LEFT", animate.Text, "RIGHT", 14, 0)
-    lock:SetScript("OnClick", function(self)
-        clickSound(self:GetChecked())
-        ui.anchors.SetLocked(self:GetChecked())
-    end)
-    refreshHeader = function()
-        theme:GenerateMenu()
-        animate:SetChecked(ui.Theme.Animated())
-        lock:SetChecked(ui.anchors.IsLocked())
-    end
-
-    local scroll = CreateFrame("ScrollFrame", nil, window.Inset, "ScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 6, -6)
-    scroll:SetPoint("BOTTOMRIGHT", -22, 6)
-    scroll.ScrollBar:SetHideIfUnscrollable(true)
-    content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(CONTENT_WIDTH, 1)
-    scroll:SetScrollChild(content)
+    list = CreateFrame("Frame", nil, window)
+    list:SetPoint("TOPLEFT", LIST_X, LIST_TOP)
+    list:SetSize(LIST_WIDTH, 1)
+    newTab(GENERAL_TAB)
 
     footer = window:CreateFontString(nil, "ARTWORK", "GameFontRedSmall")
     footer:SetPoint("BOTTOMLEFT", 14, 8)
+
+    StaticPopupDialogs[RESET_ALL] = {
+        text = "Reset every RogueUI setting to its default?\nThe theme, the frame positions and the options of every"
+            .. " module go back to how they were at install.",
+        button1 = "Reset everything",
+        button2 = "Cancel",
+        OnAccept = resetAll,
+        timeout = 0,
+        whileDead = 1,
+        hideOnEscape = 1,
+        showAlert = 1,
+    }
+
+    -- Every saved change of a feature, from a control of any kind or from elsewhere: the tab shows whether the
+    -- feature is on, and the picture follows.
+    platform.WatchSettings(function(id)
+        local tab = byId[id]
+        if not (tab and window:IsShown()) then return end
+        paintTab(tab)
+        if id == current then picture(tab) end
+    end)
 end
 
--- Features registered later than the last opening get their sections now; every control rereads its saved value.
+-- Features registered later than the last opening get their tabs now; the page shown rereads every saved value.
 local function open()
     if not window then create() end
-    listSection = listSection or newListSection()
-    listSection:SetPoint("TOPLEFT", 0, 0)
-    listSection.Refresh()
-    local y = -listSection:GetHeight()
     for _, feature in ipairs(platform.Features()) do
-        local section = sections[feature.id] or newSection(feature)
-        sections[feature.id] = section
-        section:SetPoint("TOPLEFT", 0, y)
-        section.Refresh()
-        y = y - section:GetHeight()
+        if not byId[feature.id] then
+            newTab({ id = feature.id, title = feature.title, icon = feature.icon, description = feature.description,
+                feature = feature })
+        end
     end
-    content:SetHeight(math.max(1, -y))
-    refreshHeader()
+    list:SetHeight(#tabs * TAB_HEIGHT + TAB_GAP)
     showCombat(not platform.Gate.Allows("protected"))
     window:Show()
+    choose(current)
 end
 
 EventRegistry:RegisterCallback("RogueUI.OpenSettings", open)

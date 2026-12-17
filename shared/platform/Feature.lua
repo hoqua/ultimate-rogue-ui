@@ -1,7 +1,8 @@
 -- The feature registry: features register when their file loads, app/Init.lua starts them once RogueUIDB is loaded,
--- and the settings window turns them on and off and changes their options. The registry brings each feature to what
--- the player wants, out of combat, and tries again after the gate's next event until it gets there. Parts of widgets
--- that act on their own, such as a secure button's action, follow their feature: live only while it is active.
+-- and the settings window turns them on and off, changes their options and puts them back to their defaults. The
+-- registry brings each feature to what the player wants, out of combat, and tries again after the gate's next event
+-- until it gets there. Parts of widgets that act on their own, such as a secure button's action, follow their
+-- feature: live only while it is active.
 local _, ns = ...
 ns.platform = ns.platform or {}
 
@@ -11,6 +12,8 @@ local KINDS = { toggle = true, range = true, select = true, sound = true, offset
 
 local features = {}
 local byId = {}
+-- Who hears of every saved change of a feature's settings: handle -> fn(id).
+local watchers = {}
 
 -- An offset's value is { x = number, y = number } in pixels, each from the option's min to its max.
 local function isOffset(option, value)
@@ -18,7 +21,7 @@ local function isOffset(option, value)
         and value.x >= option.min and value.x <= option.max and value.y >= option.min and value.y <= option.max
 end
 
--- An option the settings window draws: kind picks the control, label is its caption,
+-- An option the settings window draws: kind picks the control, label is its English caption,
 -- range needs min, max and step, select needs values as a list of { value = ..., label = ... }, offset needs min and
 -- max for both x and y.
 local function checkOption(id, defaults, option)
@@ -39,16 +42,37 @@ local function checkOption(id, defaults, option)
     end
 end
 
--- spec is { title = string, defaults = table with enabled, options = list or nil }.
--- The feature defines OnEnable(db), OnDisable() and OnSettings(db) on the returned object. OnDisable also runs after
--- an OnEnable that failed halfway, so it undoes only what exists.
+-- The picture on the feature's tab in the settings window: one of { spell = spellID }, the spell's own icon from the
+-- client; { file = texture path or FileDataID }; { atlas = atlas name }.
+local ICONS = { spell = { number = true }, file = { string = true, number = true }, atlas = { string = true } }
+local function checkIcon(id, icon)
+    local where = "feature " .. id .. ": icon"
+    assert(type(icon) == "table", where .. " must be { spell = id }, { file = texture } or { atlas = name }")
+    local found = 0
+    for key, value in pairs(icon) do
+        assert(ICONS[key], where .. " has " .. tostring(key) .. "; it takes spell, file or atlas")
+        assert(ICONS[key][type(value)], where .. "." .. key .. " has the wrong type")
+        found = found + 1
+    end
+    assert(found == 1, where .. " needs exactly one of spell, file and atlas")
+end
+
+-- spec is { title = string, icon = see ICONS, description = string, defaults = table with enabled,
+-- options = list or nil }. title, icon and description make the feature's tab in the settings window; the
+-- description says in English why the feature exists. The feature defines OnEnable(db), OnDisable() and
+-- OnSettings(db) on the returned object. OnDisable also runs after an OnEnable that failed halfway, so it undoes only
+-- what exists.
 function ns.platform.Feature(id, spec)
     assert(not byId[id], "feature registered twice: " .. id)
+    assert(type(spec.title) == "string" and spec.title ~= "", "feature " .. id .. ": title must be a string")
+    checkIcon(id, spec.icon)
+    assert(type(spec.description) == "string" and spec.description ~= "",
+        "feature " .. id .. ": description must be a string that says why the feature exists")
     assert(type(spec.defaults.enabled) == "boolean", "feature " .. id .. ": defaults.enabled must be a boolean")
     local options = spec.options or {}
     for _, option in ipairs(options) do checkOption(id, spec.defaults, option) end
-    local feature = { id = id, title = spec.title, defaults = spec.defaults, options = options, active = false, dirty = false,
-        parts = {} }
+    local feature = { id = id, title = spec.title, icon = spec.icon, description = spec.description,
+        defaults = spec.defaults, options = options, active = false, dirty = false, parts = {} }
     features[#features + 1] = feature
     byId[id] = feature
     return feature
@@ -165,9 +189,24 @@ end
 function ns.platform.Features()
     local list = {}
     for _, feature in ipairs(features) do
-        list[#list + 1] = { id = feature.id, title = feature.title, options = feature.options, db = feature.db }
+        list[#list + 1] = { id = feature.id, title = feature.title, icon = feature.icon, description = feature.description,
+            options = feature.options, db = feature.db }
     end
     return list
+end
+
+-- Tells every watcher that the feature's saved settings changed; one that fails stops no other.
+local function tell(id)
+    for _, fn in pairs(watchers) do try(function() fn(id) end) end
+end
+
+-- fn(id) runs after SetEnabled, SetOption or Reset saved a feature's settings, whether or not the feature heard of it
+-- yet: for the settings window, which draws what is saved. Returns an object with Stop().
+function ns.platform.WatchSettings(fn)
+    local handle = {}
+    watchers[handle] = fn
+    function handle.Stop() watchers[handle] = nil end
+    return handle
 end
 
 -- The wish is saved at once; the feature starts or stops now, or after combat. A feature that fails to start is
@@ -177,6 +216,7 @@ function ns.platform.SetEnabled(id, enabled)
     local feature = get(id)
     feature.db.enabled = enabled
     converge(feature)
+    tell(id)
 end
 
 -- Saves one declared option and tells the feature, now or after combat. A stopped feature hears of it on its next OnEnable.
@@ -193,6 +233,29 @@ function ns.platform.SetOption(id, key, value)
     Gate.When("protected", function()
         if feature.active then within(feature, function() feature:OnSettings(feature.db) end) end
     end)
+    tell(id)
+end
+
+local function copy(value)
+    if type(value) ~= "table" then return value end
+    local out = {}
+    for k, v in pairs(value) do out[k] = copy(v) end
+    return out
+end
+
+-- Puts the feature back to its defaults: enabled and every declared option, saved at once. A running feature that stays
+-- on hears OnSettings, and the feature starts or stops, now or after combat, as with SetOption and SetEnabled. The rest
+-- of db is the feature's own, such as the poison chosen for a hand, and stays; its places on the screen are the screen
+-- anchor's to reset (ui.anchors.Reset).
+function ns.platform.Reset(id)
+    local feature = get(id)
+    for _, option in ipairs(feature.options) do feature.db[option.key] = copy(feature.defaults[option.key]) end
+    feature.db.enabled = feature.defaults.enabled
+    Gate.When("protected", function()
+        if feature.active and feature.db.enabled then within(feature, function() feature:OnSettings(feature.db) end) end
+    end)
+    converge(feature)
+    tell(id)
 end
 
 -- part.Arm() and part.Disarm() turn on and off what a widget does by itself, such as the action of a secure button.

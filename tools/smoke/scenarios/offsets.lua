@@ -78,7 +78,8 @@ local function offset(x, y) return { x = x, y = y } end
 
 local NUDGE = { key = "nudge", kind = "offset", label = "Nudge", min = -10, max = 10 }
 local function fake(ns)
-    local f = ns.platform.Feature("fake", { title = "Fake", options = { NUDGE }, defaults = {
+    local f = ns.platform.Feature("fake", { title = "Fake", icon = { file = "Interface\\Icons\\Ability_Stealth" },
+        description = "Test.", options = { NUDGE }, defaults = {
         enabled = true, nudge = { x = 0, y = 0 }, layout = { point = { "CENTER", "UIParent", "CENTER", 0, 0 } } } })
     function f:OnEnable() end
     function f:OnDisable() end
@@ -122,16 +123,18 @@ scenario("offsets_store_fills_a_copy", function()
 end)
 
 -- An offset option needs min and max around 0 and a default { x, y } within them.
+-- Each declaration is right but for its offset, so only the offset can be what the registry refuses.
+local ICON = { file = "Interface\\Icons\\Ability_Stealth" }
 scenario("offsets_declared_right", function()
     bootSaved(nil, function(ns)
         local Feature = ns.platform.Feature
-        check(throws(Feature, "a", { title = "A", defaults = { enabled = true, n = offset(0, 0) },
+        check(throws(Feature, "a", { title = "A", icon = ICON, description = "Test.", defaults = { enabled = true, n = offset(0, 0) },
             options = { { key = "n", kind = "offset", label = "N" } } }), "an offset needs min and max")
-        check(throws(Feature, "b", { title = "B", defaults = { enabled = true, n = { 0, 0 } },
+        check(throws(Feature, "b", { title = "B", icon = ICON, description = "Test.", defaults = { enabled = true, n = { 0, 0 } },
             options = { { key = "n", kind = "offset", label = "N", min = -5, max = 5 } } }), "its default is { x, y }")
-        check(throws(Feature, "c", { title = "C", defaults = { enabled = true, n = offset(9, 0) },
+        check(throws(Feature, "c", { title = "C", icon = ICON, description = "Test.", defaults = { enabled = true, n = offset(9, 0) },
             options = { { key = "n", kind = "offset", label = "N", min = -5, max = 5 } } }), "its default is in bounds")
-        check(throws(Feature, "d", { title = "D", defaults = { enabled = true, n = offset(0, 0) },
+        check(throws(Feature, "d", { title = "D", icon = ICON, description = "Test.", defaults = { enabled = true, n = offset(0, 0) },
             options = { { key = "n", kind = "offset", label = "N", min = 1, max = 5 } } }), "its bounds hold 0")
     end)
     noErrors("declarations")
@@ -383,6 +386,13 @@ local function descendants(obj, out)
     end
     return out
 end
+-- Opens the settings window on the Resources tab, where the offsets are.
+local function openResources()
+    SlashCmdList.ROGUEUI("")
+    for _, o in ipairs(descendants(RogueUISettingsFrame)) do
+        if o.objType == "Button" and o.label and o.label.text == "Resources" then o.scripts.OnClick(o, "LeftButton") end
+    end
+end
 -- The row captioned text: its four arrows in order left, right, up, down, its "0" button and its value text.
 local function offsetRow(text)
     local label
@@ -412,7 +422,7 @@ scenario("offsets_settings_arrows", function()
     local _, _, pips = widgets()
     target("nameplate1", wow.platerPlate())
     ns.platform.SetOption("resources", "combo", "plate-bottom")
-    SlashCmdList.ROGUEUI("")
+    openResources()
     local arrows, zero, value = offsetRow("Combo points offset")
     local left, right, up, down = arrows[1], arrows[2], arrows[3], arrows[4]
     check(value.text == "0, 0", "the value at first: " .. tostring(value.text))
@@ -483,7 +493,7 @@ for _, kind in ipairs(KINDS) do
         local cast = box(kind.cast(plate))
         check(near(box(pips)[4], cast[2] - GAP - 6) and near(centre(box(pips)), centre(cast) - 2), kind.name .. ": pips")
         check(near(box(holder)[4], box(pips)[2] - GAP + 3) and near(centre(box(holder)), centre(cast)), kind.name .. ": energy")
-        SlashCmdList.ROGUEUI("")
+        openResources()
         local _, _, value = offsetRow("Combo points offset")
         check(value.text == "-2, -6", kind.name .. ": the arrows show the saved value")
         local saved = RogueUIDB.features.resources.comboOffset

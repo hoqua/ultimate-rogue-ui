@@ -6,6 +6,9 @@ local ui, platform, data = ns.ui, ns.platform, ns.data
 
 local StealthGuard = platform.Feature("stealth-guard", {
     title = "Stealth Blockers",
+    icon = { spell = data.spells.faerieFire[1] },
+    description = "Some debuffs keep you out of stealth, as Faerie Fire does, and damage over time breaks it. This shows"
+        .. " the ones on you, says when you can stealth again and rings when you can, so you do not press Stealth in vain.",
     defaults = {
         enabled = true,
         onlyProblems = true,

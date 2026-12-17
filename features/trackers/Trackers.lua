@@ -42,7 +42,15 @@ options[#options + 1] = { key = "sound", kind = "sound", label = "Sound when a b
 options[#options + 1] = { key = "targetSound", kind = "sound", label = "Sound when a debuff on the target fades" }
 options[#options + 1] = { key = "deathMarkSize", kind = "range", label = "Death Mark size", min = 32, max = 112, step = 4 }
 
-local Trackers = platform.Feature("trackers", { title = "Timers", defaults = defaults, options = options })
+local Trackers = platform.Feature("trackers", {
+    title = "Timers",
+    icon = { spell = data.spells.sliceAndDice[1] },
+    description = "Slice and Dice, your bleeds on the target and your cooldowns as bars that run down left of your"
+        .. " character, in combat too, with a sound when one falls off, so you refresh them in time. Death Mark gets a"
+        .. " big icon of its own under your character.",
+    defaults = defaults,
+    options = options,
+})
 
 -- Timer list rows by entry id, Death Mark's frame and icon.
 local rows = {}

@@ -1,4 +1,4 @@
--- Scenarios for features/settings: the window, its entries and /rui.
+-- Scenarios for features/settings: the window, its tabs and pictures, the resets, its entries and /rui.
 local h = ...
 local wow, scenario, check, throws, noErrors, boot = h.wow, h.scenario, h.check, h.throws, h.noErrors, h.boot
 local bootWith, recorder = h.bootWith, h.recorder
@@ -20,20 +20,70 @@ local function countIn(root, pred)
     for _, obj in ipairs(descendants(root)) do if pred(obj) then n = n + 1 end end
     return n
 end
--- The checkbox labelled text, or the control in the row captioned text.
-local function checkboxFor(text)
-    return findIn(RogueUISettingsFrame, function(o) return o.objType == "CheckButton" and o.Text.text == text end)
+local function open()
+    SlashCmdList.ROGUEUI("")
+    return RogueUISettingsFrame
 end
-local function rowFor(text)
-    local label = findIn(RogueUISettingsFrame, function(o) return o.objType == "FontString" and o.text == text end)
+-- The tab buttons, top down.
+local function tabButtons()
+    local list = {}
+    for _, obj in ipairs(descendants(RogueUISettingsFrame)) do
+        if obj.objType == "Button" and obj.label and obj.back then list[#list + 1] = obj end
+    end
+    table.sort(list, function(a, b) return a._points[1][5] > b._points[1][5] end)
+    return list
+end
+local function tabFor(title)
+    for _, button in ipairs(tabButtons()) do
+        if button.label.text == title then return button end
+    end
+end
+-- The page shown, and the only one.
+local function shownPage()
+    local page
+    for _, child in ipairs(RogueUISettingsFrame.Inset.children) do
+        if child.shown then
+            check(not page, "one page shown")
+            page = child
+        end
+    end
+    return page
+end
+local function choose(title)
+    local tab = tabFor(title)
+    check(tab, "a tab titled " .. title)
+    tab.scripts.OnClick(tab, "LeftButton")
+    return shownPage()
+end
+-- The checkbox labelled text, the row captioned text, the button that says text, all within root.
+local function checkboxIn(root, text)
+    return findIn(root, function(o) return o.objType == "CheckButton" and o.Text.text == text end)
+end
+local function rowIn(root, text)
+    local label = findIn(root, function(o) return o.objType == "FontString" and o.text == text end)
     check(label, "caption " .. text)
     return label.parent
+end
+local function buttonIn(root, text)
+    return findIn(root, function(o) return o.objType == "Button" and o.text == text end)
 end
 local function controlIn(row, kind)
     return findIn(row, function(o) return o.objType == kind end)
 end
 local function sliderIn(row)
     return findIn(row, function(o) return rawget(o, "Slider") ~= nil end)
+end
+local function textIn(root, text)
+    return findIn(root, function(o) return o.objType == "FontString" and o.text == text end)
+end
+-- The picture on a page: the scene Preview.lua drew in the page's picture frame.
+local function sceneOf(page)
+    return page.picture.children[1]
+end
+local function lastCall(obj, name)
+    for i = #obj.calls, 1, -1 do
+        if obj.calls[i][1] == name then return obj.calls[i] end
+    end
 end
 
 local FAKE_OPTIONS = {
@@ -43,11 +93,14 @@ local FAKE_OPTIONS = {
     { key = "side", kind = "select", label = "Side", values = { { value = "LEFT", label = "Left" }, { value = "RIGHT", label = "Right" } } },
     { key = "mode", kind = "select", label = "Mode", values = { "big", "small" } },
     { key = "alert", kind = "sound", label = "Sound when it fades" },
+    { key = "shift", kind = "offset", label = "Shift", min = -20, max = 20 },
 }
+local FAKE_DEFAULTS = { enabled = true, glow = false, scale = 1, count = 2, side = "LEFT", mode = "big", alert = "alarm3",
+    shift = { x = 0, y = 0 } }
 local function bootSettings()
     return bootWith(function(ns)
         return {
-            fake = recorder(ns, "fake", { enabled = true, glow = false, scale = 1, count = 2, side = "LEFT", mode = "big", alert = "alarm3" }, FAKE_OPTIONS),
+            fake = recorder(ns, "fake", FAKE_DEFAULTS, FAKE_OPTIONS),
             later = recorder(ns, "later", { enabled = false }),
         }
     end)
@@ -57,33 +110,36 @@ scenario("settings_window_every_kind", function()
     local before = {}
     for k in pairs(_G) do before[k] = true end
     local ns, logs = bootSettings()
-    SlashCmdList.ROGUEUI("")
-    local w = RogueUISettingsFrame
+    local w = open()
     check(w and w.shown and w.template == "ButtonFrameTemplate", "/rui opens a ButtonFrameTemplate window")
     check(w.TitleText.text == "RogueUI" and w.portrait, "titled, with a portrait")
     check(UISpecialFrames[1] == "RogueUISettingsFrame", "Escape closes it")
-    check(w.calls and #wow.errors == 0, "no errors opening: " .. table.concat(wow.errors, "; "))
+    noErrors("opening")
 
-    -- One section per feature, in Features() order, each led by its enable checkbox.
-    local titles = {}
-    for _, f in ipairs(ns.platform.Features()) do
-        local box = checkboxFor(f.title)
-        check(box, "section for " .. f.id)
-        check(box:GetChecked() == f.db.enabled, f.id .. " checkbox shows db.enabled")
-        titles[#titles + 1] = box.parent
+    -- General on top, then a tab per feature in Features() order, each with the feature's icon.
+    local buttons = tabButtons()
+    local features = ns.platform.Features()
+    check(#buttons == #features + 1 and buttons[1].label.text == "General", "General and a tab per feature")
+    for i, f in ipairs(features) do
+        check(buttons[i + 1].label.text == f.title, "tab " .. i + 1 .. " is " .. f.title .. ": " .. tostring(buttons[i + 1].label.text))
     end
-    for i = 2, #titles do
-        check(titles[i]._points[1][4] == 0 and titles[i]._points[1][5] < titles[i - 1]._points[1][5], "sections stacked top down")
-    end
+    check(buttons[1]._points[1][5] - buttons[2]._points[1][5] > buttons[2]._points[1][5] - buttons[3]._points[1][5],
+        "General stands apart from the features")
+    check(textIn(shownPage(), "General"), "it opens on General")
+
+    local page = choose("Test fake")
+    check(textIn(page, "Test fake") and textIn(page, "Test."), "the page shows the title and the description")
+    check(findIn(page, function(o) return o.objType == "Texture" and o.texture == "Interface\\Icons\\Ability_Stealth" end),
+        "and the icon")
 
     -- toggle
-    local glow = checkboxFor("Glow")
+    local glow = checkboxIn(page, "Glow")
     check(glow and glow:GetChecked() == false, "toggle reads db")
     glow:Click()
     check(RogueUIDB.features.fake.glow == true and logs.fake[#logs.fake] == "settings", "toggle writes through SetOption")
 
     -- range: value text, rounding to step, no write when the value did not change
-    local scale = sliderIn(rowFor("Scale"))
+    local scale = sliderIn(rowIn(page, "Scale"))
     check(scale.Labels[MinimalSliderWithSteppersMixin.Label.Right].text == "1.0", "value text with step's decimals: " .. tostring(scale.Labels[2].text))
     check(scale.Slider.min == 0.5 and scale.Slider.max == 2 and math.abs(scale.Slider.step - 0.1) < 1e-9, "min, max, step")
     local writes = #logs.fake
@@ -92,44 +148,67 @@ scenario("settings_window_every_kind", function()
     check(scale.Labels[2].text == "1.3", "value text follows")
     scale:SetValue(1.28)
     check(#logs.fake == writes + 1, "a drag inside one step writes once")
-    local count = sliderIn(rowFor("Targets"))
+    local count = sliderIn(rowIn(page, "Targets"))
     check(count.Labels[2].text == "2", "integer step shows no decimals")
     count:SetValue(5)
     check(RogueUIDB.features.fake.count == 5, "range saved")
 
     -- select, keyed and bare values
-    local side = controlIn(rowFor("Side"), "DropdownButton")
+    local side = controlIn(rowIn(page, "Side"), "DropdownButton")
     check(side.text == "Left", "keyed select shows the label of db's value")
     side:Pick("Right")
     check(RogueUIDB.features.fake.side == "RIGHT" and side.text == "Right", "keyed select saves value")
-    local mode = controlIn(rowFor("Mode"), "DropdownButton")
+    local mode = controlIn(rowIn(page, "Mode"), "DropdownButton")
     check(mode.text == "big", "bare value is its own label")
     mode:Pick("small")
     check(RogueUIDB.features.fake.mode == "small", "bare select saved")
 
-    -- sound: presets plus "No sound", pick plays, the play button plays the current one
-    local alertRow = rowFor("Sound when it fades")
-    local alert = controlIn(alertRow, "DropdownButton")
+    -- sound: presets plus "No sound"
+    local alert = controlIn(rowIn(page, "Sound when it fades"), "DropdownButton")
     local choices = alert:Choices()
     check(choices[1] == "No sound" and #choices == #ns.data.sounds + 1, "sound choices: " .. table.concat(choices, ","))
     check(alert.text == "Alarm clock", "sound shows the preset label")
     alert:Pick("Bell")
-    check(RogueUIDB.features.fake.alert == "bell" and wow.sounds[#wow.sounds].file == 566558, "pick saves and previews")
-    local play = findIn(alertRow, function(o) return o.objType == "Button" and o.scripts.OnClick end)
-    local played = #wow.sounds
-    play.scripts.OnClick(play)
-    check(#wow.sounds == played + 1 and wow.sounds[#wow.sounds].file == 566558, "▶ plays the saved preset")
-    alert:Pick("No sound")
-    check(RogueUIDB.features.fake.alert == false and alert.text == "No sound", "no sound is false")
-    play.scripts.OnClick(play)
-    check(#wow.sounds == played + 1, "▶ with no sound plays nothing")
+    check(RogueUIDB.features.fake.alert == "bell", "sound saved")
 
-    -- enable checkbox
-    checkboxFor("Test fake"):Click()
+    -- offset: four arrows in the control column, the value and "0", within the option's bounds
+    local shiftRow = rowIn(page, "Shift")
+    local arrows, zero, shown = {}, buttonIn(shiftRow, "0"), nil
+    for _, o in ipairs(descendants(shiftRow)) do
+        if o.objType == "Button" and o ~= zero then arrows[#arrows + 1] = o end
+        if o.objType == "FontString" and o.text == "0, 0" then shown = o end
+    end
+    check(#arrows == 4 and zero and shown, "offset: four arrows, the value and 0")
+    local glowX = checkboxIn(page, "Glow")._points[1][4]
+    check(arrows[1]._points[1][4] > glowX and arrows[1]._points[1][4] == scale._points[1][4],
+        "offset: the arrows start in the control column, like the other controls")
+    for _ = 1, 3 do arrows[4].scripts.OnClick(arrows[4], "LeftButton") end
+    check(RogueUIDB.features.fake.shift.x == 0 and RogueUIDB.features.fake.shift.y == -3 and shown.text == "0, -3",
+        "offset: down three, saved and shown")
+    wow.shift = true
+    for _ = 1, 3 do arrows[2].scripts.OnClick(arrows[2], "LeftButton") end
+    wow.shift = false
+    check(RogueUIDB.features.fake.shift.x == 20 and shown.text == "20, -3", "offset: Shift right stops at max")
+    zero.scripts.OnClick(zero, "LeftButton")
+    check(RogueUIDB.features.fake.shift.x == 0 and RogueUIDB.features.fake.shift.y == 0 and shown.text == "0, 0",
+        "offset: 0 puts it back")
+
+    -- enable checkbox, and the tab greys while the feature is off
+    local enabled = checkboxIn(page, "Enabled")
+    check(enabled and enabled:GetChecked() == true, "Enabled shows db.enabled")
+    enabled:Click()
     check(RogueUIDB.features.fake.enabled == false and logs.fake[#logs.fake] == "disable", "unchecking disables the feature")
-    checkboxFor("Test later"):Click()
+    local fakeTab = tabFor("Test fake")
+    check(lastCall(fakeTab.icon, "SetDesaturated")[2] == true, "a feature that is off has a grey icon")
+    local laterTab = tabFor("Test later")
+    check(laterTab.label.fontObject == "GameFontDisable", "and grey text while its tab is not chosen")
+    page = choose("Test later")
+    checkboxIn(page, "Enabled"):Click()
     check(logs.later[1] == "enable", "checking enables a stopped feature")
-    check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
+    check(laterTab.label.fontObject == "GameFontHighlight" and lastCall(laterTab.icon, "SetDesaturated")[2] == false,
+        "on and chosen: lit")
+    check(fakeTab.label.fontObject == "GameFontDisable", "the other tab stays grey")
+    noErrors("using every kind of control")
 
     -- Globals: the window's frame name and what the addon already had. Weapons and lockpick name their secure
     -- buttons so macros can /click them; those are theirs, not the window's.
@@ -143,16 +222,446 @@ scenario("settings_window_every_kind", function()
         "only the window's name is new: " .. table.concat(added, ","))
 end)
 
+-- Every option of every feature has its control on the feature's own tab, once, and on no other tab.
+scenario("settings_every_option_in_exactly_one_tab", function()
+    local ns = boot(nil)
+    local w = open()
+    local features = ns.platform.Features()
+    check(#tabButtons() == #features + 1, "a tab per feature and General")
+    for _, f in ipairs(features) do
+        check(type(f.description) == "string" and #f.description > 40, f.id .. " says why it exists")
+        local page = choose(f.title)
+        check(textIn(page, f.title) and textIn(page, f.description), f.id .. ": title and description on its page")
+        check(countIn(page, function(o) return o.objType == "CheckButton" and o.Text.text == "Enabled" end) == 1,
+            f.id .. ": one Enabled checkbox")
+    end
+    -- Every page is built now: each feature's page holds a row per option of its own and no other row, and General
+    -- holds its four.
+    local pages, rows = 0, 0
+    for _, child in ipairs(w.Inset.children) do
+        if child.rows then
+            pages = pages + 1
+            rows = rows + #child.rows.children
+        end
+    end
+    check(pages == #features + 1, "a page per tab")
+    local options = 4
+    for _, f in ipairs(features) do
+        local page = choose(f.title)
+        check(#page.rows.children == #f.options, f.id .. ": a row per option")
+        for i, option in ipairs(f.options) do
+            local row = page.rows.children[i]
+            check(countIn(row, function(o) return o.objType == "FontString" and o.text == option.label end) == 1,
+                f.id .. "." .. option.key .. ": row " .. i .. " is its control")
+        end
+        options = options + #f.options
+    end
+    check(rows == options, "no row on any page but these: " .. rows .. " rows for " .. options .. " options")
+    noErrors("visiting every tab")
+end)
+
+scenario("settings_tab_switching", function()
+    local ns = boot(nil)
+    local w = open()
+    local general = shownPage()
+    local sapTab, generalTab = tabFor("Sap"), tabFor("General")
+    check(generalTab.back.shown and generalTab.back.texture == "atlas:Options_List_Active", "General lit at first")
+    local page = choose("Sap")
+    check(page ~= general and not general.shown and page.shown, "one page at a time")
+    check(sapTab.back.shown and sapTab.back.texture == "atlas:Options_List_Active", "the chosen tab is lit")
+    check(not generalTab.back.shown and generalTab.label.fontObject == "GameFontNormal", "the other goes dark")
+    check(sapTab.label.fontObject == "GameFontHighlight", "the chosen tab's text is white, as in the game's settings")
+    local timers = tabFor("Timers")
+    timers.scripts.OnEnter(timers)
+    check(timers.back.shown and timers.back.texture == "atlas:Options_List_Hover", "a tab under the mouse lights up")
+    timers.scripts.OnLeave(timers)
+    check(not timers.back.shown, "and goes dark again")
+    -- Tab icons: the feature's spell icon, file or atlas.
+    for _, f in ipairs(ns.platform.Features()) do
+        local icon = tabFor(f.title).icon
+        local want = f.icon.atlas and "atlas:" .. f.icon.atlas or f.icon.file or C_Spell.GetSpellTexture(f.icon.spell)
+        check(icon.texture == want, f.id .. " tab icon: " .. tostring(icon.texture))
+    end
+    -- Pages are built once.
+    local n = #descendants(w)
+    choose("General")
+    choose("Sap")
+    check(shownPage() == page and #descendants(w) == n, "switching back reuses the pages")
+    -- Closing keeps the tab; a feature turned off elsewhere shows grey.
+    w:Hide()
+    open()
+    check(shownPage() == page, "reopening shows the last tab")
+    choose("General")
+    ns.platform.SetEnabled("sap", false)
+    check(sapTab.label.fontObject == "GameFontDisable", "Sap turned off elsewhere: its tab greys at once")
+    noErrors("switching tabs")
+end)
+
+-- The window and every part of every page stay on a 1366x768 screen at the default UI scale.
+scenario("settings_window_fits_1366x768", function()
+    local ns = boot(nil)
+    local w = open()
+    local wl, wb, ww, wh = wow.rect(w)
+    check(wl >= 0 and wb >= 0 and wl + ww <= 1366 and wb + wh <= 768, ("the window on the screen: %s %s %s %s"):format(wl, wb, ww, wh))
+    local function inside(obj, what)
+        local l, b, width, height = wow.rect(obj)
+        check(l, what .. " has a place")
+        check(l >= wl - 1e-6 and b >= wb - 1e-6 and l + width <= wl + ww + 1e-6 and b + height <= wb + wh + 1e-6,
+            ("%s inside the window: %s %s %s %s"):format(what, l, b, width, height))
+        return l, b, width, height
+    end
+    for _, button in ipairs(tabButtons()) do inside(button, "tab " .. button.label.text) end
+    local insetLeft = wow.rect(w.Inset)
+    local listLeft, _, listWidth = wow.rect(tabButtons()[1])
+    check(listLeft + listWidth <= insetLeft, "the tab list left of the pages")
+    local titles = { "General" }
+    for _, f in ipairs(ns.platform.Features()) do titles[#titles + 1] = f.title end
+    for _, title in ipairs(titles) do
+        local page = choose(title)
+        inside(page, title .. " page")
+        local scroll = page.rows.parent
+        local sl, sb, sw, sh = inside(scroll, title .. " options")
+        local pl, pb = inside(page.picture, title .. " picture")
+        check(sl + sw <= pl, title .. ": options left of the picture")
+        check(page.rows.height <= sh, title .. ": every option shows without scrolling")
+        local _, rb, _, rh = inside(page.reset, title .. " reset button")
+        check(rb + rh <= math.min(sb, pb), title .. ": the reset button under the options and the picture")
+    end
+    noErrors("on a small screen")
+end)
+
+-- The picture follows every saved change: on the nameplate the parts stack under the cast bar in list order.
+scenario("settings_preview_follows_options", function()
+    local ns = boot(nil)
+    open()
+    local page = choose("Resources")
+    local scene = sceneOf(page)
+    check(scene and scene.pips and scene.bar and scene.plate and scene.you, "the Resources page has its picture")
+    local function top(obj) local _, b, _, height = wow.rect(obj); return b + height end
+    local function bottom(obj) return select(2, wow.rect(obj)) end
+    -- Directly under, or under your name when above is you.
+    local function under(item, above, what)
+        local gap = bottom(above) - top(item)
+        check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
+    end
+    under(scene.pips, scene.you, "by default the points under you")
+    under(scene.bar, scene.pips, "and the energy under them")
+    local combo = controlIn(rowIn(page, "Combo points"), "DropdownButton")
+    local energy = controlIn(rowIn(page, "Energy bar"), "DropdownButton")
+    combo:Pick("Below target nameplate")
+    under(scene.pips, scene.plate.cast, "combo below the plate: right under the cast bar")
+    under(scene.bar, scene.you, "the energy stays under you")
+    energy:Pick("Below target nameplate")
+    under(scene.pips, scene.plate.cast, "both on the plate: the points under the cast bar")
+    under(scene.bar, scene.pips, "the energy under the points")
+    combo:Pick("Below the energy bar")
+    under(scene.bar, scene.plate.cast, "points below the energy: the energy under the cast bar")
+    under(scene.pips, scene.bar, "the points under the energy")
+    combo:Pick("Above target nameplate")
+    check(bottom(scene.pips) > top(scene.plate), "points above the plate")
+    combo:Pick("Separate on screen")
+    check(top(scene.pips) < bottom(scene.you), "separate: the points on the screen")
+    sliderIn(rowIn(page, "Energy bar width")):SetValue(300)
+    check(scene.bar.width == 300, "the bar takes the width")
+    sliderIn(rowIn(page, "Combo point size")):SetValue(24)
+    check(scene.pips.pipSize == 24, "the points take their size")
+    checkboxIn(page, "Energy value on the bar"):Click()
+    check(scene.bar.text.shown == false, "the value text goes")
+    checkboxIn(page, "Ability cost marks: 25, 35, 40, 60 energy"):Click()
+    check(#scene.bar.marks == 4, "cost marks on the bar")
+    check(scene.world.alpha == 1 and not scene.off.shown, "on: drawn in full")
+    checkboxIn(page, "Enabled"):Click()
+    check(scene.world.alpha < 0.5 and scene.off.shown, "off: faded, and it says so")
+    noErrors("changing Resources")
+end)
+
+-- The offsets move the parts in the Resources picture as in the game: on the screen the points the energy holds go
+-- with it, and in the stack under the plate the points take the energy along up or down but not sideways.
+scenario("settings_preview_follows_offsets", function()
+    boot(nil)
+    open()
+    local page = choose("Resources")
+    local scene = sceneOf(page)
+    local function arrows(label)
+        local row, list = rowIn(page, label), {}
+        for _, o in ipairs(descendants(row)) do
+            if o.objType == "Button" and o.text ~= "0" then list[#list + 1] = o end
+        end
+        check(#list == 4, label .. ": four arrows")
+        return list
+    end
+    local function click(button, times)
+        wow.shift = true
+        for _ = 1, times do button.scripts.OnClick(button, "LeftButton") end
+        wow.shift = false
+    end
+    local function at(obj) local x, y = wow.rect(obj); return { x, y } end
+    local function moved(obj, from, dx, dy, what)
+        local now = at(obj)
+        local scale = scene.world:GetEffectiveScale()
+        check(math.abs(now[1] - from[1] - dx * scale) < 1e-6 and math.abs(now[2] - from[2] - dy * scale) < 1e-6,
+            ("%s: moved %g, %g, wanted %g, %g"):format(what, (now[1] - from[1]) / scale, (now[2] - from[2]) / scale, dx, dy))
+    end
+    local combo, energy = arrows("Combo points offset"), arrows("Energy bar offset")
+    local LEFT, RIGHT, UP, DOWN = 1, 2, 3, 4
+    -- On the screen, the points over the energy: the energy moves both, the points' offset only the points.
+    local pips, bar = at(scene.pips), at(scene.bar)
+    click(energy[RIGHT], 2)
+    moved(scene.bar, bar, 20, 0, "energy right: the bar")
+    moved(scene.pips, pips, 20, 0, "energy right: the points it holds")
+    click(combo[UP], 1)
+    moved(scene.bar, bar, 20, 0, "points up: the bar stays")
+    moved(scene.pips, pips, 20, 10, "points up: the points")
+    -- Both under the plate, the points first: the points' move down takes the energy along, sideways it does not.
+    controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Below target nameplate")
+    controlIn(rowIn(page, "Energy bar"), "DropdownButton"):Pick("Below target nameplate")
+    click(combo[DOWN], 1)
+    click(energy[LEFT], 2)
+    pips, bar = at(scene.pips), at(scene.bar)
+    click(combo[DOWN], 1)
+    click(combo[LEFT], 1)
+    moved(scene.pips, pips, -10, -10, "on the plate: the points")
+    moved(scene.bar, bar, 0, -10, "on the plate: the energy goes down with them, not sideways")
+    noErrors("moving the offsets")
+end)
+
+-- Every value of every option of every feature has a picture: the note that names a gap stays empty throughout.
+scenario("settings_preview_knows_every_value", function()
+    local ns = boot(nil)
+    open()
+    for _, f in ipairs(ns.platform.Features()) do
+        local page = choose(f.title)
+        local scene = sceneOf(page)
+        check(scene and scene.missing, f.id .. " has a picture")
+        local function clean(what)
+            check(scene.missing.text == "", f.id .. " " .. what .. ": " .. tostring(scene.missing.text))
+        end
+        clean("defaults")
+        for _, option in ipairs(f.options) do
+            if option.kind == "select" or option.kind == "sound" then
+                local menu = controlIn(rowIn(page, option.label), "DropdownButton")
+                for _, choice in ipairs(menu:Choices()) do
+                    menu:Pick(choice)
+                    clean(option.key .. " = " .. choice)
+                end
+            elseif option.kind == "toggle" then
+                local box = checkboxIn(page, option.label)
+                box:Click()
+                clean(option.key .. " flipped")
+                box:Click()
+            elseif option.kind == "range" then
+                local control = sliderIn(rowIn(page, option.label))
+                control:SetValue(option.max)
+                clean(option.key .. " at most")
+                control:SetValue(option.min)
+                clean(option.key .. " at least")
+            end
+        end
+    end
+    noErrors("turning every option")
+end)
+
+-- The pictures are drawn by the theme's widgets: a theme switch restyles them, round points become square, and the
+-- general picture shows the animation, the lock and the row height.
+scenario("settings_preview_wears_the_theme", function()
+    local ns = boot(nil)
+    open()
+    local general = shownPage()
+    local overview = sceneOf(general)
+    check(overview.pips.shape == "round" and ns.ui.Theme.Applied(overview.pips) == "blizzard", "round points in blizzard")
+    local resources = sceneOf(choose("Resources"))
+    check(resources.pips.shape == "round", "on the Resources picture too")
+    choose("General")
+    controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
+    check(overview.pips.shape == "square" and resources.pips.shape == "square", "square points in tech")
+    check(ns.ui.Theme.Applied(resources.bar) == "tech", "the bar wears tech")
+    check(overview.motion.text:find("^Animation on"), "animation on")
+    checkboxIn(general, "Animation"):Click()
+    check(overview.motion.text:find("^Animation off"), "the picture says the animation is off")
+    sliderIn(rowIn(general, "Timer row height")):SetValue(44)
+    check(overview.rows.scale == 2, "the sample rows take the row height")
+    check(overview.lock.text == "Frames are locked.", "locked")
+    checkboxIn(general, "Lock frames"):Click()
+    check(overview.lock.text:find("unlocked"), "the picture says the frames are unlocked")
+    -- The sample moves while the page shows: the points change as in a fight.
+    local points = overview.pips.points
+    wow.advance(1.6)
+    check(overview.pips.points ~= points, "the points move")
+    noErrors("switching the theme")
+end)
+
+-- A pick plays the preset once, the speaker beside every sound dropdown plays the saved one again, "No sound" is
+-- silent, all through platform.Sound.
+scenario("settings_sound_pick_plays_and_speaker_replays", function()
+    local ns = boot(nil)
+    open()
+    local speakers = 0
+    local function speakerOf(row)
+        local menu = controlIn(row, "DropdownButton")
+        return findIn(row, function(o) return o.objType == "Button" and o._points[1] and o._points[1][2] == menu end), menu
+    end
+    for _, f in ipairs(ns.platform.Features()) do
+        local page = choose(f.title)
+        for _, option in ipairs(f.options) do
+            if option.kind == "sound" then
+                check(speakerOf(rowIn(page, option.label)), f.id .. "." .. option.key .. ": a speaker beside the dropdown")
+                speakers = speakers + 1
+            end
+        end
+    end
+    check(speakers >= 5, "sound options found: " .. speakers)
+    local page = choose("Sap")
+    local speaker, menu = speakerOf(rowIn(page, "Sound when Sap fades"))
+    check(lastCall(speaker, "SetNormalAtlas")[2] == "voicechat-icon-speaker", "the game's speaker icon")
+    local played = #wow.sounds
+    menu:Pick("Bell")
+    check(#wow.sounds == played + 1 and wow.sounds[#wow.sounds].file == 566558 and wow.sounds[#wow.sounds].channel == "Master",
+        "a pick plays the preset once")
+    check(RogueUIDB.features.sap.sound == "bell", "and saves it")
+    speaker.scripts.OnClick(speaker, "LeftButton")
+    check(#wow.sounds == played + 2 and wow.sounds[#wow.sounds].file == 566558, "the speaker plays it again")
+    menu:Pick("No sound")
+    check(RogueUIDB.features.sap.sound == false and #wow.sounds == played + 2, "No sound plays nothing")
+    speaker.scripts.OnClick(speaker, "LeftButton")
+    check(#wow.sounds == played + 2, "nor does the speaker")
+    speaker.scripts.OnEnter(speaker)
+    check(GameTooltip.shown and GameTooltip.text == "Play the sound", "the speaker says what it does")
+    speaker.scripts.OnLeave(speaker)
+    noErrors("playing sounds")
+end)
+
+-- Reset to defaults on a feature's tab: its options, enabled and its places on the screen; the rest of its settings,
+-- such as the chosen poisons, stay.
+scenario("settings_reset_feature_to_defaults", function()
+    local ns = boot(nil)
+    open()
+    local page = choose("Resources")
+    local db = RogueUIDB.features.resources
+    local frame = h.screenFrame("Resources")
+    -- A drag saved another place; the next settings change puts the frame there.
+    db.layout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
+    sliderIn(rowIn(page, "Energy bar width")):SetValue(300)
+    check(frame._points[1][4] == 96, "moved")
+    controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Below the energy bar")
+    checkboxIn(page, "Ability cost marks: 25, 35, 40, 60 energy"):Click()
+    checkboxIn(page, "Enabled"):Click()
+    check(db.enabled == false, "off")
+    buttonIn(page, "Reset to defaults"):Click()
+    check(db.enabled == true and db.width == 180 and db.costMarks == false and db.combo == "with-energy", "options back")
+    check(db.layout.point[4] == 0 and db.layout.point[5] == -184, "the place back")
+    check(frame.shown and frame._points[1][4] == 0 and frame._points[1][5] == -184, "the frame back there")
+    check(checkboxIn(page, "Enabled"):GetChecked() and not checkboxIn(page, "Ability cost marks: 25, 35, 40, 60 energy"):GetChecked(),
+        "the checkboxes show it")
+    check(controlIn(rowIn(page, "Combo points"), "DropdownButton").text == "Above the energy bar", "the dropdown shows it")
+    check(sliderIn(rowIn(page, "Energy bar width")).Labels[2].text == "180", "the slider shows it")
+    check(sceneOf(page).bar.width == 180 and sceneOf(page).world.alpha == 1, "the picture shows it")
+    check(tabFor("Resources").label.fontObject == "GameFontHighlight", "the tab is lit again")
+    -- Weapons: the size goes back, the poisons picked for each hand stay.
+    local weapons = choose("Poisons & Stones")
+    local wdb = RogueUIDB.features.weapons
+    wdb.choice[16] = 8928
+    sliderIn(rowIn(weapons, "Button size")):SetValue(50)
+    buttonIn(weapons, "Reset to defaults"):Click()
+    check(wdb.size == 36 and wdb.choice[16] == 8928, "the size back, the chosen poison kept")
+    -- Another feature's settings stay as they are.
+    check(RogueUIDB.features.sap.exactTarget == true, "untouched")
+    noErrors("resetting features")
+end)
+
+-- In combat a reset saves at once and the page shows it; the features and the frames take it after combat.
+scenario("settings_reset_in_combat_applies_after", function()
+    local ns, logs = bootSettings()
+    open()
+    local resources = choose("Resources")
+    local frame = h.screenFrame("Resources")
+    RogueUIDB.features.resources.layout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
+    sliderIn(rowIn(resources, "Energy bar width")):SetValue(300)
+    local page = choose("Test fake")
+    controlIn(rowIn(page, "Side"), "DropdownButton"):Pick("Right")
+    checkboxIn(page, "Enabled"):Click()
+    local heard = #logs.fake
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    buttonIn(page, "Reset to defaults"):Click()
+    check(RogueUIDB.features.fake.side == "LEFT" and RogueUIDB.features.fake.enabled == true, "saved at once")
+    check(checkboxIn(page, "Enabled"):GetChecked() and controlIn(rowIn(page, "Side"), "DropdownButton").text == "Left",
+        "the page shows the defaults at once")
+    check(#logs.fake == heard, "the feature hears nothing in combat")
+    resources = choose("Resources")
+    buttonIn(resources, "Reset to defaults"):Click()
+    check(RogueUIDB.features.resources.layout.point[4] == 0, "the place saved at once")
+    check(frame._points[1][4] == 96, "the frame stays until combat ends")
+    noErrors("resetting in combat")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(logs.fake[#logs.fake] == "enable", "after combat the feature starts again: " .. table.concat(logs.fake, ","))
+    check(frame._points[1][4] == 0 and frame._points[1][5] == -184 and frame.width == 180, "the frame back in place")
+    noErrors("after combat")
+end)
+
+-- General's own reset covers the theme, the animation, the lock and the timer list; "Reset everything..." asks first
+-- and then resets the features too.
+scenario("settings_reset_everything_asks_first", function()
+    local ns = boot(nil)
+    open()
+    local general = shownPage()
+    local list = ns.ui.TimerList("timers")
+    local function mess()
+        controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
+        checkboxIn(general, "Animation"):Click()
+        checkboxIn(general, "Lock frames"):Click()
+        sliderIn(rowIn(general, "Timer row height")):SetValue(30)
+        RogueUIDB.lists.timers.point = { "CENTER", "UIParent", "CENTER", 40, 40 }
+        ns.platform.SetOption("sap", "exactTarget", false)
+        ns.platform.SetEnabled("dr", false)
+        ns.platform.SetOption("resources", "width", 250)
+    end
+    local function generalIsDefault(when)
+        check(RogueUIDB.theme == "blizzard" and ns.ui.Theme.Current() == "blizzard", when .. ": the default theme")
+        check(next(RogueUIDB.animations) == nil and ns.ui.Theme.Animated(), when .. ": every theme animates")
+        check(RogueUIDB.locked == true and ns.ui.anchors.IsLocked(), when .. ": locked")
+        check(list:RowHeight() == 22, when .. ": rows of 22")
+        local point = RogueUIDB.lists.timers.point
+        check(point[1] == "TOPRIGHT" and point[4] == -110 and point[5] == -40, when .. ": the list in its place")
+        check(list.root._points[1][4] == -110, when .. ": and on the screen there")
+        check(controlIn(rowIn(general, "Theme"), "DropdownButton").text == "blizzard"
+            and checkboxIn(general, "Lock frames"):GetChecked() and checkboxIn(general, "Animation"):GetChecked()
+            and sliderIn(rowIn(general, "Timer row height")).Labels[2].text == "22", when .. ": the page shows it")
+    end
+    mess()
+    buttonIn(general, "Reset to defaults"):Click()
+    generalIsDefault("General's reset")
+    check(RogueUIDB.features.sap.exactTarget == false and RogueUIDB.features.dr.enabled == false, "the features keep theirs")
+
+    mess()
+    buttonIn(general, "Reset everything..."):Click()
+    local popup = wow.popups[#wow.popups]
+    check(popup and popup.which == "ROGUEUI_RESET_ALL" and popup.shown, "it asks first")
+    local dialog = StaticPopupDialogs.ROGUEUI_RESET_ALL
+    check(dialog.button1 == "Reset everything" and dialog.button2 == "Cancel" and dialog.hideOnEscape, "yes or cancel")
+    check(RogueUIDB.theme == "tech" and RogueUIDB.features.sap.exactTarget == false, "nothing reset before the answer")
+    popup:Hide()
+    check(RogueUIDB.theme == "tech", "cancelled: nothing reset")
+    buttonIn(general, "Reset everything..."):Click()
+    check(wow.acceptPopup("ROGUEUI_RESET_ALL"), "accepted")
+    generalIsDefault("everything reset")
+    check(RogueUIDB.features.sap.exactTarget == true and RogueUIDB.features.dr.enabled == true
+        and RogueUIDB.features.resources.width == 180, "every feature back to its defaults")
+    check(tabFor("Diminishing Returns").label.fontObject == "GameFontNormal", "the tabs show it")
+    noErrors("resetting everything")
+end)
+
 scenario("settings_theme_and_lock", function()
     local ns = bootSettings()
     SlashCmdList.ROGUEUI("config")
     local w = RogueUISettingsFrame
-    local theme = findIn(w, function(o) return o.objType == "DropdownButton" and o.parent == w end)
+    local general = shownPage()
+    local theme = controlIn(rowIn(general, "Theme"), "DropdownButton")
     check(table.concat(theme:Choices(), ",") == "blizzard,minimal,tech", "themes from Theme.Names")
     check(theme.text == "blizzard", "current theme shown")
     theme:Pick("tech")
     check(ns.ui.Theme.Current() == "tech" and RogueUIDB.theme == "tech", "theme set")
-    local lock = checkboxFor("Lock frames")
+    local lock = checkboxIn(general, "Lock frames")
     check(lock:GetChecked() == true, "locked by default")
     lock:Click()
     check(ns.ui.anchors.IsLocked() == false, "unchecking unlocks")
@@ -165,16 +674,16 @@ scenario("settings_theme_and_lock", function()
     check(not w.shown, "close button hides")
     SlashCmdList.ROGUEUI("")
     check(lock:GetChecked() == true and theme.text == "minimal", "reopen rereads lock and theme")
-    check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
+    noErrors("theme and lock")
 end)
 
 -- The animation checkbox is the current theme's: off in one theme, on in the others, and a theme pick rereads it.
 scenario("settings_animation_per_theme", function()
     local ns = bootSettings()
     SlashCmdList.ROGUEUI("config")
-    local w = RogueUISettingsFrame
-    local theme = findIn(w, function(o) return o.objType == "DropdownButton" and o.parent == w end)
-    local animate = checkboxFor("Animation")
+    local general = shownPage()
+    local theme = controlIn(rowIn(general, "Theme"), "DropdownButton")
+    local animate = checkboxIn(general, "Animation")
     check(animate and animate:GetChecked() == true and ns.ui.Theme.Animated(), "themes animate by default")
     animate:Click()
     check(not ns.ui.Theme.Animated() and RogueUIDB.animations.blizzard == false, "off for blizzard, saved")
@@ -191,72 +700,64 @@ scenario("settings_in_combat", function()
     local ns, logs = bootSettings()
     wow.combat = true
     wow.fire("PLAYER_REGEN_DISABLED")
-    SlashCmdList.ROGUEUI("")
-    local w = RogueUISettingsFrame
-    local footer = findIn(w, function(o) return o.objType == "FontString" and o.text and o.text:find("^In combat") end)
+    local w = open()
+    local footer = findIn(w, function(o) return o.objType == "FontString" and type(o.text) == "string" and o.text:find("^In combat") end)
     check(w.shown and footer, "opens in combat with the footer note")
-    checkboxFor("Test fake"):Click()
-    checkboxFor("Glow"):Click()
-    controlIn(rowFor("Side"), "DropdownButton"):Pick("Right")
+    local page = choose("Test fake")
+    checkboxIn(page, "Enabled"):Click()
+    checkboxIn(page, "Glow"):Click()
+    controlIn(rowIn(page, "Side"), "DropdownButton"):Pick("Right")
     check(RogueUIDB.features.fake.enabled == false and RogueUIDB.features.fake.side == "RIGHT", "saved at once")
     check(#logs.fake == 1, "the feature hears nothing in combat")
-    findIn(w, function(o) return o.objType == "DropdownButton" and o.parent == w end):Pick("tech")
-    checkboxFor("Lock frames"):Click()
-    check(#wow.errors == 0, "nothing failed in combat: " .. table.concat(wow.errors, "; "))
+    local general = choose("General")
+    controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
+    checkboxIn(general, "Lock frames"):Click()
+    noErrors("in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(footer.text == "", "footer cleared after combat")
     check(logs.fake[2] == "disable", "disable applied after combat: " .. table.concat(logs.fake, ","))
-    check(#wow.errors == 0, "nothing failed after combat: " .. table.concat(wow.errors, "; "))
+    noErrors("after combat")
 end)
 
 scenario("settings_reopen_no_duplicates", function()
     local ns = bootSettings()
-    SlashCmdList.ROGUEUI("")
-    local w = RogueUISettingsFrame
-    local n = countIn(w, function(o) return o.objType == "CheckButton" end)
+    local w = open()
+    local page = choose("Test fake")
+    local n = #descendants(w)
     ns.platform.SetEnabled("later", true)
     ns.platform.SetOption("fake", "count", 4)
     w:Hide()
-    SlashCmdList.ROGUEUI("")
-    check(countIn(w, function(o) return o.objType == "CheckButton" end) == n, "reopening reuses sections")
-    check(checkboxFor("Test later"):GetChecked() == true, "a feature enabled elsewhere shows checked")
-    check(sliderIn(rowFor("Targets")).Labels[2].text == "4", "slider rereads db")
-    -- A section's height covers its rows, and the scroll child covers every section.
-    local content = checkboxFor("Test fake").parent.parent
+    open()
+    check(#descendants(w) == n, "reopening reuses the tabs and pages")
+    check(sliderIn(rowIn(page, "Targets")).Labels[2].text == "4", "the page rereads db")
+    local later = choose("Test later")
+    check(checkboxIn(later, "Enabled"):GetChecked() == true, "a feature enabled elsewhere shows checked")
+    -- A page's column is as tall as its rows.
     local total = 0
-    for _, s in ipairs(content.children) do total = total + s.height end
-    check(content.height == total and content.height > 0, "scroll child as tall as its sections")
-    check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
+    for _, row in ipairs(page.rows.children) do total = total + row.height end
+    check(page.rows.height == total and total > 0, "the column as tall as its rows")
+    noErrors("reopening")
 end)
 
--- The timer list's row height is the list's own, above the features: the slider shows it, sets it, and rereads it.
+-- The timer list's row height is the list's own, on General: the slider shows it, sets it, and rereads it.
 scenario("settings_timer_list_row_height", function()
     local ns = boot(nil)
-    SlashCmdList.ROGUEUI("")
-    local w = RogueUISettingsFrame
-    check(findIn(w, function(o) return o.objType == "FontString" and o.text == "Timer list" end), "a block for the list")
-    local row = rowFor("Row height")
-    local height = sliderIn(row)
+    open()
+    local general = shownPage()
+    local height = sliderIn(rowIn(general, "Timer row height"))
     local list = ns.ui.TimerList("timers")
     check(height.Slider.min == 16 and height.Slider.max == 44 and height.Slider.step == 2 and height.Labels[2].text == "22",
         "16 to 44 by 2, at 22")
-    local block = row.parent
-    check(block._points[1][5] == 0 and checkboxFor("Resources").parent._points[1][5] == -block.height,
-        "the block on top, the features below it")
     height:SetValue(29)
     check(list:RowHeight() == 30 and RogueUIDB.rowHeights.timers == 30, "a move sets the list's height on the step")
     height:SetValue(30)
     check(height.Labels[2].text == "30" and list:RowHeight() == 30, "the value text follows")
     check(math.abs(list.root.width - 210 * 30 / 22) < 1e-9, "the list takes it")
     list:SetRowHeight(24)
-    w:Hide()
-    SlashCmdList.ROGUEUI("")
-    check(sliderIn(rowFor("Row height")).Labels[2].text == "24", "reopening rereads the list")
-    local content = block.parent
-    local total = 0
-    for _, section in ipairs(content.children) do total = total + section.height end
-    check(content.height == total, "the scroll child covers the block and the sections")
+    RogueUISettingsFrame:Hide()
+    open()
+    check(sliderIn(rowIn(general, "Timer row height")).Labels[2].text == "24", "reopening rereads the list")
     noErrors("setting the row height in the window")
 end)
 
@@ -289,6 +790,104 @@ scenario("settings_entries_and_slash", function()
     SlashCmdList.ROGUEUI("")
     check(#wow.printed > 3, "no window: help")
     check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
+end)
+
+-- What the window leans on: the registry's icon, description, watchers and reset, and the resets of the ui layer.
+scenario("feature_declares_icon_and_description", function()
+    bootWith(function(ns)
+        local function try(id, spec)
+            spec.title = spec.title or "Test"
+            spec.defaults = { enabled = true }
+            return not throws(ns.platform.Feature, id, spec)
+        end
+        local good = { file = "Interface\\Icons\\Ability_Stealth" }
+        check(not try("a", { description = "Why." }), "no icon: refused")
+        check(not try("b", { icon = { spell = 1784, file = "x" }, description = "Why." }), "two pictures: refused")
+        check(not try("c", { icon = { spell = "Stealth" }, description = "Why." }), "a spell by name: refused")
+        check(not try("d", { icon = { atlas = 5 }, description = "Why." }), "an atlas by number: refused")
+        check(not try("e", { icon = { texture = "x" }, description = "Why." }), "an unknown key: refused")
+        check(not try("f", { icon = good }), "no description: refused")
+        check(not try("g", { icon = good, description = "" }), "an empty description: refused")
+        check(try("h", { icon = { spell = 1784 }, description = "Why." }), "a spell icon")
+        check(try("i", { icon = { atlas = "uf-roguecp-icon-red" }, description = "Why." }), "an atlas icon")
+        check(try("j", { icon = good, description = "Why." }), "a file icon")
+        local listed = {}
+        for _, f in ipairs(ns.platform.Features()) do listed[f.id] = f end
+        check(listed.h and listed.h.icon.spell == 1784 and listed.h.description == "Why.", "Features() gives them out")
+        check(not listed.a and not listed.g, "refused features are not registered")
+    end)
+end)
+
+scenario("feature_reset_and_watchers", function()
+    local ns, log = bootWith(function(ns)
+        return recorder(ns, "fake", { enabled = true, glow = false, side = "LEFT", alert = "alarm3",
+            layout = { point = { "CENTER", "UIParent", "CENTER", 0, 0 } } }, {
+            { key = "glow", kind = "toggle", label = "Glow" },
+            { key = "side", kind = "select", label = "Side", values = { { value = "LEFT", label = "Left" }, { value = "RIGHT", label = "Right" } } },
+            { key = "alert", kind = "sound", label = "Sound" },
+        })
+    end)
+    local p = ns.platform
+    local heard, failing = {}, 0
+    local watch = p.WatchSettings(function(id) heard[#heard + 1] = id end)
+    p.WatchSettings(function()
+        failing = failing + 1
+        error("a broken watcher")
+    end)
+    wow.echoErrors = false
+    p.SetOption("fake", "glow", true)
+    p.SetOption("fake", "side", "RIGHT")
+    p.SetEnabled("fake", false)
+    check(table.concat(heard, ",") == "fake,fake,fake", "every saved change heard: " .. table.concat(heard, ","))
+    check(failing == 3 and #wow.errors == 3, "a failing watcher is reported and stops no other")
+    local db = RogueUIDB.features.fake
+    db.layout.point = { "CENTER", "UIParent", "CENTER", 50, 50 }
+    p.Reset("fake")
+    check(db.enabled == true and db.glow == false and db.side == "LEFT" and db.alert == "alarm3", "options and enabled back")
+    check(db.layout.point[4] == 50, "the place is the screen anchor's, not the registry's")
+    check(#heard == 4 and heard[4] == "fake", "the reset heard")
+    check(log[#log] == "enable", "a feature reset to on starts: " .. table.concat(log, ","))
+    -- A running feature hears its new settings once.
+    p.SetOption("fake", "glow", true)
+    local n = #log
+    p.Reset("fake")
+    check(#log == n + 1 and log[#log] == "settings", "a running feature hears OnSettings: " .. table.concat(log, ","))
+    watch.Stop()
+    p.SetOption("fake", "glow", true)
+    check(#heard == 6, "a stopped watcher hears nothing more: " .. #heard)
+end)
+
+-- The screen anchor resets a layout whether its frame shows a mover, hangs elsewhere, or does not exist yet; a table
+-- with no default point is left alone.
+scenario("anchors_reset_layouts", function()
+    local ns = boot(nil)
+    local anchors = ns.ui.anchors
+    local db = RogueUIDB.features.resources
+    local frame = h.screenFrame("Resources")
+    db.layout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
+    ns.platform.SetOption("resources", "width", 200)
+    check(frame._points[1][4] == 64, "moved")
+    check(anchors.Reset(db.layout) == true, "a layout resets")
+    check(db.layout.point[4] == 0 and frame._points[1][4] == 0 and frame._points[1][5] == -184, "to its default, frame and all")
+    -- On the nameplate the frame is not on the screen anchor: only the saved point changes.
+    ns.platform.SetOption("resources", "energy", "plate")
+    db.layout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
+    local before = frame._points[1]
+    check(anchors.Reset(db.layout) == true and db.layout.point[4] == 0, "saved point reset")
+    check(frame._points[1] == before, "the frame stays on the plate")
+    -- A feature that never started: its layout resets all the same.
+    local weapons = RogueUIDB.features.weapons
+    check(anchors.Reset(weapons.choice) == false, "a table with no default point is no layout")
+    -- The lock.
+    anchors.SetLocked(false)
+    anchors.ResetLock()
+    check(anchors.IsLocked() and RogueUIDB.locked == true, "the lock back on")
+    -- The theme.
+    ns.ui.Theme.Set("tech")
+    ns.ui.Theme.SetAnimated(false)
+    ns.ui.Theme.Reset()
+    check(ns.ui.Theme.Current() == "blizzard" and ns.ui.Theme.Animated() and next(RogueUIDB.animations) == nil, "the theme back")
+    noErrors("resetting layouts")
 end)
 
 -- /rui probe --------------------------------------------------------------------------------------------------

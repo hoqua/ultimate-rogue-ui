@@ -106,13 +106,21 @@ local function startDrag(mover)
 end
 
 -- Back to the point the feature declared as the default for this layout, moved by the nudge, now or after combat.
-local function reset(mover)
-    local default = mover.default or Store.Default(mover.layout)
+-- default, a { point }, overrides the declared one.
+local function reset(mover, default)
+    default = default or mover.default or Store.Default(mover.layout)
     if not (default and default.point) then return end
     stopDrag(mover)
     mover.layout.point = { unpack(default.point) }
     local frame, point, nudge = mover.frame, mover.layout.point, mover.nudge
     Gate.When("protected", function() pin(frame, point, nudge) end)
+end
+
+-- The mover that keeps this layout, or nil before its frame came to the screen anchor.
+local function moverOf(layout)
+    for _, mover in pairs(movers) do
+        if mover.layout == layout then return mover end
+    end
 end
 
 local function newMover(frame)
@@ -199,8 +207,30 @@ function ns.ui.anchors.Hold(let)
     holders[#holders + 1] = let
 end
 
+-- Puts a layout back to its default point, as a right click on its mover does, whether or not the frame shows a mover
+-- now: a frame on the screen anchor moves there, now or after combat; a frame on another anchor, or none made yet,
+-- takes the point the next time it comes to the screen. The default is default, a { point }, as Screen takes it, or
+-- the one the frame came to Screen with, or the layout's default in the feature's defaults. Returns false, changing
+-- nothing, for a table with no default point, so a caller may offer it every table of a feature's settings.
+function ns.ui.anchors.Reset(layout, default)
+    local mover = moverOf(layout)
+    default = default or mover and mover.default or Store.Default(layout)
+    if not (type(default) == "table" and type(default.point) == "table") then return false end
+    if mover and mover.pinned then
+        reset(mover, default)
+    else
+        layout.point = { unpack(default.point) }
+    end
+    return true
+end
+
 function ns.ui.anchors.IsLocked()
     return Store.Get("locked")
+end
+
+-- Back to the default lock, locked.
+function ns.ui.anchors.ResetLock()
+    ns.ui.anchors.SetLocked(Store.Reset("locked"))
 end
 
 function ns.ui.anchors.SetLocked(locked)

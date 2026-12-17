@@ -85,6 +85,13 @@ function Store.Set(key, value)
     RogueUIDB[key] = value
 end
 
+-- Puts one setting back to its default, a copy of it, and returns it.
+function Store.Reset(key)
+    assert(DEFAULTS[key] ~= nil, "RogueUIDB has no setting " .. tostring(key))
+    RogueUIDB[key] = copy(DEFAULTS[key])
+    return RogueUIDB[key]
+end
+
 -- The settings table of a feature, filled from its defaults. whole is a set of keys whose values are each one value,
 -- such as the feature's options, or nil.
 function Store.Feature(id, defaults, whole)

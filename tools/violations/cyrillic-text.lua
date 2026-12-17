@@ -7,6 +7,8 @@ local _, ns = ...
 
 local Violation = ns.platform.Feature("violation", {
     title = "Нарушение",
+    icon = { file = "Interface\\Icons\\Ability_Stealth" },
+    description = "Test.",
     defaults = { enabled = true, sound = false },
     options = { { key = "sound", kind = "sound", label = "Звук, когда Sap спал" } },
 })
