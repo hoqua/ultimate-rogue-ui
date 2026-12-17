@@ -345,7 +345,8 @@ end
 scenario("stealth_guard_lifecycle", function()
     local ns = boot(nil)
     local g = guard()
-    check(g.frame.parent == UIParent and g.frame._points[1][1] == "CENTER" and g.frame._points[1][5] == -280, "on the screen")
+    check(g.frame.parent == UIParent and g.frame._points[1][1] == "CENTER" and g.frame._points[1][4] == 224
+        and g.frame._points[1][5] == -160, "on the screen, right of the timer list")
     check(g.row.max == 6 and g.row.container.groups.RogueUI.candidate.maxDuration == 300, "row of 6, no permanent debuffs")
     check(g.list and g.label and g.label.size == "big", "list and big label")
     check(not g.label.shown and g.list.shown and not g.row.shown, "nothing on the player: no label, Lua list out of combat")

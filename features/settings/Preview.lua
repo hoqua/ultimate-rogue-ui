@@ -212,7 +212,7 @@ function pictures.general.draw(scene)
 end
 
 -- Resources: where the energy bar and the combo points go, by energy and then combo placement. On the nameplate they
--- stack under the cast bar in list order; top puts the points over the plate, apart on the screen below the energy;
+-- stack under the cast bar in list order; top puts the points over the plate, apart on the screen left of the energy;
 -- held, the energy's frame holds the points.
 local RESOURCES = {
     screen = {
@@ -291,18 +291,20 @@ function pictures.resources.draw(scene, read)
     end
     stack(parts(place.plate), scene.plate.cast, GAP, moved)
     -- Under the character, below its name.
-    local last, from = stack(parts(place.screen), scene.you, 18, moved)
+    stack(parts(place.screen), scene.you, 18, moved)
     local combo = moved[scene.pips]
     if place.apart then
+        -- On their own on the screen, left of where the energy stands there by default, whether it does or not.
         scene.pips:ClearAllPoints()
-        scene.pips:SetPoint("TOP", last, "BOTTOM", combo.x - from.x, combo.y - from.y - 24)
+        scene.pips:SetPoint("CENTER", scene.you, "BOTTOM", combo.x - 168, combo.y - 18 - scene.bar:GetHeight() / 2)
     elseif place.top then
         scene.pips:ClearAllPoints()
         scene.pips:SetPoint("BOTTOM", scene.plate.name, "TOP", combo.x, combo.y + 4)
     end
 end
 
--- Timers: the list left of the character and Death Mark under it, with the rows the options turn on.
+-- Timers: the list centred under the character and its energy bar, Death Mark left of the list's top, with the rows
+-- the options turn on.
 local TIMERS = {
     { key = "sliceAndDice", spells = data.spells.sliceAndDice, time = "24", fill = 0.8 },
     { key = "rupture", spells = data.spells.rupture, time = "11", fill = 0.5 },
@@ -316,19 +318,25 @@ pictures.trackers = { scale = 0.75 }
 
 function pictures.trackers.build(scene)
     local world = scene.world
-    caption(scene, "Left of your character", -10)
+    caption(scene, "Under your character and its energy bar", -10)
     scene.you = newCharacter(world)
-    scene.you:SetPoint("CENTER", world, "TOPLEFT", 380, -110)
+    scene.you:SetPoint("CENTER", world, "TOPLEFT", 260, -90)
+    scene.energy = ui.Bar(world, { kind = "energy" })
+    scene.energy:SetSize(180, 16)
+    scene.energy:SetPoint("CENTER", scene.you, "CENTER", 0, -88)
+    scene.energy:SetRange(0, 100)
+    scene.energy:SetValue(65)
+    scene.energy:SetAlpha(CONTEXT)
     scene.rows = CreateFrame("Frame", nil, world)
     scene.rows:SetSize(210, #TIMERS * ROW)
-    scene.rows:SetPoint("TOPRIGHT", scene.you, "CENTER", -110, -40)
+    scene.rows:SetPoint("TOP", scene.you, "CENTER", 0, -128)
     scene.timers = {}
     for _, timer in ipairs(TIMERS) do
         scene.timers[timer.key] = ui.TimerRowSample(scene.rows, { kind = timer.key, icon = spellIcon(timer.spells),
             name = scene:Label(timer.key), time = timer.time, fill = timer.fill })
     end
     scene.mark = icon(world, spellIcon(data.spells.deathMark), 56)
-    scene.mark:SetPoint("CENTER", scene.you, "CENTER", 0, -70)
+    scene.mark:SetPoint("CENTER", scene.you, "CENTER", -168, -160)
     scene.markCaption = text(scene, "GameFontNormalSmall", "Death Mark")
     scene.markCaption:SetPoint("TOP", scene.mark, "BOTTOM", 0, -4)
 end
@@ -526,17 +534,17 @@ function pictures.dr.draw(scene, read)
         or "Counts on players only: mobs have no diminishing returns.")
 end
 
--- Stealth Blockers: the debuffs on you under your character, with the text over them.
+-- Stealth Blockers: the debuffs on you right of the timer list's top, with the text over them.
 pictures["stealth-guard"] = { scale = 0.8 }
 
 pictures["stealth-guard"].build = function(scene)
     local world = scene.world
-    caption(scene, "Under your character", -10)
+    caption(scene, "Under your character, right of the timer list", -10)
     scene.you = newCharacter(world)
-    scene.you:SetPoint("CENTER", world, "TOP", 0, -80)
+    scene.you:SetPoint("CENTER", world, "TOPLEFT", 110, -80)
     scene.box = CreateFrame("Frame", nil, world)
     scene.box:SetSize(3 * 36 - 4, 32)
-    scene.box:SetPoint("CENTER", scene.you, "CENTER", 0, -280)
+    scene.box:SetPoint("CENTER", scene.you, "CENTER", 224, -160)
     scene.blocks = icon(scene.box, spellIcon(data.spells.faerieFire), 32)
     scene.blocks:SetPoint("TOPLEFT")
     scene.breaks = icon(scene.box, spellIcon(data.spells.rupture), 32)
@@ -547,7 +555,7 @@ pictures["stealth-guard"].build = function(scene)
     scene.label:SetPoint("BOTTOM", scene.box, "TOP", 0, 14)
     scene.label:SetText("Stealth in 35s")
     scene.label:SetTone("bad")
-    scene.which = caption(scene, "", -150)
+    scene.which = caption(scene, "", -250)
 end
 
 pictures["stealth-guard"].draw = function(scene, read)
@@ -569,12 +577,12 @@ function pictures.weapons.build(scene)
     scene.you:SetPoint("CENTER", world, "TOP", -150, -90)
     scene.energy = ui.Bar(world, { kind = "energy" })
     scene.energy:SetSize(180, 16)
-    scene.energy:SetPoint("CENTER", scene.you, "CENTER", 0, -184 + 90)
+    scene.energy:SetPoint("CENTER", scene.you, "CENTER", 0, -88)
     scene.energy:SetRange(0, 100)
     scene.energy:SetValue(65)
     scene.energy:SetAlpha(CONTEXT)
     scene.row = CreateFrame("Frame", nil, world)
-    scene.row:SetPoint("LEFT", scene.energy, "RIGHT", 30, 0)
+    scene.row:SetPoint("LEFT", scene.energy, "RIGHT", 37, 0)
     local mainHand, offHand = poisonIcon("instant"), poisonIcon("deadly")
     scene.icons = { icon(scene.row, mainHand, 32), icon(scene.row, mainHand, 32), icon(scene.row, offHand, 32),
         icon(scene.row, offHand, 32) }

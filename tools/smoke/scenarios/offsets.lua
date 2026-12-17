@@ -154,7 +154,7 @@ for _, theme in ipairs(THEMES) do
             local bar0, pips0 = box(bar), box(pips)
             p.SetOption("resources", "energyOffset", offset(3, -5))
             check(moved(box(bar), bar0, 3, -5) and moved(box(pips), pips0, 3, -5), where .. ": the energy offset moves both")
-            check(RogueUIDB.features.resources.layout.point[5] == -184, where .. ": the layout keeps its point")
+            check(RogueUIDB.features.resources.layout.point[5] == -88, where .. ": the layout keeps its point")
             for _, o in ipairs({ offset(0, 6), offset(-7, 0), offset(12, -30), offset(-4, 25), offset(100, -100) }) do
                 p.SetOption("resources", "comboOffset", o)
                 local what = where .. ", pips at " .. o.x .. ", " .. o.y
@@ -196,11 +196,11 @@ scenario("offsets_screen_drag_keeps_the_offset", function()
     p.SetOption("resources", "combo", "separate")
     p.SetOption("resources", "comboOffset", offset(5, -3))
     local pp = pips._points[1]
-    check(pp[1] == "CENTER" and pp[4] == 5 and pp[5] == -227, "separate pips at their layout plus the offset")
+    check(pp[1] == "CENTER" and pp[4] == -163 and pp[5] == -91, "separate pips at their layout plus the offset")
     p.SetOption("resources", "energyOffset", offset(-4, 7))
     local hp = holder._points[1]
-    check(hp[1] == "CENTER" and hp[4] == -4 and hp[5] == -177 and holder.height == 16, "the energy alone, moved")
-    check(pips._points[1][4] == 5 and pips._points[1][5] == -227, "the pips stay")
+    check(hp[1] == "CENTER" and hp[4] == -4 and hp[5] == -81 and holder.height == 16, "the energy alone, moved")
+    check(pips._points[1][4] == -163 and pips._points[1][5] == -91, "the pips stay")
     p.SetOption("resources", "energyOffset", offset(0, 0))
     local mover = overlayOf(pips)
     wow.cursor = { 683, 384 }
@@ -210,7 +210,7 @@ scenario("offsets_screen_drag_keeps_the_offset", function()
     mover.scripts.OnDragStop(mover)
     local dropped = box(pips)
     pp = pips._points[1]
-    check(pp[4] % 8 == 0 and pp[5] % 8 == 0 and math.abs(pp[4] - (5 + 40)) <= 4 and math.abs(pp[5] - (-227 + 24)) <= 4,
+    check(pp[4] % 8 == 0 and pp[5] % 8 == 0 and math.abs(pp[4] - (-163 + 40)) <= 4 and math.abs(pp[5] - (-91 + 24)) <= 4,
         "the frame follows the cursor on the grid: " .. pp[4] .. ", " .. pp[5])
     local saved = RogueUIDB.features.resources.comboLayout.point
     check(saved[4] == pp[4] - 5 and saved[5] == pp[5] + 3, "the drop is saved less the offset")
@@ -219,7 +219,7 @@ scenario("offsets_screen_drag_keeps_the_offset", function()
     mover.scripts.OnMouseUp(mover, "RightButton")
     check(saved ~= RogueUIDB.features.resources.comboLayout.point, "reset")
     pp = pips._points[1]
-    check(pp[4] == 5 and pp[5] == -227, "reset: the default point plus the offset")
+    check(pp[4] == -163 and pp[5] == -91, "reset: the default point plus the offset")
 
     -- The energy's frame with pips moved in it: the drag and the reset keep the bar where the offsets put it.
     p.SetOption("resources", "combo", "with-energy")

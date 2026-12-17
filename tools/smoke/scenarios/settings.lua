@@ -482,6 +482,30 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     noErrors("moving the CC icon")
 end)
 
+-- The pictures put the frames where they stand on the screen by default: the timer list centred under you, Death
+-- Mark left of its top, Stealth Blockers right of it, and combo points on their own left of the energy.
+scenario("settings_preview_shows_the_default_layout", function()
+    boot(nil)
+    open()
+    local function box(obj)
+        local l, b, w, hgt = wow.rect(obj)
+        return { left = l, bottom = b, right = l + w, top = b + hgt, x = l + w / 2 }
+    end
+    local scene = sceneOf(choose("Timers"))
+    local you, rows, mark = box(scene.you), box(scene.rows), box(scene.mark)
+    check(math.abs(rows.x - you.x) < 0.01 and rows.top < you.bottom, "the timers centred under you")
+    check(mark.right < rows.left and mark.top <= rows.top and mark.bottom > rows.bottom, "Death Mark left of their top")
+    scene = sceneOf(choose("Stealth Blockers"))
+    local guard, me = box(scene.box), box(scene.you)
+    check(guard.left > me.right and guard.top < me.bottom, "Stealth Blockers right of you and under you")
+    local page = choose("Resources")
+    scene = sceneOf(page)
+    controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Separate on screen")
+    local pips, bar = box(scene.pips), box(scene.bar)
+    check(pips.right < bar.left and pips.bottom < bar.top and pips.top > bar.bottom, "combo points left of the energy")
+    noErrors("the default layout in the pictures")
+end)
+
 -- Every value of every option of every feature has a picture: the note that names a gap stays empty throughout.
 scenario("settings_preview_knows_every_value", function()
     local ns = boot(nil)
@@ -605,8 +629,8 @@ scenario("settings_reset_feature_to_defaults", function()
     check(db.enabled == false, "off")
     buttonIn(page, "Reset to defaults"):Click()
     check(db.enabled == true and db.width == 180 and db.costMarks == false and db.combo == "with-energy", "options back")
-    check(db.layout.point[4] == 0 and db.layout.point[5] == -184, "the place back")
-    check(frame.shown and frame._points[1][4] == 0 and frame._points[1][5] == -184, "the frame back there")
+    check(db.layout.point[4] == 0 and db.layout.point[5] == -88, "the place back")
+    check(frame.shown and frame._points[1][4] == 0 and frame._points[1][5] == -88, "the frame back there")
     check(checkboxIn(page, "Enabled"):GetChecked() and not checkboxIn(page, "Ability cost marks: 25, 35, 40, 60 energy"):GetChecked(),
         "the checkboxes show it")
     check(controlIn(rowIn(page, "Combo points"), "DropdownButton").text == "Above the energy bar", "the dropdown shows it")
@@ -652,7 +676,7 @@ scenario("settings_reset_in_combat_applies_after", function()
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(logs.fake[#logs.fake] == "enable", "after combat the feature starts again: " .. table.concat(logs.fake, ","))
-    check(frame._points[1][4] == 0 and frame._points[1][5] == -184 and frame.width == 180, "the frame back in place")
+    check(frame._points[1][4] == 0 and frame._points[1][5] == -88 and frame.width == 180, "the frame back in place")
     noErrors("after combat")
 end)
 
@@ -679,8 +703,8 @@ scenario("settings_reset_everything_asks_first", function()
         check(RogueUIDB.locked == true and ns.ui.anchors.IsLocked(), when .. ": locked")
         check(list:RowHeight() == 22, when .. ": rows of 22")
         local point = RogueUIDB.lists.timers.point
-        check(point[1] == "TOPRIGHT" and point[4] == -110 and point[5] == -40, when .. ": the list in its place")
-        check(list.root._points[1][4] == -110, when .. ": and on the screen there")
+        check(point[1] == "TOP" and point[4] == 0 and point[5] == -128, when .. ": the list in its place")
+        check(list.root._points[1][1] == "TOP" and list.root._points[1][4] == 0, when .. ": and on the screen there")
         check(controlIn(rowIn(general, "Theme"), "DropdownButton").text == "blizzard"
             and checkboxIn(general, "Lock frames"):GetChecked() and checkboxIn(general, "Animation"):GetChecked()
             and sliderIn(rowIn(general, "Timer row height")).Labels[2].text == "22", when .. ": the page shows it")
@@ -925,7 +949,7 @@ scenario("anchors_reset_layouts", function()
     ns.platform.SetOption("resources", "width", 200)
     check(frame._points[1][4] == 64, "moved")
     check(anchors.Reset(db.layout) == true, "a layout resets")
-    check(db.layout.point[4] == 0 and frame._points[1][4] == 0 and frame._points[1][5] == -184, "to its default, frame and all")
+    check(db.layout.point[4] == 0 and frame._points[1][4] == 0 and frame._points[1][5] == -88, "to its default, frame and all")
     -- On the nameplate the frame is not on the screen anchor: only the saved point changes.
     ns.platform.SetOption("resources", "energy", "plate")
     db.layout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }

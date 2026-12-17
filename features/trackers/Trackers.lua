@@ -30,8 +30,8 @@ local defaults = {
     sound = "alarm3",
     targetSound = "raidWarning",
     deathMarkSize = 56,
-    -- Under the character's feet. A key of its own: the old deathMarkLayout put it at the top of the screen.
-    markLayout = { point = { "CENTER", "UIParent", "CENTER", 0, -70 } },
+    -- Left of the timer list's top. A key of its own: the old deathMarkLayout put it at the top of the screen.
+    markLayout = { point = { "CENTER", "UIParent", "CENTER", -168, -160 } },
 }
 local options = {}
 for _, entry in ipairs(ENTRIES) do

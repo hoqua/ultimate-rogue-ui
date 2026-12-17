@@ -26,10 +26,11 @@ local _, ns = ...
 local Store, Gate = ns.platform.Store, ns.platform.Gate
 local Theme = ns.ui.Theme
 
--- The lists there are, by name: the title on their unlock overlay and where they sit until moved, left of the
--- character and a little below it.
+-- The lists there are, by name: the title on their unlock overlay and where they sit until moved. The timers hang
+-- from their top edge's centre, centred on the screen under the energy bar, so they stay centred whatever the row
+-- height and grow down as rows show.
 local LISTS = {
-    timers = { title = "Timers", point = { "TOPRIGHT", "UIParent", "CENTER", -110, -40 } },
+    timers = { title = "Timers", point = { "TOP", "UIParent", "CENTER", 0, -128 } },
 }
 local WIDTH, HEIGHT, GAP = 210, 22, 2
 local ROW = HEIGHT + GAP

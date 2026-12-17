@@ -68,17 +68,31 @@ end
 -- Defaults ------------------------------------------------------------------------------------------------------
 -- Each feature declares the default point of every frame it puts on the screen. In every theme, by default and with
 -- any one select option changed, the frames on the screen and their titles keep apart. In a battleground, where
--- every frame shows: Diminishing Returns shows nowhere else.
+-- every frame shows: Diminishing Returns shows nowhere else. The timer list stands centred across the screen, at
+-- any row height.
+local function checkCentred(where, frame)
+    local r = box(frame)
+    check(math.abs((r[1] + r[3]) / 2 - UIParent.width / 2) < 0.01, where .. ": centred across the screen at " .. show(r))
+end
+
 scenario("screen_defaults_do_not_overlap", function()
     wow.instanceType = "pvp"
     local ns = boot(nil)
     local p = ns.platform
     ns.ui.anchors.SetLocked(false)
+    local timers, list = h.screenFrame("Timers"), ns.ui.TimerList("timers")
     for _, theme in ipairs(THEMES) do
         ns.ui.Theme.Set(theme)
         local n = checkApart(theme .. " defaults")
         -- Resources, Poisons & Stones, Stealth Blockers, Diminishing Returns, Timers (Sap among them) and Death Mark.
         check(n >= 6, theme .. ": every default screen frame counted, got " .. n)
+        checkCentred(theme .. ": Timers", timers)
+        local low, high = list:RowHeights()
+        for _, height in ipairs({ low, high }) do
+            list:SetRowHeight(height)
+            checkCentred(theme .. ": Timers in rows of " .. height, timers)
+        end
+        list:SetRowHeight(22)
         for _, feature in ipairs(p.Features()) do
             for _, option in ipairs(feature.options or {}) do
                 if option.kind == "select" then
@@ -159,11 +173,11 @@ scenario("screen_mover_snaps_to_grid", function()
     ns.ui.anchors.SetLocked(false)
     local frame = h.screenFrame("Poisons & Stones")
     local mover = overlayOf(frame)
-    check(frame._points[1][4] == 240 and frame._points[1][5] == -184, "weapons at their default point")
+    check(frame._points[1][4] == 208 and frame._points[1][5] == -88, "weapons at their default point")
     wow.cursor = { 700, 300 }
     mover.scripts.OnDragStart(mover)
     wow.advance(0.05)
-    check(frame._points[1][4] == 240 and frame._points[1][5] == -184, "grabbing does not move the frame")
+    check(frame._points[1][4] == 208 and frame._points[1][5] == -88, "grabbing does not move the frame")
     for _, step in ipairs({ { 3, 2 }, { 11, -5 }, { -29, 17 }, { 101, -63 } }) do
         wow.cursor = { 700 + step[1], 300 + step[2] }
         wow.advance(0.05)
@@ -171,31 +185,31 @@ scenario("screen_mover_snaps_to_grid", function()
         check(#frame._points == 1 and pt[1] == "CENTER" and pt[2] == UIParent and pt[3] == "CENTER",
             "the centre on UIParent's centre")
         check(pt[4] % GRID == 0 and pt[5] % GRID == 0, "on the grid: " .. pt[4] .. "," .. pt[5])
-        check(math.abs(pt[4] - (240 + step[1])) <= GRID / 2 and math.abs(pt[5] - (-184 + step[2])) <= GRID / 2,
+        check(math.abs(pt[4] - (208 + step[1])) <= GRID / 2 and math.abs(pt[5] - (-88 + step[2])) <= GRID / 2,
             "at the grid point nearest the cursor: " .. pt[4] .. "," .. pt[5])
     end
     mover.scripts.OnDragStop(mover)
     local saved = RogueUIDB.features.weapons.layout.point
-    check(saved[1] == "CENTER" and saved[2] == "UIParent" and saved[4] == 344 and saved[5] == -248, "the drop is saved: "
+    check(saved[1] == "CENTER" and saved[2] == "UIParent" and saved[4] == 312 and saved[5] == -152, "the drop is saved: "
         .. list(saved))
     wow.cursor = { 100, 100 }
     wow.advance(0.05)
-    check(frame._points[1][4] == 344, "dropped: the cursor no longer moves it")
+    check(frame._points[1][4] == 312, "dropped: the cursor no longer moves it")
 
     -- Combat ends a drag where it is; the client would refuse to move the frame.
     wow.cursor = { 700, 300 }
     mover.scripts.OnDragStart(mover)
     wow.cursor = { 716, 300 }
     wow.advance(0.05)
-    check(frame._points[1][4] == 360, "dragging again")
+    check(frame._points[1][4] == 328, "dragging again")
     wow.combat = true
     wow.cursor = { 800, 300 }
     wow.advance(0.05)
-    check(frame._points[1][4] == 360 and RogueUIDB.features.weapons.layout.point[4] == 360, "combat: stopped and saved")
+    check(frame._points[1][4] == 328 and RogueUIDB.features.weapons.layout.point[4] == 328, "combat: stopped and saved")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     wow.advance(0.05)
-    check(frame._points[1][4] == 360, "the drag does not come back after combat")
+    check(frame._points[1][4] == 328, "the drag does not come back after combat")
     noErrors("snapping")
 end)
 
@@ -236,17 +250,17 @@ scenario("screen_mover_right_click_resets", function()
     mover.scripts.OnDragStop(mover)
     wow.combat = true
     mover.scripts.OnMouseUp(mover, "RightButton")
-    check(RogueUIDB.features.weapons.layout.point[4] == 240 and frame._points[1][4] == 320, "combat: saved, not moved yet")
+    check(RogueUIDB.features.weapons.layout.point[4] == 208 and frame._points[1][4] == 288, "combat: saved, not moved yet")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
-    check(frame._points[1][4] == 240, "after combat: back at the default point")
+    check(frame._points[1][4] == 208, "after combat: back at the default point")
     -- The default itself stays as declared.
     mover.scripts.OnDragStart(mover)
     wow.cursor = { 683 + 160, 384 }
     wow.advance(0.05)
     mover.scripts.OnDragStop(mover)
     mover.scripts.OnMouseUp(mover, "RightButton")
-    check(frame._points[1][4] == 240, "the default point is never overwritten by a drag")
+    check(frame._points[1][4] == 208, "the default point is never overwritten by a drag")
     noErrors("right click reset")
 end)
 
@@ -264,7 +278,7 @@ scenario("screen_lock_ends_drags", function()
     check(not mover.shown and not mover.hot and not mover.scripts.OnUpdate, "locked: mover hidden, drag over")
     wow.cursor = { 900, 100 }
     wow.advance(0.05)
-    check(frame._points[1][4] == 0 and frame._points[1][5] == -184, "the frame stays")
+    check(frame._points[1][4] == 0 and frame._points[1][5] == -88, "the frame stays")
     anchors.SetLocked(false)
     for _, f in ipairs(pinned()) do check(overlayOf(f).shown, overlayOf(f).title.text .. ": shown when unlocked") end
     noErrors("lock")

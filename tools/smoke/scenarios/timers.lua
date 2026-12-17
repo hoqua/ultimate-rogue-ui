@@ -355,7 +355,7 @@ scenario("timers_list_place", function()
     local root = h.screenFrame("Timers")
     check(root == timers(ns).root and root.parent == UIParent, "one list on the screen, titled Timers")
     local p = root._points[1]
-    check(p[1] == "TOPRIGHT" and p[3] == "CENTER" and p[4] == -110 and p[5] == -40, "left of the character, a little below")
+    check(p[1] == "TOP" and p[3] == "CENTER" and p[4] == 0 and p[5] == -128, "centred across the screen, under the energy")
     check(root.width == 210 and root.height == 10 * ROW, "as big as its rows")
     ns.ui.anchors.SetLocked(false)
     local overlay = h.overlayOf(root)
@@ -395,10 +395,10 @@ scenario("death_mark_under_the_character", function()
         trackers = { deathMarkLayout = { point = { "TOP", "UIParent", "TOP", 0, -120 } } } } })
     local frame = h.screenFrame("Death Mark")
     local p = frame._points[1]
-    check(p[1] == "CENTER" and p[3] == "CENTER" and p[4] == 0 and p[5] == -70, "under the character, the old place dropped")
+    check(p[1] == "CENTER" and p[3] == "CENTER" and p[4] == -168 and p[5] == -160, "left of the timer list, the old place dropped")
     check(frame.width == 56 and frame.height == 56, "56px")
     local list = timers(ns).root._points[1]
-    check(list[1] == "TOPRIGHT" and list[4] < -28, "the timer list ends left of it")
+    check(list[1] == "TOP" and list[4] - 105 > p[4] + 28, "the timer list starts right of it")
     local icon = deathMarkIcon()
     check(icon and icon.size == "big" and icon.parent == frame.content, "one big icon")
     wow.showAura("target", 1784, nil)
@@ -416,7 +416,7 @@ scenario("death_mark_under_the_character", function()
     wow.advance(0.05)
     overlay.scripts.OnDragStop(overlay)
     local saved = RogueUIDB.features.trackers.markLayout.point
-    check(saved[1] == "CENTER" and saved[4] == 32 and saved[5] == -96, "the drop saved in markLayout: "
+    check(saved[1] == "CENTER" and saved[4] == -136 and saved[5] == -184, "the drop saved in markLayout: "
         .. tostring(saved[4]) .. "," .. tostring(saved[5]))
     noErrors("with Death Mark")
 end)

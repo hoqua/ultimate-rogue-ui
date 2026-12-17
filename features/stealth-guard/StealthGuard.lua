@@ -14,7 +14,8 @@ local StealthGuard = platform.Feature("stealth-guard", {
         onlyProblems = true,
         label = true,
         sound = "bell",
-        layout = { point = { "CENTER", "UIParent", "CENTER", 0, -280 } },
+        -- Right of the timer list's top, under Poisons & Stones.
+        layout = { point = { "CENTER", "UIParent", "CENTER", 224, -160 } },
     },
     options = {
         { key = "onlyProblems", kind = "toggle", label = "Out of combat, show only stealth blockers" },

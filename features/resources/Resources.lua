@@ -36,8 +36,9 @@ local Resources = platform.Feature("resources", {
         .. " nameplate under its cast bar. You pool energy and count points without looking away from the fight.",
     defaults = {
         enabled = true,
-        layout = { point = { "CENTER", "UIParent", "CENTER", 0, -184 } },
-        comboLayout = { point = { "CENTER", "UIParent", "CENTER", 0, -224 } },
+        -- Right under the character, above the timer list; combo points on their own go left of the energy.
+        layout = { point = { "CENTER", "UIParent", "CENTER", 0, -88 } },
+        comboLayout = { point = { "CENTER", "UIParent", "CENTER", -168, -88 } },
         energy = "screen",
         combo = "with-energy",
         energyOffset = { x = 0, y = 0 },
