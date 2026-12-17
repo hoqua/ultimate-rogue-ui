@@ -663,7 +663,8 @@ end }
 -- wow.units[token] = { guid, name, realm, player, auras = { [spellID] = aura } }; any field may be a wow.secret. An
 -- aura is true, the player's own with no end the stub knows, or { expirationTime, duration, mine }, mine true unless
 -- it is false.
--- wow.combo is the combo points (plain or secret); wow.inCombat and wow.attackable are by token, and
+-- wow.combo is the combo points (plain or secret); wow.inCombat (a flag, plain or secret, or "throw" to make
+-- UnitAffectingCombat refuse) and wow.attackable are by token, and
 -- wow.attackable[token] = "throw" makes UnitCanAttack refuse.
 wow.units, wow.combo, wow.inCombat, wow.attackable = {}, 0, {}, {}
 UnitGUID = function(unit) local u = wow.units[unit]; return u and u.guid end
@@ -677,8 +678,17 @@ end
 UnitAffectingCombat = function(unit)
     assert(type(unit) == "string", "UnitAffectingCombat: unit")
     local v = wow.inCombat[unit]
+    if v == "throw" then error("UnitAffectingCombat: restricted", 2) end
     if v == nil then return false end
     return v
+end
+-- Two tokens name one unit when they point at the same wow.units table; wow.unitComparisonSecret makes the answer
+-- secret, as SecretWhenUnitComparisonRestricted does on restricted maps.
+UnitIsUnit = function(a, b)
+    assert(type(a) == "string" and type(b) == "string", "UnitIsUnit: units")
+    if wow.unitComparisonSecret then return wow.secret("UnitIsUnit") end
+    local u = wow.units[a]
+    return u ~= nil and u == wow.units[b]
 end
 UnitCanAttack = function(a, b)
     assert(type(a) == "string" and type(b) == "string", "UnitCanAttack: units")

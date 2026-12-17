@@ -195,26 +195,41 @@ local function build(row)
             row.frame = button
         end,
     })
-    if not row.enabled then container:SetAuraSlotEnabled(row.key, false) end
-    row.slotOn = row.enabled
+    local on = row.enabled and not row.suppressed
+    if not on then container:SetAuraSlotEnabled(row.key, false) end
+    row.slotOn = on
     Theme.Track(row.frame, "TimerBar", "auraFrames")
+end
+
+-- The client's slot is on while the row is enabled and not suppressed; it follows now, or after combat.
+local function sync(row)
+    Gate.When("protected", function()
+        if row.frame then
+            local on = row.enabled and not row.suppressed
+            row.container:SetAuraSlotEnabled(row.key, on)
+            row.slotOn = on
+        end
+    end)
 end
 
 -- Shows or hides the row in the list; the client's slot follows now, or after combat.
 function AuraRow:SetEnabled(on)
     self.enabled = on and true or false
     resize(self.list)
-    Gate.When("protected", function()
-        if self.frame then
-            self.container:SetAuraSlotEnabled(self.key, self.enabled)
-            self.slotOn = self.enabled
-        end
-    end)
+    sync(self)
+end
+
+-- Keeps the row in the list, but with suppressed true the client shows nothing in it: for a row that would repeat
+-- another row's timer, such as the focus's aura when the focus is the target. The list keeps its size, so no row moves
+-- when it changes. The client's slot follows now, or after combat.
+function AuraRow:SetSuppressed(suppressed)
+    self.suppressed = suppressed and true or false
+    sync(self)
 end
 
 -- True while the client's slot is built and on: from then on the client shows the row whenever its aura is up, in
 -- combat too, and a Lua row timing the same aura would show it twice. False before the slot is built, which waits
--- for auraFrames, and while the slot is off.
+-- for auraFrames, and while the slot is off: disabled or suppressed.
 function AuraRow:Live()
     return self.frame ~= nil and self.slotOn == true
 end
@@ -301,6 +316,11 @@ function List:Row(key, opts)
     relink(self)
     Theme.Track(row, "TimerBar")
     return row
+end
+
+-- The row with that key, of either kind, or nil: for checks and the probe. Features keep the rows they made.
+function List:Get(key)
+    return self.byKey[key]
 end
 
 -- The height of the list's rows in pixels.

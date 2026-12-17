@@ -1,10 +1,14 @@
--- Sap on up to two targets, as rows at the top of the shared timer list. The client hides aura timers in
--- combat, so each Sap gets a slot keyed by the target's GUID and a timer from your own cast, as long as diminishing
--- returns leave it: a Sap or Gouge on the same player within the DR window shortens the next Sap to a half, then a
--- quarter, and then the player is immune (platform.Diminish; mobs have no DR). Whenever auras are readable, the target
--- or a nameplate with the slot's GUID tells the Sap's real end, and a slot whose Sap broke early leaves.
--- For the current target the client's own aura row stands in for the slot's row: the exact time in combat and in a
--- match too, where Lua reads no aura. The slot's row hides while it does, so one Sap never shows twice.
+-- Sap on up to two targets, as rows at the top of the shared timer list. The client hides aura timers in combat, so
+-- each Sap gets a slot keyed by who its target is and a timer from your own cast, as long as diminishing returns leave
+-- it: a Sap or Gouge on the same player within the DR window shortens the next Sap to a half, then a quarter, and then
+-- the player is immune (platform.Diminish; mobs have no DR). Whenever auras are readable, the target, the focus or a
+-- nameplate of the slot's target tells the Sap's real end, and a slot whose Sap broke early leaves.
+-- For the current target and the focus the client's own aura rows stand in for the slot's row: the exact time in combat
+-- and in a match too, where Lua reads no aura. The slot's row hides while one of them does, so one Sap never shows
+-- twice; with the focus on the target only the target's row stays.
+-- Where Lua reads no aura, as in a battleground, damage breaks a Sap unseen. But Sap lands only on a target out of
+-- combat, and the damage that breaks it puts the target in combat: while a unit of the slot's target is in sight and
+-- its combat flag reads, the flag turning on after it read off ends the slot as a break.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret, Diminish = platform.Secret, platform.Diminish
@@ -13,8 +17,8 @@ local MAX_SLOTS = 2
 -- The aura lands a moment after the cast succeeds, so a younger slot is not checked against it yet.
 local SETTLE = 1
 local TICK = 0.1
--- The timer list puts every Lua row above its aura rows, so the slots' rows lead it; the client's row for the target
--- comes next, before the trackers' bars (orders 10 and up).
+-- The timer list puts every Lua row above its aura rows, so the slots' rows lead it; the client's rows for the target
+-- and the focus come next, before the trackers' bars (orders 10 and up).
 local ORDER = 1
 local CATEGORY = Diminish.Category(data.spells.sap[1])
 
@@ -27,22 +31,34 @@ local Sap = platform.Feature("sap", {
     },
     options = {
         { key = "sound", kind = "sound", label = "Sound when Sap fades" },
-        { key = "exactTarget", kind = "toggle", label = "Exact Sap timer on the target, timed by the client" },
+        -- The saved key keeps its name from when the option covered the target alone.
+        { key = "exactTarget", kind = "toggle", label = "Exact Sap timer on target and focus, timed by the client" },
     },
 })
 
--- slots[i] = { guid, key, name, spellID, startedAt, expires, duration }: key is the GUID's DR key, nil for a mob;
--- startedAt and expires are GetTime() seconds, duration the length of the row's bar. All plain.
+-- slots[i] = { id, key, name, spellID, startedAt, expires, duration, calm }: id says who the target is, its GUID or,
+-- for a player whose GUID the client hides as in battlegrounds, its full name (Diminish.Key, mobs counted); key is its
+-- DR key, nil for a mob; startedAt and expires are GetTime() seconds, duration the length of the row's bar; calm is nil
+-- until the target's combat flag first reads after the cast settled, then whether it read out of combat; false from
+-- the cast on when the flag read in combat at the cast. All plain.
 local slots = {}
--- Units that can show a sapped target out of combat: the target and every nameplate on screen.
-local units = { target = true }
-local settings, rows, targetRow, tracker, events, plates, gate, ticker
+-- Units that can show a sapped target: the target, the focus and every nameplate on screen.
+local function newUnits() return { target = true, focus = true } end
+local units = newUnits()
+local settings, rows, targetRow, focusRow, tracker, events, plates, gate, ticker
+-- Whether the focus's row is suppressed now because the focus is the target.
+local focusMuted = false
 
--- A new Sap on a sapped GUID refreshes its slot; on a third GUID it takes the oldest slot.
+-- Who a unit is, as slots know it, or nil when the client tells neither its GUID nor, for a player, its name.
+local function idOf(unit)
+    return Diminish.Key(unit, true)
+end
+
+-- A new Sap on a sapped target refreshes its slot; on a third target it takes the oldest slot.
 local function place(slot)
     local at = #slots + 1
     for i, other in ipairs(slots) do
-        if other.guid == slot.guid then at = i end
+        if other.id == slot.id then at = i end
     end
     if at > MAX_SLOTS then
         at = 1
@@ -53,18 +69,16 @@ local function place(slot)
     slots[at] = slot
 end
 
-local function unitWith(guid)
+local function unitWith(id)
     for unit in pairs(units) do
-        local other = UnitGUID(unit)
-        if not Secret.Is(other) and other == guid then return unit end
+        if idOf(unit) == id then return unit end
     end
 end
 
--- What a unit with the slot's GUID says of the Sap: false when it plainly has none, the aura when it is the player's
--- and its end reads, nil when nothing is known: no such unit in sight, a read the client refuses, a secret answer, or
+-- What unit, the slot's target, says of the Sap: false when it plainly has none, the aura when it is the player's and
+-- its end reads, nil when nothing is known: no such unit in sight, a read the client refuses, a secret answer, or
 -- another rogue's Sap.
-local function look(slot)
-    local unit = unitWith(slot.guid)
+local function look(slot, unit)
     if not unit then return nil end
     local ok, aura = pcall(C_UnitAuras.GetUnitAuraBySpellID, unit, slot.spellID)
     if not ok or Secret.Is(aura) then return nil end
@@ -74,19 +88,60 @@ local function look(slot)
     return aura
 end
 
--- The target's slot hides while the client's own row for the target's Sap is live; a secret target GUID hides none.
--- It runs on every target change, and after every gate event: the client's row turns live once the gate lets it be
--- built, at the end of a match or an encounter, and the slot's row must hide in the same moment.
+-- The unit's combat flag when it reads; nil when the client refuses it or keeps it secret.
+local function inCombat(unit)
+    local ok, flag = pcall(UnitAffectingCombat, unit)
+    if not ok or Secret.Is(flag) or type(flag) ~= "boolean" then return nil end
+    return flag
+end
+
+-- Whether the slot's target, seen as unit, turned to combat after its flag read out of combat: damage broke the Sap.
+-- The first flag that reads once the cast settled sets calm, so a client that flags a sapped target in combat as the
+-- Sap lands never ends a slot; a flag that reads in combat first never counts for this slot.
+local function brokeIntoCombat(slot, unit, now)
+    if not unit or slot.calm == false or now - slot.startedAt < SETTLE then return false end
+    local flag = inCombat(unit)
+    if flag == nil then return false end
+    if slot.calm == nil then
+        slot.calm = not flag
+        return false
+    end
+    return flag
+end
+
+-- Whether the focus is the target: the client's comparison, or the two ids where it keeps that secret.
+local function focusIsTarget()
+    local ok, same = pcall(UnitIsUnit, "focus", "target")
+    if ok and not Secret.Is(same) then return same == true end
+    local focus = idOf("focus")
+    return focus ~= nil and focus == idOf("target")
+end
+
+-- A slot's row hides while the client's row for the target or the focus is live and shows that slot's target; a unit
+-- the client will not name hides none. It runs on every target and focus change, and after every gate event: the
+-- client's rows turn live once the gate lets them be built, at the end of a match or an encounter, and a focus row
+-- suppressed or let go in combat changes after it, and the slot's row must follow in the same moment.
 local function render()
-    local hidden
-    if targetRow and targetRow:Live() then
-        hidden = UnitGUID("target")
-        if Secret.Is(hidden) then hidden = nil end
+    local hidden = {}
+    for unit, row in pairs({ target = targetRow, focus = focusRow }) do
+        local id = row:Live() and idOf(unit)
+        if id then hidden[id] = true end
     end
     for i, row in ipairs(rows) do
         local slot = slots[i]
-        if slot and slot.guid ~= hidden then row:SetTimer(slot.name, slot.expires, slot.duration) else row:Clear() end
+        if slot and not hidden[slot.id] then row:SetTimer(slot.name, slot.expires, slot.duration) else row:Clear() end
     end
+end
+
+-- With the focus on the target the client would show one Sap in both its rows, so the focus's row is suppressed and
+-- the target's stays. The client's slot follows now, or after combat.
+local function unitsChanged()
+    local mute = focusIsTarget()
+    if mute ~= focusMuted then
+        focusMuted = mute
+        focusRow:SetSuppressed(mute)
+    end
+    render()
 end
 
 -- The aura's end corrects the slot, and the DR window with it.
@@ -97,16 +152,19 @@ local function correct(slot, aura)
     if slot.key then tracker:Ended(slot.key, CATEGORY, slot.startedAt, slot.expires) end
 end
 
+-- An aura that reads decides; where none does, the combat flag of a unit of the slot's target may tell a break.
 local function tick()
     local now = GetTime()
     local verify = platform.Gate.Allows("auraRead")
     for i = #slots, 1, -1 do
         local slot = slots[i]
+        local unit = unitWith(slot.id)
         local seen
-        if verify and now - slot.startedAt >= SETTLE then seen = look(slot) end
+        if verify and now - slot.startedAt >= SETTLE then seen = look(slot, unit) end
         if seen then correct(slot, seen) end
-        if seen == false or now >= slot.expires then
-            if seen == false and slot.key then tracker:Ended(slot.key, CATEGORY, slot.startedAt, now) end
+        local broke = seen == false or (seen == nil and brokeIntoCombat(slot, unit, now))
+        if broke or now >= slot.expires then
+            if broke and slot.key then tracker:Ended(slot.key, CATEGORY, slot.startedAt, now) end
             table.remove(slots, i)
             platform.Sound.Play(settings.sound)
         end
@@ -127,18 +185,23 @@ local function onCast(_, _, spellID)
     local share = 1
     if key then share = tracker:Apply(key, spellID, now) end
     if not data.sapDurations[spellID] then return end
-    local guid = UnitGUID("target")
-    if Secret.Is(guid) then
-        print("|cffffd100RogueUI|r Sap: the client hides the target's GUID, so no timer started")
+    local id = idOf("target")
+    if not id then
+        if Secret.Is(UnitGUID("target")) then
+            print("|cffffd100RogueUI|r Sap: the client hides the target's GUID, so no timer started")
+        end
         return
     end
     -- Immune: the Sap lands nothing, and a Sap still on the target keeps its slot.
-    if not guid or share == 0 then return end
+    if share == 0 then return end
     local name = UnitName("target")
     if Secret.Is(name) or not name then name = "Target" end
     local duration = data.sapDurations[spellID] * share
-    place({ guid = guid, key = key, name = name, spellID = spellID, startedAt = now, expires = now + duration,
-        duration = duration })
+    -- Sap lands only on a target out of combat: one whose flag reads in combat now never ends by the flag.
+    local calm
+    if inCombat("target") == true then calm = false end
+    place({ id = id, key = key, name = name, spellID = spellID, startedAt = now, expires = now + duration,
+        duration = duration, calm = calm })
     ticker = ticker or C_Timer.NewTicker(TICK, tick)
     render()
 end
@@ -154,20 +217,25 @@ local function newRows()
     return made
 end
 
--- The client's row for your Sap on the target, above the slots' rows.
-local function newTargetRow()
-    return ui.TimerList("timers"):AuraRow("sapTarget", {
-        order = ORDER, unit = "target", filter = "HARMFUL|PLAYER", spellIDs = data.spells.sap, kind = "sap",
+-- The client's row for your Sap on unit: the target, or the focus below it.
+local function newClientRow(key, unit, order)
+    return ui.TimerList("timers"):AuraRow(key, {
+        order = order, unit = unit, filter = "HARMFUL|PLAYER", spellIDs = data.spells.sap, kind = "sap",
     })
 end
 
 function Sap:OnEnable(db)
     rows = rows or newRows()
-    targetRow = targetRow or newTargetRow()
+    targetRow = targetRow or newClientRow("sapTarget", "target", ORDER)
+    focusRow = focusRow or newClientRow("sapFocus", "focus", ORDER + 1)
     tracker = Diminish.Tracker()
     for _, row in ipairs(rows) do row:SetEnabled(true) end
     self:OnSettings(db)
-    events = platform.Events.Listen({ UNIT_SPELLCAST_SUCCEEDED = onCast, PLAYER_TARGET_CHANGED = render }, "player")
+    events = platform.Events.Listen({
+        UNIT_SPELLCAST_SUCCEEDED = onCast,
+        PLAYER_TARGET_CHANGED = unitsChanged,
+        PLAYER_FOCUS_CHANGED = unitsChanged,
+    }, "player")
     plates = ui.anchors.Nameplates.Watch({
         added = function(unit) units[unit] = true end,
         removed = function(unit) units[unit] = nil end,
@@ -178,7 +246,8 @@ end
 function Sap:OnSettings(db)
     settings = db
     targetRow:SetEnabled(db.exactTarget)
-    render()
+    focusRow:SetEnabled(db.exactTarget)
+    unitsChanged()
 end
 
 function Sap:OnDisable()
@@ -189,8 +258,9 @@ function Sap:OnDisable()
         ticker:Cancel()
         ticker = nil
     end
-    slots, units = {}, { target = true }
+    slots, units = {}, newUnits()
     if targetRow then targetRow:SetEnabled(false) end
+    if focusRow then focusRow:SetEnabled(false) end
     if rows then
         render()
         for _, row in ipairs(rows) do row:SetEnabled(false) end

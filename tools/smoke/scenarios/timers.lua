@@ -333,7 +333,7 @@ scenario("timers_reload_in_combat", function()
     wow.advance(0.05)
     noErrors("after the encounter")
     check(list.byKey.sap1.foot._points[1][2] == list.content and list.byKey.sapTarget.foot._points[1][2] == list.byKey.sap2
-        and list.byKey.sliceAndDice.foot._points[1][2] == list.byKey.sapTarget.frame,
+        and list.byKey.sliceAndDice.foot._points[1][2] == list.byKey.sapFocus.frame,
         "the aura rows hang below the Sap slots now, the slots still from the top")
     wow.showAura("player", 1784, nil)
     wow.showAura("target", 6770, "HARMFUL")
@@ -356,7 +356,7 @@ scenario("timers_list_place", function()
     check(root == timers(ns).root and root.parent == UIParent, "one list on the screen, titled Timers")
     local p = root._points[1]
     check(p[1] == "TOPRIGHT" and p[3] == "CENTER" and p[4] == -110 and p[5] == -40, "left of the character, a little below")
-    check(root.width == 210 and root.height == 9 * ROW, "as big as its rows")
+    check(root.width == 210 and root.height == 10 * ROW, "as big as its rows")
     ns.ui.anchors.SetLocked(false)
     local overlay = h.overlayOf(root)
     check(overlay.shown, "unlocked: the overlay")
@@ -449,7 +449,7 @@ scenario("timers_row_height_scales_every_row", function()
     local scale = 34 / 22
     check(list:RowHeight() == 34 and RogueUIDB.rowHeights.timers == 34, "on the step, saved")
     check(near(scaleOf(list), scale), "the rows scale: icon, text and bar together")
-    check(near(list.root.width, 210 * scale) and near(list.root.height, 9 * ROW * scale) and list.content.height == 9 * ROW,
+    check(near(list.root.width, 210 * scale) and near(list.root.height, 10 * ROW * scale) and list.content.height == 10 * ROW,
         "the list on the screen as big as its scaled rows")
     check(h.overlayOf(list.root)._points[1][1] == "ALL", "the mover covers the list")
     list:SetRowHeight(100)
