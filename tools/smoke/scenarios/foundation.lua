@@ -409,3 +409,312 @@ scenario("portrait_bags_trade", function()
     check(trade:IsVisible(), "shown with the trade window")
     check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
 end)
+
+-- Restrictions ------------------------------------------------------------------------------------------------
+-- Auras are secret in combat and, out of combat, in encounters, keys and PvP matches; aura buttons refuse the addon
+-- whenever they are. These scenarios walk the transitions between those states.
+local function lastCall(frame, name)
+    for i = #frame.calls, 1, -1 do
+        if frame.calls[i][1] == name then return frame.calls[i] end
+    end
+end
+-- The left edge of a button's icon crop: 0 in the Blizzard theme, 0.08 in minimal, 0.1 in tech; nil before a skin.
+local function crop(button)
+    local call = lastCall(button.icon, "SetTexCoord")
+    return call and call[2]
+end
+-- Every aura widget the addon built, as the parents of the AuraContainers.
+local function auraWidgets()
+    local list = {}
+    for _, f in ipairs(wow.all()) do
+        if f.objType == "AuraContainer" and f.parent and rawget(f.parent, "buttons") then list[#list + 1] = f.parent end
+    end
+    return list
+end
+-- How many aura widgets there are, how many aura buttons they have, and how many of those wear the crop.
+local function auraCensus(edge)
+    local widgets, buttons, dressed = auraWidgets(), 0, 0
+    for _, widget in ipairs(widgets) do
+        for _, button in ipairs(widget.buttons) do
+            buttons = buttons + 1
+            if crop(button) == edge then dressed = dressed + 1 end
+        end
+    end
+    return #widgets, buttons, dressed
+end
+-- Every feature on by default: trackers 7 slots, sap 1, cc-portrait 1, stealth-guard a row of 10, weapons 2.
+local ALL_WIDGETS, ALL_BUTTONS = 12, 21
+-- Whether a fresh Sap cast on a fresh target gets a row.
+local function sapTracks()
+    wow.units.target = { guid = "Creature-" .. wow.now, name = "Стражник" }
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-" .. wow.now, 6770)
+    for _, f in ipairs(wow.all()) do
+        local label = rawget(f, "label")
+        if rawget(f, "bar") and label and f.shown and tostring(label.text.text):find("^Sap:") then return true end
+    end
+    return false
+end
+local function playerSounds()
+    local n = 0
+    for _ in pairs(wow.auraSounds) do n = n + 1 end
+    return n
+end
+
+scenario("gate_needs_and_queue", function()
+    local ns = boot(nil)
+    local Gate = ns.platform.Gate
+    local function needs() return Gate.Allows("protected"), Gate.Allows("auraFrames"), Gate.Allows("auraRead") end
+    local p, f, r = needs()
+    check(p and f and r, "open world out of combat: every need met")
+    check(throws(Gate.Allows, "nope") and throws(Gate.When, "nope", function() end), "unknown need rejected")
+    local ran = {}
+    local function mark(name) return function() ran[#ran + 1] = name end end
+    Gate.When("auraRead", mark("now"))
+    check(ran[1] == "now", "a met need runs at once")
+
+    wow.restrict("PvPMatch", true)
+    p, f, r = needs()
+    check(p and not f and not r, "a PvP match out of combat: protected only")
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    p, f, r = needs()
+    check(not p and not f and not r, "combat in the match: nothing")
+    Gate.When("auraFrames", mark("frames 1"))
+    Gate.When("protected", mark("protected"))
+    Gate.When("auraRead", function() error("queued failure") end)
+    Gate.When("auraFrames", mark("frames 2"))
+    local sub = Gate.OnChange(mark("heard"))
+    check(#ran == 1, "everything waits")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(table.concat(ran, ",") == "now,protected,heard", "combat over: protected work, then subscribers: " .. table.concat(ran, ","))
+    wow.restrict("PvPMatch", false)
+    check(#ran == 3, "nothing while the restriction event dispatches")
+    wow.advance(0.05)
+    check(table.concat(ran, ",") == "now,protected,heard,frames 1,frames 2,heard", "match over, next frame: aura work in order: "
+        .. table.concat(ran, ","))
+    check(#wow.errors == 1 and wow.errors[1]:find("queued failure", 1, true), "a failure goes to the error handler, the rest runs")
+    sub.Stop()
+
+    -- A zone change can end a restriction too; PLAYER_ENTERING_WORLD opens the gate as well.
+    wow.restricted = true
+    Gate.When("auraRead", mark("zoned"))
+    wow.restricted = false
+    wow.fire("PLAYER_ENTERING_WORLD")
+    check(ran[#ran] == "zoned" and #ran == 7, "PLAYER_ENTERING_WORLD drains; a stopped subscriber hears nothing")
+end)
+
+scenario("gate_aura_frames_before_login", function()
+    -- A /reload out of combat inside a key: aura buttons made during ADDON_LOADED stay open until PLAYER_ENTERING_WORLD.
+    wow.restrict("ChallengeMode", true)
+    RogueUIDB = nil
+    local ns = wow.load(h.repo)
+    wow.fire("ADDON_LOADED", "RogueUI")
+    local Gate = ns.platform.Gate
+    check(Gate.Allows("auraFrames") and not Gate.Allows("auraRead"), "before login: aura buttons open, aura data secret")
+    local widgets, buttons, dressed = auraCensus(0)
+    check(widgets == ALL_WIDGETS and buttons == ALL_BUTTONS and dressed == ALL_BUTTONS,
+        "every feature built and skinned at ADDON_LOADED: " .. widgets .. "/" .. buttons .. "/" .. dressed)
+    local button = auraWidgets()[1].buttons[1]
+    check(not throws(function() button.icon:SetTexCoord(0, 1, 0, 1) end), "the stub leaves them open before login")
+    wow.login()
+    check(not Gate.Allows("auraFrames"), "logged in: the key locks aura buttons")
+    check(throws(function() button.icon:SetTexCoord(0, 1, 0, 1) end), "the stub locks them at PLAYER_ENTERING_WORLD")
+    ns.ui.Theme.Set("tech")
+    noErrors("switching the theme inside the key")
+    check(select(3, auraCensus(0.1)) == 0, "aura buttons wait for the key to end")
+    wow.restrict("ChallengeMode", false)
+    wow.advance(0.05)
+    check(select(3, auraCensus(0.1)) == ALL_BUTTONS, "key over: every aura button in tech")
+    noErrors("after the key")
+end)
+
+scenario("feature_start_fails_and_retries", function()
+    local fails = 2
+    local ns, log = bootWith(function(ns)
+        local log = {}
+        local f = ns.platform.Feature("flaky", { title = "Тест flaky", defaults = { enabled = true, size = 1 },
+            options = { { key = "size", kind = "range", label = "Размер", min = 1, max = 3, step = 1 } } })
+        function f:OnEnable()
+            log[#log + 1] = "enable"
+            if fails > 0 then
+                fails = fails - 1
+                error("flaky start")
+            end
+        end
+        function f:OnDisable() log[#log + 1] = "disable" end
+        function f:OnSettings() log[#log + 1] = "settings" end
+        return log
+    end)
+    local p = ns.platform
+    wow.echoErrors = false
+    -- ADDON_LOADED tried once, PLAYER_ENTERING_WORLD once more: one try per gate event, each cleaned up at once.
+    check(table.concat(log, ",") == "enable,disable,enable,disable", "failed starts cleaned up: " .. table.concat(log, ","))
+    check(#wow.errors == 2, "each failure reported")
+    p.SetOption("flaky", "size", 2)
+    check(#log == 4, "a feature that never started hears no settings")
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(#log == 4, "no try in combat")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(log[5] == "enable" and #log == 5, "tried again after combat, and started: " .. table.concat(log, ","))
+    p.SetOption("flaky", "size", 3)
+    check(log[6] == "settings", "active now")
+    wow.fire("PLAYER_ENTERING_WORLD")
+    p.SetEnabled("flaky", true)
+    check(#log == 6, "a started feature is left alone")
+    p.SetEnabled("flaky", false)
+    check(log[7] == "disable" and #log == 7, "disabled once")
+end)
+
+scenario("feature_disable_cleans_up_a_failed_start", function()
+    local cleanupFails = 1
+    local ns, log = bootWith(function(ns)
+        local log = {}
+        local f = ns.platform.Feature("broken", { title = "Тест broken", defaults = { enabled = false } })
+        function f:OnEnable()
+            log[#log + 1] = "enable"
+            error("broken start")
+        end
+        function f:OnDisable()
+            log[#log + 1] = "disable"
+            if cleanupFails > 0 then
+                cleanupFails = cleanupFails - 1
+                error("broken cleanup")
+            end
+        end
+        function f:OnSettings() log[#log + 1] = "settings" end
+        return log
+    end)
+    local p = ns.platform
+    wow.echoErrors = false
+    p.SetEnabled("broken", true)
+    check(table.concat(log, ",") == "enable,disable", "start failed, its cleanup too")
+    p.SetEnabled("broken", false)
+    check(table.concat(log, ",") == "enable,disable,disable", "disabling a feature that never started still cleans up")
+    wow.fire("PLAYER_ENTERING_WORLD")
+    check(#log == 3, "off and clean: no more tries")
+    check(#wow.errors == 2, "both failures reported")
+end)
+
+scenario("theme_switch_while_auras_secret", function()
+    local ns = boot(nil)
+    local w = buildAll(ns)
+    wow.restrict("PvPMatch", true)
+    check(throws(function() w.slot.buttons[1].icon:SetTexCoord(0, 1, 0, 1) end),
+        "the stub locks aura buttons out of combat while auras are secret")
+    local before = #w.slot.buttons[1].icon.calls
+    ns.ui.Theme.Set("minimal")
+    ns.ui.Theme.Set("tech")
+    noErrors("switching themes in a PvP match")
+    check(crop(w.slot.buttons[1]) == 0 and #w.slot.buttons[1].icon.calls == before, "aura buttons untouched meanwhile")
+    check(w.bar.text.font[1] == "Fonts\\ARIALN.TTF" and crop(w.button) == 0.1, "plain and secure widgets restyled at once")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    noErrors("after the match")
+    for _, name in ipairs({ "slot", "big", "row", "cc", "mainHand", "offHand" }) do
+        for _, b in ipairs(w[name].buttons) do check(crop(b) == 0.1, name .. " button in the tech look") end
+    end
+    local coords = 0
+    for _, call in ipairs(w.slot.buttons[1].icon.calls) do if call[1] == "SetTexCoord" then coords = coords + 1 end end
+    check(coords == 2, "two theme changes meanwhile, one skin after: " .. coords)
+end)
+
+scenario("aura_widgets_built_while_auras_secret", function()
+    local ns = boot(nil)
+    wow.restrict("Encounter", true)
+    local w = buildAll(ns)
+    noErrors("building aura widgets in an encounter")
+    check(#w.slot.buttons == 0 and #w.row.buttons == 0 and #w.mainHand.buttons == 0, "no aura buttons yet")
+    check(w.slot.width == 32 and w.row.width == 6 * 32 + 5 * 2 and w.big.width == 56, "the widgets have their size already")
+    w.slot:SetUnit("focus")
+    w.cc:SetCandidate({ isFromPlayerOrPlayerPet = true })
+    check(next(w.slot.container.slots) == nil, "no slot yet")
+    wow.restrict("Encounter", false)
+    check(#w.slot.buttons == 0, "nothing while the event dispatches")
+    wow.advance(0.05)
+    noErrors("after the encounter")
+    checkAuraButtons(w.slot, 1)
+    checkAuraButtons(w.row, 10)
+    checkAuraButtons(w.mainHand, 1)
+    check(w.slot.container.unit == "focus" and w.slot.container.slots.RogueUI.candidate.includeSpellIDs[6774],
+        "built for the unit wished last, with its spellIDs")
+    check(w.cc.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet == true, "and with the candidate wished last")
+    local b = w.slot.buttons[1]
+    check(b._points[1][1] == "ALL" and b._points[1][2] == w.slot, "the slot's button covers its widget")
+    check(crop(b) == 0 and crop(w.row.buttons[10]) == 0, "skinned in the current theme")
+end)
+
+scenario("reload_in_combat_in_encounter", function()
+    wow.combat = true
+    wow.restrict("Encounter", true)
+    local ns = boot(nil)
+    check(#auraWidgets() == 0, "nothing starts in combat")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    noErrors("when the pull ends inside the encounter")
+    local widgets, buttons = auraCensus(0)
+    check(widgets == ALL_WIDGETS and buttons == 0, "features started, their aura buttons wait: " .. widgets .. "/" .. buttons)
+    check(playerSounds() == 4, "fall-off sounds registered out of combat")
+    wow.restrict("Encounter", false)
+    wow.advance(0.05)
+    noErrors("after the encounter")
+    local dressed
+    widgets, buttons, dressed = auraCensus(0)
+    check(widgets == ALL_WIDGETS and buttons == ALL_BUTTONS and dressed == ALL_BUTTONS,
+        "every aura button built and skinned: " .. widgets .. "/" .. buttons .. "/" .. dressed)
+    local cc
+    for _, widget in ipairs(auraWidgets()) do
+        if widget.container.slots.RogueUI and widget.container.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL" then cc = widget end
+    end
+    check(cc and cc.parent == TargetFrame and cc.shown, "cc-portrait on the portrait")
+    check(sapTracks(), "Sap tracks a cast")
+    for _, id in ipairs({ "trackers", "sap", "cc-portrait", "stealth-guard", "weapons" }) do
+        ns.platform.SetEnabled(id, false)
+        ns.platform.SetEnabled(id, true)
+    end
+    check(#auraWidgets() == ALL_WIDGETS and select(2, auraCensus(0)) == ALL_BUTTONS, "toggling builds nothing twice")
+    check(playerSounds() == 4, "sounds replaced, not added")
+    noErrors("toggling after the encounter")
+end)
+
+scenario("combat_ends_inside_encounter", function()
+    local ns = boot(nil)
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    ns.ui.Theme.Set("tech")
+    wow.restrict("Encounter", true)
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    noErrors("combat over, encounter on")
+    check(select(3, auraCensus(0.1)) == 0, "aura buttons keep waiting")
+    wow.restrict("Encounter", false)
+    wow.advance(0.05)
+    check(select(3, auraCensus(0.1)) == ALL_BUTTONS, "encounter over: every aura button in tech")
+    noErrors("after the encounter")
+end)
+
+scenario("reload_out_of_combat", function()
+    boot(nil)
+    local widgets, buttons, dressed = auraCensus(0)
+    check(widgets == ALL_WIDGETS and buttons == ALL_BUTTONS and dressed == ALL_BUTTONS,
+        "every aura button built and skinned at once: " .. widgets .. "/" .. buttons .. "/" .. dressed)
+    check(sapTracks() and playerSounds() == 4, "Sap tracks, sounds registered")
+    noErrors("after a /reload out of combat")
+end)
+
+scenario("reload_in_open_world_combat", function()
+    wow.combat = true
+    boot(nil)
+    check(#auraWidgets() == 0, "nothing starts in combat")
+    noErrors("in combat")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    local widgets, buttons, dressed = auraCensus(0)
+    check(widgets == ALL_WIDGETS and buttons == ALL_BUTTONS and dressed == ALL_BUTTONS,
+        "every aura button built and skinned after combat: " .. widgets .. "/" .. buttons .. "/" .. dressed)
+    check(sapTracks() and playerSounds() == 4, "Sap tracks, sounds registered")
+    noErrors("after combat")
+end)

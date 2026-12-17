@@ -243,3 +243,42 @@ scenario("settings_entries_and_slash", function()
     check(#wow.printed > 3, "no window: help")
     check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
 end)
+
+-- /rui probe --------------------------------------------------------------------------------------------------
+local function probed(phase, name)
+    for _, line in ipairs(RogueUIDB.probe[phase] or {}) do
+        if line:find("^" .. name .. ": ") then return line:sub(#name + 3) end
+    end
+end
+
+scenario("probe_reads_auras_only_when_readable", function()
+    local ns = boot(nil)
+    wow.addAura("player", { spellId = 9080, name = "Hamstring", icon = 1, duration = 10, expirationTime = wow.now + 10 })
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    local reads = wow.auraReads
+    SlashCmdList.ROGUEUI("probe")
+    check(wow.auraReads == reads and (wow.tooltipReads or 0) == 0, "in combat: no aura read")
+    check(probed("combat", "player debuffs"):find("^skipped") and probed("combat", "target debuff duration"):find("^skipped"),
+        "aura checks say why they were skipped")
+    check(probed("combat", "gate protected") == "false", "the gate's view is recorded")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    wow.restrict("PvPMatch", true)
+    reads = wow.auraReads
+    SlashCmdList.ROGUEUI("probe")
+    check(wow.auraReads == reads, "in a PvP match out of combat: no aura read either")
+    check(probed("rest", "filter HARMFUL|PLAYER"):find("^skipped"), "filter checks skipped too")
+    check(probed("rest", "restriction PvPMatch") == "2", "the restriction state is recorded")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.05)
+    SlashCmdList.ROGUEUI("probe")
+    check(wow.auraReads > reads and probed("rest", "player debuff Hamstring"), "auras readable: read")
+    -- The probe arms itself for the next fight; that snapshot runs in combat and reads nothing.
+    reads = wow.auraReads
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.combat = true
+    wow.advance(2.1)
+    check(wow.auraReads == reads and probed("combat", "player debuffs"):find("^skipped"), "the armed snapshot reads nothing")
+    noErrors("probing")
+end)
