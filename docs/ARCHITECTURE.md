@@ -154,6 +154,7 @@ function Sap:OnSettings(db) end -- настройки поменялись
 | sap | `AuraIcon`, якорь `Screen` | `Events`, `Sound` |
 | combat-indicator | `Indicator`, якорь `Nameplates` | `Secret` |
 | cc-portrait | `AuraIcon`, якорь `Portrait` | |
+| stealth-guard | `AuraIcon`, якорь `Screen` | `Events`, `Sound` |
 | weapons | `ActionButton`, `Menu`, якорь `Screen` | `Bags`, `Combat`, `Sound` |
 | lockpick | `ActionButton`, якоря `Bags` и `Trade` | `Bags`, `Combat` |
 | settings | все виджеты для превью | `Feature` (схемы), `Store` |
