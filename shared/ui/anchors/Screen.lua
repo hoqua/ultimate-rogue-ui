@@ -19,8 +19,9 @@ local TAB_PAD, TAB_HEIGHT = 6, 16
 local NO_EDGE = { 0, 0, 0, 0 }
 local NO_NUDGE = { x = 0, y = 0 }
 local HINT = "Drag to move: the frame snaps to a grid of " .. GRID .. " points.\nRight-click: back to the default position."
--- The scales every frame on the screen takes: the lowest, the highest and the step; 1 is the default.
-local SCALE_LOW, SCALE_HIGH, SCALE_STEP = 0.5, 2, 0.1
+-- The scales every frame on the screen takes: the lowest, the highest and the step; 1 is the default. At the highest,
+-- the column at its default place still fits a 1366x768 screen with every part shown.
+local SCALE_LOW, SCALE_HIGH, SCALE_STEP = 0.5, 1.5, 0.1
 -- Where a SetPoint point sits on a frame, as shares of its width and height from its bottom left corner.
 local SHARES = {
     TOPLEFT = { 0, 1 }, TOP = { 0.5, 1 }, TOPRIGHT = { 1, 1 },

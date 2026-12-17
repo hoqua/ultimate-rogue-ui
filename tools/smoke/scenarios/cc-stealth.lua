@@ -591,8 +591,11 @@ end
 scenario("stealth_guard_lifecycle", function()
     local ns = start()
     local g = guard()
-    check(g.frame.parent == UIParent and g.frame._points[1][1] == "CENTER" and g.frame._points[1][4] == 240
-        and g.frame._points[1][5] == -200, "on the screen, right of the timer list")
+    local column = h.column()
+    local left = wow.rect(g.frame)
+    local cl, _, cw = wow.rect(column)
+    check(g.frame.parent == column and left > cl + cw and not h.overlayOf(g.frame),
+        "in the column under the character, on its right, moved by the column's mover")
     check(g.row.max == 6 and g.row.container.groups.RogueUI.candidate.maxDuration == 300, "row of 6, no permanent debuffs")
     check(g.list and g.label and g.label.size == "big", "list and big label")
     check(not g.label.shown and g.list.shown and not g.row.shown, "nothing on the player: no label, Lua list out of combat")

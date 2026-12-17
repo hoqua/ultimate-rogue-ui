@@ -64,12 +64,13 @@ local function reach(part)
     return part.nudge.x + part.frame:GetWidth() / 2
 end
 
--- Hangs every foot and part, sizes the column's frame to its middle stack, out of combat. Sizes come from frames the
--- addon sized itself, never from an aura button.
+-- Hangs every foot and part, sizes the column's frame to its width and its middle stack, out of combat. Sizes come
+-- from frames the addon sized itself, never from an aura button. A part wider than the column, or nudged, may stand
+-- out of the frame: the frame's width is the column's alone, so its centre stays put whatever point it hangs by.
 local function relink()
     waiting = false
     local width = Column.Width()
-    local wide, bottom = width, 0
+    local bottom = 0
     local above = nil
     for _, name in ipairs(ORDER.middle) do
         local foot, part = feet[name], parts[name]
@@ -86,7 +87,6 @@ local function relink()
             frame:SetPoint("TOP", foot, "TOP", nudge.x, nudge.y)
             frame:SetCollapsesLayout(true)
             bottom = (above and bottom - GAP or 0) + nudge.y - frame:GetHeight()
-            wide = math.max(wide, 2 * math.abs(nudge.x) + frame:GetWidth())
             above = frame
         end
     end
@@ -114,7 +114,7 @@ local function relink()
             end
         end
     end
-    root:SetSize(wide, math.max(-bottom, 1))
+    root:SetSize(width, math.max(-bottom, 1))
     root:SetShown(next(parts) ~= nil)
 end
 

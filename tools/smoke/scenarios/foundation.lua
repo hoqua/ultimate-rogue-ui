@@ -382,23 +382,25 @@ end)
 scenario("screen_unlock", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
-    local bar = h.screenFrame("Resources")
-    check(bar and bar._points[1][1] == "CENTER" and bar.parent == UIParent, "resources frame placed on the screen")
+    local bar = h.column()
+    check(bar and bar._points[1][1] == "TOP" and bar.parent == UIParent, "the column placed on the screen by its top")
     local overlay = overlayOf(bar)
-    check(overlay and overlay.title.text == "Resources", "overlay titled with the feature")
+    check(overlay and overlay.title.text == "Column", "overlay titled with the column")
     check(not overlay.shown, "locked: overlay hidden")
     for _, call in ipairs(bar.calls) do check(call[1] ~= "EnableMouse", "the frame's own mouse is left alone") end
     anchors.SetLocked(false)
     check(overlay.shown and RogueUIDB.locked == false, "unlocked: overlay shown and saved")
     check(anchors.IsLocked() == false, "lock state reported")
-    -- The cursor drags the frame's centre along, on the grid, and the drop is saved.
+    -- The cursor drags the frame along; the point it hangs by, its top, lands on the grid, and the drop is saved.
     overlay.scripts.OnDragStart(overlay)
     wow.cursor = { 683 + 37, 384 - 13 }
     wow.advance(0.05)
-    check(bar._points[1][1] == "CENTER" and bar._points[1][4] == 40, "dragging the overlay moves the frame")
+    check(bar._points[1][1] == "TOP" and bar._points[1][4] == 40 and bar._points[1][5] == -72,
+        "dragging the overlay moves the frame by its top, on the grid")
     overlay.scripts.OnDragStop(overlay)
-    local point = RogueUIDB.features.resources.layout.point
-    check(point[1] == "CENTER" and point[2] == "UIParent" and point[4] == 40 and point[5] == -96, "drop saved to layout")
+    local point = RogueUIDB.column.point
+    check(point[1] == "TOP" and point[2] == "UIParent" and point[3] == "CENTER" and point[4] == 40 and point[5] == -72,
+        "drop saved to layout")
     wow.cursor = { 683, 384 }
     wow.combat = true
     overlay.scripts.OnDragStart(overlay)

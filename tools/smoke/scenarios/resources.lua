@@ -24,10 +24,13 @@ local function count(set)
     for _ in pairs(set or {}) do n = n + 1 end
     return n
 end
--- The energy's frame is the frame resources puts on the screen under its title, the bar is the bar in it, and the
--- pips are the one pips row in the addon, so other features' widgets do not get in the way.
+-- The energy's frame is the frame resources puts at the top of the column, the one that holds the health bar; the bar
+-- is the bar in it, and the pips are the one pips row in the addon, so other features' widgets do not get in the way.
 local function resourcesWidgets()
-    local holder = h.screenFrame("Resources")
+    local holder
+    for _, health in ipairs(findAll(function(f) return rawget(f, "kind") == "health" end)) do
+        if health.parent and health.parent.parent == h.column() then holder = health.parent end
+    end
     local bar
     for _, child in ipairs(holder and holder.children or {}) do
         if rawget(child, "kind") == "energy" then bar = child end
@@ -80,11 +83,11 @@ end
 scenario("resources_default", function()
     boot(nil)
     local holder, bar, pips = resourcesWidgets()
-    check(holder.parent == UIParent and holder._points[1][1] == "CENTER" and holder._points[1][5] == -80 and holder.shown,
-        "the energy's frame on the screen")
     local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
     check(holder.width == 120 and holder.height == 48, "compact stack")
     local x, y = wow.rect(holder)
+    check(holder.parent == h.column() and holder.shown and x == 683 - 60 and y + 48 == 384 - 56,
+        "the energy's frame at the top of the column, under the character")
     for _, row in ipairs({ { health, 0, 14 }, { bar, 16, 16 }, { pips, 34, 14 } }) do
         local l, b, w, height = wow.rect(row[1])
         check(row[1].shown and row[1].parent == holder and l == x and b == y + row[2] and w == 120 and height == row[3],
@@ -120,14 +123,16 @@ for _, only in ipairs({ "health", "energy", "combo", "none" }) do
         end
         check(health:IsVisible() == (only == "health") and bar:IsVisible() == (only == "energy")
             and pips:IsVisible() == (only == "combo"), "only " .. only .. " visible")
-        check(holder.shown == (only ~= "none") and overlayOf(holder).shown == holder.shown, "no empty mover")
+        check(holder.shown == (only ~= "none") and not overlayOf(holder), "no mover of its own")
+        check((ns.ui.anchors.Column.Parts().resources == holder) == (only ~= "none"), "an empty stack leaves the column")
         if only ~= "none" then
             check(holder.width == 120 and holder.height == (only == "energy" and 16 or 14), "no space reserved")
         end
         if only == "combo" then
             ns.platform.SetOption("resources", "comboOffset", { x = 5, y = -10 })
             local x, y = pips:GetCenter()
-            check(x == 688 and y == 294 and holder.height == 14 and holder.width == 120, "solo points move as one")
+            check(x == 688 and y == 384 - 56 - 10 - 7 and holder.height == 14 and holder.width == 120,
+                "solo points move as one")
         end
         noErrors("only " .. only)
     end)
@@ -161,16 +166,17 @@ end)
 scenario("resources_migrate_defaults", function()
     local old = { width = 180, layout = { point = { "CENTER", "UIParent", "CENTER", 0, -88 } } }
     boot({ version = 5, features = { resources = old } })
-    check(old.width == 120 and old.layout.point[5] == -80 and old.health == "screen", "compact upgraded defaults")
+    check(old.width == nil and old.layout == nil and RogueUIDB.columnWidth == 120 and old.health == "screen",
+        "compact upgraded defaults, at the top of the column")
 end)
 
 scenario("resources_migrate_custom", function()
     local old = { width = 235, height = 22, comboSize = 20, energy = "plate", combo = "plate-bottom", text = false,
         layout = { point = { "CENTER", "UIParent", "CENTER", 48, -88 } }, comboOffset = { x = 0, y = -7 } }
     boot({ version = 5, features = { resources = old } })
-    local holder = h.screenFrame("Resources")
-    check(holder.width == 235 and holder.height == 14 and holder._points[1][4] == 48 and holder._points[1][5] == -88,
-        "health stays on the saved screen anchor")
+    local holder = resourcesWidgets()
+    check(holder.width == 235 and holder.height == 14 and holder.parent == h.column() and RogueUIDB.columnWidth == 235,
+        "health stays at the top of the column, its width the column's")
     check(old.height == 22 and old.comboSize == 20 and not old.text and old.comboOffset.y == -7
         and old.energy == "plate" and old.combo == "plate-bottom", "custom values survive")
 end)
@@ -514,7 +520,7 @@ scenario("resources_energy_stays_secret", function()
             wow.advance(0.1)
         end
     end
-    p.SetOption("resources", "width", 240)
+    ns.ui.anchors.Column.SetWidth(240)
     p.SetOption("resources", "height", 22)
     p.SetOption("resources", "text", false)
     p.SetOption("resources", "text", true)
@@ -564,7 +570,7 @@ scenario("resources_placements", function()
                     name .. ": energy under the cast bar, or under the pips there, got " .. tostring(hp[1]) .. " " .. tostring(hp[5]))
                 check(not overlayOf(holder) or not overlayOf(holder).shown, name .. ": no overlay on a plate")
             else
-                check(holder.parent == UIParent and hp[1] == "CENTER" and overlayOf(holder).shown, name .. ": energy on the screen")
+                check(holder.parent == h.column() and hp[1] == "TOP" and not overlayOf(holder), name .. ": energy in the column")
             end
             check(holder.shown and pips.shown, name .. ": both shown")
             local inside = e[4] == "top" or e[4] == "bottom"
@@ -625,7 +631,7 @@ scenario("resources_placements", function()
     p.SetOption("resources", "energy", "screen")
     p.SetOption("resources", "combo", "with-energy")
     holder = bar.parent
-    check(holder.shown and pips.shown and holder.parent == UIParent and pips.parent == holder, "back on the screen")
+    check(holder.shown and pips.shown and holder.parent == h.column() and pips.parent == holder, "back on the screen")
     noErrors("placements")
 end)
 
@@ -645,8 +651,9 @@ local function checkBelow(holder, bar, pips, where)
         where .. ": both inside the frame, the pips under the bar")
     check(holder.width == math.max(bar.width, pips.width) and holder.height == bar.height + 2 + pips.height,
         where .. ": the frame as big as both: " .. holder.width .. "x" .. holder.height)
-    local mover = overlayOf(holder)
-    check(mover.shown and same(box(mover), hb) and mover.title.text == "Resources", where .. ": the mover covers the frame")
+    local column = h.column()
+    check(not overlayOf(holder) and overlayOf(column).shown and within(hb, box(column)),
+        where .. ": the column's mover covers the frame")
 end
 
 for _, theme in ipairs(THEMES) do
@@ -654,8 +661,10 @@ for _, theme in ipairs(THEMES) do
         local ns = boot({ version = 2, theme = theme, locked = false, features = { resources = { combo = "below-energy", health = "hidden" } } })
         local holder, bar, pips = resourcesWidgets()
         checkBelow(holder, bar, pips, theme)
-        check(holder.width == 120 and holder.height == 16 + 2 + 14 and holder._points[1][5] == -80, theme .. ": in its place")
-        ns.platform.SetOption("resources", "width", 60)
+        local _, bottom = wow.rect(holder)
+        check(holder.width == 120 and holder.height == 16 + 2 + 14 and bottom + holder.height == 384 - 56,
+            theme .. ": at the top of the column")
+        ns.ui.anchors.Column.SetWidth(60)
         ns.platform.SetOption("resources", "comboSize", 32)
         check(pips.width == 60 and pips.side <= 12 and holder.width == pips.width, theme .. ": narrow bar fits all pips")
         checkBelow(holder, bar, pips, theme .. ", wide pips")
@@ -674,7 +683,7 @@ scenario("resources_options", function()
     local ns = boot(nil)
     local p = ns.platform
     local holder, bar, pips = resourcesWidgets()
-    p.SetOption("resources", "width", 250)
+    ns.ui.anchors.Column.SetWidth(250)
     p.SetOption("resources", "height", 20)
     p.SetOption("resources", "comboSize", 18)
     check(holder.width == 250 and holder.height == 20 + 2 + 18 + 16, "the frame follows the sizes")

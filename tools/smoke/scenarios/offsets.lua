@@ -143,7 +143,7 @@ end)
 -- Resources on the screen ------------------------------------------------------------------------------------
 
 -- The energy moves by its offset and takes the pips that go with it along; the combo offset moves the pips alone,
--- above or below the bar, and the frame grows to hold them while the bar stays put. The mover covers the frame.
+-- above or below the bar, and the frame grows to hold them while the bar stays put. The column's mover spans it.
 for _, theme in ipairs(THEMES) do
     for _, combo in ipairs({ "with-energy", "below-energy" }) do
         scenario("offsets_screen_" .. combo .. "_" .. theme, function()
@@ -154,7 +154,7 @@ for _, theme in ipairs(THEMES) do
             local bar0, pips0 = box(bar), box(pips)
             p.SetOption("resources", "energyOffset", offset(3, -5))
             check(moved(box(bar), bar0, 3, -5) and moved(box(pips), pips0, 3, -5), where .. ": the energy offset moves both")
-            check(RogueUIDB.features.resources.layout.point[5] == -80, where .. ": the layout keeps its point")
+            check(RogueUIDB.column.point[5] == -56, where .. ": the column keeps its point")
             for _, o in ipairs({ offset(0, 6), offset(-7, 0), offset(12, -30), offset(-4, 25), offset(100, -100) }) do
                 p.SetOption("resources", "comboOffset", o)
                 local what = where .. ", pips at " .. o.x .. ", " .. o.y
@@ -167,10 +167,10 @@ for _, theme in ipairs(THEMES) do
                 check(near(frame[2], math.min(box(bar)[2], box(pips)[2])) and near(frame[4], math.max(box(bar)[4], box(pips)[4])),
                     what .. ": as tall as both")
                 check(near(centre(frame), centre(box(bar))), what .. ": centred on the bar")
-                local mover = overlayOf(holder)
+                local mover = overlayOf(h.column())
                 local m = box(mover)
-                check(mover.shown and near(m[1], frame[1]) and near(m[2], frame[2]) and near(m[3], frame[3])
-                    and near(m[4], frame[4]), what .. ": the mover covers the frame")
+                check(mover.shown and near(m[3] - m[1], 120) and m[2] <= frame[2],
+                    what .. ": the column's mover, as wide as the column, reaches below the frame")
             end
             -- A theme switch changes the pips' width; the bar stays.
             for _, other in ipairs(THEMES) do
@@ -197,9 +197,9 @@ scenario("offsets_screen_drag_keeps_the_offset", function()
     p.SetOption("resources", "comboOffset", offset(5, -3))
     local pp = pips._points[1]
     check(pp[1] == "CENTER" and pp[4] == -163 and pp[5] == -91, "separate pips at their layout plus the offset")
+    local still = box(holder)
     p.SetOption("resources", "energyOffset", offset(-4, 7))
-    local hp = holder._points[1]
-    check(hp[1] == "CENTER" and hp[4] == -4 and hp[5] == -73 and holder.height == 32, "energy with health, moved")
+    check(moved(box(holder), still, -4, 7) and holder.height == 32, "energy with health, moved")
     check(pips._points[1][4] == -163 and pips._points[1][5] == -91, "the pips stay")
     p.SetOption("resources", "energyOffset", offset(0, 0))
     local mover = overlayOf(pips)
@@ -225,7 +225,7 @@ scenario("offsets_screen_drag_keeps_the_offset", function()
     p.SetOption("resources", "combo", "with-energy")
     p.SetOption("resources", "comboOffset", offset(0, 8))
     local bar0 = box(bar)
-    mover = overlayOf(holder)
+    mover = overlayOf(h.column())
     wow.cursor = { 683, 384 }
     mover.scripts.OnDragStart(mover)
     wow.cursor = { 683 - 64, 384 + 16 }
@@ -240,13 +240,13 @@ scenario("offsets_screen_drag_keeps_the_offset", function()
     noErrors("drags with offsets")
 end)
 
--- A layout pinned by a corner, as a hand-edited one may be: pips moved in the energy's frame still leave the bar where
+-- A column pinned by a corner, as a hand-edited one may be: pips moved in the energy's frame still leave the bar where
 -- it was, sideways too.
 scenario("offsets_screen_layout_by_a_corner", function()
-    local ns = boot({ version = 2, theme = "blizzard", locked = true, features = { resources = {
-        layout = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 300, -300 } } } } })
+    local ns = boot({ version = 9, theme = "blizzard", locked = true, features = {},
+        column = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 300, -300 } } })
     local holder, bar, pips = widgets()
-    check(holder._points[1][1] == "TOPLEFT", "pinned by its top left corner")
+    check(h.column()._points[1][1] == "TOPLEFT", "pinned by its top left corner")
     local bar0, pips0 = box(bar), box(pips)
     for _, o in ipairs({ offset(6, 0), offset(-20, 4), offset(0, -9) }) do
         ns.platform.SetOption("resources", "comboOffset", o)
