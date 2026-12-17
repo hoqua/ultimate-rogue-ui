@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: RogueUI
+## Notes: Интерфейс для разбойника. Команда /rui
+## Version: 0.1.0
+## SavedVariables: RogueUIDB
+
+main.lua
