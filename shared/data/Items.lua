@@ -1,4 +1,4 @@
--- Poisons, weapon stones and other rogue items.
+-- Poisons, weapon stones and oils and other rogue items.
 local _, ns = ...
 ns.data = ns.data or {}
 local data = ns.data
@@ -25,21 +25,47 @@ data.poisons = {
     { itemID = 5237, spellID = 5761, kind = "mindNumbing", rank = 1 },
     { itemID = 6951, spellID = 8693, kind = "mindNumbing", rank = 2 },
     { itemID = 9186, spellID = 11399, kind = "mindNumbing", rank = 3 },
+    -- Seasonal recipes and BuffItems in SkillUpForever/Data/Recipes.lua. Offered only if actually carried.
+    { itemID = 217345, spellID = 439462, kind = "sebacious", rank = 1 },
+    { itemID = 217346, spellID = 439464, kind = "numbing", rank = 1 },
+    { itemID = 217347, spellID = 439465, kind = "atrophic", rank = 1 },
+    { itemID = 226374, spellID = 458821, kind = "occult", rank = 1 },
+    { itemID = 234444, spellID = 1214171, kind = "occult", rank = 2 },
 }
 
--- The blacksmithing recipe outputs in SkillUpForever/Data/Recipes.lua, weakest first.
+-- SkillUpForever/Data/Recipes.lua outputs, weakest first. Additional IDs from QuestieDB_Forever.toc
+-- X-Item-<id>-S names: 287978-80 (alternate items), 23122-23 (Scourge). Special buffs are manual only.
 data.stones = {
+    { itemID = 287978, kind = "sharpening" }, -- Rough
     { itemID = 2862, kind = "sharpening" },
     { itemID = 2863, kind = "sharpening" },
     { itemID = 2871, kind = "sharpening" },
     { itemID = 7964, kind = "sharpening" },
     { itemID = 12404, kind = "sharpening" },
+    { itemID = 287980, kind = "sharpening" }, -- Elemental
     { itemID = 18262, kind = "sharpening" },
     { itemID = 3239, kind = "weight" },
     { itemID = 3240, kind = "weight" },
     { itemID = 3241, kind = "weight" },
     { itemID = 7965, kind = "weight" },
     { itemID = 12643, kind = "weight" },
+    { itemID = 23122, kind = "sharpening", manual = true }, -- Consecrated
+    { itemID = 211845, kind = "sharpening", manual = true }, -- Blackfathom
+}
+
+data.oils = {
+    { itemID = 20744, kind = "wizard" }, -- Minor
+    { itemID = 287979, kind = "wizard" }, -- Lesser
+    { itemID = 20746, kind = "wizard" }, -- Lesser
+    { itemID = 20750, kind = "wizard" },
+    { itemID = 20749, kind = "wizard" }, -- Brilliant
+    { itemID = 20745, kind = "mana" }, -- Minor
+    { itemID = 20747, kind = "mana" }, -- Lesser
+    { itemID = 20748, kind = "mana" }, -- Brilliant
+    { itemID = 3824, kind = "shadow" },
+    { itemID = 3829, kind = "frost" },
+    { itemID = 23123, kind = "wizard", manual = true }, -- Blessed
+    { itemID = 211848, kind = "mana", manual = true }, -- Blackfathom
 }
 
 -- Found in the player's bags by /rui probe.
