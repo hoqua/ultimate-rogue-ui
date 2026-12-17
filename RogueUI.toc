@@ -39,6 +39,9 @@ features\weapons\Weapons.lua
 features\lockpick\Lockpick.lua
 features\cc-portrait\CcPortrait.lua
 features\stealth-guard\StealthGuard.lua
+features\trackers\Trackers.lua
+features\sap\Sap.lua
+features\dr\DR.lua
 dev\Probe.lua
 app\Init.lua
 app\Slash.lua
