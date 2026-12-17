@@ -8,7 +8,11 @@ ns.platform = ns.platform or {}
 
 local Store, Gate = ns.platform.Store, ns.platform.Gate
 
-local KINDS = { toggle = true, range = true, select = true, sound = true, offset = true }
+local KINDS = { toggle = true, range = true, select = true, sound = true, offset = true, color = true,
+    timerSound = true }
+-- The kinds whose default may be nil, the value that defers to something shared: a color's nil is the theme's color of
+-- its kind, a timer sound's nil the timer list's sound.
+local DEFERS = { color = true, timerSound = true }
 
 local features = {}
 local byId = {}
@@ -21,15 +25,28 @@ local function isOffset(option, value)
         and value.x >= option.min and value.x <= option.max and value.y >= option.min and value.y <= option.max
 end
 
+-- A color's value is { r, g, b }, each a number from 0 to 1, or nil for the theme's color.
+local function isColor(value)
+    if value == nil then return true end
+    if type(value) ~= "table" then return false end
+    for i = 1, 3 do
+        local c = value[i]
+        if type(c) ~= "number" or c < 0 or c > 1 then return false end
+    end
+    return true
+end
+
 -- An option the settings window draws: kind picks the control, label is its English caption,
 -- range needs min, max and step, select needs values as a list of { value = ..., label = ... }, offset needs min and
--- max for both x and y.
+-- max for both x and y, color needs themeKind, the theme's kind whose color it replaces. beside, the key of a toggle
+-- declared before it, draws the option in that toggle's row, as a timer's bar color beside its checkbox: one option
+-- beside each toggle at most, and no toggle beside another.
 local function checkOption(id, defaults, option)
     local where = "feature " .. id .. " option " .. tostring(option.key)
     assert(type(option.key) == "string", where .. ": key must be a string")
-    assert(KINDS[option.kind], where .. ": kind must be toggle, range, select, sound or offset")
+    assert(KINDS[option.kind], where .. ": kind must be toggle, range, select, sound, offset, color or timerSound")
     assert(type(option.label) == "string", where .. ": label must be a string")
-    assert(defaults[option.key] ~= nil, where .. ": defaults has no value for it")
+    assert(defaults[option.key] ~= nil or DEFERS[option.kind], where .. ": defaults has no value for it")
     if option.kind == "range" then
         assert(type(option.min) == "number" and type(option.max) == "number" and type(option.step) == "number",
             where .. ": range needs min, max and step")
@@ -39,6 +56,9 @@ local function checkOption(id, defaults, option)
         assert(type(option.min) == "number" and type(option.max) == "number" and option.min <= 0 and option.max >= 0,
             where .. ": offset needs min and max around 0")
         assert(isOffset(option, defaults[option.key]), where .. ": the default must be { x = number, y = number }")
+    elseif option.kind == "color" then
+        assert(type(option.themeKind) == "string", where .. ": color needs themeKind, the theme's kind it replaces")
+        assert(isColor(defaults[option.key]), where .. ": the default must be { r, g, b } from 0 to 1, or nil")
     end
 end
 
@@ -70,7 +90,18 @@ function ns.platform.Feature(id, spec)
         "feature " .. id .. ": description must be a string that says why the feature exists")
     assert(type(spec.defaults.enabled) == "boolean", "feature " .. id .. ": defaults.enabled must be a boolean")
     local options = spec.options or {}
-    for _, option in ipairs(options) do checkOption(id, spec.defaults, option) end
+    -- toggle key -> whether an option stands beside it yet.
+    local toggles = {}
+    for _, option in ipairs(options) do
+        checkOption(id, spec.defaults, option)
+        if option.beside ~= nil then
+            local where = "feature " .. id .. " option " .. option.key .. ": beside"
+            assert(option.kind ~= "toggle", where .. " takes no toggle; a toggle holds the row's label column")
+            assert(toggles[option.beside] == false, where .. " names no toggle before it with nothing beside it yet")
+            toggles[option.beside] = true
+        end
+        if option.kind == "toggle" then toggles[option.key] = false end
+    end
     local feature = { id = id, title = spec.title, icon = spec.icon, description = spec.description,
         defaults = spec.defaults, options = options, active = false, dirty = false, parts = {} }
     features[#features + 1] = feature
@@ -162,16 +193,23 @@ converge = function(feature)
     Gate.When("protected", function() reconcile(feature) end)
 end
 
--- A feature's settings from RogueUIDB. Each option's value is one value, so Store keeps a saved offset whole; one
--- that is no offset, or is out of the option's bounds, starts over from the default.
+local function copy(value)
+    if type(value) ~= "table" then return value end
+    local out = {}
+    for k, v in pairs(value) do out[k] = copy(v) end
+    return out
+end
+
+-- A feature's settings from RogueUIDB. Each option's value is one value, so Store keeps a saved offset or color
+-- whole; one that is no offset, or is out of the option's bounds, and one that is no color start over from the default.
 local function settingsOf(feature)
     local whole = {}
     for _, option in ipairs(feature.options) do whole[option.key] = true end
     local db = Store.Feature(feature.id, feature.defaults, whole)
     for _, option in ipairs(feature.options) do
-        if option.kind == "offset" and not isOffset(option, db[option.key]) then
-            local default = feature.defaults[option.key]
-            db[option.key] = { x = default.x, y = default.y }
+        local value = db[option.key]
+        if (option.kind == "offset" and not isOffset(option, value)) or (option.kind == "color" and not isColor(value)) then
+            db[option.key] = copy(feature.defaults[option.key])
         end
     end
     return db
@@ -229,18 +267,13 @@ function ns.platform.SetOption(id, key, value)
     assert(declared, "feature " .. id .. " has no option " .. tostring(key))
     assert(declared.kind ~= "offset" or isOffset(declared, value),
         "feature " .. id .. " option " .. key .. ": an offset is { x = number, y = number } within min and max")
+    assert(declared.kind ~= "color" or isColor(value),
+        "feature " .. id .. " option " .. key .. ": a color is { r, g, b }, each from 0 to 1, or nil for the theme's")
     feature.db[key] = value
     Gate.When("protected", function()
         if feature.active then within(feature, function() feature:OnSettings(feature.db) end) end
     end)
     tell(id)
-end
-
-local function copy(value)
-    if type(value) ~= "table" then return value end
-    local out = {}
-    for k, v in pairs(value) do out[k] = copy(v) end
-    return out
 end
 
 -- Puts the feature back to its defaults: enabled and every declared option, saved at once. A running feature that stays

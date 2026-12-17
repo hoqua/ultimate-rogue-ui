@@ -131,8 +131,42 @@ scenario("feature_option_rules", function()
     check(throws(p.Feature, "on", { title = "x", defaults = { enabled = true } }), "duplicate id rejected")
     check(throws(p.Feature, "bad", { title = "x", defaults = { enabled = true }, options = { { key = "a", kind = "range", label = "A" } } }),
         "option without default and range bounds rejected")
-    check(throws(p.Feature, "bad2", { title = "x", defaults = { enabled = true, a = 1 }, options = { { key = "a", kind = "color", label = "A" } } }),
+    check(throws(p.Feature, "bad2", { title = "x", defaults = { enabled = true, a = 1 }, options = { { key = "a", kind = "picture", label = "A" } } }),
         "unknown kind rejected")
+end)
+
+-- A color and a timer sound may default to nil, what defers to the theme and the timer list; nothing else may. A color
+-- names the theme's kind it replaces and defaults to a color. An option beside a toggle needs that toggle before it,
+-- free, and is no toggle itself. Each declaration is right but for the one rule, so only that rule can refuse it.
+scenario("feature_color_sound_and_beside_declared_right", function()
+    bootWith(function(ns)
+        local Feature = ns.platform.Feature
+        local function declare(id, defaults, options)
+            defaults.enabled = true
+            return Feature(id, { title = id, icon = { file = "Interface\\Icons\\Ability_Stealth" }, description = "Test.",
+                defaults = defaults, options = options })
+        end
+        local on = { key = "on", kind = "toggle", label = "On" }
+        check(recorder(ns, "fine", { enabled = true, on = true }, { on,
+            { key = "c", kind = "color", label = "C", themeKind = "sap", beside = "on" },
+            { key = "s", kind = "timerSound", label = "S" } }), "nil defaults for a color and a timer sound, beside a toggle")
+        check(throws(declare, "a", {}, { { key = "s", kind = "sound", label = "S" } }), "a plain sound needs its default")
+        check(throws(declare, "b", {}, { { key = "c", kind = "color", label = "C" } }), "a color needs themeKind")
+        check(throws(declare, "c", { c = { 1, 1 } }, { { key = "c", kind = "color", label = "C", themeKind = "sap" } }),
+            "its default is { r, g, b }")
+        check(throws(declare, "d", { c = { 2, 0, 0 } }, { { key = "c", kind = "color", label = "C", themeKind = "sap" } }),
+            "from 0 to 1")
+        check(throws(declare, "e", { on = true }, { { key = "s", kind = "timerSound", label = "S", beside = "on" }, on }),
+            "beside a toggle declared before it")
+        check(throws(declare, "f", { on = true }, { on, { key = "s", kind = "timerSound", label = "S", beside = "on" },
+            { key = "t", kind = "timerSound", label = "T", beside = "on" } }), "one option beside a toggle")
+        check(throws(declare, "g", { on = true, off = true }, { on,
+            { key = "off", kind = "toggle", label = "Off", beside = "on" } }), "no toggle beside another")
+        check(throws(declare, "h", { n = 1 }, { { key = "n", kind = "range", label = "N", min = 0, max = 2, step = 1 },
+            { key = "s", kind = "timerSound", label = "S", beside = "n" } }), "beside a toggle, not any option")
+        return {}
+    end)
+    noErrors("declarations")
 end)
 
 scenario("feature_toggle_in_combat", function()

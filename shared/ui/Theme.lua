@@ -19,7 +19,8 @@ local KINDS = { "energy", "combo", "duration" }
 local TONES = { "normal", "good", "warn", "bad" }
 
 -- The timer list (widgets/TimerList.lua): its rows wear TimerBar, and each row's bar the kind of the timer it shows,
--- so every timer keeps a color of its own in every theme.
+-- so every timer keeps a color of its own in every theme. A row may carry the player's own color, row.color, which
+-- the TimerBar skin of every theme paints in place of its kind's.
 SKINS[#SKINS + 1] = "TimerBar"
 for _, kind in ipairs({ "sliceAndDice", "rupture", "garrote", "exposeArmor", "adrenalineRush", "bladeFlurry", "sap" }) do
     KINDS[#KINDS + 1] = kind
@@ -122,6 +123,14 @@ end
 -- The closed lists, as new tables: the bar kinds and the label tones every theme gives a color for.
 function Theme.Kinds() return { unpack(KINDS) } end
 function Theme.Tones() return { unpack(TONES) } end
+
+-- The current theme's color of a kind, as a new { r, g, b }: what a timer row shows while the player gave it no color
+-- of its own, for the settings window's swatch. An unknown kind errors at the caller.
+function Theme.Color(kind)
+    Theme.Check("kind", kind, "Theme.Color")
+    local color = themes[Theme.Current()].colors[kind]
+    return { color[1], color[2], color[3] }
+end
 
 -- The theme the widget wears, or nil while its skin failed or waits at the gate. For checks; a feature never needs it.
 function Theme.Applied(widget)

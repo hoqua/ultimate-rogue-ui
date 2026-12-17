@@ -346,6 +346,7 @@ function pictures.trackers.draw(scene, read)
     local y = 0
     for _, timer in ipairs(TIMERS) do
         local row = scene.timers[timer.key]
+        row:SetColor(read(timer.key .. "Color"))
         row:SetShown(read(timer.key) == true)
         if row:IsShown() then
             row:ClearAllPoints()
@@ -374,7 +375,7 @@ function pictures.sap.build(scene)
         sample:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
         return sample
     end
-    row(1, { kind = "sap", icon = sap, name = "Defias Pillager", time = "18", fill = 0.4 })
+    scene.first = row(1, { kind = "sap", icon = sap, name = "Defias Pillager", time = "18", fill = 0.4 })
     scene.slot = row(2, { kind = "sap", icon = sap, name = "Defias Mystic", time = "31", fill = 0.7 })
     scene.client = row(2, { kind = "sap", icon = sap, name = "Sap", time = "31", fill = 0.7 })
     row(3, { kind = "sliceAndDice", icon = spellIcon(data.spells.sliceAndDice), name = "Slice and Dice", time = "24",
@@ -386,14 +387,25 @@ function pictures.sap.build(scene)
     scene.note:SetPoint("TOP", scene.rows, "BOTTOM", 0, -12)
 end
 
+-- What a timer's own sound rings, for the notes: its own preset, or the timer list's while it follows the list.
+local function timerSoundText(own)
+    local heard = soundLabel(ui.TimerList("timers"):SoundOf(own))
+    local said = heard and "rings " .. heard or "rings nothing"
+    if own == nil then said = said .. ", the sound of all timers" end
+    return said
+end
+
 function pictures.sap.draw(scene, read)
     scene.rows:SetScale(ui.TimerList("timers"):RowHeight() / ROW_HEIGHT)
+    local color = read("color")
+    for _, row in ipairs({ scene.first, scene.slot, scene.client }) do row:SetColor(color) end
     local exact = read("exactTarget") == true
     scene.client:SetShown(exact)
     scene.slot:SetShown(not exact)
-    scene.note:SetText(exact and "The first row times a Sap on another enemy from your cast. The Sap on your target"
+    scene.note:SetText((exact and "The first row times a Sap on another enemy from your cast. The Sap on your target"
         .. " or focus shows the client's exact time, named Sap."
         or "Each row times a Sap from your cast, named after its target, the one on your target too.")
+        .. " A Sap that fades " .. timerSoundText(read("sound")) .. ".")
 end
 
 -- Combat Indicator: an enemy in combat, one out of combat, and a friend in combat. TOP puts the swords over the name.

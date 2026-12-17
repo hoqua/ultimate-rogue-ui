@@ -129,7 +129,7 @@ local function timerBar(row)
     row.bar:SetPoint("TOPRIGHT", row, "TOPRIGHT", -1, -1)
     row.bar:SetHeight(h - 2)
     row.bar:SetStatusBarTexture(FLAT)
-    local color = COLORS[row.kind]
+    local color = row.color or COLORS[row.kind]
     row.bar:SetStatusBarColor(color[1], color[2], color[3], 0.8)
     row.back:ClearAllPoints()
     row.back:SetAllPoints(row.bar)
