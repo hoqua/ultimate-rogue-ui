@@ -37,6 +37,11 @@ local function enabledRows(ns)
     for _, row in ipairs(timers(ns).rows) do if row.enabled then keys[#keys + 1] = row.key end end
     return table.concat(keys, ",")
 end
+local function enabledCount(ns)
+    local n = 0
+    for _, row in ipairs(timers(ns).rows) do if row.enabled then n = n + 1 end end
+    return n
+end
 -- Death Mark's frame in the column, its AuraIcon and the icon's slot.
 local function deathMark(ns)
     local frame = ns.ui.anchors.Column.Parts().deathMark
@@ -93,10 +98,10 @@ scenario("trackers_settings", function()
     local p = ns.platform
     local list = timers(ns)
     local root = list.root
-    check(root.height == 10 * 24 and root.shown, "the list as tall as its ten rows")
+    check(enabledCount(ns) == 10 and root.shown, "ten rows in the list")
     p.SetOption("trackers", "rupture", false)
     check(not rowOf(ns, "rupture").enabled and not list.containers.target.slots.rupture.enabled, "Rupture's slot off")
-    check(root.height == 9 * 24, "the list one row shorter")
+    check(enabledCount(ns) == 9, "one row less in the list")
     p.SetOption("trackers", "sliceAndDice", false)
     check(#auraSounds("player") == 2, "SnD sound gone with its row, got " .. #auraSounds("player"))
     list:SetSound("bell")
@@ -107,7 +112,7 @@ scenario("trackers_settings", function()
     local frame = deathMark(ns)
     check(frame.width == 56 and frame.height == 56 and frame.parent == h.column(), "Death Mark 56 px, in the column")
     p.SetOption("trackers", "deathMark", false)
-    check(not frame.shown and root.height == 8 * 24, "Death Mark hidden, the list untouched")
+    check(not frame.shown and enabledCount(ns) == 8, "Death Mark hidden, the list untouched")
     p.SetOption("trackers", "rupture", true)
     p.SetOption("trackers", "sliceAndDice", true)
     check(enabledRows(ns) == "sap1,sap2,sapTarget,sapFocus," .. AURA_ROWS, "back in their places: " .. enabledRows(ns))
@@ -561,7 +566,7 @@ scenario("sap_settings_lifecycle", function()
     cast(6770)
     p.SetEnabled("sap", false)
     check(not rows[1].enabled and not rows[1].shown and wow.liveTimers("sap") == 0, "disabled: out of the list, ticker stopped")
-    check(timers(ns).root.height == 6 * 24, "the list keeps the trackers' rows")
+    check(enabledCount(ns) == 6, "the list keeps the trackers' rows")
     cast(6770)
     check(not rows[1].shown and wow.liveTimers("sap") == 0, "no slot while disabled")
     p.SetEnabled("sap", true)
@@ -814,7 +819,7 @@ scenario("sap_native_row_for_the_focus", function()
     local reads = wow.auraReads
     local first = { guid = "Player-1-00000001", name = "Первый", player = true }
     local second = { guid = "Player-1-00000002", name = "Второй", player = true }
-    local height = timers(ns).root.height
+    local enabled = enabledRows(ns)
     sapTarget(first, false)
     cast(11297)
     wow.showAura("target", 11297, "HARMFUL")
@@ -822,7 +827,7 @@ scenario("sap_native_row_for_the_focus", function()
     sapFocus(first, true)
     check(sapShown(ns) == "sapTarget" and not focus:Live() and not slot.enabled and focus.enabled,
         "focus on the target: the target's row alone, the focus's suppressed in place: " .. sapShown(ns))
-    check(timers(ns).root.height == height, "the list keeps its size")
+    check(enabledRows(ns) == enabled, "the list keeps its rows")
     sapTarget(second, false)
     check(sapShown(ns) == "sapFocus" and focus:Live(), "another target: the focus's row, no slot's row: " .. sapShown(ns))
     wow.advance(5)
@@ -839,7 +844,7 @@ scenario("sap_native_row_for_the_focus", function()
         "focus moved to the target: the target's row, the first Sap's slot: " .. sapShown(ns) .. " " .. textOf(rows[1]))
     sapTarget(first, true)
     check(sapShown(ns) == "sapTarget,sapFocus", "target and focus swapped: " .. sapShown(ns))
-    check(timers(ns).root.height == height and wow.auraReads == reads, "no row moved, no aura read")
+    check(enabledRows(ns) == enabled and wow.auraReads == reads, "no row moved, no aura read")
     noErrors("with the focus's row")
 end)
 
@@ -1014,7 +1019,7 @@ scenario("sap_exact_target_option", function()
         "off: the client's slot off")
     check(not focus:Live() and not focus.enabled, "the focus's too")
     check(sapShown(ns) == "sap1" and textOf(rows[1]) == "Враг 45", "the slot's own row instead: " .. sapShown(ns))
-    check(timers(ns).root.height == 8 * 24, "and two rows less in the list: the target's and the focus's")
+    check(enabledCount(ns) == 8, "and two rows less in the list: the target's and the focus's")
     p.SetOption("sap", "exactTarget", true)
     check(native:Live() and sapShown(ns) == "sapTarget", "on again: " .. sapShown(ns))
     wow.fire("PLAYER_REGEN_DISABLED")

@@ -1,6 +1,6 @@
 -- Scenarios for offset options: the kind in the feature registry and Store, the arrows in the settings window, and
--- resources' energy and combo offsets on top of every placement: on the screen, with the energy, above the target's
--- plate and in the stack under its cast bar.
+-- resources' energy and combo offsets: on the target's plate, above it and in the stack under its cast bar, and never
+-- on the screen.
 local h = ...
 local wow, scenario, check, throws, noErrors, boot = h.wow, h.scenario, h.check, h.throws, h.noErrors, h.boot
 local overlayOf = h.overlayOf
@@ -142,119 +142,53 @@ end)
 
 -- Resources on the screen ------------------------------------------------------------------------------------
 
--- The energy moves by its offset and takes the pips that go with it along; the combo offset moves the pips alone,
--- above or below the bar, and the frame grows to hold them while the bar stays put. The column's mover spans it.
-for _, theme in ipairs(THEMES) do
-    for _, combo in ipairs({ "with-energy", "below-energy" }) do
-        scenario("offsets_screen_" .. combo .. "_" .. theme, function()
-            local where = theme .. " " .. combo
-            local ns = boot({ version = 2, theme = theme, locked = false, features = { resources = { combo = combo, health = "hidden" } } })
-            local p = ns.platform
-            local holder, bar, pips = widgets()
-            local bar0, pips0 = box(bar), box(pips)
-            p.SetOption("resources", "energyOffset", offset(3, -5))
-            check(moved(box(bar), bar0, 3, -5) and moved(box(pips), pips0, 3, -5), where .. ": the energy offset moves both")
-            check(RogueUIDB.column.point[5] == -56, where .. ": the column keeps its point")
-            for _, o in ipairs({ offset(0, 6), offset(-7, 0), offset(12, -30), offset(-4, 25), offset(100, -100) }) do
-                p.SetOption("resources", "comboOffset", o)
-                local what = where .. ", pips at " .. o.x .. ", " .. o.y
-                check(moved(box(bar), bar0, 3, -5), what .. ": the bar stays at " .. show(box(bar)))
-                check(moved(box(pips), pips0, 3 + o.x, -5 + o.y), what .. ": the pips move by the offset, at "
-                    .. show(box(pips)))
-                local frame = box(holder)
-                check(within(box(bar), frame) and within(box(pips), frame), what .. ": the frame holds both, "
-                    .. show(frame))
-                check(near(frame[2], math.min(box(bar)[2], box(pips)[2])) and near(frame[4], math.max(box(bar)[4], box(pips)[4])),
-                    what .. ": as tall as both")
-                check(near(centre(frame), centre(box(bar))), what .. ": centred on the bar")
-                local mover = overlayOf(h.column())
-                local m = box(mover)
-                check(mover.shown and near(m[3] - m[1], 120) and m[2] <= frame[2],
-                    what .. ": the column's mover, as wide as the column, reaches below the frame")
-            end
-            -- A theme switch changes the pips' width; the bar stays.
-            for _, other in ipairs(THEMES) do
-                ns.ui.Theme.Set(other)
-                check(moved(box(bar), bar0, 3, -5), where .. " to " .. other .. ": the bar stays")
-            end
-            ns.ui.Theme.Set(theme)
-            p.SetOption("resources", "comboOffset", offset(0, 0))
-            p.SetOption("resources", "energyOffset", offset(0, 0))
-            check(moved(box(bar), bar0, 0, 0) and moved(box(pips), pips0, 0, 0), where .. ": back to 0, 0: as at first")
-            noErrors(where)
-        end)
-    end
-end
-
--- Pips on the screen on their own move by their offset over their layout; a drag saves where the frame lands less
--- the offset, and a right click puts it back at the default point plus the offset.
-scenario("offsets_screen_drag_keeps_the_offset", function()
+-- An offset moves its part only on the target's plate, where its row shows. On the screen the player drags the
+-- column or the combo points instead: a saved offset moves nothing there, neither its part nor the parts beside and
+-- under it, and it stays saved for when the part goes back to the plate.
+scenario("offsets_only_on_the_plate", function()
     local ns = boot(nil)
     local p = ns.platform
-    ns.ui.anchors.SetLocked(false)
     local holder, bar, pips = widgets()
-    p.SetOption("resources", "combo", "separate")
-    p.SetOption("resources", "comboOffset", offset(5, -3))
-    local pp = pips._points[1]
-    check(pp[1] == "CENTER" and pp[4] == -163 and pp[5] == -91, "separate pips at their layout plus the offset")
-    local still = box(holder)
-    p.SetOption("resources", "energyOffset", offset(-4, 7))
-    check(moved(box(holder), still, -4, 7) and holder.height == 32, "energy with health, moved")
-    check(pips._points[1][4] == -163 and pips._points[1][5] == -91, "the pips stay")
-    p.SetOption("resources", "energyOffset", offset(0, 0))
-    local mover = overlayOf(pips)
-    wow.cursor = { 683, 384 }
-    mover.scripts.OnDragStart(mover)
-    wow.cursor = { 683 + 40, 384 + 24 }
-    wow.advance(0.05)
-    mover.scripts.OnDragStop(mover)
-    local dropped = box(pips)
-    pp = pips._points[1]
-    check(pp[4] % 8 == 0 and pp[5] % 8 == 0 and math.abs(pp[4] - (-163 + 40)) <= 4 and math.abs(pp[5] - (-91 + 24)) <= 4,
-        "the frame follows the cursor on the grid: " .. pp[4] .. ", " .. pp[5])
-    local saved = RogueUIDB.features.resources.comboLayout.point
-    check(saved[4] == pp[4] - 5 and saved[5] == pp[5] + 3, "the drop is saved less the offset")
-    p.SetOption("resources", "comboSize", 14)
-    check(moved(box(pips), dropped, 0, 0), "the next settings change leaves it where it was dropped")
-    mover.scripts.OnMouseUp(mover, "RightButton")
-    check(saved ~= RogueUIDB.features.resources.comboLayout.point, "reset")
-    pp = pips._points[1]
-    check(pp[4] == -163 and pp[5] == -91, "reset: the default point plus the offset")
-
-    -- The energy's frame with pips moved in it: the drag and the reset keep the bar where the offsets put it.
-    p.SetOption("resources", "combo", "with-energy")
-    p.SetOption("resources", "comboOffset", offset(0, 8))
-    local bar0 = box(bar)
-    mover = overlayOf(h.column())
-    wow.cursor = { 683, 384 }
-    mover.scripts.OnDragStart(mover)
-    wow.cursor = { 683 - 64, 384 + 16 }
-    wow.advance(0.05)
-    mover.scripts.OnDragStop(mover)
-    local dragged = box(bar)
-    check(not moved(dragged, bar0, 0, 0), "dragged")
-    p.SetOption("resources", "text", false)
-    check(moved(box(bar), dragged, 0, 0), "a settings change keeps the dragged bar where it was dropped")
-    mover.scripts.OnMouseUp(mover, "RightButton")
-    check(moved(box(bar), bar0, 0, 0), "reset: the bar back where it was")
-    noErrors("drags with offsets")
-end)
-
--- A column pinned by a corner, as a hand-edited one may be: pips moved in the energy's frame still leave the bar where
--- it was, sideways too.
-scenario("offsets_screen_layout_by_a_corner", function()
-    local ns = boot({ version = 9, theme = "blizzard", locked = true, features = {},
-        column = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 300, -300 } } })
-    local holder, bar, pips = widgets()
-    check(h.column()._points[1][1] == "TOPLEFT", "pinned by its top left corner")
-    local bar0, pips0 = box(bar), box(pips)
-    for _, o in ipairs({ offset(6, 0), offset(-20, 4), offset(0, -9) }) do
-        ns.platform.SetOption("resources", "comboOffset", o)
-        check(moved(box(bar), bar0, 0, 0), o.x .. ", " .. o.y .. ": the bar stays at " .. show(box(bar)))
-        check(moved(box(pips), pips0, o.x, o.y), o.x .. ", " .. o.y .. ": the pips move")
-        check(within(box(pips), box(holder)), o.x .. ", " .. o.y .. ": inside the frame")
+    local docked = ns.ui.anchors.Column.Parts()
+    local function places()
+        local out = { bar = box(bar), pips = box(pips) }
+        for slot, part in pairs(docked) do out[slot] = box(part) end
+        return out
     end
-    noErrors("a corner layout")
+    local function same(what, was)
+        for name, r in pairs(places()) do
+            check(was[name] and moved(r, was[name], 0, 0), what .. ": " .. name .. " stays at " .. show(r))
+        end
+    end
+    for _, combo in ipairs({ "with-energy", "below-energy", "separate" }) do
+        p.SetOption("resources", "energyOffset", offset(0, 0))
+        p.SetOption("resources", "comboOffset", offset(0, 0))
+        p.SetOption("resources", "combo", combo)
+        local was = places()
+        p.SetOption("resources", "energyOffset", offset(5, -7))
+        p.SetOption("resources", "comboOffset", offset(0, -16))
+        same(combo .. " on the screen with offsets saved", was)
+    end
+    local saved = RogueUIDB.features.resources
+    check(saved.energyOffset.x == 5 and saved.energyOffset.y == -7 and saved.comboOffset.y == -16, "both offsets saved")
+    -- On the plate they apply: the pips under the cast bar 16 lower, the energy under them 7 more and 5 aside.
+    local plate = wow.blizzardPlate()
+    target("nameplate1", plate)
+    p.SetOption("resources", "energy", "plate")
+    holder = widgets()
+    p.SetOption("resources", "combo", "plate-bottom")
+    local cast = box(plate.UnitFrame.CastBarsContainer)
+    check(near(box(pips)[4], cast[2] - GAP - 16), "on the plate: the pips' offset")
+    check(near(box(holder)[4], box(pips)[2] - GAP - 7) and near(centre(box(holder)), centre(cast) + 5),
+        "on the plate: the energy's offset")
+    -- Back on the screen, the offsets move nothing again.
+    p.SetOption("resources", "energy", "screen")
+    p.SetOption("resources", "combo", "with-energy")
+    local was = places()
+    p.SetOption("resources", "energyOffset", offset(0, 0))
+    p.SetOption("resources", "comboOffset", offset(0, 0))
+    same("back on the screen, offsets to 0", was)
+    noErrors("offsets on the screen")
 end)
 
 -- On the target's plate -------------------------------------------------------------------------------------

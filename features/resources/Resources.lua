@@ -201,10 +201,13 @@ function Resources:OnEnable(db)
     updateAll()
 end
 
+-- An offset moves its part only while the part stands on the target's plate, where its row shows; on the screen the
+-- player drags the frame, and the saved offset waits for the part to go back to the plate.
 function Resources:OnSettings(db)
-    local span = Column.Width()
+    local span = Column.DrawnWidth()
     where, side = unpack(PIPS[db.combo])
-    onPlate, comboOffset = db.energy == "plate", db.comboOffset
+    onPlate = energyOnPlate(db)
+    comboOffset = comboOnPlate(db) and db.comboOffset or NO_OFFSET
     -- Leave room for the value font even on the thinnest bars.
     hpHeight = db.healthText and math.max(db.healthHeight, 14) or db.healthHeight
     barHeight = db.text and math.max(db.height, 14) or db.height
@@ -221,11 +224,8 @@ function Resources:OnSettings(db)
     local held = where == "energy"
     if held then ui.anchors.Unpin(pips) end
     if where == "hidden" then hide(pips) end
-    local energyHere = db.energy == "screen"
-    local nudge = arrange(screen, span, energyHere and db.energyOffset or NO_OFFSET,
-        db.health == "screen", energyHere, held and not onPlate)
-    if nudge then
-        Column.Dock(screen, "resources", nudge)
+    if arrange(screen, span, NO_OFFSET, db.health == "screen", db.energy == "screen", held and not onPlate) then
+        Column.Dock(screen, "resources")
         screen:Show()
     end
     if onPlate then
@@ -234,7 +234,7 @@ function Resources:OnSettings(db)
         hide(plate)
     end
     if where == "screen" then
-        ui.anchors.Screen(pips, db.comboLayout, "Combo Points", nil, comboOffset)
+        ui.anchors.Screen(pips, db.comboLayout, "Combo Points")
         pips:Show()
     end
     follow()

@@ -63,10 +63,7 @@ local function checkApart(where, ns)
         count = count + math.max(#boxes - 1, 1)
         for _, part in ipairs(boxes) do
             local r = part[2]
-            -- The timer list sized for every row at once may run past the bottom: the client keeps the column's frame,
-            -- which holds it, clamped to the screen, and the stub does not clamp.
-            local low = part[1] == "Column timers" and r[4] or r[2]
-            check(r[1] >= 0 and low >= 0 and r[3] <= UIParent.width and r[4] <= UIParent.height,
+            check(r[1] >= 0 and r[2] >= 0 and r[3] <= UIParent.width and r[4] <= UIParent.height,
                 where .. ": " .. part[1] .. " off the screen at " .. show(r))
             for _, other in ipairs(parts) do
                 check(not overlaps(r, other[2]), where .. ": " .. part[1] .. " at " .. show(r) .. " overlaps "
