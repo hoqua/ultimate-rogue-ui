@@ -143,6 +143,47 @@ local function playerDebuffs()
     return found
 end
 
+-- Whether the client hides each rogue aura, which aura filter words it accepts, and what an AuraContainer can do.
+local SPELLS = {
+    { "Slice and Dice", 5171 }, { "Rupture", 1943 }, { "Garrote", 703 }, { "Sap", 6770 },
+    { "Kidney Shot", 408 }, { "Cheap Shot", 1833 }, { "Gouge", 1776 }, { "Blind", 2094 },
+    { "Death Mark", 1316709 }, { "Adrenaline Rush", 13750 }, { "Blade Flurry", 13877 },
+    { "Faerie Fire", 770 }, { "Expose Armor", 8647 },
+}
+local FILTERS = { "HARMFUL|PLAYER", "HARMFUL|CROWD_CONTROL", "HARMFUL|IMPORTANT", "HARMFUL|RAID", "HELPFUL|BIG_DEFENSIVE", "HARMFUL|NOT_A_FILTER" }
+
+local function auraRules()
+    local found = {}
+    for _, spell in ipairs(SPELLS) do
+        found[#found + 1] = { "aura secret " .. spell[1],
+            try(function() return C_Secrets.ShouldSpellAuraBeSecret(spell[2]) end)
+            .. ", secrecy " .. try(function() return C_Secrets.GetSpellAuraSecrecy(spell[2]) end) }
+    end
+    for _, filter in ipairs(FILTERS) do
+        found[#found + 1] = { "filter " .. filter, try(function()
+            return select("#", C_UnitAuras.GetAuraSlots("player", filter)) .. " values"
+        end) }
+    end
+    local ok, container = pcall(CreateFrame, "AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+    if ok then
+        local methods = {}
+        for name in pairs(getmetatable(container).__index) do
+            local lower = name:lower()
+            if lower:find("aura") or lower:find("slot") or lower:find("filter") or lower:find("unit") then
+                methods[#methods + 1] = name
+            end
+        end
+        table.sort(methods)
+        found[#found + 1] = { "AuraContainer methods", table.concat(methods, ", ") }
+        found[#found + 1] = { "AuraContainer unknown filter key", try(function()
+            container:AddAuraSlot("RogueUIProbe", "HARMFUL", { candidateFilters = { notAFilterKey = true } })
+            return "accepted"
+        end) }
+        container:Hide()
+    end
+    return found
+end
+
 function ns.Probe()
     local phase = InCombatLockdown() and "combat" or "rest"
     local lines = {}
@@ -155,6 +196,7 @@ function ns.Probe()
         all[#all + 1] = { "bag scan", "error: " .. tostring(items) }
     end
     for _, debuff in ipairs(playerDebuffs()) do all[#all + 1] = debuff end
+    for _, rule in ipairs(auraRules()) do all[#all + 1] = rule end
     for _, check in ipairs(all) do
         local line = check[1] .. ": " .. check[2]
         lines[#lines + 1] = line
