@@ -206,7 +206,12 @@ function Object:GetParent() return self.parent end
 function Object:SetParent(p) self.parent = p end
 function Object:CreateTexture() return new("Texture", self) end
 function Object:CreateMaskTexture() return new("MaskTexture", self) end
-function Object:CreateFontString() return new("FontString", self) end
+-- A font string wears the font object it inherits until SetFont or SetFontObject sets another.
+function Object:CreateFontString(_, _, font)
+    local text = new("FontString", self)
+    text.fontObject = font
+    return text
+end
 function Object:CreateAnimationGroup() return new("AnimationGroup", self) end
 -- An animation group plays its animations; the stub counts the plays and keeps whether it plays now.
 function Object:CreateAnimation(kind)

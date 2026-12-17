@@ -35,13 +35,15 @@ local CcPortrait = platform.Feature("cc-portrait", {
     },
 })
 
--- icons.body and icons.portrait, each made the first time its toggle is on.
+-- icons.body and icons.portrait, each made the first time its toggle is on. The portrait's is round: it fills the
+-- round portrait.
 local icons = {}
 local settings, events, plates
 local warned = false
 
 local function iconFor(place)
-    icons[place] = icons[place] or ui.AuraIcon(UIParent, { unit = "target", filter = "HARMFUL|CROWD_CONTROL", size = "big" })
+    icons[place] = icons[place] or ui.AuraIcon(UIParent, { unit = "target", filter = "HARMFUL|CROWD_CONTROL", size = "big",
+        shape = place == "portrait" and "round" or "square" })
     return icons[place]
 end
 

@@ -13,8 +13,9 @@ local ui, platform = ns.ui, ns.platform
 local NAME = "RogueUISettingsFrame"
 local RESET_ALL = "ROGUEUI_RESET_ALL"
 local GENERAL = "general"
--- The window fits a 1366x768 screen at the default UI scale with room to spare.
-local WIDTH, HEIGHT = 1000, 620
+-- The window fits a 1366x768 screen at the default UI scale with room to spare; on a smaller screen, or at a bigger
+-- UI scale, it shrinks to fit (open).
+local WIDTH, HEIGHT, SCREEN_MARGIN = 1240, 720, 20
 -- The tab list, left of the pages and below the portrait.
 local LIST_X, LIST_TOP, LIST_WIDTH, TAB_HEIGHT, TAB_GAP = 10, -66, 180, 26, 8
 -- The page area is the window's inset, moved right of the list: PAGE_WIDTH by PAGE_HEIGHT.
@@ -737,6 +738,7 @@ local function open()
         end
     end
     list:SetHeight(#tabs * TAB_HEIGHT + TAB_GAP)
+    window:SetScale(math.min(1, (UIParent:GetWidth() - SCREEN_MARGIN) / WIDTH, (UIParent:GetHeight() - SCREEN_MARGIN) / HEIGHT))
     showCombat(not platform.Gate.Allows("protected"))
     window:Show()
     choose(current)

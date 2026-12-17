@@ -1,8 +1,9 @@
 -- AuraIcon and EnchantIcon: auras and weapon enchantments shown by the client's own AuraContainer.
 -- The container reads the aura, secret or not, and fills the parts this file gives each of its buttons: icon,
 -- cooldown swipe, duration bar, countdown text and stack count. No aura value ever reaches Lua.
--- Parts for skins: size ("normal" or "big"), buttons; each button has icon, cooldown, bar, barBackground,
--- border, text and count.
+-- Parts for skins: size ("normal" or "big"), shape ("square" or "round"), buttons; each button has icon, cooldown,
+-- bar, barBackground, border, text and count. A round widget is shaped by the widget itself after every skin, the same
+-- in every theme: a skin draws no square frame or glow around a round one.
 -- The client locks an aura button against the addon while auras are secret: in combat, encounters, keys and PvP
 -- matches (DenyTaintedAccessWhenAurasAreSecret, Blizzard_AuraContainerShared.lua:107). So the widget frame and its
 -- container are made at once, but the buttons are made, and later re-skinned, only when the gate allows
@@ -12,6 +13,9 @@ local _, ns = ...
 local Gate = ns.platform.Gate
 
 local SIZES = { normal = 32, big = 56 }
+local SHAPES = { square = true, round = true }
+-- A white disc on black in a square; as a mask it leaves the circle the square holds, as a swipe it sweeps round.
+local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local GAP = 2
 -- The container builds aura buttons ten at a time. Up to ten, every button exists before the first fight.
 local MAX = 10
@@ -41,6 +45,14 @@ local function build(widget, button)
     button.border:SetFrameLevel(button:GetFrameLevel() + 3)
     button.text = button.border:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     button.count = button.border:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    -- The icon has no secret aspect but its file (Blizzard_CustomAuraButton.lua:243-249), so a mask added before the
+    -- client locks the button stays.
+    if widget.shape == "round" then
+        local mask = button:CreateMaskTexture()
+        mask:SetAllPoints()
+        mask:SetTexture(ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        button.icon:AddMaskTexture(mask)
+    end
     button:SetIcon(button.icon)
     button:SetDurationCooldown(button.cooldown)
     button:SetDurationBar(button.bar, { direction = Enum.StatusBarTimerDirection.RemainingTime })
@@ -119,6 +131,28 @@ end
 
 local AuraIcon = {}
 
+-- After every skin, a round widget's buttons: the icon, cropped as the theme crops it, fills the circle the button
+-- holds; the swipe sweeps round over it; no square border and no bar under it; the time on the middle.
+local function shape(widget)
+    if widget.shape ~= "round" then return end
+    for _, button in ipairs(widget.buttons) do
+        button.icon:ClearAllPoints()
+        button.icon:SetAllPoints(button)
+        button.cooldown:ClearAllPoints()
+        button.cooldown:SetAllPoints(button)
+        button.cooldown:SetSwipeTexture(ROUND)
+        button.cooldown:SetUseCircularEdge(true)
+        button.cooldown:SetDrawSwipe(true)
+        button.cooldown:SetDrawEdge(false)
+        ns.ui.Theme.Backdrop(button.border, nil)
+        button.border:ClearAllPoints()
+        button.border:SetAllPoints(button)
+        button.bar:SetAlpha(0)
+        button.text:ClearAllPoints()
+        button.text:SetPoint("CENTER", button, "CENTER")
+    end
+end
+
 -- Applied now, or after combat.
 function AuraIcon:SetUnit(unit)
     self.unit = unit
@@ -132,7 +166,8 @@ function AuraIcon:SetCandidate(candidate)
 end
 
 -- opts: unit, filter (such as "HARMFUL|PLAYER"), spellIDs (list or nil), candidate (candidateFilters or nil),
--- size ("normal" or "big"), max (1 for one aura, up to 10 for a row), grow (RIGHT, LEFT, UP or DOWN for a row).
+-- size ("normal" or "big"), shape ("square", the default, or "round", for one aura over a round portrait), max (1
+-- for one aura, up to 10 for a row), grow (RIGHT, LEFT, UP or DOWN for a row).
 -- The widget is the size of max icons; anchor it like any frame. Build it out of combat, as OnEnable runs. Its
 -- buttons come now, or once auras stop being secret.
 function ns.ui.AuraIcon(parent, opts)
@@ -141,6 +176,8 @@ function ns.ui.AuraIcon(parent, opts)
     widget.max = opts.max or 1
     assert(widget.max >= 1 and widget.max <= MAX, "max must be 1 to " .. MAX)
     widget.unit, widget.spellIDs, widget.candidate = opts.unit, opts.spellIDs, opts.candidate
+    widget.shape = opts.shape or "square"
+    assert(SHAPES[widget.shape], "shape must be square or round")
     local container = widget.container
     if widget.max == 1 then
         widget:SetSize(px, px)
@@ -155,7 +192,7 @@ function ns.ui.AuraIcon(parent, opts)
         container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection[grow.h], AnchorUtil.FlowDirection[grow.v])
     end
     Gate.When("auraFrames", function() addAuras(widget, opts.filter) end)
-    ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames")
+    ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames", shape)
     return widget
 end
 
