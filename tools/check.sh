@@ -105,5 +105,9 @@ if [ "$failures" -gt 0 ]; then
     echo "check.sh: $failures problem(s)" >&2
     exit 1
 fi
+
+# Rule: every smoke scenario passes with the whole addon loaded into the stub client.
+"$root/tools/smoke/run.sh" || { echo "check.sh: a smoke scenario failed" >&2; exit 1; }
+
 set -- $lua_files
 echo "check.sh: ok, $# files"

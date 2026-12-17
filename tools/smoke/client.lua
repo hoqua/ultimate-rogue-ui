@@ -1,0 +1,886 @@
+-- A stub of the WoW Forever client: enough API to load all of RogueUI from its TOC and drive every feature.
+-- tools/smoke/smoke.lua loads it once per scenario process. It enforces the client rules the addon must respect:
+--   * secret values throw on arithmetic, comparison, concatenation, length, indexing and tostring;
+--   * protected frames (secure templates) refuse layout, attributes and visibility changes in combat;
+--   * aura buttons and their regions deny access in combat once created (DenyTaintedAccessWhenAurasAreSecret);
+--   * AuraContainer and AuraButton calls validate their arguments the way Blizzard_CustomAuraContainer.lua does;
+--   * C_UnitAuras.AddAuraSound refuses calls in combat and checks the UnitAuraSoundInfo shape;
+--   * aura reads from Lua throw while auras are secret: in combat, or with wow.restricted (an encounter or a match).
+-- Stub state lives in fields the scenarios read: shown, text, value, width, height, _points, attributes, calls.
+local wow = { everything = {}, combat = false, errors = {}, printed = {}, sounds = {}, auraSounds = {}, menus = {}, plates = {}, bags = {} }
+
+-- Secret values ------------------------------------------------------------------------------------------
+-- Lua 5.2+ never calls __eq between a table and a number or string, so `secret == 5` is false here instead of an
+-- error; every other use throws.
+local function deny() error("attempt to use a secret value", 2) end
+wow.secretMeta = {
+    __add = deny, __sub = deny, __mul = deny, __div = deny, __mod = deny, __pow = deny, __unm = deny, __idiv = deny,
+    __band = deny, __bor = deny, __bxor = deny, __shl = deny, __shr = deny, __bnot = deny,
+    __lt = deny, __le = deny, __eq = deny, __concat = deny, __len = deny, __call = deny,
+    __index = function() deny() end,
+    __tostring = function() deny() end,
+}
+function wow.secret(label) return setmetatable({ label = label }, wow.secretMeta) end
+issecretvalue = function(v) return getmetatable(v) == wow.secretMeta end
+local function isSecret(v) return issecretvalue(v) end
+-- tostring for the stub's own messages, safe on secrets.
+function wow.describe(v)
+    if isSecret(v) then return "<secret " .. tostring(rawget(v, "label")) .. ">" end
+    return tostring(v)
+end
+
+-- Globals the addon expects ------------------------------------------------------------------------------
+unpack = table.unpack
+strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+geterrorhandler = function()
+    return function(err)
+        wow.errors[#wow.errors + 1] = wow.describe(err)
+        if wow.echoErrors ~= false then io.stderr:write("  error handler: " .. wow.describe(err) .. "\n") end
+    end
+end
+InCombatLockdown = function() return wow.combat end
+print = function(...)
+    local parts = {}
+    for i = 1, select("#", ...) do parts[i] = wow.describe((select(i, ...))) end
+    wow.printed[#wow.printed + 1] = table.concat(parts, " ")
+end
+SlashCmdList = {}
+Mixin = function(obj, ...)
+    for i = 1, select("#", ...) do
+        for k, v in pairs((select(i, ...))) do obj[k] = v end
+    end
+    return obj
+end
+STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
+NUM_BAG_SLOTS = 4
+PowerBarColor = { ENERGY = { r = 1, g = 1, b = 0 } }
+Enum = {
+    PowerType = { Energy = 3 },
+    UnitAuraSoundTrigger = { Added = 0, ApplicationsIncreased = 1, Removed = 2 },
+    StatusBarTimerDirection = { ElapsedTime = 0, RemainingTime = 1 },
+    StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 },
+}
+AnchorUtil = {
+    FlowLayoutAxis = { Horizontal = 0, Vertical = 1 },
+    FlowDirection = { Left = -1, Right = 1, Up = 1, Down = -1 },
+}
+AuraContainerItemEnchantmentSlot = { MainHand = 0, OffHand = 1, Ranged = 2 }
+for _, name in ipairs({ "GameFontHighlightSmall", "GameFontHighlight", "GameFontNormal", "GameFontNormalSmall",
+    "NumberFontNormal", "NumberFontNormalSmall", "NumberFontNormalLarge", "GameFontHighlightOutline" }) do
+    _G[name] = { fontObject = name }
+end
+UnitPower = function() return wow.secret("energy") end
+UnitPowerMax = function() return wow.secret("maxEnergy") end
+PlaySoundFile = function(file, channel)
+    assert(type(file) == "number" or type(file) == "string", "PlaySoundFile: bad file")
+    wow.sounds[#wow.sounds + 1] = { file = file, channel = channel }
+    return true
+end
+
+-- Frames -------------------------------------------------------------------------------------------------
+local Object = {}
+local KINDS = {
+    Frame = { Frame = true, Region = true },
+    Button = { Button = true, Frame = true, Region = true },
+    StatusBar = { StatusBar = true, Frame = true, Region = true },
+    Cooldown = { Cooldown = true, Frame = true, Region = true },
+    AuraContainer = { AuraContainer = true, Frame = true, Region = true },
+    Texture = { Texture = true, Region = true },
+    FontString = { FontString = true, Region = true },
+    AnimationGroup = { AnimationGroup = true },
+}
+-- Calls the client refuses on a protected frame in combat.
+local PROTECTED_IN_COMBAT = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, SetSize = true, SetWidth = true,
+    SetHeight = true, Show = true, Hide = true, SetShown = true, SetParent = true, SetAttribute = true, EnableMouse = true,
+    SetMovable = true, RegisterForClicks = true, SetScale = true }
+
+local function restricted(obj)
+    while obj do
+        if obj.auraRestricted then return true end
+        obj = obj.parent
+    end
+end
+
+local meta = {}
+meta.__index = function(self, key)
+    local method = Object[key]
+    if type(key) ~= "string" or not key:match("^%u") then return method end
+    if wow.combat and restricted(self) then
+        return function() error("access denied: aura frame '" .. key .. "' while auras are secret", 2) end
+    end
+    if wow.combat and rawget(self, "protected") and PROTECTED_IN_COMBAT[key] then
+        return function() error("ADDON_ACTION_BLOCKED: " .. key .. " on a protected frame in combat", 2) end
+    end
+    if method then return method end
+    return function(obj, ...)
+        obj.calls[#obj.calls + 1] = { key, ... }
+    end
+end
+
+local function new(objType, parent, name)
+    assert(KINDS[objType], "stub has no object type " .. tostring(objType))
+    local obj = setmetatable({ objType = objType, parent = parent, children = {}, calls = {}, events = {}, scripts = {},
+        _points = {}, attributes = {}, shown = true, alpha = 1, level = parent and (parent.level or 0) + 1 or 0 }, meta)
+    if parent then parent.children[#parent.children + 1] = obj end
+    if name then _G[name] = obj; obj.name = name end
+    wow.everything[#wow.everything + 1] = obj
+    return obj
+end
+wow.new = new
+
+function Object:IsObjectType(t) return KINDS[self.objType][t] == true end
+function Object:GetObjectType() return self.objType end
+function Object:GetParent() return self.parent end
+function Object:SetParent(p) self.parent = p end
+function Object:CreateTexture() return new("Texture", self) end
+function Object:CreateFontString() return new("FontString", self) end
+function Object:CreateAnimationGroup() return new("AnimationGroup", self) end
+function Object:RegisterEvent(e) self.events[e] = true end
+function Object:RegisterUnitEvent(e, unit) self.events[e] = unit end
+function Object:UnregisterEvent(e) self.events[e] = nil end
+function Object:UnregisterAllEvents() self.events = {} end
+function Object:SetScript(name, fn) self.scripts[name] = fn end
+function Object:GetScript(name) return self.scripts[name] end
+function Object:HookScript(name, fn)
+    local old = self.scripts[name]
+    self.scripts[name] = function(...) if old then old(...) end fn(...) end
+end
+function Object:SetPoint(point, rel, relPoint, x, y)
+    assert(type(point) == "string", "SetPoint: point must be a string")
+    if type(rel) == "number" then rel, relPoint, x, y = nil, nil, rel, relPoint end
+    if type(rel) == "string" then rel = _G[rel] end
+    if rel and rel.secretGeometry then error("anchoring to a frame with secret geometry", 2) end
+    self._points[#self._points + 1] = { point, rel, relPoint, x, y }
+end
+function Object:ClearAllPoints() self._points = {} end
+function Object:SetAllPoints(rel) self._points = { { "ALL", rel or self.parent } } end
+function Object:GetPoint(i)
+    local p = self._points[i or 1]
+    return p[1], p[2], p[3], p[4], p[5]
+end
+function Object:SetSize(w, h) self.width, self.height = w, h; self:fireSize() end
+function Object:SetWidth(w) self.width = w; self:fireSize() end
+function Object:SetHeight(h) self.height = h; self:fireSize() end
+function Object:fireSize()
+    local onSize = self.scripts.OnSizeChanged
+    if onSize and self.width and self.height then onSize(self, self.width, self.height) end
+end
+function Object:GetSize() return self.width or 0, self.height or 0 end
+function Object:GetWidth() return self.width or 0 end
+function Object:GetHeight() return self.height or 0 end
+function Object:Show() self.shown = true end
+function Object:Hide() self.shown = false end
+function Object:SetShown(v)
+    assert(not isSecret(v), "SetShown does not accept secret values from addons")
+    self.shown = not not v
+end
+function Object:IsShown() return self.shown end
+function Object:IsVisible()
+    local obj = self
+    while obj do
+        if not obj.shown then return false end
+        obj = obj.parent
+    end
+    return true
+end
+function Object:SetAlpha(a) self.alpha = a end
+function Object:SetAlphaFromBoolean(v, ifTrue, ifFalse)
+    if not isSecret(v) then assert(type(v) == "boolean", "SetAlphaFromBoolean: value must be a boolean") end
+    self.alphaFrom = { v, ifTrue, ifFalse }
+end
+function Object:GetFrameLevel() return self.level end
+function Object:SetFrameLevel(l) self.level = l end
+function Object:SetAttribute(k, v) self.attributes[k] = v end
+function Object:GetAttribute(k) return self.attributes[k] end
+function Object:SetText(v) self.text = v end
+function Object:GetText() return self.text end
+function Object:SetTexture(t) self.texture = t end
+function Object:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
+function Object:SetValue(v) self.value = v end
+function Object:GetStatusBarTexture()
+    if not self.fill then self.fill = new("Texture", self) end
+    return self.fill
+end
+function Object:StartMoving() self.moving = true end
+function Object:StopMovingOrSizing() self.moving = false end
+function Object:SetFont(path, size, flags)
+    assert(type(path) == "string" and type(size) == "number", "SetFont: path and size")
+    self.font = { path, size, flags }
+    return true
+end
+
+CreateFrame = function(kind, name, parent, template)
+    local frame = new(kind, parent, name)
+    frame.template = template
+    if template and template:find("SecureActionButtonTemplate", 1, true) then frame.protected = true end
+    if kind == "AuraContainer" then
+        assert(template == "CustomAuraContainerTemplate", "AuraContainer needs CustomAuraContainerTemplate")
+        wow.setupContainer(frame)
+    end
+    return frame
+end
+UIParent = new("Frame", nil, "UIParent")
+
+-- AuraContainer ------------------------------------------------------------------------------------------
+local Button = {}
+local function descendant(obj, owner)
+    obj = obj and obj.parent
+    while obj do
+        if obj == owner then return true end
+        obj = obj.parent
+    end
+end
+local function inbound(button, obj, objType)
+    assert(obj and obj.IsObjectType and obj:IsObjectType(objType), "expected object type " .. objType)
+    assert(descendant(obj, button), "bad object (must be a descendant of the aura button)")
+end
+function Button:SetIcon(t) inbound(self, t, "Texture"); self.parts.icon = t end
+function Button:SetDurationBar(sb, options)
+    inbound(self, sb, "StatusBar")
+    assert(options == nil or type(options) == "table", "options must be a table")
+    if options and options.direction ~= nil then
+        assert(options.direction == 0 or options.direction == 1, "direction must be a StatusBarTimerDirection")
+    end
+    self.parts.bar = sb
+end
+function Button:SetDurationText(fs, options)
+    inbound(self, fs, "FontString")
+    assert(options == nil or type(options) == "table", "options must be a table")
+    self.parts.text = fs
+end
+function Button:SetApplicationCount(fs, options)
+    inbound(self, fs, "FontString")
+    self.parts.count = fs
+end
+function Button:SetDurationCooldown(cd) inbound(self, cd, "Cooldown"); self.parts.cooldown = cd end
+
+local function validCandidate(c)
+    assert(c == nil or type(c) == "table", "candidateFilters must be a table or nil")
+    if not c then return end
+    for _, key in ipairs({ "includeSpellIDs", "excludeSpellIDs", "includeDispelTypes", "excludeDispelTypes" }) do
+        assert(c[key] == nil or type(c[key]) == "table", key .. " must be a table or nil")
+    end
+    if c.includeSpellIDs then
+        for id, v in pairs(c.includeSpellIDs) do assert(type(id) == "number" and v == true, "includeSpellIDs is a set") end
+    end
+    assert(c.maxDuration == nil or (type(c.maxDuration) == "number" and c.maxDuration >= 0), "maxDuration")
+end
+local function validFilter(f)
+    assert(type(f) == "string" and f ~= "", "filter must be a non-empty string")
+    for word in f:gmatch("[^|]+") do
+        assert(word:gsub("^!", ""):match("^[A-Z_]+$"), "bad filter word " .. word)
+    end
+end
+
+local function makeButton(container, options)
+    local b = new("Button", container)
+    b.template = "CustomAuraButtonTemplate"
+    b.parts = {}
+    for k, v in pairs(Button) do rawset(b, k, v) end
+    if options.initializeFrame then options.initializeFrame(b) end
+    b.auraRestricted = true
+    container.buttons[#container.buttons + 1] = b
+    return b
+end
+
+local Container = {}
+function Container:SetUnit(unit) assert(type(unit) == "string"); self.unit = unit end
+function Container:AddAuraSlot(key, filter, options)
+    assert(type(key) == "string" and key ~= "", "slotKey must be a non-empty string")
+    validFilter(filter)
+    assert(not self.slots[key], "aura slot already exists")
+    options = options or {}
+    validCandidate(options.candidateFilters)
+    local b = makeButton(self, options)
+    self.slots[key] = { filter = filter, candidate = options.candidateFilters, button = b }
+    return b
+end
+function Container:AddAuraGroup(key, filter, options)
+    assert(type(key) == "string" and key ~= "", "groupKey must be a non-empty string")
+    validFilter(filter)
+    assert(not self.groups[key], "aura group already exists")
+    options = options or {}
+    validCandidate(options.candidateFilters)
+    local max = options.maxFrameCount
+    assert(max == nil or (type(max) == "number" and max >= 0 and max == math.floor(max)), "maxFrameCount")
+    assert(options.layout == nil or type(options.layout) == "table", "layout must be a table or nil")
+    local group = { filter = filter, candidate = options.candidateFilters, buttons = {} }
+    for _ = 1, 10 do group.buttons[#group.buttons + 1] = makeButton(self, options) end
+    self.groups[key] = group
+end
+function Container:SetAuraSlotCandidateFilters(key, c)
+    assert(self.slots[key], "aura slot not found"); validCandidate(c); self.slots[key].candidate = c
+end
+function Container:SetAuraGroupCandidateFilters(key, c)
+    assert(self.groups[key], "aura group not found"); validCandidate(c); self.groups[key].candidate = c
+end
+function Container:SetFlowLayoutAxis(axis) assert(axis == 0 or axis == 1, "layoutAxis must be valid"); self.axis = axis end
+function Container:SetFlowLayoutAnchorPoint(p) assert(type(p) == "string"); self.anchorPoint = p end
+function Container:SetFlowLayoutGrowthDirection(h, v)
+    assert(h == 1 or h == -1, "horizontalDirection must be valid")
+    assert(v == 1 or v == -1, "verticalDirection must be valid")
+    self.growth = { h, v }
+end
+function Container:AddItemEnchantment(slot, options)
+    assert(slot == 0 or slot == 1 or slot == 2, "itemEnchantmentSlot must be valid")
+    assert(not self.enchantments[slot], "item enchantment already exists with this slot")
+    options = options or {}
+    assert(options.hidePermanent == nil or type(options.hidePermanent) == "boolean")
+    local b = makeButton(self, options)
+    self.enchantments[slot] = b
+    return b
+end
+function wow.setupContainer(c)
+    c.slots, c.groups, c.enchantments, c.buttons = {}, {}, {}, {}
+    c.auraRestricted = false
+    for k, v in pairs(Container) do rawset(c, k, v) end
+end
+
+-- C_ namespaces --------------------------------------------------------------------------------------------
+local nextSound = 0
+C_UnitAuras = {
+    AddAuraSound = function(trigger, sound)
+        if wow.combat then error("AddAuraSound is restricted in combat", 2) end
+        assert(trigger == 0 or trigger == 1 or trigger == 2, "trigger must be a UnitAuraSoundTrigger")
+        assert(type(sound) == "table", "sound must be a UnitAuraSoundInfo")
+        assert(type(sound.unitToken) == "string", "sound.unitToken")
+        assert(type(sound.spellID) == "number", "sound.spellID")
+        assert(sound.soundFileID == nil or type(sound.soundFileID) == "number", "sound.soundFileID")
+        assert(sound.outputChannel == nil or type(sound.outputChannel) == "string", "sound.outputChannel")
+        nextSound = nextSound + 1
+        wow.auraSounds[nextSound] = { trigger = trigger, sound = sound }
+        return nextSound
+    end,
+    RemoveAuraSound = function(id)
+        assert(wow.auraSounds[id], "RemoveAuraSound: unknown id " .. wow.describe(id))
+        wow.auraSounds[id] = nil
+    end,
+}
+C_Container = {
+    GetContainerNumSlots = function(bag) return wow.bags[bag] and #wow.bags[bag] or 0 end,
+    GetContainerItemInfo = function(bag, slot)
+        local item = wow.bags[bag] and wow.bags[bag][slot]
+        if item then return { itemID = item, hyperlink = "|Hitem:" .. item .. "|h[item]|h" } end
+    end,
+}
+
+-- Units ------------------------------------------------------------------------------------------------------
+-- wow.target is the nameplate token of the player's target, or nil; C_NamePlate resolves "target" through it.
+C_NamePlate = { GetNamePlateForUnit = function(unit)
+    if unit == "target" then unit = wow.target end
+    return unit and wow.plates[unit]
+end }
+-- wow.units[token] = { guid, name, realm, player, auras = { [spellID] = true } }; any field may be a wow.secret.
+-- wow.combo is the combo points (plain or secret); wow.inCombat and wow.attackable are by token, and
+-- wow.attackable[token] = "throw" makes UnitCanAttack refuse.
+wow.units, wow.combo, wow.inCombat, wow.attackable = {}, 0, {}, {}
+UnitGUID = function(unit) local u = wow.units[unit]; return u and u.guid end
+UnitName = function(unit) local u = wow.units[unit]; if u then return u.name, u.realm end end
+UnitIsPlayer = function(unit) local u = wow.units[unit]; if u then return u.player or false end return false end
+UnitExists = function(unit) return wow.units[unit] ~= nil end
+GetComboPoints = function(unit, target)
+    assert(unit == "player" and target == "target", "GetComboPoints(player, target)")
+    return wow.combo
+end
+UnitAffectingCombat = function(unit)
+    assert(type(unit) == "string", "UnitAffectingCombat: unit")
+    local v = wow.inCombat[unit]
+    if v == nil then return false end
+    return v
+end
+UnitCanAttack = function(a, b)
+    assert(type(a) == "string" and type(b) == "string", "UnitCanAttack: units")
+    local v = wow.attackable[b]
+    if v == "throw" then error("UnitCanAttack: restricted", 2) end
+    if v == nil then return true end
+    return v
+end
+
+-- Aura reads ---------------------------------------------------------------------------------------------------
+-- Auras are secret in combat and with wow.restricted (an encounter or a PvP match). Any Lua read then throws, as
+-- the client does for a tainted caller. wow.auraReads counts every read the addon attempts.
+-- Two shapes of aura state, one per API: wow.units[token].auras answers GetUnitAuraBySpellID, and wow.auras[unit],
+-- a list of { spellId, name, icon, duration, expirationTime, applications, tooltip, alwaysSecret }, answers the
+-- index and tooltip reads.
+wow.auras = { player = {} }
+wow.restricted = false
+wow.auraReads = 0
+local function aurasSecret() return wow.combat or wow.restricted end
+local function denyAura() error("Auras cannot be accessed when secret while tainted by 'RogueUI'", 3) end
+
+local nextInstance = 0
+function wow.addAura(unit, aura)
+    nextInstance = nextInstance + 1
+    aura.auraInstanceID = nextInstance
+    aura.applications = aura.applications or 0
+    aura.duration = aura.duration or 0
+    aura.expirationTime = aura.expirationTime or 0
+    table.insert(wow.auras[unit], aura)
+    return aura
+end
+function wow.removeAura(unit, aura)
+    for i, a in ipairs(wow.auras[unit]) do
+        if a == aura then table.remove(wow.auras[unit], i) return end
+    end
+end
+
+C_Secrets = {
+    ShouldAurasBeSecret = function() return aurasSecret() end,
+    ShouldUnitAuraIndexBeSecret = function(unit, index, filter)
+        local aura = (wow.auras[unit] or {})[index]
+        return aurasSecret() or (aura ~= nil and aura.alwaysSecret == true)
+    end,
+}
+C_UnitAuras.GetUnitAuraBySpellID = function(unit, spellID)
+    wow.auraReads = wow.auraReads + 1
+    if aurasSecret() then denyAura() end
+    local u = wow.units[unit]
+    if u and u.auras and u.auras[spellID] then return { spellID = spellID } end
+end
+C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
+    assert(filter == "HARMFUL", "stub serves only HARMFUL, got " .. wow.describe(filter))
+    wow.auraReads = wow.auraReads + 1
+    if aurasSecret() then denyAura() end
+    local aura = (wow.auras[unit] or {})[index]
+    if not aura then return nil end
+    if aura.alwaysSecret then denyAura() end
+    return {
+        auraInstanceID = aura.auraInstanceID, spellId = aura.spellId, name = aura.name, icon = aura.icon,
+        duration = aura.duration, expirationTime = aura.expirationTime, applications = aura.applications,
+        isHarmful = true, isHelpful = false,
+    }
+end
+
+-- Time and timers ----------------------------------------------------------------------------------------------
+-- GetTime reads wow.now. wow.advance(seconds) runs 50 ms frames, as the client does: GetTime holds the frame's
+-- time in whole milliseconds, timers that came due fire in due order, then OnUpdate runs on every visible frame.
+-- Whole milliseconds keep 0.05 s steps from drifting, so ten seconds on is exactly ten seconds on. A timer made
+-- during a frame, C_Timer.After(0) included, fires on the next frame at the earliest. Each timer remembers the
+-- feature folder that made it, say "features/sap", so a scenario counts only its own feature's timers.
+wow.now = 1000
+wow.timers = {}
+GetTime = function() return wow.now end
+local function maker()
+    for level = 2, 20 do
+        local info = debug.getinfo(level, "S")
+        if not info then break end
+        local folder = info.source:match("/(features/[^/]+)/")
+        if folder then return folder end
+    end
+end
+local function newTimer(delay, fn, interval, iterations)
+    local t = { at = wow.now + delay, fn = fn, interval = interval, left = iterations, owner = maker() }
+    function t:Cancel() self.cancelled = true end
+    function t:IsCancelled() return self.cancelled == true end
+    wow.timers[#wow.timers + 1] = t
+    return t
+end
+C_Timer = {
+    After = function(delay, fn)
+        assert(type(delay) == "number" and delay >= 0 and type(fn) == "function", "C_Timer.After(seconds, callback)")
+        newTimer(delay, function() fn() end)
+    end,
+    NewTimer = function(delay, fn)
+        assert(type(delay) == "number" and delay >= 0 and type(fn) == "function", "C_Timer.NewTimer(seconds, callback)")
+        return newTimer(delay, fn)
+    end,
+    NewTicker = function(interval, fn, iterations)
+        assert(type(interval) == "number" and interval > 0 and type(fn) == "function", "C_Timer.NewTicker(seconds, callback)")
+        assert(iterations == nil or (type(iterations) == "number" and iterations > 0), "C_Timer.NewTicker: iterations")
+        return newTimer(interval, fn, interval, iterations)
+    end,
+}
+local function fireDue()
+    local due = {}
+    for _, t in ipairs(wow.timers) do
+        if not t.cancelled and t.at <= wow.now + 1e-9 then due[#due + 1] = t end
+    end
+    table.sort(due, function(a, b) return a.at < b.at end)
+    for _, t in ipairs(due) do
+        if not t.cancelled then
+            if t.interval then
+                t.at = t.at + t.interval
+                if t.left then
+                    t.left = t.left - 1
+                    if t.left == 0 then t.cancelled = true end
+                end
+            else
+                t.cancelled = true
+            end
+            t.fn(t)
+        end
+    end
+end
+local function ms(t) return math.floor(t * 1000 + 0.5) / 1000 end
+function wow.advance(seconds)
+    local stop = ms(wow.now + seconds)
+    while wow.now < stop - 1e-9 do
+        local before = wow.now
+        wow.now = stop - wow.now <= 0.05 + 1e-9 and stop or ms(wow.now + 0.05)
+        fireDue()
+        for _, f in ipairs(wow.everything) do
+            local onUpdate = f.scripts.OnUpdate
+            if onUpdate and f:IsVisible() then onUpdate(f, wow.now - before) end
+        end
+    end
+end
+-- Fires every live ticker the feature with this id made once, whatever its interval, without moving time.
+function wow.tick(feature)
+    for _, t in ipairs(wow.timers) do
+        if t.interval and not t.cancelled and t.owner == "features/" .. feature then t.fn(t) end
+    end
+end
+-- Live timers, or live tickers, that the feature with this id made; every live one without an id.
+function wow.liveTimers(feature)
+    local n = 0
+    for _, t in ipairs(wow.timers) do
+        if not t.cancelled and (not feature or t.owner == "features/" .. feature) then n = n + 1 end
+    end
+    return n
+end
+function wow.liveTickers(feature)
+    local n = 0
+    for _, t in ipairs(wow.timers) do
+        if t.interval and not t.cancelled and (not feature or t.owner == "features/" .. feature) then n = n + 1 end
+    end
+    return n
+end
+
+-- Items, spells, weapon enchantments, tooltips and trade --------------------------------------------------------
+Enum.WeaponSlot = { MainHand = 0, OffHand = 1, Ranged = 2 }
+Enum.ItemEnchantType = { None = 0, Permanent = 1, Temporary = 2, Imbue = 3 }
+-- wow.itemNames[itemID], wow.itemSpells[itemID] (the item's use spell), wow.known[spellID], wow.lines[itemID] (tooltip
+-- lines after the name), wow.trade[slot] (the other side's items).
+wow.itemNames, wow.itemSpells, wow.known, wow.lines, wow.trade = {}, {}, {}, {}, {}
+-- wow.enchants[16 or 17] = { ms = number, source = "item" or "paperdoll" }; secret in combat or with wow.enchantSecret.
+wow.enchants = {}
+local function itemCount(itemID)
+    local n = 0
+    for bag = 0, NUM_BAG_SLOTS do
+        for _, id in pairs(wow.bags[bag] or {}) do if id == itemID then n = n + 1 end end
+    end
+    return n
+end
+local function enchantValue(v)
+    if wow.combat or wow.enchantSecret then return wow.secret("enchant") end
+    return v
+end
+C_Item = {
+    GetItemCount = function(id) assert(type(id) == "number", "GetItemCount: id"); return itemCount(id) end,
+    GetItemNameByID = function(id) return wow.itemNames[id] end,
+    GetItemIconByID = function(id) return 1000000 + id end,
+    GetItemSpell = function(id)
+        assert(type(id) == "number", "GetItemSpell: id")
+        if wow.itemSpells[id] then return "Spell " .. id, wow.itemSpells[id] end
+    end,
+    GetWeaponEnchantInfo = function(weaponSlot)
+        assert(weaponSlot == 0 or weaponSlot == 1 or weaponSlot == 2, "GetWeaponEnchantInfo: weaponSlot")
+        local e = wow.enchants[16 + weaponSlot]
+        if not e or e.source ~= "item" then return {} end
+        return { { hasEnchant = enchantValue(true), enchantType = enchantValue(2), timeLeft = enchantValue(e.ms),
+            charges = 0, enchantID = 323, enchantIconID = 1 } }
+    end,
+}
+C_PaperDollInfo = {
+    GetTemporaryEnchantmentInfo = function(slot)
+        assert(slot == 16 or slot == 17 or slot == 18, "GetTemporaryEnchantmentInfo: slot")
+        local e = wow.enchants[slot]
+        if e and e.source == "paperdoll" then
+            return { enchantID = 323, remainingTimeMs = enchantValue(e.ms), chargesRemaining = 0, hasExpirationTime = true }
+        end
+    end,
+}
+-- Every spell has its own icon: wow.spellTextures, or 100000 + id.
+wow.spellNames = { [1804] = "Pick Lock" }
+wow.spellTextures = { [1804] = 136058 }
+C_Spell = {
+    GetSpellName = function(id) return wow.spellNames[id] end,
+    GetSpellTexture = function(id) return wow.spellTextures[id] or 100000 + id end,
+}
+C_SpellBook = { IsSpellKnown = function(id) return wow.known[id] == true end }
+local function itemTooltip(itemID)
+    local lines = { { leftText = wow.itemNames[itemID] or "Item", leftColor = { r = 1, g = 1, b = 1 } } }
+    for _, line in ipairs(wow.lines[itemID] or {}) do lines[#lines + 1] = line end
+    return { type = 0, id = itemID, lines = lines }
+end
+C_TooltipInfo = {
+    GetBagItem = function(bag, slot)
+        if wow.combat then error("stub: the addon reads bag tooltips only out of combat", 2) end
+        local id = wow.bags[bag] and wow.bags[bag][slot]
+        if id then return itemTooltip(id) end
+    end,
+    GetTradeTargetItem = function(slot)
+        local id = wow.trade[slot]
+        if id then return itemTooltip(id) end
+    end,
+    GetUnitDebuffByAuraInstanceID = function(unit, auraInstanceID, filter)
+        if aurasSecret() then denyAura() end
+        for _, aura in ipairs(wow.auras[unit] or {}) do
+            if aura.auraInstanceID == auraInstanceID then
+                if aura.alwaysSecret then denyAura() end
+                wow.tooltipReads = (wow.tooltipReads or 0) + 1
+                local lines = { { leftText = aura.name, type = 13 } }
+                for line in (aura.tooltip or ""):gmatch("[^\n]+") do lines[#lines + 1] = { leftText = line, type = 0 } end
+                if aura.expirationTime > 0 then
+                    lines[#lines + 1] = { leftText = string.format("%d seconds remaining", math.ceil(aura.expirationTime - wow.now)), type = 0 }
+                end
+                return { type = 7, lines = lines }
+            end
+        end
+    end,
+}
+-- What a secure button does on a click: SecureButton_GetModifiedAttribute with no modifier, then the template's
+-- target-slot or target-bag step. Returns the action type and the resolved attributes it would use.
+function wow.resolve(button, mouse)
+    local suffix = ({ LeftButton = "1", RightButton = "2", MiddleButton = "3" })[mouse] or ""
+    local function get(name)
+        local a = button.attributes
+        local v = a[name .. suffix]
+        if v == nil then v = a["*" .. name .. suffix] end
+        if v == nil then v = a[name .. "*"] end
+        if v == nil then v = a["*" .. name .. "*"] end
+        if v == nil then v = a[name] end
+        if v == false then v = nil end
+        return v
+    end
+    return get("type"), { item = get("item"), spell = get("spell"), macrotext = get("macrotext"),
+        targetBag = get("target-bag"), targetSlot = get("target-slot") }
+end
+-- A mouse click: PostClick runs on down and on up, as RegisterForClicks("AnyUp", "AnyDown") makes it.
+function wow.click(button, mouse)
+    local post = button.scripts.PostClick
+    if post then post(button, mouse, true); post(button, mouse, false) end
+end
+
+-- A Blizzard plate: plate.UnitFrame.HealthBarsContainer.healthBar, with the healthBar alias.
+function wow.blizzardPlate()
+    local plate = new("Frame", UIParent)
+    plate.UnitFrame = new("Button", plate)
+    plate.UnitFrame.HealthBarsContainer = new("Frame", plate.UnitFrame)
+    plate.UnitFrame.HealthBarsContainer.healthBar = new("StatusBar", plate.UnitFrame.HealthBarsContainer)
+    plate.UnitFrame.healthBar = plate.UnitFrame.HealthBarsContainer.healthBar
+    return plate
+end
+-- A Plater plate: Plater keeps its own unit frame as plate.unitFrame.
+function wow.platerPlate()
+    local plate = wow.blizzardPlate()
+    plate.unitFrame = new("Button", plate)
+    plate.unitFrame.healthBar = new("StatusBar", plate.unitFrame)
+    return plate
+end
+-- A plate whose fields throw on access, as forbidden plates do.
+function wow.forbiddenPlate()
+    local plate = new("Frame", UIParent)
+    plate.secretGeometry = true
+    return setmetatable(plate, { __index = function(_, k)
+        if k == "UnitFrame" or k == "unitFrame" then error("forbidden", 2) end
+        return meta.__index(plate, k)
+    end })
+end
+
+-- Blizzard frames the anchors use.
+TargetFrame = new("Button", UIParent, "TargetFrame")
+TargetFrame.protected = true
+TargetFrame.TargetFrameContainer = new("Frame", TargetFrame)
+TargetFrame.TargetFrameContainer.Portrait = TargetFrame.TargetFrameContainer:CreateTexture()
+TargetFrame.TargetFrameContainer.Portrait:SetSize(58, 58)
+new("Button", UIParent, "MainMenuBarBackpackButton")
+new("Frame", UIParent, "TradeFrame").shown = false
+new("Frame", TradeFrame, "TradeRecipientItem7")
+
+-- Blizzard_Menu: MenuUtil.CreateContextMenu(owner, generator) calls generator(owner, rootDescription).
+local function element(kind, text, ...)
+    local e = { kind = kind, text = text, args = { ... }, initializers = {} }
+    function e:AddInitializer(fn) self.initializers[#self.initializers + 1] = fn end
+    return e
+end
+MenuUtil = {
+    CreateContextMenu = function(owner, generator)
+        local root = { elements = {} }
+        function root:CreateButton(text, cb) local e = element("button", text, cb); self.elements[#self.elements + 1] = e; return e end
+        function root:CreateRadio(text, isSelected, setSelected)
+            local e = element("radio", text, isSelected, setSelected); self.elements[#self.elements + 1] = e; return e
+        end
+        generator(owner, root)
+        for _, e in ipairs(root.elements) do
+            local button = new("Button", UIParent)
+            button.fontString = button:CreateFontString()
+            function button:AttachTexture() return self:CreateTexture() end
+            for _, init in ipairs(e.initializers) do init(button, e) end
+        end
+        wow.menus[#wow.menus + 1] = { owner = owner, root = root }
+        return root
+    end,
+}
+
+-- Settings window support ------------------------------------------------------------------------------------
+-- Templates and globals the settings window uses, shaped after Blizzard_SharedXML, Blizzard_Menu,
+-- Blizzard_Settings_Shared and Blizzard_Minimap in the 1.60.1 source.
+for _, kind in ipairs({ "CheckButton", "ScrollFrame", "DropdownButton", "Slider", "EventFrame" }) do
+    KINDS[kind] = { [kind] = true, Frame = true, Region = true }
+end
+KINDS.CheckButton.Button = true
+tinsert = table.insert
+UISpecialFrames = {}
+SOUNDKIT = { IG_MAINMENU_OPTION_CHECKBOX_ON = 856, IG_MAINMENU_OPTION_CHECKBOX_OFF = 857 }
+wow.uiSounds = {}
+PlaySound = function(id) assert(type(id) == "number", "PlaySound: kit id"); wow.uiSounds[#wow.uiSounds + 1] = id end
+for _, name in ipairs({ "GameFontRedSmall", "GameFontHighlightHuge" }) do _G[name] = { fontObject = name } end
+
+-- CallbackRegistryMixin: func(owner, ...) per owner; owners are generated when nil.
+local function registry(target)
+    target.callbacks = {}
+    local nextOwner = 0
+    function target:RegisterCallback(event, func, owner)
+        assert(type(event) == "string" and type(func) == "function", "RegisterCallback(event, func)")
+        if owner == nil then nextOwner = nextOwner + 1; owner = nextOwner end
+        self.callbacks[event] = self.callbacks[event] or {}
+        self.callbacks[event][owner] = func
+        return owner
+    end
+    function target:HasRegistrantsForEvent(event) return next(self.callbacks[event] or {}) ~= nil end
+    function target:TriggerEvent(event, ...)
+        for owner, func in pairs(self.callbacks[event] or {}) do
+            local ok, err = pcall(func, owner, ...)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+    return target
+end
+EventRegistry = registry({})
+
+local Templates = {}
+function Templates.ButtonFrameTemplate(f)
+    f.Inset = new("Frame", f)
+    f.CloseButton = new("Button", f)
+    f.CloseButton.scripts.OnClick = function() f:Hide() end
+    f.TitleText = new("FontString", f)
+    function f:SetTitle(t) self.TitleText.text = t end
+    function f:SetPortraitToAsset(t) self.portrait = t end
+end
+function Templates.UICheckButtonTemplate(f)
+    f.Text = new("FontString", f)
+    f.checked = false
+    function f:SetChecked(v) self.checked = not not v end
+    function f:GetChecked() return self.checked end
+    -- A click flips the state before OnClick runs, as the client does.
+    function f:Click() self.checked = not self.checked; if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end end
+end
+function Templates.UIPanelButtonTemplate(f)
+    function f:Click() if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end end
+end
+function Templates.ScrollFrameTemplate(f)
+    f.ScrollBar = new("EventFrame", f)
+    function f:SetScrollChild(c) self.child = c end
+end
+function Templates.MinimalSliderWithSteppersTemplate(f)
+    registry(f)
+    f.Slider = new("Slider", f)
+    f.Labels = { new("FontString", f), new("FontString", f), new("FontString", f), new("FontString", f), new("FontString", f) }
+    local slider = f.Slider
+    function slider:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
+    function slider:SetValueStep(s) self.step = s end
+    function slider:GetValue() return self.value end
+    function slider:SetValue(v)
+        v = math.max(self.min, math.min(self.max, v))
+        if v == self.value then return end
+        self.value = v
+        if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v) end
+    end
+    function f:Init(value, lo, hi, steps, formatters)
+        slider:SetMinMaxValues(lo, hi)
+        slider:SetValueStep((hi - lo) / steps)
+        slider:SetValue(value)
+        self.formatters = formatters
+        local function format(v) for id, fmt in pairs(formatters or {}) do self.Labels[id].text = fmt(v) end end
+        format(value)
+        slider.scripts.OnValueChanged = function(_, v)
+            format(v)
+            self:TriggerEvent("OnValueChanged", v)
+        end
+    end
+    function f:SetValue(v) slider:SetValue(v) end
+end
+MinimalSliderWithSteppersMixin = { Label = { Left = 1, Right = 2, Top = 3, Min = 4, Max = 5 }, Event = { OnValueChanged = "OnValueChanged" } }
+
+-- WowStyle1DropdownTemplate: the generator runs on GenerateMenu and on opening; the text joins the selected radios.
+function Templates.WowStyle1DropdownTemplate(f)
+    function f:SetDefaultText(t) self.defaultText = t end
+    function f:SetupMenu(gen) assert(type(gen) == "function"); self.generator = gen; self:GenerateMenu() end
+    function f:GenerateMenu()
+        local root = { radios = {} }
+        function root:CreateRadio(text, isSelected, setSelected, data)
+            assert(type(text) == "string", "radio text must be a string, got " .. type(text))
+            self.radios[#self.radios + 1] = { text = text, isSelected = isSelected, setSelected = setSelected, data = data }
+        end
+        self.generator(self, root)
+        self.root = root
+        local selected = {}
+        for _, r in ipairs(root.radios) do if r.isSelected(r.data) then selected[#selected + 1] = r.text end end
+        self.text = #selected > 0 and table.concat(selected, ", ") or self.defaultText
+    end
+    function f:Pick(text)
+        self:GenerateMenu()
+        for _, r in ipairs(self.root.radios) do
+            if r.text == text then r.setSelected(r.data); self:GenerateMenu(); return end
+        end
+        error("no choice " .. text .. " in dropdown")
+    end
+    function f:Choices()
+        self:GenerateMenu()
+        local out = {}
+        for i, r in ipairs(self.root.radios) do out[i] = r.text end
+        return out
+    end
+end
+
+Settings = {
+    RegisterCanvasLayoutCategory = function(frame, name)
+        assert(frame and type(name) == "string", "RegisterCanvasLayoutCategory(frame, name)")
+        local category = { frame = frame, name = name }
+        function category:GetID() return self.name end
+        return category, {}
+    end,
+    RegisterAddOnCategory = function(category)
+        assert(category and category.frame, "RegisterAddOnCategory(category)")
+        wow.addonCategories = wow.addonCategories or {}
+        wow.addonCategories[#wow.addonCategories + 1] = category
+    end,
+}
+AddonCompartmentFrame = new("Frame", UIParent, "AddonCompartmentFrame")
+AddonCompartmentFrame.registeredAddons = {}
+function AddonCompartmentFrame:RegisterAddon(d)
+    assert(type(d.text) == "string" and type(d.func) == "function", "addonData needs text and func")
+    table.insert(self.registeredAddons, d)
+end
+
+local createFrame = CreateFrame
+CreateFrame = function(kind, name, parent, template)
+    local frame = createFrame(kind, name, parent, template)
+    if template and Templates[template] then Templates[template](frame) end
+    return frame
+end
+
+-- Driving the stub ------------------------------------------------------------------------------------------
+function wow.fire(event, ...)
+    for _, f in ipairs(wow.all()) do
+        local reg = f.events[event]
+        if reg and (reg == true or reg == (...)) and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+    end
+end
+function wow.all() return wow.everything end
+
+function wow.load(repo)
+    local ns = {}
+    wow.ns = ns
+    for raw in io.lines(repo .. "/RogueUI.toc") do
+        local line = raw:gsub("\r", "")
+        if not line:match("^#") and line:match("%S") then
+            local path = repo .. "/" .. line:gsub("\\", "/")
+            assert(loadfile(path))("RogueUI", ns)
+        end
+    end
+    return ns
+end
+
+return wow
