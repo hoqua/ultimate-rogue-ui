@@ -79,6 +79,9 @@ scenario("cant_sap_secrets_never_error", function()
     check(bandit.shown and issecretvalue(bandit.alphaFrom[1]), "a secret combat flag reaches the client untouched")
     check(lit("nameplate2"), "a plain reason decides over a secret flag")
     check(not lit("nameplate3") and not lit("nameplate4"), "a secret or refused creature type says nothing")
+    wow.inCombat.nameplate7 = "throw"
+    plate("nameplate7", { guid = "Creature-7", name = "Guard", creature = HUMANOID })
+    check(markOn("nameplate7").shown and not lit("nameplate7"), "a refused combat flag says nothing")
     -- In a battleground the client hides a player's GUID but not the name: DR goes by the name, plate and target alike.
     plate("nameplate5", { guid = wow.secret("guid"), name = "Mage", realm = "Realm", player = true, creature = HUMANOID })
     for _ = 1, 3 do castOn("nameplate5", SAP) end
@@ -127,4 +130,55 @@ scenario("cant_sap_slash_in_every_theme", function()
         p.SetOption("combat-indicator", "size", 16)
     end
     noErrors("the slash in every theme")
+end)
+
+-- The tab's picture: every plate inside the picture, the crossed-out Sap on the fighter, the Beast and the immune
+-- player, the swords on the fighter alone, and a line under the plates that says what the mark means.
+scenario("cant_sap_picture_follows_the_mark", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    SlashCmdList.ROGUEUI("")
+    local tab
+    local function walk(obj)
+        for _, child in ipairs(obj.children) do
+            if child.objType == "Button" and rawget(child, "label") and child.label.text == "Sap Check" then tab = child end
+            walk(child)
+        end
+    end
+    walk(RogueUISettingsFrame)
+    check(tab, "a tab titled Sap Check")
+    tab.scripts.OnClick(tab, "LeftButton")
+    local page
+    for _, child in ipairs(RogueUISettingsFrame.Inset.children) do
+        if child.shown then page = child end
+    end
+    local scene = page.picture.children[1]
+    local function box(obj)
+        local l, b, w, hgt = wow.rect(obj)
+        return { left = l, bottom = b, right = l + w, top = b + hgt }
+    end
+    local frame = box(page.picture)
+    local marked = {}
+    local function draw()
+        marked = {}
+        for _, plate in ipairs(scene.plates) do
+            local r = box(plate)
+            check(r.left >= frame.left and r.right <= frame.right and r.bottom >= frame.bottom and r.top <= frame.top,
+                plate.spec.name .. " inside the picture")
+            if plate.mark.shown then marked[#marked + 1] = plate.spec.name end
+        end
+        check(scene.missing.text == "", "the picture knows the mark: " .. tostring(scene.missing.text))
+        return table.concat(marked, ", ")
+    end
+    local got = draw()
+    check(got == "Defias Pillager, Prowling Wolf, Enemy Mage", "crossed-out Sap: " .. got)
+    check(scene.plates[3].mark.cross.shown and scene.plates[3].mark.icon.texture == sapIcon(), "the Sap icon, crossed")
+    check(scene.legend.text:find("cannot Sap", 1, true), "the legend says what the slash means")
+    p.SetOption("combat-indicator", "mark", "swords")
+    got = draw()
+    check(got == "Defias Pillager", "swords: " .. got)
+    check(scene.plates[1].mark.icon.texture == "Interface\\Icons\\Ability_DualWield" and not scene.plates[1].mark.cross.shown,
+        "the swords, no slash")
+    check(scene.legend.text:find("in combat", 1, true), "the legend says the swords mean combat")
+    noErrors("the picture")
 end)

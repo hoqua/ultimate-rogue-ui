@@ -71,12 +71,14 @@ local REASONS = {
     end,
 }
 
--- Whether the mark shows on unit: a reason that reads true, or else the combat flag, plain or secret.
+-- Whether the mark shows on unit: a reason that reads true, or else the combat flag, plain or secret. A flag the
+-- client refuses says nothing.
 local function blocked(unit, mark)
     for _, reason in ipairs(mark.reasons) do
         if REASONS[reason](unit) then return true end
     end
-    return UnitAffectingCombat(unit)
+    local ok, flag = pcall(UnitAffectingCombat, unit)
+    return ok and flag
 end
 
 -- A unit whose attackability the client will not say gets the indicator.
