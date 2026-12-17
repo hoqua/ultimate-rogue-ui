@@ -33,8 +33,7 @@ local defaults = {
     markLayout = { point = { "CENTER", "UIParent", "CENTER", -168, -160 } },
 }
 local options = {}
--- In the settings window a timer's bar color stands beside its checkbox, its sound on the row below, and Death Mark's
--- size beside its own checkbox.
+-- Each toggle shares a row with its color and sound, or with the size slider for Death Mark.
 for _, entry in ipairs(ENTRIES) do
     defaults[entry.id] = true
     options[#options + 1] = { key = entry.id, kind = "toggle", label = entry.label }
@@ -44,17 +43,15 @@ for _, entry in ipairs(ENTRIES) do
     else
         options[#options + 1] = { key = entry.id .. "Color", kind = "color", label = entry.label .. " bar color",
             themeKind = entry.id, beside = entry.id }
-        options[#options + 1] = { key = entry.id .. "Sound", kind = "timerSound", label = entry.label .. " sound" }
+        options[#options + 1] = { key = entry.id .. "Sound", kind = "timerSound", label = entry.label .. " sound", beside = entry.id }
     end
 end
 
 local Trackers = platform.Feature("trackers", {
     title = "Timers",
     icon = { spell = data.spells.sliceAndDice[1] },
-    description = "Sap, Slice and Dice, your bleeds on the target and your cooldowns as bars that run down under your"
-        .. " character, in combat too, with a sound when one falls off, so you refresh them in time. Sap is timed from"
-        .. " your own casts on up to two enemies and shortened by diminishing returns. Death Mark gets a big icon of its"
-        .. " own beside them.",
+    description = "Track Sap, bleeds and buffs below your character and choose a sound for when each ends.\n"
+        .. "Sap timers account for diminishing returns. Death Mark has its own icon.",
     defaults = defaults,
     options = options,
 })

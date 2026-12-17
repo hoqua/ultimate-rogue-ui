@@ -27,9 +27,7 @@ local CATEGORY = Diminish.Category(data.spells.sap[1])
 local Sap = platform.Feature("sap", {
     title = "Sap",
     tab = "trackers",
-    description = "Sap lasts up to 45 seconds, but the client shows its timer only on your target or focus. This times"
-        .. " up to two Saps from your own casts at the top of the timer list, shortened by diminishing returns, takes the"
-        .. " client's exact time where it has one, and rings when a Sap fades, so you know when the enemy wakes up.",
+    description = "Track up to two Saps. Away from your target or focus, the timer is an estimate based on your cast.",
     -- sound and color default to nil: the timer list's sound and the theme's color of Sap.
     defaults = {
         enabled = true,
@@ -37,7 +35,7 @@ local Sap = platform.Feature("sap", {
     },
     options = {
         { key = "color", kind = "color", label = "Sap bar color", themeKind = "sap", beside = "enabled" },
-        { key = "sound", kind = "timerSound", label = "Sap sound" },
+        { key = "sound", kind = "timerSound", label = "Sap sound", beside = "enabled" },
         -- The saved key keeps its name from when the option covered the target alone.
         { key = "exactTarget", kind = "toggle", label = "Exact Sap timer on target and focus" },
     },

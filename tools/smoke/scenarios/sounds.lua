@@ -31,7 +31,8 @@ end
 local function menuIn(page, text)
     local label = findIn(page, function(o) return o.objType == "FontString" and o.text == text end)
     check(label, "caption " .. text)
-    return findIn(label.parent, function(o) return o.objType == "DropdownButton" end)
+    local row = label.parent.objType == "CheckButton" and label.parent.parent or label.parent
+    return findIn(row, function(o) return o.objType == "DropdownButton" end)
 end
 local function open()
     SlashCmdList.ROGUEUI("")
@@ -111,7 +112,7 @@ scenario("sounds_shared_media_listed", function()
     check(#wow.sounds == played + 1 and lastSound().file == PLATER and lastSound().channel == "Master", "played by path")
     check(ns.platform.Sound.Label("lsm:Plater Hit") == "Plater Hit", "named by its name")
     -- Sap's own sound: the same choices after "Same as all timers" and "No sound".
-    local sap = menuIn(choose("Timers"), "Sap sound")
+    local sap = menuIn(choose("Timers"), "Sap")
     local sapChoices = sap:Choices()
     check(sapChoices[1] == "Same as all timers" and sapChoices[2] == "No sound" and #sapChoices == presets + 4,
         "a timer's own sound lists them too")

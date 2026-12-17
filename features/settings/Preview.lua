@@ -318,22 +318,23 @@ local TIMERS = {
     { key = "bladeFlurry", spells = data.spells.bladeFlurry, time = "8", fill = 0.55 },
 }
 
-pictures.trackers = { scale = 0.75 }
+local MARK_GAP, MAX_MARK = 28, 112
+pictures.trackers = { scale = 1.15 }
 
 function pictures.trackers.build(scene)
     local world = scene.world
-    caption(scene, "Under your character and its energy bar", -10)
+    world:ClearAllPoints()
+    world:SetPoint("TOP")
     scene.you = newCharacter(world)
-    scene.you:SetPoint("CENTER", world, "TOPLEFT", 260, -90)
+    scene.you:SetPoint("TOP", 0, -32)
     scene.energy = ui.Bar(world, { kind = "energy" })
     scene.energy:SetSize(180, 16)
-    scene.energy:SetPoint("CENTER", scene.you, "CENTER", 0, -88)
+    scene.energy:SetPoint("TOP", scene.you, "BOTTOM", 0, -32)
     scene.energy:SetRange(0, 100)
     scene.energy:SetValue(65)
     scene.energy:SetAlpha(CONTEXT)
     scene.rows = CreateFrame("Frame", nil, world)
     scene.rows:SetSize(210, (2 + #TIMERS) * ROW)
-    scene.rows:SetPoint("TOP", scene.you, "CENTER", 0, -128)
     local sap = spellIcon(data.spells.sap)
     local function sapRow(name, time, fill)
         return ui.TimerRowSample(scene.rows, { kind = "sap", icon = sap, name = name, time = time, fill = fill })
@@ -349,26 +350,23 @@ function pictures.trackers.build(scene)
             name = scene:Label(timer.key), time = timer.time, fill = timer.fill })
     end
     scene.mark = icon(world, spellIcon(data.spells.deathMark), 56)
-    scene.mark:SetPoint("CENTER", scene.you, "CENTER", -168, -160)
+    scene.mark:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -MARK_GAP, 0)
     scene.markCaption = text(scene, "GameFontNormalSmall", "Death Mark")
     scene.markCaption:SetPoint("TOP", scene.mark, "BOTTOM", 0, -4)
-    scene.note = caption(scene, "", 0)
-    scene.note:ClearAllPoints()
-    scene.note:SetPoint("BOTTOMLEFT", 10, 44)
-end
-
--- What a timer's own sound rings, for the notes: its own preset, or the timer list's while it follows the list.
-local function timerSoundText(own)
-    local heard = soundLabel(ui.TimerList("timers"):SoundOf(own))
-    local said = heard and "rings " .. heard or "rings nothing"
-    if own == nil then said = said .. ", the sound of all timers" end
-    return said
+    scene.note = text(scene, "GameFontNormalSmall", "")
+    scene.note:SetPoint("BOTTOM", 0, 42)
 end
 
 -- The rows stack in the timer list's order, each where it shows: Sap's while Sap is on, the client's exact row for
 -- the Sap on your target with exactTarget, then each tracker on while the trackers are on.
 function pictures.trackers.draw(scene, read)
-    scene.rows:SetScale(ui.TimerList("timers"):RowHeight() / ROW_HEIGHT)
+    -- Zoom out together at large row heights so the biggest Death Mark still fits to the left.
+    local scale = ui.TimerList("timers"):RowHeight() / ROW_HEIGHT
+    local left = scene.rows:GetWidth() * scale / 2 + MARK_GAP + MAX_MARK
+    scene.world:SetScale(math.min(pictures.trackers.scale, (scene.width / 2 - 16) / left))
+    scene.rows:SetScale(scale)
+    scene.rows:ClearAllPoints()
+    scene.rows:SetPoint("TOP", scene.energy, "BOTTOM", 0, -22 / scale)
     local sapOn, trackersOn = read("enabled", "sap") == true, read("enabled") == true
     local exact = read("exactTarget", "sap") == true
     local color = read("color", "sap")
@@ -398,10 +396,8 @@ function pictures.trackers.draw(scene, read)
     scene.mark:SetSize(size, size)
     scene.markCaption:SetShown(scene.mark:IsShown())
     scene.note:SetShown(sapOn)
-    scene.note:SetText((exact and "Sap: the first row times a Sap on another enemy from your cast. The Sap on your target"
-        .. " or focus shows the client's exact time, named Sap."
-        or "Sap: each row times a Sap from your cast, named after its target, the one on your target too.")
-        .. " A Sap that fades " .. timerSoundText(read("sound", "sap")) .. ".")
+    scene.note:SetText(exact and "Sap shows exact time on your target and focus."
+        or "Sap timers estimate duration from your casts.")
 end
 
 -- Combat Indicator: an enemy in combat, one out of combat, and a friend in combat. TOP puts the swords over the name.
@@ -626,7 +622,7 @@ function pictures.weapons.build(scene)
     scene.you:SetPoint("CENTER", world, "TOP", -150, -90)
     scene.energy = ui.Bar(world, { kind = "energy" })
     scene.energy:SetSize(180, 16)
-    scene.energy:SetPoint("CENTER", scene.you, "CENTER", 0, -88)
+    scene.energy:SetPoint("TOP", scene.you, "BOTTOM", 0, -32)
     scene.energy:SetRange(0, 100)
     scene.energy:SetValue(65)
     scene.energy:SetAlpha(CONTEXT)

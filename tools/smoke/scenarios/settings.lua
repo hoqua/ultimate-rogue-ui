@@ -109,9 +109,9 @@ local function featureTabs(ns)
     end
     return list
 end
--- A color option's swatch and its "Theme" button in row.
+-- A color option's swatch in row.
 local function swatchIn(row)
-    return findIn(row, function(o) return o.template == "ColorSwatchTemplate" end), buttonIn(row, "Theme")
+    return findIn(row, function(o) return o.template == "ColorSwatchTemplate" end)
 end
 -- The picture on a page: the scene Preview.lua drew in the page's picture frame.
 local function sceneOf(page)
@@ -319,7 +319,7 @@ scenario("settings_every_option_in_exactly_one_tab", function()
     noErrors("visiting every tab")
 end)
 
--- Sap stands on the Timers tab as a timer of its own: its checkbox first, its bar color beside it, its sound under it,
+-- Sap stands on the Timers tab as a timer of its own: its checkbox first, its bar color beside it, its sound on the same row,
 -- then its exact timer toggle, before the trackers' timers. Its checkbox turns the Sap feature on and off; the tab
 -- greys only once both are off, and the tab's reset brings both back.
 scenario("settings_sap_on_the_timers_tab", function()
@@ -329,15 +329,21 @@ scenario("settings_sap_on_the_timers_tab", function()
     local rows = page.rows.children
     local sap = checkboxIn(rows[1], "Sap")
     check(sap and sap:GetChecked() == true, "row 1: Sap's checkbox, on")
-    check(swatchIn(rows[1]), "with its bar color beside it")
-    check(textIn(rows[2], "Sap sound") and controlIn(rows[2], "DropdownButton"), "row 2: its sound")
-    check(checkboxIn(rows[3], "Exact Sap timer on target and focus"), "row 3: its exact timer")
-    check(checkboxIn(rows[4], "Slice and Dice"), "then the trackers' timers")
+    check(#rows == 9 and page.rows.height <= page.rows.parent.height, "all nine rows fit without scrolling")
+    for _, name in ipairs({ "Sap", "Slice and Dice", "Rupture", "Garrote", "Expose Armor", "Adrenaline Rush", "Blade Flurry" }) do
+        local row = checkboxIn(page.rows, name).parent
+        local swatch, menu = swatchIn(row), controlIn(row, "DropdownButton")
+        check(swatch and menu and not buttonIn(row, "Theme"), name .. ": one row for toggle, color and sound")
+        check(swatch._points[1][4] + 20 <= menu._points[1][4], name .. ": color clear of sound")
+    end
+    check(checkboxIn(rows[2], "Exact Sap timer on target and focus") and not controlIn(rows[2], "DropdownButton"),
+        "row 2: only the exact timer option")
+    check(checkboxIn(rows[3], "Slice and Dice"), "then the trackers' timers")
     local about
     for _, f in ipairs(ns.platform.Features()) do
         if f.id == "trackers" then about = textIn(page, f.description) end
     end
-    check(about and about.text:find("^Sap, ") and about.text:find("diminishing returns", 1, true),
+    check(about and about.text:find("Sap") and about.text:find("\n") and about.text:find("diminishing returns", 1, true),
         "the tab's description tells of Sap and its diminishing returns")
     local list = ns.ui.TimerList("timers")
     sap:Click()
@@ -357,13 +363,13 @@ scenario("settings_sap_on_the_timers_tab", function()
     check(not sceneOf(page).off.shown and sceneOf(page).saps.first:IsShown()
         and not sceneOf(page).timers.sliceAndDice:IsShown(), "the picture shows Sap's rows alone")
     ns.platform.SetOption("sap", "exactTarget", false)
-    controlIn(rows[2], "DropdownButton"):Pick("Bell")
+    controlIn(rows[1], "DropdownButton"):Pick("Bell")
     buttonIn(page, "Reset to defaults"):Click()
     local db = RogueUIDB.features.sap
     check(db.enabled and db.exactTarget == true and db.sound == nil and RogueUIDB.features.trackers.enabled,
         "the tab's reset: Sap and the trackers back to their defaults")
-    check(controlIn(rows[2], "DropdownButton").text == "Same as all timers"
-        and checkboxIn(rows[3], "Exact Sap timer on target and focus"):GetChecked(), "and the page shows it")
+    check(controlIn(rows[1], "DropdownButton").text == "Same as all timers"
+        and checkboxIn(rows[2], "Exact Sap timer on target and focus"):GetChecked(), "and the page shows it")
     noErrors("Sap on the Timers tab")
 end)
 
@@ -432,13 +438,7 @@ scenario("settings_window_fits_1366x768", function()
         local pl, pb = inside(page.picture, title .. " picture")
         check(sl + sw <= pl, title .. ": options left of the picture")
         check(page.rows.width <= sw, title .. ": the rows as wide as the column at most")
-        -- A page whose rows are taller than the column scrolls: the scroll bar stands between the rows and the picture.
-        -- Only Timers, with Sap's rows and every tracker's, is that tall.
-        if page.rows.height > sh then
-            check(title == "Timers", title .. ": every option shows without scrolling")
-            local bl, _, bw = inside(scroll.ScrollBar, title .. " scroll bar")
-            check(bl >= sl + sw and bl + bw <= pl, title .. ": the scroll bar between the rows and the picture")
-        end
+        check(page.rows.height <= sh, title .. ": every option shows without scrolling")
         local _, rb, _, rh = inside(page.reset, title .. " reset button")
         check(rb + rh <= math.min(sb, pb), title .. ": the reset button under the options and the picture")
     end
@@ -674,13 +674,13 @@ end)
 
 -- A timer's bar color on the Timers tab: the swatch beside its checkbox shows the theme's color and opens the game's
 -- color picker; each turn of the wheel saves and paints the row and the picture, Cancel brings back what was there,
--- and picking the color it opened with keeps what was there. The color stays through a theme switch. "Theme" brings
+-- and picking the color it opened with keeps what was there. The color stays through a theme switch. Right-click brings
 -- the theme's back, and the tab's reset every timer's own color and sound.
 scenario("settings_timer_color_and_sound", function()
     local ns = boot(nil)
     open()
     local page = choose("Timers")
-    local swatch, theme = swatchIn(checkboxIn(page, "Rupture").parent)
+    local swatch = swatchIn(checkboxIn(page, "Rupture").parent)
     local db = RogueUIDB.features.trackers
     local list = ns.ui.TimerList("timers")
     local rupture, sample = list.byKey.rupture.frame, sceneOf(page).timers.rupture
@@ -690,13 +690,13 @@ scenario("settings_timer_color_and_sound", function()
         return c and table.concat({ c[2], c[3], c[4] }, ",")
     end
     local function themes() return shows(ns.ui.Theme.Color("rupture")) end
-    check(swatch and theme and shows(swatch.Color.vertex) == themes() and lastCall(theme, "SetEnabled")[2] == false,
-        "beside Rupture's checkbox: the theme's color, nothing to reset")
+    local clicks = lastCall(swatch, "RegisterForClicks")
+    check(clicks[2] == "LeftButtonUp" and clicks[3] == "RightButtonUp", "swatch accepts both mouse buttons")
+    check(shows(swatch.Color.vertex) == themes(), "the swatch starts with the theme's color")
     swatch.scripts.OnClick(swatch, "LeftButton")
     check(ColorPickerFrame.shown and db.ruptureColor == nil, "the picker opens on the theme's color and saves nothing")
     wow.pickColor(1, 0.5, 0)
-    check(shows(db.ruptureColor) == "1,0.5,0" and shows(swatch.Color.vertex) == "1,0.5,0"
-        and lastCall(theme, "SetEnabled")[2] == true, "a turn of the wheel saves and shows")
+    check(shows(db.ruptureColor) == "1,0.5,0" and shows(swatch.Color.vertex) == "1,0.5,0", "a turn of the wheel saves and shows")
     check(wears(rupture.bar) == "1,0.5,0" and wears(sample.bar) == "1,0.5,0", "the row and the picture wear it")
     check(wears(list.byKey.garrote.frame.bar) == shows(ns.ui.Theme.Color("garrote")), "Garrote keeps the theme's")
     wow.colorCancel()
@@ -716,9 +716,9 @@ scenario("settings_timer_color_and_sound", function()
     check(wears(rupture.bar) == "0.2,0.6,1", "tech: the player's color stays")
     page = choose("Timers")
     check(shows(swatch.Color.vertex) == "0.2,0.6,1", "and the swatch shows it")
-    theme:Click()
+    swatch.scripts.OnClick(swatch, "RightButton")
     check(db.ruptureColor == nil and shows(swatch.Color.vertex) == themes() and wears(rupture.bar) == themes(),
-        "Theme: tech's Rupture color")
+        "right-click: tech's Rupture color")
     swatch.scripts.OnClick(swatch, "LeftButton")
     wow.colorOkay()
     check(db.ruptureColor == nil, "opened and closed: still the theme's")
@@ -726,7 +726,7 @@ scenario("settings_timer_color_and_sound", function()
     swatch.scripts.OnClick(swatch, "LeftButton")
     wow.pickColor(1, 0, 0)
     wow.colorOkay()
-    local sound = controlIn(rowIn(page, "Rupture sound"), "DropdownButton")
+    local sound = controlIn(checkboxIn(page, "Rupture").parent, "DropdownButton")
     sound:Pick("Bell")
     check(db.ruptureSound == "bell" and shows(db.ruptureColor) == "1,0,0", "Rupture's own color and sound")
     buttonIn(page, "Reset to defaults"):Click()
@@ -783,12 +783,12 @@ local function walkEveryValue(ns, visit)
                 seen(option.key .. " at least")
                 control:SetValue(was)
             elseif option.kind == "color" then
-                local swatch, theme = swatchIn(row)
+                local swatch = swatchIn(row)
                 swatch.scripts.OnClick(swatch, "LeftButton")
                 wow.pickColor(0.2, 0.4, 0.6)
                 wow.colorOkay()
                 seen(option.key .. " picked")
-                theme:Click()
+                swatch.scripts.OnClick(swatch, "RightButton")
                 seen(option.key .. " back to the theme")
             end
         end
@@ -1148,11 +1148,21 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     end
     checkboxIn(general, "Animation"):Click()
     fits(overview, "general, animation off")
-    local low, high = ns.ui.TimerList("timers"):RowHeights()
+    local low, high, step = ns.ui.TimerList("timers"):RowHeights()
     sliderIn(rowIn(general, "Timer row height")):SetValue(high)
     fits(overview, "general, the highest rows")
     sliderIn(rowIn(general, "Timer row height")):SetValue(low)
     fits(overview, "general, the lowest rows")
+    for height = low, high, step do
+        sliderIn(rowIn(general, "Timer row height")):SetValue(height)
+        local timers = choose("Timers")
+        local mark = sliderIn(checkboxIn(timers, "Death Mark").parent)
+        for _, size in ipairs({ 32, 112 }) do
+            mark:SetValue(size)
+            fits(sceneOf(timers), "timers, row height " .. height .. ", Death Mark " .. size)
+        end
+        choose("General")
+    end
     noErrors("laying out every picture")
 end)
 
@@ -1199,14 +1209,14 @@ scenario("settings_sound_pick_plays_and_speaker_replays", function()
         local page = choose(tabTitleOf(ns, f))
         for _, option in ipairs(f.options) do
             if option.kind == "sound" or option.kind == "timerSound" then
-                check(speakerOf(rowIn(page, option.label)), f.id .. "." .. option.key .. ": a speaker beside the dropdown")
+                check(speakerOf(optionRow(page, f, option)), f.id .. "." .. option.key .. ": a speaker beside the dropdown")
                 speakers = speakers + 1
             end
         end
     end
     check(speakers >= 10, "sound options found: " .. speakers)
     local page = choose("Timers")
-    local speaker, menu = speakerOf(rowIn(page, "Sap sound"))
+    local speaker, menu = speakerOf(checkboxIn(page, "Sap").parent)
     check(lastCall(speaker, "SetNormalAtlas")[2] == "voicechat-icon-speaker", "the game's speaker icon")
     local played = #wow.sounds
     menu:Pick("Bell")
@@ -1232,7 +1242,7 @@ scenario("settings_sound_pick_plays_and_speaker_replays", function()
     listSpeaker.scripts.OnClick(listSpeaker, "LeftButton")
     check(wow.sounds[#wow.sounds].file == 569200 and #wow.sounds == played + 5, "its speaker plays it again")
     page = choose("Timers")
-    speaker = speakerOf(rowIn(page, "Sap sound"))
+    speaker = speakerOf(checkboxIn(page, "Sap").parent)
     speaker.scripts.OnClick(speaker, "LeftButton")
     check(wow.sounds[#wow.sounds].file == 569200, "Sap's speaker plays the list's new sound")
     speaker.scripts.OnEnter(speaker)

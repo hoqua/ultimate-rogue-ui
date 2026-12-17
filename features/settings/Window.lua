@@ -205,12 +205,13 @@ end
 -- A sound's dropdown and speaker in row, captioned label: a pick saves through write(value) and plays at once, and the
 -- speaker plays the saved one again. heard(value) is the preset a value rings, for a value that defers to another
 -- sound. "No sound" is false, which Sound.Play plays as nothing. Returns the row's refresher.
-local function soundControl(row, label, choices, read, write, heard)
+local function soundControl(row, label, choices, read, write, heard, tooltip)
     caption(row, label)
     local menu = dropdown(row, 150, choices, read, function(value)
         write(value)
         platform.Sound.Play(heard(value))
     end, SHARED_SOUNDS)
+    if tooltip then tip(menu, tooltip) end
     menu:SetPoint("LEFT", CONTROL_X, 0)
     local play = CreateFrame("Button", nil, row)
     play:SetSize(22, 22)
@@ -245,13 +246,13 @@ function build.timerSound(row, feature, option)
     return soundControl(row, captionOf(option), TIMER_SOUNDS,
         function() return feature.db[option.key] end,
         function(value) platform.SetOption(feature.id, option.key, value) end,
-        function(value) return timers:SoundOf(value) end)
+        function(value) return timers:SoundOf(value) end, option.beside and option.label)
 end
 
 -- A bar color: the swatch shows the color the bar wears, the player's or, while the value is nil, the theme's of
 -- option.themeKind. A click opens the game's color picker; every turn of its wheel saves and shows at once, and Cancel,
 -- Escape or a click outside it brings back the value it opened with. Picking the color it opened with keeps that value,
--- so opening and closing the picker leaves the theme's color the theme's. "Theme" goes back to the theme's color.
+-- so opening and closing the picker leaves the theme's color the theme's. Right-click restores the theme's color.
 local SAME = 1 / 512
 
 local function sameColor(a, b)
@@ -265,20 +266,18 @@ function build.color(row, feature, option)
     caption(row, captionOf(option))
     local function shown() return feature.db[option.key] or ui.Theme.Color(option.themeKind) end
     local swatch = CreateFrame("Button", nil, row, "ColorSwatchTemplate")
-    swatch:SetPoint("LEFT", CONTROL_X, 0)
-    local reset = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    reset:SetSize(60, 22)
-    reset:SetPoint("LEFT", swatch, "RIGHT", 10, 0)
-    reset:SetText("Theme")
+    -- Leave the control column free for the timer's sound and speaker.
+    swatch:SetPoint("LEFT", option.beside and CONTROL_X - 30 or CONTROL_X, 0)
+    swatch:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local function refresh()
         swatch:SetColorRGB(unpack(shown()))
-        reset:SetEnabled(feature.db[option.key] ~= nil)
     end
     local function set(color)
         platform.SetOption(feature.id, option.key, color)
         refresh()
     end
-    swatch:SetScript("OnClick", function()
+    swatch:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then set(nil); return end
         local start, opened = feature.db[option.key], shown()
         ColorPickerFrame:SetupColorPickerAndShow({
             r = opened[1], g = opened[2], b = opened[3],
@@ -292,12 +291,11 @@ function build.color(row, feature, option)
     swatch:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(option.label, 1, 1, 1)
-        GameTooltip:AddLine(feature.db[option.key] and "Your color: click to change it."
-            or "The theme's color: click to pick your own.", nil, nil, nil, true)
+        GameTooltip:AddLine("Left-click to choose a color.")
+        GameTooltip:AddLine("Right-click to restore the theme color.")
         GameTooltip:Show()
     end)
     swatch:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    reset:SetScript("OnClick", function() set(nil) end)
     return refresh
 end
 

@@ -39,9 +39,8 @@ end
 -- An option the settings window draws: kind picks the control, label is its English caption,
 -- range needs min, max and step, select needs values as a list of { value = ..., label = ... }, offset needs min and
 -- max for both x and y, color needs themeKind, the theme's kind whose color it replaces. beside, the key of a toggle
--- declared before it, draws the option in that toggle's row, as a timer's bar color beside its checkbox: one option
--- beside each toggle at most, and no toggle beside another. A feature on another feature's tab may also put one option
--- beside "enabled", its enabled checkbox there.
+-- declared before it, draws the option in that toggle's row. Each toggle can take one control or a color and a
+-- timerSound. A feature on another feature's tab may use "enabled" for its checkbox there.
 local function checkOption(id, defaults, option)
     local where = "feature " .. id .. " option " .. tostring(option.key)
     assert(type(option.key) == "string", where .. ": key must be a string")
@@ -82,7 +81,7 @@ end
 -- options = list or nil, tab = feature id or nil }. title, icon and description make the feature's tab in the settings
 -- window; the description says in English why the feature exists. With tab the feature lives on the tab of the
 -- feature with that id, as Sap on the Timers tab: there its enabled checkbox is a row captioned with its title and
--- its description is that checkbox's tooltip, and it has no icon. One of its options may stand beside that checkbox,
+-- its description is that checkbox's tooltip, and it has no icon. Its options may stand beside that checkbox,
 -- with beside = "enabled". The feature defines OnEnable(db), OnDisable() and OnSettings(db) on the returned object.
 -- OnDisable also runs after an OnEnable that failed halfway, so it undoes only what exists.
 function ns.platform.Feature(id, spec)
@@ -99,8 +98,7 @@ function ns.platform.Feature(id, spec)
         "feature " .. id .. ": description must be a string that says why the feature exists")
     assert(type(spec.defaults.enabled) == "boolean", "feature " .. id .. ": defaults.enabled must be a boolean")
     local options = spec.options or {}
-    -- toggle key -> whether an option stands beside it yet. On another feature's tab the enabled checkbox is a row
-    -- too, and an option may stand beside it.
+    -- Toggle key -> false for an empty row, the first control's kind, or true for a complete pair.
     local toggles = {}
     if spec.tab then toggles.enabled = false end
     for _, option in ipairs(options) do
@@ -108,8 +106,10 @@ function ns.platform.Feature(id, spec)
         if option.beside ~= nil then
             local where = "feature " .. id .. " option " .. option.key .. ": beside"
             assert(option.kind ~= "toggle", where .. " takes no toggle; a toggle holds the row's label column")
-            assert(toggles[option.beside] == false, where .. " names no toggle before it with nothing beside it yet")
-            toggles[option.beside] = true
+            local first = toggles[option.beside]
+            local pair = first == "color" and option.kind == "timerSound" or first == "timerSound" and option.kind == "color"
+            assert(first == false or pair, where .. " needs an earlier toggle with room for this control")
+            toggles[option.beside] = pair or option.kind
         end
         if option.kind == "toggle" then toggles[option.key] = false end
     end

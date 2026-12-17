@@ -137,7 +137,7 @@ end)
 
 -- A color and a timer sound may default to nil, what defers to the theme and the timer list; nothing else may. A color
 -- names the theme's kind it replaces and defaults to a color. An option beside a toggle needs that toggle before it,
--- free, and is no toggle itself. Each declaration is right but for the one rule, so only that rule can refuse it.
+-- with room for it, and is no toggle itself. Each declaration is right but for the one rule, so only that rule can refuse it.
 scenario("feature_color_sound_and_beside_declared_right", function()
     bootWith(function(ns)
         local Feature = ns.platform.Feature
@@ -149,7 +149,7 @@ scenario("feature_color_sound_and_beside_declared_right", function()
         local on = { key = "on", kind = "toggle", label = "On" }
         check(recorder(ns, "fine", { enabled = true, on = true }, { on,
             { key = "c", kind = "color", label = "C", themeKind = "sap", beside = "on" },
-            { key = "s", kind = "timerSound", label = "S" } }), "nil defaults for a color and a timer sound, beside a toggle")
+            { key = "s", kind = "timerSound", label = "S", beside = "on" } }), "color and timer sound share a toggle")
         check(throws(declare, "a", {}, { { key = "s", kind = "sound", label = "S" } }), "a plain sound needs its default")
         check(throws(declare, "b", {}, { { key = "c", kind = "color", label = "C" } }), "a color needs themeKind")
         check(throws(declare, "c", { c = { 1, 1 } }, { { key = "c", kind = "color", label = "C", themeKind = "sap" } }),
@@ -159,7 +159,7 @@ scenario("feature_color_sound_and_beside_declared_right", function()
         check(throws(declare, "e", { on = true }, { { key = "s", kind = "timerSound", label = "S", beside = "on" }, on }),
             "beside a toggle declared before it")
         check(throws(declare, "f", { on = true }, { on, { key = "s", kind = "timerSound", label = "S", beside = "on" },
-            { key = "t", kind = "timerSound", label = "T", beside = "on" } }), "one option beside a toggle")
+            { key = "t", kind = "timerSound", label = "T", beside = "on" } }), "no duplicate timer sounds beside a toggle")
         check(throws(declare, "g", { on = true, off = true }, { on,
             { key = "off", kind = "toggle", label = "Off", beside = "on" } }), "no toggle beside another")
         check(throws(declare, "h", { n = 1 }, { { key = "n", kind = "range", label = "N", min = 0, max = 2, step = 1 },
