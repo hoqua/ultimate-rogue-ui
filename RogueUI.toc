@@ -4,5 +4,6 @@
 ## Version: 0.1.0
 ## SavedVariables: RogueUIDB
 
-Probe.lua
-main.lua
+dev\Probe.lua
+app\Init.lua
+app\Slash.lua
