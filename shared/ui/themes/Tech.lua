@@ -3,7 +3,6 @@
 -- behind a scan line, as a display would.
 local _, ns = ...
 
-local Secret = ns.platform.Secret
 local Theme = ns.ui.Theme
 
 local FLAT = "Interface\\Buttons\\WHITE8X8"
@@ -199,11 +198,10 @@ local function newScan(pip)
     return scan
 end
 
--- The line starts at the edge it sweeps from and travels the cell's height; a cell on a nameplate may not tell it.
-local function scanFrom(scan, edge, group, move, other)
+-- The line starts at the edge it sweeps from and travels the cell, by the side the row laid out: a cell on a
+-- nameplate may not tell its height. The scan clips what overshoots the fill.
+local function scanFrom(scan, height, edge, group, move, other)
     if not (scan and scan:IsShown()) then return end
-    local height = scan:GetHeight()
-    if Secret.Is(height) then return end
     scan.line:ClearAllPoints()
     scan.line:SetPoint(edge .. "LEFT")
     scan.line:SetPoint(edge .. "RIGHT")
@@ -213,11 +211,11 @@ local function scanFrom(scan, edge, group, move, other)
 end
 local function scanIn(pips, pip)
     local scan = scans[pip]
-    if scan then scanFrom(scan, "BOTTOM", scan.gain, scan.up, scan.spend) end
+    if scan then scanFrom(scan, pips.side, "BOTTOM", scan.gain, scan.up, scan.spend) end
 end
 local function scanOut(pips, pip)
     local scan = scans[pip]
-    if scan then scanFrom(scan, "TOP", scan.spend, scan.down, scan.gain) end
+    if scan then scanFrom(scan, pips.side, "TOP", scan.spend, scan.down, scan.gain) end
 end
 
 -- Movers -----------------------------------------------------------------------------------------------------
@@ -256,7 +254,7 @@ Theme.Register("tech", {
 
     Pips = function(pips)
         pips.spacing, pips.shape, pips.inset, pips.flow, pips.cascade = 2, "square", 0.18, false, 0.04
-        pips.gain, pips.spend = scanIn, scanOut
+        pips.gain, pips.spend, pips.tint = scanIn, scanOut, CYAN
         for i, pip in ipairs(pips.pips) do
             pip.background:SetColorTexture(unpack(PANEL))
             pip.bar:SetStatusBarTexture(FLAT)

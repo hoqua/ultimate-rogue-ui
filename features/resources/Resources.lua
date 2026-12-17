@@ -48,6 +48,8 @@ local Resources = platform.Feature("resources", {
         width = 180,
         height = 16,
         comboSize = 14,
+        comboEffect = "theme",
+        comboFullGlow = true,
     },
     options = {
         { key = "energy", kind = "select", label = "Energy bar", values = {
@@ -68,6 +70,16 @@ local Resources = platform.Feature("resources", {
         { key = "width", kind = "range", label = "Energy bar width", min = 60, max = 400, step = 5 },
         { key = "height", kind = "range", label = "Energy bar height", min = 6, max = 40, step = 1 },
         { key = "comboSize", kind = "range", label = "Combo point size", min = 8, max = 32, step = 1 },
+        { key = "comboEffect", kind = "select", label = "Combo animation", values = {
+            { value = "theme", label = "Theme's own" },
+            { value = "pop", label = "Pop" },
+            { value = "flash", label = "Flash" },
+            { value = "ring", label = "Shockwave ring" },
+            { value = "shine", label = "Shine sweep" },
+            { value = "sparks", label = "Spark burst" },
+            { value = "none", label = "None" },
+        } },
+        { key = "comboFullGlow", kind = "toggle", label = "Glow at full combo points" },
     },
 })
 
@@ -167,6 +179,8 @@ function Resources:OnSettings(db)
     bar:SetTextShown(db.text)
     bar:SetSize(db.width, db.height)
     pips:SetPipSize(db.comboSize)
+    pips:SetEffect(db.comboEffect)
+    pips:SetFullGlow(db.comboFullGlow)
     fit()
     bar:ClearAllPoints()
     if where == "energy" then
