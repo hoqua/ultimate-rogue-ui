@@ -606,7 +606,9 @@ C_NamePlate = { GetNamePlateForUnit = function(unit)
     if unit == "target" then unit = wow.target end
     return unit and wow.plates[unit]
 end }
--- wow.units[token] = { guid, name, realm, player, auras = { [spellID] = true } }; any field may be a wow.secret.
+-- wow.units[token] = { guid, name, realm, player, auras = { [spellID] = aura } }; any field may be a wow.secret. An
+-- aura is true, the player's own with no end the stub knows, or { expirationTime, duration, mine }, mine true unless
+-- it is false.
 -- wow.combo is the combo points (plain or secret); wow.inCombat and wow.attackable are by token, and
 -- wow.attackable[token] = "throw" makes UnitCanAttack refuse.
 wow.units, wow.combo, wow.inCombat, wow.attackable = {}, 0, {}, {}
@@ -665,11 +667,16 @@ C_Secrets = {
         return aurasSecret() or (aura ~= nil and aura.alwaysSecret == true)
     end,
 }
+-- AuraData as the client gives it: an aura with no end has expirationTime and duration 0.
 C_UnitAuras.GetUnitAuraBySpellID = function(unit, spellID)
     wow.auraReads = wow.auraReads + 1
     if aurasSecret() then denyAura() end
     local u = wow.units[unit]
-    if u and u.auras and u.auras[spellID] then return { spellID = spellID } end
+    local aura = u and u.auras and u.auras[spellID]
+    if not aura then return nil end
+    if aura == true then aura = {} end
+    return { spellId = spellID, expirationTime = aura.expirationTime or 0, duration = aura.duration or 0,
+        isFromPlayerOrPlayerPet = aura.mine ~= false, isHarmful = true, isHelpful = false }
 end
 -- The stub keeps only harmful auras, so any HARMFUL filter reads them all.
 C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)

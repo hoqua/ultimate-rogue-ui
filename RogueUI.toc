@@ -14,6 +14,7 @@ shared\platform\Gate.lua
 shared\platform\Feature.lua
 shared\platform\Bags.lua
 shared\platform\Sound.lua
+shared\platform\Diminish.lua
 shared\ui\Theme.lua
 shared\ui\themes\Blizzard.lua
 shared\ui\themes\Minimal.lua

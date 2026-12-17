@@ -283,10 +283,12 @@ end)
 -- energy's frame, a frame of their own on the screen, or a side of the target's plate.
 local EXPECT = {
     { "screen", "with-energy", "screen", "top" },
+    { "screen", "below-energy", "screen", "bottom" },
     { "screen", "separate", "screen", "screen" },
     { "screen", "plate-top", "screen", "TOP" },
     { "screen", "plate-bottom", "screen", "BOTTOM" },
     { "plate", "with-energy", "plate", "top" },
+    { "plate", "below-energy", "plate", "bottom" },
     { "plate", "separate", "plate", "screen" },
     { "plate", "plate-top", "plate", "TOP" },
     { "plate", "plate-bottom", "plate", "bottom" },
@@ -372,6 +374,47 @@ scenario("resources_placements", function()
     check(holder.shown and pips.shown and holder.parent == UIParent and pips.parent == holder, "back on the screen")
     noErrors("placements")
 end)
+
+-- Combo points under the energy bar, in every theme: the frame «Ресурсы» holds the bar on top and the pips under it,
+-- and its mover covers both. Pips wider than the bar widen the frame to them, through every theme's spacing.
+local function box(frame)
+    local l, b, w, hgt = wow.rect(frame)
+    return { l, b, l + w, b + hgt }
+end
+local function within(inner, outer) return inner[1] >= outer[1] and inner[2] >= outer[2] and inner[3] <= outer[3] and inner[4] <= outer[4] end
+local function same(a, c) return a[1] == c[1] and a[2] == c[2] and a[3] == c[3] and a[4] == c[4] end
+local function checkBelow(holder, bar, pips, where)
+    local hb, bb, pb = box(holder), box(bar), box(pips)
+    check(pips.parent == holder and pips._points[1][1] == "BOTTOM" and bar._points[1][1] == "TOP",
+        where .. ": the bar on top, the pips at the bottom")
+    check(within(bb, hb) and within(pb, hb) and bb[4] == hb[4] and pb[2] == hb[2] and bb[2] >= pb[4],
+        where .. ": both inside the frame, the pips under the bar")
+    check(holder.width == math.max(bar.width, pips.width) and holder.height == bar.height + 2 + pips.height,
+        where .. ": the frame as big as both: " .. holder.width .. "x" .. holder.height)
+    local mover = overlayOf(holder)
+    check(mover.shown and same(box(mover), hb) and mover.title.text == "Ресурсы", where .. ": the mover covers the frame")
+end
+
+for _, theme in ipairs(THEMES) do
+    scenario("resources_combo_below_energy_" .. theme, function()
+        local ns = boot({ version = 2, theme = theme, locked = false, features = { resources = { combo = "below-energy" } } })
+        local holder, bar, pips = resourcesWidgets()
+        checkBelow(holder, bar, pips, theme)
+        check(holder.width == 180 and holder.height == 16 + 2 + 14 and holder._points[1][5] == -184, theme .. ": in its place")
+        ns.platform.SetOption("resources", "width", 60)
+        ns.platform.SetOption("resources", "comboSize", 32)
+        check(pips.width == 5 * 32 + 4 * pips.spacing and holder.width == pips.width, theme .. ": wide pips widen the frame")
+        checkBelow(holder, bar, pips, theme .. ", wide pips")
+        for _, other in ipairs(THEMES) do
+            ns.ui.Theme.Set(other)
+            check(holder.width == 5 * 32 + 4 * pips.spacing, theme .. " to " .. other .. ": the frame follows the spacing")
+            checkBelow(holder, bar, pips, theme .. " to " .. other)
+        end
+        setCombo(3)
+        check(pips.pips[3].bar.value == 3, theme .. ": the pips fill")
+        noErrors("combo points under the energy in " .. theme)
+    end)
+end
 
 scenario("resources_options", function()
     local ns = boot(nil)

@@ -1,0 +1,102 @@
+-- Diminishing returns of the rogue's own control, counted from the player's own casts: the client's DR data is off in
+-- the open world (C_SpellDiminish.IsSystemSupported() is false) and the combat log is gone. A control gets the share
+-- ns.data.drShares gives it as the first, second or third of its category on one target, and the fourth finds the
+-- target immune. The count starts over ns.data.drReset seconds after the last control of the category ends.
+-- A feature that needs DR keeps a tracker of its own and feeds it the casts it hears, so features share the rules and
+-- never the state: dr shows what your next control will do, sap shortens a repeated Sap.
+local _, ns = ...
+ns.platform = ns.platform or {}
+
+local data = ns.data
+local Secret = ns.platform.Secret
+
+local Diminish = {}
+ns.platform.Diminish = Diminish
+
+local categoryOf = {}
+for category, ids in pairs(data.drCategories) do
+    for _, id in ipairs(ids) do categoryOf[id] = category end
+end
+
+-- The DR category of a plain spell ID, or nil for a spell without one.
+function Diminish.Category(spellID)
+    return categoryOf[spellID]
+end
+
+-- The key a unit's DR goes by: its GUID, or for a player whose GUID the client hides, as in battlegrounds, the full
+-- name, which stays readable there (Drpulse/Runtime/Tracking.lua:43-47). Mobs have no DR, so a mob has a key only with
+-- npcs, and only by GUID: a mob's name is not unique. Nil for a unit that is not counted or cannot be read.
+function Diminish.Key(unit, npcs)
+    local isPlayer = UnitIsPlayer(unit)
+    if Secret.Is(isPlayer) or not (isPlayer or npcs) then return nil end
+    local guid = UnitGUID(unit)
+    if not Secret.Is(guid) then return guid end
+    if not isPlayer then return nil end
+    local name, realm = UnitName(unit)
+    if Secret.Is(name) or Secret.Is(realm) or not name then return nil end
+    return "name:" .. name .. "-" .. (realm or "")
+end
+
+local Tracker = {}
+Tracker.__index = Tracker
+
+-- A tracker with no control counted yet. Its states: key -> category -> { count, appliedAt, endsAt }, how many
+-- controls of the category landed in the open window, when the last one landed and when it ends, in GetTime() seconds.
+function Diminish.Tracker()
+    return setmetatable({ states = {} }, Tracker)
+end
+
+-- The state of key's category while its window is open at now. A window closed by now is dropped.
+local function open(self, key, category, now)
+    local target = self.states[key]
+    local state = target and target[category]
+    if state and now >= state.endsAt + data.drReset then
+        target[category] = nil
+        if next(target) == nil then self.states[key] = nil end
+        return nil
+    end
+    return state
+end
+
+-- How many controls of category landed on key in the window open at now: 0 to #ns.data.drShares.
+function Tracker:Count(key, category, now)
+    local state = open(self, key, category, now)
+    return state and state.count or 0
+end
+
+-- The share of its full length the next control of category on key gets at now: 1, 0.5, 0.25, or 0 when immune.
+function Tracker:Share(key, category, now)
+    return data.drShares[self:Count(key, category, now) + 1] or 0
+end
+
+-- A control, spellID, lands on key at now. Returns its share and its length in seconds: the full length from
+-- ns.data.controlDurations times the share. On an immune target it lands nothing, returns 0, 0 and leaves the window.
+function Tracker:Apply(key, spellID, now)
+    local category = assert(categoryOf[spellID], "Diminish: a spell with no DR category")
+    local share = self:Share(key, category, now)
+    if share == 0 then return 0, 0 end
+    local seconds = data.controlDurations[spellID] * share
+    local target = self.states[key] or {}
+    local state = target[category] or { count = 0 }
+    state.count = state.count + 1
+    state.appliedAt, state.endsAt = now, now + seconds
+    target[category] = state
+    self.states[key] = target
+    return share, seconds
+end
+
+-- The control of category that landed on key at appliedAt ends at endsAt instead: it broke early, or its aura told
+-- the real end. The window then closes ns.data.drReset seconds after endsAt. A later control keeps its own end.
+function Tracker:Ended(key, category, appliedAt, endsAt)
+    local target = self.states[key]
+    local state = target and target[category]
+    if state and state.appliedAt == appliedAt then state.endsAt = endsAt end
+end
+
+-- Drops every window closed at now. True while a window is still open.
+function Tracker:Expire(now)
+    for key, target in pairs(self.states) do
+        for category in pairs(target) do open(self, key, category, now) end
+    end
+    return next(self.states) ~= nil
+end

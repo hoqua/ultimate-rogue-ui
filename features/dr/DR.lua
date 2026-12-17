@@ -1,40 +1,19 @@
 -- Diminishing returns of your own control on the current target: what your next Cheap Shot, Kidney Shot, Gouge, Sap
--- or Blind will do. Counted from your casts alone: the client's own DR data is off in the open world
--- (C_SpellDiminish.IsSystemSupported() is false) and the combat log is gone.
+-- or Blind will do. Counted from your casts alone by a tracker of the shared model, platform.Diminish: the client's
+-- own DR data is off in the open world (C_SpellDiminish.IsSystemSupported() is false) and the combat log is gone.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
-local Secret = platform.Secret
+local Secret, Diminish = platform.Secret, platform.Diminish
 
--- What the next control of a category does after one, two and three applications.
+-- What the next control of a category does after one, two and three in the window.
 local LEVELS = {
     { text = "50%", tone = "good" },
     { text = "25%", tone = "warn" },
     { text = "иммун", tone = "bad" },
 }
 local CATEGORIES = { "stun", "kidneyShot", "incapacitate", "disorient" }
-local RESET = 18
 local TICK = 0.5
 local ICON, LABEL_HEIGHT, GAP = 22, 14, 4
-
--- Full control in seconds by rank, the longest that talents and combo points allow, so a reset never shows early.
--- Classic values: no Forever source lists durations, and Drpulse assumes 6 s for any control it has not seen land
--- (Drpulse/Runtime/Tracker.lua:16). A rank past the list takes its last value.
-local LONGEST_BY_RANK = {
-    cheapShot = { 4 },
-    kidneyShot = { 5, 6 }, -- 5 combo points
-    gouge = { 5.5 }, -- 4 s and 1.5 s from Improved Gouge
-    blind = { 10 },
-}
-local longest = {}
-for name, ranks in pairs(LONGEST_BY_RANK) do
-    for rank, id in ipairs(data.spells[name]) do longest[id] = ranks[math.min(rank, #ranks)] end
-end
-for id, seconds in pairs(data.sapDurations) do longest[id] = seconds end
-
-local categoryOf = {}
-for category, ids in pairs(data.drCategories) do
-    for _, id in ipairs(ids) do categoryOf[id] = category end
-end
 
 local DR = platform.Feature("dr", {
     title = "Диминишинг",
@@ -53,51 +32,19 @@ local DR = platform.Feature("dr", {
     },
 })
 
--- states[key][category] = { level = 1..3, resetAt = GetTime() seconds }. A category with no state is at full length.
-local states = {}
-local settings, row, cells, events, plates, ticker
+local settings, tracker, row, cells, events, plates, ticker
 
--- The key of a unit's DR: its GUID, or for a player whose GUID the client hides, as in battlegrounds, the full name,
--- which stays readable there (Drpulse/Runtime/Tracking.lua:43-47). Nil for an untracked or unreadable unit.
-local function keyOf(unit)
-    local isPlayer = UnitIsPlayer(unit)
-    if Secret.Is(isPlayer) or not (isPlayer or settings.npcs) then return nil end
-    local guid = UnitGUID(unit)
-    if not Secret.Is(guid) then return guid end
-    if not isPlayer then return nil end
-    local name, realm = UnitName(unit)
-    if Secret.Is(name) or Secret.Is(realm) or not name then return nil end
-    return "name:" .. name .. "-" .. (realm or "")
-end
-
--- A cast on an immune target lands nothing, so it leaves the window alone.
-local function apply(key, category, spellID, now)
-    local target = states[key] or {}
-    local state = target[category] or { level = 0 }
-    if state.level == #LEVELS then return end
-    state.level = state.level + 1
-    state.resetAt = now + longest[spellID] + RESET
-    target[category] = state
-    states[key] = target
-end
-
-local function expire(now)
-    for key, target in pairs(states) do
-        for category, state in pairs(target) do
-            if now >= state.resetAt then target[category] = nil end
-        end
-        if next(target) == nil then states[key] = nil end
-    end
-end
+local function keyOf(unit) return Diminish.Key(unit, settings.npcs) end
 
 local function render()
-    local target = states[keyOf("target")] or {}
+    local key, now = keyOf("target"), GetTime()
     local x = 0
     for _, category in ipairs(CATEGORIES) do
-        local cell, state = cells[category], target[category]
-        cell:SetShown(state ~= nil)
-        if state then
-            local level = LEVELS[state.level]
+        local cell = cells[category]
+        local count = key and tracker:Count(key, category, now) or 0
+        cell:SetShown(count > 0)
+        if count > 0 then
+            local level = LEVELS[count]
             cell.label:SetText(level.text)
             cell.label:SetTone(level.tone)
             cell:ClearAllPoints()
@@ -114,8 +61,7 @@ local function refresh()
 end
 
 local function tick()
-    expire(GetTime())
-    if next(states) == nil then
+    if not tracker:Expire(GetTime()) then
         ticker:Cancel()
         ticker = nil
     end
@@ -123,10 +69,10 @@ local function tick()
 end
 
 local function onCast(_, _, spellID)
-    if Secret.Is(spellID) or not categoryOf[spellID] then return end
+    if Secret.Is(spellID) or not Diminish.Category(spellID) then return end
     local key = keyOf("target")
     if not key then return end
-    apply(key, categoryOf[spellID], spellID, GetTime())
+    tracker:Apply(key, spellID, GetTime())
     ticker = ticker or C_Timer.NewTicker(TICK, tick)
     render()
 end
@@ -151,6 +97,7 @@ end
 
 function DR:OnEnable(db)
     row = row or newRow()
+    tracker = Diminish.Tracker()
     self:OnSettings(db)
     events = platform.Events.Listen({
         UNIT_SPELLCAST_SUCCEEDED = onCast,
@@ -175,7 +122,7 @@ function DR:OnDisable()
         ticker:Cancel()
         ticker = nil
     end
-    states = {}
+    tracker = Diminish.Tracker()
     if row and settings then render() end
     if row then row:Hide() end
 end

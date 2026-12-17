@@ -15,12 +15,14 @@ local GAP = 2
 local PIPS = {
     screen = {
         ["with-energy"] = { "energy", "TOP" },
+        ["below-energy"] = { "energy", "BOTTOM" },
         separate = { "screen" },
         ["plate-top"] = { "plate", "TOP" },
         ["plate-bottom"] = { "plate", "BOTTOM" },
     },
     plate = {
         ["with-energy"] = { "energy", "TOP" },
+        ["below-energy"] = { "energy", "BOTTOM" },
         separate = { "screen" },
         ["plate-top"] = { "plate", "TOP" },
         ["plate-bottom"] = { "energy", "BOTTOM" },
@@ -49,6 +51,7 @@ local Resources = platform.Feature("resources", {
         } },
         { key = "combo", kind = "select", label = "Комбо-точки", values = {
             { value = "with-energy", label = "Над полосой энергии" },
+            { value = "below-energy", label = "Под полосой энергии" },
             { value = "separate", label = "Отдельно на экране" },
             { value = "plate-top", label = "Над плашкой цели" },
             { value = "plate-bottom", label = "Под плашкой цели" },
@@ -81,6 +84,20 @@ local function updateAll()
     updateCombo(true)
 end
 
+-- The energy's frame is as big as what it holds: the bar, and the pips above or below it when they go with the energy.
+-- The pips' width comes from the theme's spacing, so the frame follows every change of their size, a theme switch too.
+-- On a plate in a dungeon the width may read secret; the frame then keeps the bar's width.
+local function fit()
+    local where = PIPS[settings.energy][settings.combo][1]
+    if where == "energy" then
+        local width = pips:GetWidth()
+        if platform.Secret.Is(width) then width = 0 end
+        holder:SetSize(math.max(settings.width, width), settings.height + GAP + settings.comboSize)
+    else
+        holder:SetSize(settings.width, settings.height)
+    end
+end
+
 -- Puts whatever follows the target onto its plate. With no target, or a target without a plate, it hides.
 local function follow()
     local where, side = unpack(PIPS[settings.energy][settings.combo])
@@ -93,6 +110,7 @@ function Resources:OnEnable(db)
         holder = CreateFrame("Frame", nil, UIParent)
         bar = ui.Bar(holder, { kind = "energy", text = true, flow = true })
         pips = ui.Pips(holder, { count = 5 })
+        pips:HookScript("OnSizeChanged", function() if settings then fit() end end)
     end
     self:OnSettings(db)
     events = platform.Events.Listen({
@@ -118,10 +136,9 @@ function Resources:OnSettings(db)
     bar:SetTextShown(db.text)
     bar:SetSize(db.width, db.height)
     pips:SetPipSize(db.comboSize)
-    -- The frame holds the bar, and the pips above or below it when they go with the energy.
+    fit()
     bar:ClearAllPoints()
     if where == "energy" then
-        holder:SetSize(db.width, db.height + GAP + db.comboSize)
         bar:SetPoint(OTHER_SIDE[side], holder, OTHER_SIDE[side])
         ui.anchors.Unpin(pips)
         pips:SetParent(holder)
@@ -129,7 +146,6 @@ function Resources:OnSettings(db)
         pips:SetPoint(side, holder, side)
         pips:Show()
     else
-        holder:SetSize(db.width, db.height)
         bar:SetPoint("CENTER", holder, "CENTER")
     end
     if db.energy == "screen" then

@@ -10,6 +10,10 @@
 -- and the next row moves up into its place. Aura buttons forbid untrusted layout scripts
 -- (UntrustedLayoutScriptExecution, Blizzard_AuraButton.xml), and the client lets only frames with that aspect anchor to
 -- them, so the feet and the Lua rows inherit DisableUntrustedLayoutScriptsTemplate.
+-- The rows hang in the list's content, which carries the scale of the list's row height: icon, text and bar grow
+-- together and the width with them, in every skin. The list on the screen stays at scale 1 and takes the scaled size,
+-- so its mover covers the rows and a drag ignores the height. The height is the list's own, saved in
+-- RogueUIDB.rowHeights by list name.
 -- Parts for skins, on every row: size (the height the skin may draw in; the row is GAP taller, the gap below), kind,
 -- icon, bar (a StatusBar that drains from the right towards the icon), back (the bar's background), name and time.
 local _, ns = ...
@@ -24,6 +28,8 @@ local LISTS = {
 }
 local WIDTH, HEIGHT, GAP = 210, 22, 2
 local ROW = HEIGHT + GAP
+-- The row heights a list takes, in pixels; HEIGHT is the default.
+local LOW, HIGH, STEP = 16, 44, 2
 local LAYOUT = "DisableUntrustedLayoutScriptsTemplate"
 
 -- The countdown: tenths under 5 s, whole seconds under a minute, then m:ss. Aura rows get it as the client's numeric
@@ -81,16 +87,17 @@ end
 -- from one waits for the gate below the list's bottom edge, where it covers no row. That happens only to a Lua row
 -- added while a match or a key locks the aura rows already built.
 local function relink(list)
-    local above, blocked = list.root, false
+    local top = list.content
+    local above, blocked = top, false
     local open = Gate.Allows("auraFrames")
     for _, row in ipairs(list.rows) do
         if row.frame and row.hangsFrom ~= above then
             row.foot:ClearAllPoints()
-            if open or above == list.root or list.lua[above] then
-                row.foot:SetPoint("TOPLEFT", above, above == list.root and "TOPLEFT" or "BOTTOMLEFT")
+            if open or above == top or list.lua[above] then
+                row.foot:SetPoint("TOPLEFT", above, above == top and "TOPLEFT" or "BOTTOMLEFT")
                 row.hangsFrom = above
             else
-                row.foot:SetPoint("TOPLEFT", list.root, "BOTTOMLEFT")
+                row.foot:SetPoint("TOPLEFT", top, "BOTTOMLEFT")
                 row.hangsFrom = nil
                 blocked = true
             end
@@ -106,18 +113,34 @@ local function relink(list)
     end
 end
 
--- The list is as tall as its enabled rows, for the unlock overlay, and hidden with none.
+-- The list is as tall as its enabled rows, for the unlock overlay, and hidden with none. The content keeps the rows'
+-- own size; the list on the screen takes it at the content's scale.
 local function resize(list)
     local n = 0
     for _, row in ipairs(list.rows) do
         if row.enabled then n = n + 1 end
     end
-    list.root:SetSize(WIDTH, math.max(n, 1) * ROW)
+    local height = math.max(n, 1) * ROW
+    list.content:SetSize(WIDTH, height)
+    list.root:SetSize(WIDTH * list.scale, height * list.scale)
     list.root:SetShown(n > 0)
 end
 
+-- A saved height as a list takes it: a number on the step between LOW and HIGH, HEIGHT for anything else.
+local function heightOf(value)
+    if type(value) ~= "number" or value ~= value then return HEIGHT end
+    value = LOW + math.floor((value - LOW) / STEP + 0.5) * STEP
+    return math.min(math.max(value, LOW), HIGH)
+end
+
+local function scaleTo(list, height)
+    list.scale = height / HEIGHT
+    list.content:SetScale(list.scale)
+    resize(list)
+end
+
 local function newFoot(list)
-    local foot = CreateFrame("Frame", nil, list.root, LAYOUT)
+    local foot = CreateFrame("Frame", nil, list.content, LAYOUT)
     foot:SetSize(1, 1)
     return foot
 end
@@ -138,7 +161,7 @@ local AuraRow = {}
 local function containerFor(list, unit)
     local container = list.containers[unit]
     if not container then
-        container = CreateFrame("AuraContainer", nil, list.root, "CustomAuraContainerTemplate")
+        container = CreateFrame("AuraContainer", nil, list.content, "CustomAuraContainerTemplate")
         container:SetAllPoints()
         container:SetUnit(unit)
         list.containers[unit] = container
@@ -167,6 +190,7 @@ local function build(row)
         end,
     })
     if not row.enabled then container:SetAuraSlotEnabled(row.key, false) end
+    row.slotOn = row.enabled
     Theme.Track(row.frame, "TimerBar", "auraFrames")
 end
 
@@ -175,8 +199,18 @@ function AuraRow:SetEnabled(on)
     self.enabled = on and true or false
     resize(self.list)
     Gate.When("protected", function()
-        if self.frame then self.container:SetAuraSlotEnabled(self.key, self.enabled) end
+        if self.frame then
+            self.container:SetAuraSlotEnabled(self.key, self.enabled)
+            self.slotOn = self.enabled
+        end
     end)
+end
+
+-- True while the client's slot is built and on: from then on the client shows the row whenever its aura is up, in
+-- combat too, and a Lua row timing the same aura would show it twice. False before the slot is built, which waits
+-- for auraFrames, and while the slot is off.
+function AuraRow:Live()
+    return self.frame ~= nil and self.slotOn == true
 end
 
 -- Lua rows --------------------------------------------------------------------------------------------------------
@@ -247,7 +281,7 @@ function List:Row(key, opts)
     local row = existing(self, key, "Lua")
     if row then return row end
     local kind = Theme.Check("kind", opts.kind, "TimerList:Row")
-    row = CreateFrame("Frame", nil, self.root, LAYOUT)
+    row = CreateFrame("Frame", nil, self.content, LAYOUT)
     Mixin(row, LuaRow)
     row.list, row.rowKind, row.key, row.order = self, "Lua", key, opts.order
     addParts(row, kind)
@@ -263,9 +297,28 @@ function List:Row(key, opts)
     return row
 end
 
+-- The height of the list's rows in pixels.
+function List:RowHeight()
+    return self.height
+end
+
+-- The heights SetRowHeight takes: the lowest, the highest and the step between them, in pixels.
+function List:RowHeights()
+    return LOW, HIGH, STEP
+end
+
+-- Saves height, on the step and in range, as the height of every row in the list, aura rows and Lua rows alike. The
+-- rows take it now, or once aura buttons are open to the addon again: the scale reaches the client's buttons.
+function List:SetRowHeight(height)
+    self.height = heightOf(height)
+    Store.Get("rowHeights")[self.name] = self.height
+    Gate.When("auraFrames", function() scaleTo(self, self.height) end)
+end
+
 local lists = {}
 
--- The list of that name, made and put on the screen at the first call. Its place is saved in RogueUIDB.lists.
+-- The list of that name, made and put on the screen at the first call. Its place is saved in RogueUIDB.lists, the
+-- height of its rows in RogueUIDB.rowHeights.
 function ns.ui.TimerList(name)
     local list = lists[name]
     if list then return list end
@@ -277,10 +330,14 @@ function ns.ui.TimerList(name)
         error(("TimerList: unknown list %s; the lists are %s"):format(tostring(name), table.concat(names, ", ")), 2)
     end
     -- rows in order; byKey: key -> row; containers: unit -> AuraContainer; lua: the Lua rows' frames.
-    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {} }, List)
+    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {}, scale = 1 }, List)
     list.root = CreateFrame("Frame", nil, UIParent)
-    list.root:SetSize(WIDTH, ROW)
     list.root:Hide()
+    list.content = CreateFrame("Frame", nil, list.root)
+    list.content:SetPoint("TOPLEFT", list.root, "TOPLEFT")
+    -- No aura button exists yet, so the saved height applies at once.
+    list.height = heightOf(Store.Get("rowHeights")[name])
+    scaleTo(list, list.height)
     local saved = Store.Get("lists")
     saved[name] = saved[name] or { point = { unpack(spec.point) } }
     ns.ui.anchors.Screen(list.root, saved[name], spec.title, { point = spec.point })

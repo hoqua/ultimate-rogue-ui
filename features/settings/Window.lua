@@ -1,4 +1,5 @@
--- The settings window: theme, its animations and frame lock on top, then one section per feature drawn from its options.
+-- The settings window: theme, its animations and frame lock on top, then the shared timer list's row height, then one
+-- section per feature drawn from its options.
 -- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment send.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
@@ -12,7 +13,7 @@ local ROW = 34
 local SOUNDS = { { value = false, label = "без звука" } }
 for _, preset in ipairs(data.sounds) do SOUNDS[#SOUNDS + 1] = { value = preset.id, label = preset.label } end
 
-local window, content, footer, refreshHeader
+local window, content, footer, refreshHeader, listSection
 local sections = {}
 
 local function clickSound(checked)
@@ -61,21 +62,28 @@ function build.toggle(row, feature, option)
     return function() box:SetChecked(feature.db[option.key]) end
 end
 
-function build.range(row, feature, option)
-    caption(row, option.label)
-    local low, high, step = option.min, option.max, option.step
+-- A slider from low to high by step, captioned label. It shows what read() returns; a move to another step goes to
+-- write(value). Returns a function that shows the saved value again.
+local function slider(row, label, low, high, step, read, write)
+    caption(row, label)
     local decimals = #(tostring(step):match("%.(%d+)$") or "")
-    local slider = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
-    slider:SetSize(150, 20)
-    slider:SetPoint("LEFT", CONTROL_X, 0)
-    slider:Init(feature.db[option.key], low, high, (high - low) / step, {
+    local control = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
+    control:SetSize(150, 20)
+    control:SetPoint("LEFT", CONTROL_X, 0)
+    control:Init(read(), low, high, (high - low) / step, {
         [MinimalSliderWithSteppersMixin.Label.Right] = function(value) return ("%." .. decimals .. "f"):format(value) end,
     })
-    slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
+    control:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
         value = low + math.floor((value - low) / step + 0.5) * step
-        if value ~= feature.db[option.key] then platform.SetOption(feature.id, option.key, value) end
+        if value ~= read() then write(value) end
     end, row)
-    return function() slider:SetValue(feature.db[option.key]) end
+    return function() control:SetValue(read()) end
+end
+
+function build.range(row, feature, option)
+    return slider(row, option.label, option.min, option.max, option.step,
+        function() return feature.db[option.key] end,
+        function(value) platform.SetOption(feature.id, option.key, value) end)
 end
 
 -- values entries are { value = ..., label = "..." } as docs/ARCHITECTURE.md says; a bare string or number is its own label.
@@ -138,6 +146,30 @@ local function newSection(feature)
     function section.Refresh()
         for _, refresh in ipairs(refreshers) do refresh() end
     end
+    return section
+end
+
+-- The shared timer list, above the features: trackers and Sap both put rows in it, so the height of its rows is the
+-- list's own setting, and the list keeps it.
+local function newListSection()
+    local section = CreateFrame("Frame", nil, content)
+    local title = section:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    title:SetPoint("TOPLEFT", 12, -12)
+    title:SetText("Список таймеров")
+    local row = CreateFrame("Frame", nil, section)
+    row:SetPoint("TOPLEFT", 0, -36)
+    row:SetSize(CONTENT_WIDTH, ROW)
+    local list = ui.TimerList("timers")
+    local low, high, step = list:RowHeights()
+    section.Refresh = slider(row, "Высота строки", low, high, step,
+        function() return list:RowHeight() end,
+        function(value) list:SetRowHeight(value) end)
+    section:SetSize(CONTENT_WIDTH, 44 + ROW)
+    local line = section:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 1, 1, 0.12)
+    line:SetHeight(1)
+    line:SetPoint("BOTTOMLEFT", 6, 0)
+    line:SetPoint("BOTTOMRIGHT", -6, 0)
     return section
 end
 
@@ -205,7 +237,10 @@ end
 -- Features registered later than the last opening get their sections now; every control rereads its saved value.
 local function open()
     if not window then create() end
-    local y = 0
+    listSection = listSection or newListSection()
+    listSection:SetPoint("TOPLEFT", 0, 0)
+    listSection.Refresh()
+    local y = -listSection:GetHeight()
     for _, feature in ipairs(platform.Features()) do
         local section = sections[feature.id] or newSection(feature)
         sections[feature.id] = section
