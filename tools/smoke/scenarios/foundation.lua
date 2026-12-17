@@ -417,21 +417,22 @@ scenario("nameplates", function()
     local indicator = ns.ui.Indicator(UIParent, { icon = 132147 })
     check(plates.Attach(indicator, "nameplate2", "LEFT", 3), "attached to Plater")
     local p = indicator._points[1]
-    check(p[1] == "RIGHT" and p[2] == wow.plates.nameplate2.unitFrame.healthBar and p[3] == "LEFT" and p[4] == -3,
-        "right edge 3px left of the bar")
+    check(p[1] == "BOTTOMRIGHT" and p[2] == wow.plates.nameplate2.unitFrame.healthBar and p[3] == "BOTTOMLEFT"
+        and p[4] == -3, "right edge 3px left of the bar, on its bottom edge")
     check(indicator.parent == wow.plates.nameplate2 and indicator.shown, "child of the plate, shown")
     check(plates.Attach(indicator, "nameplate1", "TOP", 2) and indicator._points[1][5] == 2, "above the bar")
     check(not plates.Attach(indicator, "nameplate3", "TOP") and not indicator.shown, "secret geometry: hidden, false")
     check(not plates.Attach(indicator, "nameplate9", "TOP"), "no plate: false")
     check(throws(plates.Attach, indicator, "nameplate1", "MIDDLE"), "bad side rejected")
+    check(throws(plates.Attach, indicator, "nameplate1", "BOTTOM"), "under the bar is the cast bar: BOTTOM rejected")
 
     -- Moving a screen frame to a plate takes its overlay away.
     local pips = ns.ui.Pips(UIParent, { count = 5 })
     ns.ui.anchors.Screen(pips, { point = { "CENTER", "UIParent", "CENTER", 0, 0 } }, "Combo")
     ns.ui.anchors.SetLocked(false)
     check(overlayOf(pips).shown, "on screen: overlay")
-    plates.Attach(pips, "nameplate1", "BOTTOM")
-    check(not overlayOf(pips).shown, "on a plate: no overlay")
+    plates.Below(pips, "nameplate1", 1, 2)
+    check(not overlayOf(pips).shown, "under a plate: no overlay")
     ns.ui.anchors.SetLocked(true)
     ns.ui.anchors.SetLocked(false)
     check(not overlayOf(pips).shown, "unlock skips frames off the screen")

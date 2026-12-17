@@ -20,6 +20,13 @@ local NO_EDGE = { 0, 0, 0, 0 }
 local HINT = "Drag to move: the frame snaps to a grid of " .. GRID .. " points.\nRight-click: back to the default position."
 
 local movers = setmetatable({}, { __mode = "k" })
+-- Anchors that keep frames in state of their own, such as the stack under a plate: each gave a function that lets a
+-- frame go. Screen and Unpin call them all, so a frame another anchor places is held by that anchor alone.
+local holders = {}
+
+local function release(frame)
+    for _, let in ipairs(holders) do let(frame) end
+end
 
 -- After every skin and on every change of state or title: the look for the state, the glow while lit, and a tab as
 -- wide as the title, lift pixels above the box. The tab takes the mouse too, so a frame drags by its title.
@@ -146,6 +153,7 @@ end
 -- in the feature's defaults; a layout Store did not fill from defaults, such as a shared timer list's, passes default,
 -- a { point } to reset to. The frame's size is what the mover shows, so a feature sizes the frame to its content.
 function ns.ui.anchors.Screen(frame, layout, title, default)
+    release(frame)
     local mover = movers[frame] or newMover(frame)
     movers[frame] = mover
     mover.layout = layout
@@ -162,7 +170,8 @@ function ns.ui.anchors.Screen(frame, layout, title, default)
     end)
 end
 
--- Takes a frame off the screen anchor, so it shows no mover. Every other anchor calls it before placing a frame.
+-- Takes a frame off the screen anchor, so it shows no mover, and off every anchor that holds it. Every other anchor
+-- calls it before placing a frame, and so does a feature that places a frame itself.
 function ns.ui.anchors.Unpin(frame)
     local mover = movers[frame]
     if mover then
@@ -170,6 +179,12 @@ function ns.ui.anchors.Unpin(frame)
         stopDrag(mover)
         mover:Hide()
     end
+    release(frame)
+end
+
+-- For anchors only: an anchor that keeps frames in state of its own hands over let(frame), which lets one go.
+function ns.ui.anchors.Hold(let)
+    holders[#holders + 1] = let
 end
 
 function ns.ui.anchors.IsLocked()

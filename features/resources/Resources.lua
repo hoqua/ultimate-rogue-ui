@@ -9,25 +9,17 @@ local ENERGY = Enum.PowerType.Energy
 local COSTS = { 25, 35, 40, 60 }
 local GAP = 2
 
--- Where the pips sit, by energy placement and then combo placement: in the energy's frame above or below the bar, on
--- the screen in a frame of their own, or on a side of the target's plate. With the energy under the plate, pips meant
--- for under the plate go under the bar.
+-- Where the pips sit, by combo placement: in the energy's frame above or below the bar, on the screen in a frame of
+-- their own, above the target's plate, or in the stack under its cast bar.
 local PIPS = {
-    screen = {
-        ["with-energy"] = { "energy", "TOP" },
-        ["below-energy"] = { "energy", "BOTTOM" },
-        separate = { "screen" },
-        ["plate-top"] = { "plate", "TOP" },
-        ["plate-bottom"] = { "plate", "BOTTOM" },
-    },
-    plate = {
-        ["with-energy"] = { "energy", "TOP" },
-        ["below-energy"] = { "energy", "BOTTOM" },
-        separate = { "screen" },
-        ["plate-top"] = { "plate", "TOP" },
-        ["plate-bottom"] = { "energy", "BOTTOM" },
-    },
+    ["with-energy"] = { "energy", "TOP" },
+    ["below-energy"] = { "energy", "BOTTOM" },
+    separate = { "screen" },
+    ["plate-top"] = { "plate", "TOP" },
+    ["plate-bottom"] = { "below" },
 }
+-- Under the target's plate the pips come first, then the energy: health bar, cast bar, combo points, energy bar.
+local PIPS_ORDER, ENERGY_ORDER = 1, 2
 local OTHER_SIDE = { TOP = "BOTTOM", BOTTOM = "TOP" }
 
 local Resources = platform.Feature("resources", {
@@ -88,8 +80,7 @@ end
 -- The pips' width comes from the theme's spacing, so the frame follows every change of their size, a theme switch too.
 -- On a plate in a dungeon the width may read secret; the frame then keeps the bar's width.
 local function fit()
-    local where = PIPS[settings.energy][settings.combo][1]
-    if where == "energy" then
+    if PIPS[settings.combo][1] == "energy" then
         local width = pips:GetWidth()
         if platform.Secret.Is(width) then width = 0 end
         holder:SetSize(math.max(settings.width, width), settings.height + GAP + settings.comboSize)
@@ -100,8 +91,9 @@ end
 
 -- Puts whatever follows the target onto its plate. With no target, or a target without a plate, it hides.
 local function follow()
-    local where, side = unpack(PIPS[settings.energy][settings.combo])
-    if settings.energy == "plate" then Nameplates.Attach(holder, "target", "BOTTOM", GAP) end
+    local where, side = unpack(PIPS[settings.combo])
+    if settings.energy == "plate" then Nameplates.Below(holder, "target", ENERGY_ORDER, GAP) end
+    if where == "below" then Nameplates.Below(pips, "target", PIPS_ORDER, GAP) end
     if where == "plate" then Nameplates.Attach(pips, "target", side, GAP) end
 end
 
@@ -131,7 +123,7 @@ end
 
 function Resources:OnSettings(db)
     settings = db
-    local where, side = unpack(PIPS[db.energy][db.combo])
+    local where, side = unpack(PIPS[db.combo])
     bar:SetMarks(db.costMarks and COSTS or {})
     bar:SetTextShown(db.text)
     bar:SetSize(db.width, db.height)
