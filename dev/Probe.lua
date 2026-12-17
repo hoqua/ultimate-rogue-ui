@@ -251,8 +251,9 @@ armed:SetScript("OnEvent", function(self)
 end)
 
 -- /rui probe: one command for everything. Saves the client's API documentation and the checks out of combat
--- now, then saves the checks again on its own two seconds into the next fight.
-function ns.Probe()
+-- now, then saves the checks again on its own two seconds into the next fight. ns is sealed, so app/Slash.lua
+-- reaches it through EventRegistry.
+EventRegistry:RegisterCallback("RogueUI.Probe", function()
     local apiCount = saveApi()
     local phase, count = snapshot()
     if phase == "combat" then
@@ -262,4 +263,4 @@ function ns.Probe()
     armed:RegisterEvent("PLAYER_REGEN_DISABLED")
     say("вне боя: " .. count .. " проверок и " .. apiCount .. " записей документации записано")
     say("теперь начни бой с любым мобом: через 2 с в бою проба сработает сама")
-end
+end)

@@ -5,6 +5,13 @@
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 command -v lua >/dev/null || { echo "smoke: lua not found, install it with: brew install lua" >&2; exit 1; }
+# Every scenario file, listed once here for each smoke.lua process.
+SMOKE_FILES=
+for file in "$here"/scenarios/*.lua; do
+    [ -f "$file" ] && SMOKE_FILES="$SMOKE_FILES$file
+"
+done
+export SMOKE_FILES
 
 if [ $# -eq 0 ]; then
     names=$(lua "$here/smoke.lua" "$repo") || { echo "smoke: the scenario list does not load" >&2; exit 1; }

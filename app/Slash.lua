@@ -3,6 +3,8 @@ local _, ns = ...
 local ui = ns.ui
 
 local OPEN_SETTINGS = "RogueUI.OpenSettings"
+-- dev/Probe.lua listens on it: ns is sealed before dev loads, so the probe cannot put itself into ns.
+local PROBE = "RogueUI.Probe"
 
 local function say(text)
     print("|cffffd100RogueUI|r " .. text)
@@ -47,7 +49,7 @@ local commands = {
         say("рамки закреплены")
     end,
     probe = function()
-        ns.Probe()
+        EventRegistry:TriggerEvent(PROBE)
     end,
 }
 
