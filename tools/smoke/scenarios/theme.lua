@@ -104,7 +104,6 @@ local BUILD = {
     row = function(ui)
         return ui.AuraIcon(UIParent, { unit = "player", filter = "HARMFUL", max = 6, grow = "LEFT" })
     end,
-    enchant = function(ui) return ui.EnchantIcon(UIParent, { slot = "MainHand" }) end,
     list = function(ui)
         local list = ui.AuraList(UIParent, { max = 4 })
         list:SetAuras({ { icon = 136071, duration = 20, expirationTime = wow.now + 12, applications = 2 } })
@@ -440,7 +439,7 @@ scenario("theme_failed_aura_skin_waits_for_the_gate_again", function()
     check(#wow.errors == 1 and has(wow.errors[1], "broken swipe"), "one try once the match is over: "
         .. table.concat(wow.errors, "; "))
     check(crop(row[10]) == 0, "the failing row stopped at its first button")
-    check(crop(w.slot.buttons[1]) == 0.1 and crop(w.enchant.buttons[1]) == 0.1, "the other aura widgets in tech")
+    check(crop(w.slot.buttons[1]) == 0.1, "the other aura widgets in tech")
     victim.SetDrawSwipe = nil
     -- Combat: no aura button may be touched; the retry waits for the gate to allow it.
     wow.fire("PLAYER_REGEN_DISABLED")

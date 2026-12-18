@@ -3,7 +3,10 @@ local _, ns = ...
 ns.data = ns.data or {}
 local data = ns.data
 
--- spellID is the spell the item casts on use. Classic ranks and enchant IDs come from GlowingBars' rogue table.
+-- spellID is the spell the item casts on use, enchantID the coat it leaves on the weapon. Classic ranks and enchant
+-- IDs come from GlowingBars' rogue table. Nightlock (Core.lua:396-402) and RoguePoisons (RoguePoisons.lua:33-38) agree,
+-- except on Mind-numbing's ranks.
+-- rank orders a family: a family's button uses the highest rank you carry.
 data.poisons = {
     { itemID = 6947, spellID = 8679, enchantID = 323, kind = "instant", rank = 1 },
     { itemID = 6949, spellID = 8686, enchantID = 324, kind = "instant", rank = 2 },
@@ -22,8 +25,10 @@ data.poisons = {
     { itemID = 10920, spellID = 13225, enchantID = 704, kind = "wound", rank = 2 },
     { itemID = 10921, spellID = 13226, enchantID = 705, kind = "wound", rank = 3 },
     { itemID = 10922, spellID = 13227, enchantID = 706, kind = "wound", rank = 4 },
-    { itemID = 5237, spellID = 5761, enchantID = 23, kind = "mindNumbing", rank = 1 },
-    { itemID = 6951, spellID = 8693, enchantID = 35, kind = "mindNumbing", rank = 2 },
+    -- Rank 1 leaves 35 and rank 2 leaves 23: Nightlock Core.lua:400 and spell 5761's effect on wotlkdb.com.
+    -- GlowingBars lists the two in the other order.
+    { itemID = 5237, spellID = 5761, enchantID = 35, kind = "mindNumbing", rank = 1 },
+    { itemID = 6951, spellID = 8693, enchantID = 23, kind = "mindNumbing", rank = 2 },
     { itemID = 9186, spellID = 11399, enchantID = 643, kind = "mindNumbing", rank = 3 },
     -- Seasonal recipes and BuffItems in SkillUpForever/Data/Recipes.lua. Offered only if actually carried.
     { itemID = 217345, spellID = 439462, kind = "sebacious", rank = 1 },
@@ -33,23 +38,30 @@ data.poisons = {
     { itemID = 234444, spellID = 1214171, kind = "occult", rank = 2 },
 }
 
--- SkillUpForever/Data/Recipes.lua outputs, weakest first. Additional IDs from QuestieDB_Forever.toc
--- X-Item-<id>-S names: 287978-80 (alternate items), 23122-23 (Scourge). Special buffs are manual only.
+-- SkillUpForever/Data/Recipes.lua outputs, weakest first. Additional IDs from QuestieDB_Forever.toc X-Item-<id>-S
+-- names: 287978 and 287980 (Forever's own copies, with the same names), 23122-23 (Scourge). Special buffs are manual
+-- only.
+-- kind is the weapons a stone fits: "sharpening" for blades, "weight" for blunt ones, "any" for both; Nightlock
+-- (Core.lua:440-465) and RoguePoisons (RoguePoisons.lua:52-53) agree. rank is the order "best" picks in, highest first:
+-- the damage stones by damage, Elemental (+2% critical strike) only when you carry no damage stone that fits, as
+-- Nightlock does (Core.lua:587-594). The player can still pick it. enchantID is the coat a stone leaves: Nightlock and
+-- RoguePoisons (RoguePoisons.lua:52, 159) agree, and wotlkdb.com shows the same for the sharpening stones' spells.
+-- Forever's copies leave a coat no source names.
 data.stones = {
-    { itemID = 287978, kind = "sharpening" }, -- Rough
-    { itemID = 2862, kind = "sharpening" },
-    { itemID = 2863, kind = "sharpening" },
-    { itemID = 2871, kind = "sharpening" },
-    { itemID = 7964, kind = "sharpening" },
-    { itemID = 12404, kind = "sharpening" },
-    { itemID = 287980, kind = "sharpening" }, -- Elemental
-    { itemID = 18262, kind = "sharpening" },
-    { itemID = 3239, kind = "weight" },
-    { itemID = 3240, kind = "weight" },
-    { itemID = 3241, kind = "weight" },
-    { itemID = 7965, kind = "weight" },
-    { itemID = 12643, kind = "weight" },
-    { itemID = 23122, kind = "sharpening", manual = true }, -- Consecrated
+    { itemID = 2862, kind = "sharpening", rank = 1, enchantID = 40 }, -- Rough
+    { itemID = 287978, kind = "sharpening", rank = 1 }, -- Rough
+    { itemID = 2863, kind = "sharpening", rank = 2, enchantID = 13 },
+    { itemID = 2871, kind = "sharpening", rank = 3, enchantID = 14 },
+    { itemID = 7964, kind = "sharpening", rank = 4, enchantID = 483 },
+    { itemID = 12404, kind = "sharpening", rank = 5, enchantID = 1643 }, -- Dense
+    { itemID = 3239, kind = "weight", rank = 1, enchantID = 19 },
+    { itemID = 3240, kind = "weight", rank = 2, enchantID = 20 },
+    { itemID = 3241, kind = "weight", rank = 3, enchantID = 21 },
+    { itemID = 7965, kind = "weight", rank = 4, enchantID = 484 },
+    { itemID = 12643, kind = "weight", rank = 5, enchantID = 1703 },
+    { itemID = 18262, kind = "any", rank = 0, enchantID = 2506 }, -- Elemental
+    { itemID = 287980, kind = "any", rank = 0 }, -- Elemental
+    { itemID = 23122, kind = "any", manual = true, enchantID = 2684 }, -- Consecrated
     { itemID = 211845, kind = "sharpening", manual = true }, -- Blackfathom
 }
 

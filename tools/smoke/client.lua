@@ -90,7 +90,6 @@ AnchorUtil = {
     FlowLayoutAxis = { Horizontal = 0, Vertical = 1 },
     FlowDirection = { Left = -1, Right = 1, Up = 1, Down = -1 },
 }
-AuraContainerItemEnchantmentSlot = { MainHand = 0, OffHand = 1, Ranged = 2 }
 for _, name in ipairs({ "GameFontHighlightSmall", "GameFontHighlight", "GameFontNormal", "GameFontNormalSmall",
     "NumberFontNormal", "NumberFontNormalSmall", "NumberFontNormalLarge", "GameFontHighlightOutline",
     "TextStatusBarText" }) do
@@ -629,17 +628,8 @@ function Container:SetFlowLayoutGrowthDirection(h, v)
     assert(v == 1 or v == -1, "verticalDirection must be valid")
     self.growth = { h, v }
 end
-function Container:AddItemEnchantment(slot, options)
-    assert(slot == 0 or slot == 1 or slot == 2, "itemEnchantmentSlot must be valid")
-    assert(not self.enchantments[slot], "item enchantment already exists with this slot")
-    options = options or {}
-    assert(options.hidePermanent == nil or type(options.hidePermanent) == "boolean")
-    local b = makeButton(self, options)
-    self.enchantments[slot] = b
-    return b
-end
 function wow.setupContainer(c)
-    c.slots, c.groups, c.enchantments, c.buttons = {}, {}, {}, {}
+    c.slots, c.groups, c.buttons = {}, {}, {}
     c.auraRestricted = false
     for k, v in pairs(Container) do rawset(c, k, v) end
 end
@@ -1057,8 +1047,12 @@ Enum.ItemEnchantType = { None = 0, Permanent = 1, Temporary = 2, Imbue = 3 }
 -- wow.itemNames[itemID], wow.itemSpells[itemID] (the item's use spell), wow.known[spellID], wow.lines[itemID] (tooltip
 -- lines after the name), wow.trade[slot] (the other side's items).
 wow.itemNames, wow.itemSpells, wow.known, wow.lines, wow.trade = {}, {}, {}, {}, {}
--- wow.enchants[16 or 17] = { ms = number, source = "item" or "paperdoll" }; secret in combat or with wow.enchantSecret.
-wow.enchants = {}
+-- wow.enchants[16 or 17] = { ms = number, source = "item" or "paperdoll" }, or with rows = { { kind, id, icon, ms,
+-- charges }, ... } for several coats. wow.enchantSecret: "combat" makes every value secret in combat, true always, false
+-- never; a set of fields, such as { timeLeft = true, charges = true }, makes just those secret always.
+wow.enchants, wow.enchantSecret = {}, "combat"
+-- How often the addon said yes to the game's "Replace?".
+wow.replaced = 0
 Enum.ItemClass = { Weapon = 2 }
 Enum.ItemWeaponSubclass = { Axe1H = 0, Mace1H = 4, Sword1H = 7, Unarmed = 13, Dagger = 15 }
 wow.weapons = {}
@@ -1071,8 +1065,11 @@ local function itemCount(itemID)
     end
     return n
 end
-local function enchantValue(v)
-    if wow.combat or wow.enchantSecret then return wow.secret("enchant") end
+local function enchantValue(v, field)
+    local secret = wow.enchantSecret
+    if secret == true or secret == "combat" and wow.combat or type(secret) == "table" and secret[field] then
+        return wow.secret(field)
+    end
     return v
 end
 C_Item = {
@@ -1094,12 +1091,14 @@ C_Item = {
         if not e or e.source ~= "item" then return {} end
         local list = {}
         for _, row in ipairs(e.rows or { e }) do
-            list[#list + 1] = { hasEnchant = enchantValue(true), enchantType = enchantValue(row.kind or 3),
-                timeLeft = enchantValue(row.ms), charges = enchantValue(row.charges or 0),
-                enchantID = enchantValue(row.id or 627), enchantIconID = enchantValue(row.icon or 1) }
+            list[#list + 1] = { hasEnchant = enchantValue(true, "hasEnchant"),
+                enchantType = enchantValue(row.kind or 3, "enchantType"), timeLeft = enchantValue(row.ms, "timeLeft"),
+                charges = enchantValue(row.charges or 0, "charges"), enchantID = enchantValue(row.id or 627, "enchantID"),
+                enchantIconID = enchantValue(row.icon or 1, "enchantIconID") }
         end
         return list
     end,
+    ReplaceEnchant = function() wow.replaced = wow.replaced + 1 end,
 }
 ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
 -- wow.skills[skillLineID] = { rank, maxRank }, plain or secret; wow.level and wow.maxLevel are the player's level and
@@ -1124,7 +1123,8 @@ C_PaperDollInfo = {
         assert(slot == 16 or slot == 17 or slot == 18, "GetTemporaryEnchantmentInfo: slot")
         local e = wow.enchants[slot]
         if e and e.source == "paperdoll" then
-            return { enchantID = e.id or 625, remainingTimeMs = enchantValue(e.ms), chargesRemaining = 0, hasExpirationTime = true }
+            return { enchantID = e.id or 625, remainingTimeMs = enchantValue(e.ms, "timeLeft"),
+                chargesRemaining = enchantValue(e.charges or 0, "charges"), hasExpirationTime = true }
         end
     end,
 }

@@ -1,4 +1,4 @@
--- AuraIcon and EnchantIcon: auras and weapon enchantments shown by the client's own AuraContainer.
+-- AuraIcon: auras shown by the client's own AuraContainer.
 -- The container reads the aura, secret or not, and fills the parts this file gives each of its buttons: icon,
 -- cooldown swipe, duration bar, countdown text and stack count. No aura value ever reaches Lua.
 -- Parts for skins: size ("normal" or "big"), buttons; each button has icon, cooldown, bar, barBackground, border, text
@@ -258,22 +258,5 @@ function ns.ui.AuraIcon(parent, opts)
         Gate.When("auraFrames", function() addAuras(widget, opts.filter) end)
     end
     ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames", finish)
-    return widget
-end
-
--- The temporary enchantment on a weapon, such as a poison: its icon, time left and charges, in combat too.
--- opts.slot is "MainHand" or "OffHand"; opts.size as for AuraIcon. Its button comes like AuraIcon's.
-function ns.ui.EnchantIcon(parent, opts)
-    local widget, px = newWidget(parent, opts.size)
-    local slot = assert(AuraContainerItemEnchantmentSlot[opts.slot], "slot must be MainHand or OffHand")
-    widget:SetSize(px, px)
-    widget.container:SetUnit("player")
-    widget.container:SetPoint("TOPLEFT")
-    Gate.When("auraFrames", function()
-        widget.container:AddItemEnchantment(slot, {
-            initializeFrame = function(button) build(widget, button) end,
-        })
-    end)
-    ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames")
     return widget
 end

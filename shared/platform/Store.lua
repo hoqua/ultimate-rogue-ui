@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 12
+local LATEST = 13
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -136,6 +136,28 @@ local MIGRATIONS = {
         if not cc then return end
         if cc.body == false then cc.enabled = false end
         cc.body = nil
+    end,
+    -- 13: a hand's poison choice is a family, whose button uses the best rank you carry. A saved poison item becomes
+    -- its family. A stone saved in a poison field, from the time one menu held both, moves to the stone fields.
+    [13] = function(db)
+        local weapons = featureIn(db, "weapons")
+        if not weapons then return end
+        local family, stone = {}, {}
+        for _, poison in ipairs(ns.data.poisons) do family[poison.itemID] = poison.kind end
+        for _, item in ipairs(ns.data.stones) do stone[item.itemID] = true end
+        for _, fields in ipairs({ { "choice", "buffChoice" }, { "applied", "buffApplied" } }) do
+            local poisons = weapons[fields[1]]
+            if type(poisons) == "table" then
+                for hand, item in pairs(poisons) do
+                    if stone[item] then
+                        weapons[fields[2]] = type(weapons[fields[2]]) == "table" and weapons[fields[2]] or {}
+                        weapons[fields[2]][hand], poisons[hand] = item, nil
+                    elseif fields[1] == "choice" and family[item] then
+                        poisons[hand] = family[item]
+                    end
+                end
+            end
+        end
     end,
 }
 
