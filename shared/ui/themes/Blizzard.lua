@@ -24,12 +24,13 @@ local TONES = {
 }
 
 -- Timer kinds by what the timer watches: buffs on you, your debuffs on the target, Sap. Each timer can still get its own color.
+-- Ghostly Strike is green: it times the permit to Ambush or Garrote out of Stealth, not a buff to keep up.
 local BUFF, DEBUFF = { 1, 0.62, 0.12 }, { 0.85, 0.15, 0.15 }
 local TIMERS = {
     sliceAndDice = BUFF,
     adrenalineRush = BUFF,
     bladeFlurry = BUFF,
-    ghostlyStrike = BUFF,
+    ghostlyStrike = { 0.3, 0.8, 0.25 },
     rupture = DEBUFF,
     garrote = DEBUFF,
     exposeArmor = DEBUFF,

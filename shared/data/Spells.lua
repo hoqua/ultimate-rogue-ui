@@ -18,11 +18,14 @@ local spells = {
     -- Talents, so not in the trainer catalogue: GlowingBars' rogue spell table.
     adrenalineRush = { 13750 },
     bladeFlurry = { 13877 },
-    -- A talent of one rank, 14278 (SwedgeTimer/classes/rogue.lua, from wowsims/forever: spelldata.Ranked(14278)). The
-    -- buffs it leaves on the player: 14278 itself, 7 s (SwedgeTimer/aura_icons.lua, "Ghostly Strike (Forever: 7 s)"),
-    -- and 1329326, "Next Ambush or Garrote does not require Stealth" (ForeverRogueBiS/Helper.lua, from Forever's DB2;
-    -- SwedgeTimer/aura_icons.lua, "Ghostly Strike triggered"). Which of the two the client shows is not seen in game.
-    ghostlyStrike = { 14278, 1329326 },
+    -- A talent of one rank, 14278 (SwedgeTimer/classes/rogue.lua, from wowsims/forever: spelldata.Ranked(14278)). Its
+    -- own buff, 14278, is the 15% dodge for 7 s (SwedgeTimer/aura_icons.lua, "Ghostly Strike (Forever: 7 s)";
+    -- LibClassicDurations, 7 s BUFF).
+    ghostlyStrike = { 14278 },
+    -- The other buff Ghostly Strike leaves on the player: "Next Ambush or Garrote does not require Stealth", which the
+    -- next Ambush or Garrote uses up (ForeverRogueBiS/Helper.lua, GS_PERMIT, from Forever's DB2, read there from the
+    -- player's HELPFUL|PLAYER auras; SwedgeTimer/aura_icons.lua, "Ghostly Strike triggered").
+    ghostlyStrikePermit = { 1329326 },
     exposeArmor = { 8647, 8649, 8650, 11197, 11198 },
     -- The druid's Faerie Fire from the druid catalogue, then Faerie Fire (Feral):
     -- 16857, 17390, 17391 and 17392 are Classic IDs that no Forever source lists (unverified).
@@ -45,6 +48,12 @@ local spells = {
     eviscerate = { 2098, 6760, 6761, 6762, 8623, 8624, 11299, 11300 },
     -- A talent, one rank: RogueResources/Extras.lua, ThousandKnives/Macros.lua and Drpulse/Runtime/SpellCatalog.lua.
     riposte = { 14251 },
+    feint = { 1966, 6768, 8637, 11303 },
+    -- Talents, so not in the trainer catalogue. Hemorrhage: ThousandKnives/Energy.lua, RogueResources/Core.lua and
+    -- SwedgeTimer/forever_guide.lua, one rank. Mutilate: rank 1 is the talent, which the catalogue names as the family
+    -- of ranks 2 to 4.
+    hemorrhage = { 16511 },
+    mutilate = { 1310706, 399956, 1241582, 1241584 },
 }
 data.spells = spells
 

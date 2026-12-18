@@ -3,7 +3,8 @@
 -- list, the weapon buttons right of the column's top and the Stealth frame under them.
 -- Two enemies stand above with their nameplates: your target, in combat and stunned by you, and a beast a teammate
 -- blinded. The bag bar and a trade slot stand bottom right. The parts RogueUI draws are the theme's own widgets, so the
--- stage wears the theme in use; around them stand the game's frames from the game's own art.
+-- stage wears the theme in use; around them stand the game's frames from the game's own art. The resources and the
+-- timer list each take their own width, centred on the column as in the game.
 -- The window sends "RogueUI.SettingsPreview" (the page's picture frame, the lit features or nil) after every change,
 -- and the stage is drawn again in that frame. The lit features are a set of feature ids: the section under the mouse,
 -- else every feature on the tab. Their parts show in full with their short labels, every other feature's parts dimmed;
@@ -31,15 +32,15 @@ local VAN_CLEEF, GHAMOORA = 2029, 5027
 local PLATE_Y, TARGET_X, BEAST_X, BODY, ENEMY_HEIGHT = -100, 420, 110, 100, 150
 local YOU_X, YOU_Y, YOU_WIDTH, YOU_HEIGHT = 265, -150, 150, 170
 local PLATE_WIDTH, HEALTH_HEIGHT, CAST_HEIGHT, GAP = 110, 12, 10, 2
--- The timer list's rows: 22 pixels tall at scale 1, with a gap of 2 below, as wide as the column.
-local ROW = 24
+-- The timer list's rows: 22 pixels tall at scale 1, with a gap of 2 below, as wide as the timers' width. The stage
+-- shows at most ROWS of them.
+local ROW, ROWS = 24, 6
 -- The room left of the column: Sap's label left of the list, and as far out the combo points on their own.
 local APART = 98
 -- The most a part on the target's nameplate spans: from your model's right to the target's middle, twice.
 local PLATE_ROOM = 2 * (TARGET_X - YOU_X - YOU_WIDTH / 2 - 4)
 -- The weapon buttons right of the column's top, the poison's and, smaller, the stone's or oil's.
 local WEAPON, BUFF, WEAPONS_WIDTH, SIDE_GAP = 36, 27, 2 * (36 + 27) + 20, 8
-local Column = ui.anchors.Column
 
 local function spellIcon(spells)
     return C_Spell.GetSpellTexture(spells[1])
@@ -227,13 +228,13 @@ local function buildDR(scene)
     end
 end
 
--- The timer list: Sap's rows first, on another enemy and on your target, then the trackers'.
+-- The timer list in the game's order: Sap's row first, then the trackers'.
 local TIMERS = {
-    { key = "sliceAndDice", spells = data.spells.sliceAndDice, time = "24", fill = 0.8 },
     { key = "rupture", spells = data.spells.rupture, time = "11", fill = 0.5 },
     { key = "garrote", spells = data.spells.garrote, time = "15", fill = 0.85 },
-    { key = "exposeArmor", spells = data.spells.exposeArmor, time = "27", fill = 0.9 },
     { key = "deathMark", spells = data.spells.deathMark, time = "6", fill = 0.3 },
+    { key = "sliceAndDice", spells = data.spells.sliceAndDice, time = "24", fill = 0.8 },
+    { key = "exposeArmor", spells = data.spells.exposeArmor, time = "27", fill = 0.9 },
     { key = "adrenalineRush", spells = data.spells.adrenalineRush, time = "12", fill = 0.8 },
     { key = "bladeFlurry", spells = data.spells.bladeFlurry, time = "8", fill = 0.55 },
     { key = "ghostlyStrike", spells = data.spells.ghostlyStrike, time = "5", fill = 0.7 },
@@ -250,16 +251,8 @@ end
 local function buildTimers(scene, features)
     local column = scene.column
     scene.rows = CreateFrame("Frame", nil, column)
-    local sap = spellIcon(data.spells.sap)
-    local function sapRow(name, time, fill)
-        return scene:Own("sap", ui.TimerRowSample(scene.rows, { kind = "sap", icon = sap, name = name, time = time,
-            fill = fill }))
-    end
-    scene.saps = {
-        first = sapRow("Defias Pillager", "18", 0.4),
-        slot = sapRow("Defias Mystic", "31", 0.7),
-        client = sapRow("Sap", "31", 0.7),
-    }
+    scene.sap = scene:Own("sap", ui.TimerRowSample(scene.rows, { kind = "sap", icon = spellIcon(data.spells.sap),
+        name = "Defias Mystic", time = "31", fill = 0.7 }))
     scene.exact = scene:Note("sap", "", column)
     scene.timers = {}
     for _, timer in ipairs(TIMERS) do
@@ -532,6 +525,13 @@ end
 
 -- The parts, placed from the saved settings ----------------------------------------------------------------------
 
+local _, _, _, WIDTH = ui.anchors.Column.Widths()
+
+-- The column's width on the stage: its widest middle part's, the resources' or the timer list's, as in the game.
+local function columnWidth(read)
+    return math.max(read("resources", "width") or WIDTH, read("trackers", "width") or WIDTH)
+end
+
 local HEALTH = { screen = true, hidden = false }
 local ENERGY = { screen = "screen", plate = "plate", hidden = "hidden" }
 local COMBO = {
@@ -539,8 +539,9 @@ local COMBO = {
     ["plate-top"] = "top", ["plate-bottom"] = "bottom", hidden = "hidden",
 }
 local COST_MARKS = { 25, 35, 40, 60 }
--- The cost the energy lights at, for each choice: the stage's sample costs, not the player's.
-local READY = { off = false, sinisterStrike = 40, backstab = 60, eviscerate = 35, sliceAndDice = 25 }
+-- The cost the energy lights at: the stage's sample costs, not the player's; any other ability lights at READY_ANY.
+local READY = { sinisterStrike = 40, backstab = 60, eviscerate = 35, sliceAndDice = 25 }
+local READY_ANY = 40
 -- Health on the stage: most of it, or with the pulse on a little under where it pulses.
 local HEALTHY, SWING_HEIGHT = 0.83, 8
 -- The Riposte cue left of its bar as in the game: its gap, and how much shorter than the bar it is at each end.
@@ -553,9 +554,9 @@ local function placeResources(scene, read)
     local hp = scene:Pick("health", HEALTH, read("resources", "health"))
     local energy = scene:Pick("energy", ENERGY, read("resources", "energy"))
     local combo = scene:Pick("combo", COMBO, read("resources", "combo"))
-    local width = Column.Width()
+    local width = read("resources", "width") or WIDTH
     local bar, health, pips, swing, cue = scene.bar, scene.health, scene.pips, scene.swing, scene.cue
-    health:SetSize(width, math.max(read("resources", "healthHeight") or 14, read("resources", "healthText") and 14 or 0))
+    health:SetSize(width, math.max(read("resources", "healthHeight") or 16, read("resources", "healthText") and 14 or 0))
     health:SetTextShown(read("resources", "healthText") == true)
     health:SetShown(on and hp == true)
     local low = (read("resources", "lowHealth") or 0) / 100
@@ -566,7 +567,8 @@ local function placeResources(scene, read)
     bar:SetSize(width, math.max(read("resources", "height") or 16, read("resources", "text") and 14 or 0))
     bar:SetTextShown(read("resources", "text") == true)
     bar:SetMarks(read("resources", "costMarks") and COST_MARKS or {})
-    bar:SetReady(scene:Pick("readyGlow", READY, read("resources", "readyGlow")) or nil)
+    local ready = read("resources", "readyGlow")
+    bar:SetReady(ready ~= "off" and (READY[ready] or READY_ANY) or nil)
     bar:SetShown(on and energy ~= nil and energy ~= "hidden")
     swing:SetSize(width, SWING_HEIGHT)
     swing:SetShown(on and read("resources", "swing") == true)
@@ -611,8 +613,8 @@ local function placeResources(scene, read)
     end
     if energy == "screen" or energy == "plate" then group[#group + 1] = bar end
     if combo == "below" then group[#group + 1] = pips end
-    -- Health on top of the screen stack, as in the game.
-    if hp then table.insert(screen, 1, health) end
+    -- Health on top of the screen stack, under the combo points that stand above the bars, as in the game.
+    if hp then table.insert(screen, combo == "above" and group == screen and 2 or 1, health) end
     screen[#screen + 1] = swing
     for _, item in ipairs({ health, bar, pips, swing }) do item:SetScale(1) end
     for _, item in ipairs(plate) do item:SetScale(plateScale / scene.columnScale) end
@@ -633,29 +635,31 @@ local function placeResources(scene, read)
     return last, under
 end
 
--- The rows stack in the timer list's order, each where it shows: Sap's while Sap is on, the client's exact row for the
--- Sap on your target with exactTarget, then each tracker on while the trackers are on.
+-- The rows the stage shows, in the timer list's order and at most ROWS of them: Sap's named row while Sap is on, then
+-- each tracker on while the trackers are on.
+local function timerRows(scene, read)
+    local shown = {}
+    if read("sap", "enabled") == true then shown[1] = scene.sap end
+    for _, timer in ipairs(TIMERS) do
+        local on = read("trackers", "enabled") == true and read("trackers", timer.key) == true
+        if on and #shown < ROWS then shown[#shown + 1] = scene.timers[timer.key] end
+    end
+    return shown
+end
+
 local function placeTimers(scene, read, above)
-    local width = Column.Width()
-    local sapOn, trackersOn = read("sap", "enabled") == true, read("trackers", "enabled") == true
+    local width = read("trackers", "width") or WIDTH
     local exact = read("sap", "exactTarget") == true
-    local saps, shown = scene.saps, {}
-    for _, row in pairs(saps) do
-        row:SetColor(read("sap", "color"))
-        row:SetWidth(width)
-        row:Hide()
-    end
-    if sapOn then
-        shown[1] = saps.first
-        shown[2] = exact and saps.client or saps.slot
-    end
+    scene.sap:SetColor(read("sap", "color"))
+    scene.sap:SetWidth(width)
+    scene.sap:Hide()
     for _, timer in ipairs(TIMERS) do
         local row = scene.timers[timer.key]
         row:SetColor(read("trackers", timer.key .. "Color"))
         row:SetWidth(width)
         row:Hide()
-        if trackersOn and read("trackers", timer.key) == true then shown[#shown + 1] = row end
     end
+    local shown = timerRows(scene, read)
     for i, row in ipairs(shown) do
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
@@ -672,20 +676,17 @@ end
 -- The column's scale: the screen's, as small as it must be for the column and what stands beside it to stay inside the
 -- stage, left of the target and above the bags and the note that says a feature is off.
 local function columnScale(scene, read)
-    local width = Column.Width()
-    local rows = read("sap", "enabled") and 2 or 0
-    for _, timer in ipairs(TIMERS) do
-        if read("trackers", "enabled") and read("trackers", timer.key) then rows = rows + 1 end
-    end
+    local width, bars = columnWidth(read), read("resources", "width") or WIDTH
+    local rows = #timerRows(scene, read)
     local side = read("resources", "comboSize") or 14
     local apart = read("resources", "combo") == "separate"
-    local left = width / 2 + APART + (apart and width + side or 0)
+    local left = math.max(width / 2 + APART, bars / 2 + APART + (apart and bars + side or 0))
     local right = width / 2 + SIDE_GAP + WEAPONS_WIDTH
     -- What hangs under you: the parts of Resources there and the timer list under them.
     local tall = 4 + math.max(rows, 1) * ROW
     local under = { health = read("resources", "health") == "screen", energy = read("resources", "energy") == "screen",
         combo = read("resources", "combo") == "with-energy" or read("resources", "combo") == "below-energy" }
-    if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 14, 14) end
+    if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 16, 14) end
     if under.energy then tall = tall + GAP + math.max(read("resources", "height") or 16, 14) end
     if under.combo and under.energy then tall = tall + GAP + side end
     if read("resources", "swing") then tall = tall + GAP + SWING_HEIGHT end
@@ -758,7 +759,7 @@ end
 -- The weapon buttons right of the column's top, the Stealth frame under them. A button whose time is within the
 -- warning shows it in the warn tone.
 local function placeWeaponsAndStealth(scene, read)
-    local width = Column.Width()
+    local width = columnWidth(read)
     scene.weapons:ClearAllPoints()
     scene.weapons:SetPoint("TOPLEFT", scene.column, "TOP", width / 2 + SIDE_GAP, 0)
     scene.weapons:SetShown(read("weapons", "enabled") == true)
@@ -815,7 +816,7 @@ local function draw(scene, read, lit)
     scene.lit = lit
     scene.columnScale = columnScale(scene, read)
     scene.column:SetScale(scene.columnScale)
-    scene.column:SetSize(Column.Width(), 1)
+    scene.column:SetSize(columnWidth(read), 1)
     scene.column:ClearAllPoints()
     scene.column:SetPoint("TOP", scene.you, "BOTTOM", 0, -4 / scene.columnScale)
     local last, under = placeResources(scene, read)

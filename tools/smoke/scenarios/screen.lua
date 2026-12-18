@@ -79,7 +79,7 @@ end
 -- Each feature declares the default point of every frame it puts on the screen. In every theme, by default and with
 -- any one select option changed, the frames on the screen and their titles keep apart. In a battleground, where
 -- every frame shows: Diminishing Returns shows nowhere else. The column, and the timer list in it, stand centred
--- across the screen at any width of the column, and the frames keep apart at any scale.
+-- across the screen at any width of the resources and the timers, and the frames keep apart at any scale.
 local function checkCentred(where, frame)
     local r = box(frame)
     check(math.abs((r[1] + r[3]) / 2 - UIParent.width / 2) < 0.01, where .. ": centred across the screen at " .. show(r))
@@ -99,13 +99,18 @@ scenario("screen_defaults_do_not_overlap", function()
         check(n >= 5, theme .. ": every default screen frame counted, got " .. n)
         checkCentred(theme .. ": Timers", timers)
         checkCentred(theme .. ": Column", h.column())
-        local low, high = Column.Widths()
-        for _, width in ipairs({ low, high }) do
-            Column.SetWidth(width)
-            checkCentred(theme .. ": Timers in a column " .. width .. " wide", timers)
-            checkApart(theme .. ", column " .. width .. " wide", ns)
+        -- The resources and the timers each at their narrowest and widest, the one wider or narrower than the other.
+        local low, high, _, default = Column.Widths()
+        for _, widths in ipairs({ { low, high }, { high, low }, { high, high } }) do
+            p.SetOption("resources", "width", widths[1])
+            p.SetOption("trackers", "width", widths[2])
+            local what = ("resources %d, timers %d wide"):format(widths[1], widths[2])
+            checkCentred(theme .. ": Timers, " .. what, timers)
+            checkCentred(theme .. ": Resources, " .. what, Column.Parts().resources)
+            checkApart(theme .. ", " .. what, ns)
         end
-        Column.SetWidth(120)
+        p.SetOption("resources", "width", default)
+        p.SetOption("trackers", "width", default)
         local small, big = anchors.Scales()
         for _, scale in ipairs({ small, big }) do
             anchors.SetScale(scale)
@@ -117,7 +122,8 @@ scenario("screen_defaults_do_not_overlap", function()
             for _, option in ipairs(feature.options or {}) do
                 if option.kind == "select" then
                     local default = feature.db[option.key]
-                    for _, value in ipairs(option.values) do
+                    local values = type(option.values) == "function" and option.values(feature.db) or option.values
+                    for _, value in ipairs(values) do
                         p.SetOption(feature.id, option.key, value.value)
                         checkApart(theme .. ", " .. feature.id .. " " .. option.key .. "=" .. value.value, ns)
                     end

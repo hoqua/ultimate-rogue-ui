@@ -185,33 +185,38 @@ scenario("column_timer_rows_never_lift_the_column", function()
     noErrors("rows that come and go")
 end)
 
--- A width saved in a match reaches the resources, the column and the timer rows together, once the match is over:
--- no part draws at a width another part does not have yet, whatever setting changes meanwhile.
-scenario("column_width_reaches_every_part_at_once", function()
+-- The resources and the timer list each take their own width, both centred on the column's axis, and the frames right
+-- of the column stand clear of the wider one. A timers width saved in a match reaches the rows once the match is over.
+scenario("column_parts_keep_their_own_widths", function()
     wow.instanceType = "pvp"
     local ns = boot(nil)
-    local Column, p = ns.ui.anchors.Column, ns.platform
+    local p = ns.platform
     local list = ns.ui.TimerList("timers")
     local bar = energyAndPips()
-    local function widths()
-        return ("column %s, resources %s, energy %s, list %s, rupture %s, sap %s"):format(h.column().width,
-            parts(ns).resources.width, bar.width, list.root.width, list.byKey.rupture.frame.width, list.byKey.sap1.width)
+    local function centred(part) local r = box(part); return near((r[1] + r[3]) / 2, 683) end
+    local function check2(resources, timers, what)
+        local docked = parts(ns)
+        check(docked.resources.width == resources and bar.width == resources, what .. ": the resources "
+            .. resources .. " wide, got " .. docked.resources.width)
+        check(list.root.width == timers and list.byKey.rupture.frame.width == timers and list.byKey.sap1.width == timers,
+            what .. ": the timer rows " .. timers .. " wide, got " .. list.root.width)
+        check(centred(docked.resources) and centred(docked.timers), what .. ": both centred on the column")
+        check(near(box(docked.weapons)[1], 683 + math.max(resources, timers) / 2 + 8),
+            what .. ": the poisons right of the wider part")
     end
-    local function all(width)
-        return h.column().width == width and parts(ns).resources.width == width and bar.width == width
-            and list.root.width == width and list.byKey.rupture.frame.width == width and list.byKey.sap1.width == width
-    end
-    check(all(120), "every part 120 wide: " .. widths())
+    check2(120, 120, "by default")
+    p.SetOption("resources", "width", 200)
+    check2(200, 120, "wider bars")
+    p.SetOption("trackers", "width", 300)
+    check2(200, 300, "wider timers")
     wow.restrict("PvPMatch", true)
-    Column.SetWidth(200)
-    check(RogueUIDB.columnWidth == 200 and Column.Width() == 200, "in a match: saved")
-    check(all(120), "in a match: every part keeps 120: " .. widths())
-    p.SetOption("resources", "text", false)
-    check(all(120), "a resources setting in a match keeps 120 too: " .. widths())
+    p.SetOption("trackers", "width", 160)
+    check(RogueUIDB.features.trackers.width == 160, "in a match: saved")
+    check2(200, 300, "in a match: the rows wait")
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
-    check(all(200), "match over: every part 200 wide: " .. widths())
-    noErrors("the width in a match")
+    check2(200, 160, "match over")
+    noErrors("two widths")
 end)
 
 -- A frame carries the screen's scale once: combo points that join the energy drop their own at once and take the
@@ -265,10 +270,10 @@ scenario("column_migration_from_sizes_and_places", function()
         } })
     check(RogueUIDB.version >= 11, "at version 11 or later")
     check(ns.ui.anchors.Scale() == 1.5 and h.column().scale == 1.5, "the timer rows' 33 of 22: scale 1.5")
-    check(ns.ui.anchors.Column.Width() == 235 and RogueUIDB.columnWidth == 235 and h.column().width == 235,
-        "the resources' width the column's")
     local f = RogueUIDB.features
-    check(f.resources.width == nil and f.resources.layout == nil and f.trackers.deathMarkSize == nil
+    check(f.resources.width == 235 and f.trackers.width == 235 and RogueUIDB.columnWidth == nil
+        and h.column().width == 235, "the resources' width the column's, then the resources' and the timers' own")
+    check(f.resources.layout == nil and f.trackers.deathMarkSize == nil
         and f.trackers.markLayout == nil and f.weapons.size == nil and f.weapons.layout == nil
         and f["stealth-guard"].layout == nil and RogueUIDB.rowHeights == nil and RogueUIDB.lists == nil,
         "the old keys gone")
@@ -285,7 +290,27 @@ end)
 scenario("column_migration_from_the_defaults", function()
     local ns = boot({ version = 8, theme = "blizzard", locked = true, rowHeights = { timers = 22 },
         features = { trackers = { deathMarkSize = 56 }, weapons = { size = 36 }, resources = { width = 120 } } })
-    check(ns.ui.anchors.Scale() == 1 and ns.ui.anchors.Column.Width() == 120 and h.column():GetScale() == 1,
+    check(ns.ui.anchors.Scale() == 1 and RogueUIDB.features.resources.width == 120 and h.column():GetScale() == 1,
         "sizes at their defaults: scale 1")
     check(RogueUIDB.features.weapons.size == nil, "the old keys gone all the same")
+end)
+
+-- Version 15: the column's one width becomes the resources' width and the timers' width, each the saved one; a save
+-- with no width takes the defaults, and the shared width is gone.
+scenario("column_width_migrates_into_both_widths", function()
+    local ns = boot({ version = 14, theme = "blizzard", locked = true, columnWidth = 155,
+        features = { resources = { healthText = true } } })
+    local f = RogueUIDB.features
+    check(RogueUIDB.version >= 15 and RogueUIDB.columnWidth == nil, "the shared width gone")
+    check(f.resources.width == 155 and f.trackers.width == 155, "both widths the saved 155")
+    local docked = parts(ns)
+    check(docked.resources.width == 155 and docked.timers.width == 155 and h.column().width == 155,
+        "the resources and the timer list 155 wide")
+    noErrors("migrating the width")
+end)
+
+scenario("column_width_migration_without_a_width", function()
+    boot({ version = 14, theme = "blizzard", locked = true, features = {} })
+    check(RogueUIDB.features.resources.width == 120 and RogueUIDB.features.trackers.width == 120
+        and RogueUIDB.columnWidth == nil, "the defaults")
 end)

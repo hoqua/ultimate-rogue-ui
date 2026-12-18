@@ -77,3 +77,22 @@ scenario("probe_records_fight_events", function()
     check(RogueUIDB.probe == nil, "cleared: nothing heard after")
     noErrors("probe events")
 end)
+
+-- /rui probe says which of Ghostly Strike's two buffs is on the player, its dodge 14278 or the permit 1329326, when it
+-- runs and a moment after each Ghostly Strike cast out of combat once it ran.
+scenario("probe_records_ghostly_strike_buffs", function()
+    boot(nil)
+    wow.units.player = { guid = "Player-1-00000002", name = "Rogue", auras = {} }
+    SlashCmdList.ROGUEUI("probe")
+    local line
+    for _, text in ipairs(RogueUIDB.probe.rest) do
+        if text:find("^Ghostly Strike buffs on player: ") then line = text end
+    end
+    check(line == "Ghostly Strike buffs on player: 14278 dodge not on; 1329326 permit not on", tostring(line))
+    wow.units.player.auras[1329326] = { duration = 7 }
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 14278)
+    wow.advance(0.5)
+    check(RogueUIDB.probe.ghostly == "after Ghostly Strike: 14278 dodge not on; 1329326 permit on, duration 7",
+        tostring(RogueUIDB.probe.ghostly))
+    noErrors("probing Ghostly Strike")
+end)

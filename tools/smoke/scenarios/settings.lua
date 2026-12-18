@@ -598,13 +598,13 @@ scenario("settings_preview_follows_options", function()
         local gap = bottom(above) - top(item)
         check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
     end
-    check(#rowsOf(section) == 13 and textIn(page, "Height") and textIn(page, "Size"), "thirteen rows with labelled sliders")
+    check(#rowsOf(section) == 14 and textIn(page, "Height") and textIn(page, "Size"), "fourteen rows with labelled sliders")
     check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
     check(scene.enemy.objType == "PlayerModel" and lastCall(scene.enemy, "SetDisplayInfo")[2] == 2029
         and not lastCall(scene.enemy, "SetCreature") and not rawget(scene.enemy, "unit"), "Edwin VanCleef by his display ID")
-    under(scene.health, scene.you, "health opens the stack, under you")
-    under(scene.pips, scene.health, "by default the points under the health")
-    under(scene.bar, scene.pips, "and the energy under them")
+    under(scene.pips, scene.you, "the points open the stack, under you")
+    under(scene.health, scene.pips, "by default the health under the points")
+    under(scene.bar, scene.health, "and the energy under it")
     local combo = controlIn(rowIn(page, "Combo points"), "DropdownButton")
     local energy = controlIn(rowIn(page, "Energy bar"), "DropdownButton")
     combo:Pick("Below target nameplate")
@@ -613,16 +613,16 @@ scenario("settings_preview_follows_options", function()
     energy:Pick("Below target nameplate")
     under(scene.pips, scene.plate.cast, "both on the plate: the points under the cast bar")
     under(scene.bar, scene.pips, "the energy under the points")
-    combo:Pick("Below the energy bar")
+    combo:Pick("Below the bars")
     under(scene.bar, scene.plate.cast, "points below the energy: the energy under the cast bar")
     under(scene.pips, scene.bar, "the points under the energy")
     combo:Pick("Above target nameplate")
     check(bottom(scene.pips) > top(scene.plate), "points above the plate")
     combo:Pick("Separate on screen")
     check(top(scene.pips) < bottom(scene.you), "separate: the points on the screen")
-    ns.ui.anchors.Column.SetWidth(300)
-    choose("Resources")
-    check(scene.bar.width == 300, "the bar takes the column's width")
+    sliderIn(rowIn(page, "Width")):SetValue(300)
+    check(scene.bar.width == 300 and scene.health.width == 300, "the bars take the resources' width")
+    check(scene.timers.rupture.width == 120, "the timer rows keep theirs")
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(24)
     check(scene.pips.pipSize == 24, "the points take their size")
     checkboxIn(page, "Show energy value"):Click()
@@ -636,7 +636,8 @@ scenario("settings_preview_follows_options", function()
     check(not scene.swing.shown and not (scene.bar.ready and scene.bar.ready.clip.shown)
         and not (scene.health.low and scene.health.low.shown), "no swing, no light, no pulse by default")
     check(lastCall(fill, "SetVertexColor")[2] == 0.12, "most of the health: the theme's health color")
-    controlIn(rowIn(page, "Light the energy at the cost of"), "DropdownButton"):Pick("Backstab")
+    wow.known[53], wow.costs[53] = true, 60
+    controlIn(rowIn(page, "Light the energy at the cost of"), "DropdownButton"):Pick("Backstab (60)")
     local ready = scene.bar.ready
     check(ready and ready.clip.shown and ready.meter.min == 59 and ready.meter.max == 60, "the light at Backstab's cost")
     checkboxIn(page, "Swing timer under the bars"):Click()
@@ -825,10 +826,10 @@ scenario("settings_preview_shows_the_default_layout", function()
     local scene = sceneOf(page)
     local you, rows = box(scene.you), box(scene.rows)
     check(math.abs(rows.x - you.x) < 0.01 and rows.top < you.bottom, "the timers centred under you")
-    local mark, exposeArmor = scene.timers.deathMark, scene.timers.exposeArmor
+    local mark, garrote = scene.timers.deathMark, scene.timers.garrote
     local markBox = box(mark)
     check(mark.shown and math.abs(markBox.left - rows.left) < 0.01 and math.abs(markBox.right - rows.right) < 0.01
-        and markBox.top < box(exposeArmor).bottom + 0.01, "Death Mark a row of the list, under Expose Armor")
+        and math.abs(markBox.top - box(garrote).bottom) < 0.01, "Death Mark a row of the list, under Garrote")
     local function hue(row)
         for i = #row.bar.calls, 1, -1 do
             local call = row.bar.calls[i]
@@ -840,12 +841,10 @@ scenario("settings_preview_shows_the_default_layout", function()
     check(scene.mark == nil and scene.markCaption == nil, "no icon beside the list")
     local before = scene.rows:GetHeight()
     ns.platform.SetOption("trackers", "deathMark", false)
-    check(not mark.shown and math.abs(before - scene.rows:GetHeight() - 24) < 0.01, "off: one row less")
+    check(not mark.shown and scene.timers.adrenalineRush.shown and math.abs(before - scene.rows:GetHeight()) < 0.01,
+        "off: the next timer takes its row, six rows still")
     ns.platform.SetOption("trackers", "deathMark", true)
-    check(mark.shown, "on again")
-    local ghostly = box(scene.timers.ghostlyStrike)
-    check(scene.timers.ghostlyStrike.shown and math.abs(ghostly.bottom - box(scene.rows).bottom) < 0.01
-        and hue(scene.timers.ghostlyStrike) == hue(scene.timers.sliceAndDice), "Ghostly Strike the last row, a buff")
+    check(mark.shown and not scene.timers.adrenalineRush.shown, "on again")
     local weapons, stealth, bar = box(scene.weapons), box(scene.stealth), box(scene.bar)
     check(weapons.left > bar.right and weapons.top <= you.bottom and stealth.top < weapons.bottom
         and math.abs(stealth.left - weapons.left) < 0.01, "the weapons right of the column's top, Stealth under them")
@@ -938,13 +937,47 @@ scenario("settings_timer_color_and_sound", function()
     wow.pickColor(0, 1, 0)
     wow.colorOkay()
     check(wears(list.byKey.sap1.bar) == "0,1,0" and wears(list.byKey.sapTarget.frame.bar) == "0,1,0", "Sap's rows wear it")
-    check(wears(sceneOf(page).saps.first.bar) == "0,1,0", "and Sap's rows in the picture")
+    check(wears(sceneOf(page).sap.bar) == "0,1,0", "and Sap's row in the picture")
     timers.reset:Click()
     check(wears(list.byKey.sap1.bar) == "0,1,0", "the Timers reset leaves Sap's color")
     sap.reset:Click()
     check(RogueUIDB.features.sap.color == nil and wears(list.byKey.sap1.bar) == shows(ns.ui.Theme.Color("sap")),
         "Sap's reset: Sap's color the theme's")
     noErrors("picking colors")
+end)
+
+-- The Timers picture shows the timer list in the game's order, one Sap row, the named one, and at most six rows:
+-- Sap, Rupture, Garrote, Death Mark, Slice and Dice, Expose Armor. Timers turned off make room for the ones after
+-- them, down to Ghostly Strike, last and green.
+scenario("settings_timers_picture_one_sap_six_rows", function()
+    local ns = boot(nil)
+    open()
+    local scene = sceneOf(choose("Timers"))
+    local function shownRows()
+        local rows = {}
+        for _, child in ipairs(scene.rows.children) do
+            if child.shown then rows[#rows + 1] = child end
+        end
+        table.sort(rows, function(a, b) return select(2, wow.rect(a)) > select(2, wow.rect(b)) end)
+        local names = {}
+        for i, row in ipairs(rows) do names[i] = row.name.text end
+        return table.concat(names, ", "), rows
+    end
+    check(shownRows() == "Defias Mystic, Rupture, Garrote, Death Mark, Slice and Dice, Expose Armor",
+        "one Sap row, then the game's order, six rows: " .. shownRows())
+    for _, key in ipairs({ "rupture", "garrote", "deathMark", "sliceAndDice" }) do
+        ns.platform.SetOption("trackers", key, false)
+    end
+    local names, rows = shownRows()
+    check(names == "Defias Mystic, Expose Armor, Adrenaline Rush, Blade Flurry, Ghostly Strike",
+        "the rest move up: " .. names)
+    local r, g, b = 0, 0, 0
+    for i = #rows[5].bar.calls, 1, -1 do
+        local call = rows[5].bar.calls[i]
+        if call[1] == "SetStatusBarColor" then r, g, b = call[2], call[3], call[4]; break end
+    end
+    check(g > r + 0.2 and g > b + 0.2, "Ghostly Strike green: " .. r .. "," .. g .. "," .. b)
+    noErrors("the timers picture")
 end)
 
 -- Walks every value of every option of every feature, one change at a time from the defaults, on the tab the feature
@@ -1370,8 +1403,8 @@ scenario("settings_pictures_stay_inside_and_apart", function()
         end
     end
     everyPlace("at the defaults")
-    ns.ui.anchors.Column.SetWidth(400)
     choose("Resources")
+    sliderIn(rowIn(page, "Width")):SetValue(400)
     sliderIn(checkboxIn(page, "Show energy value").parent):SetValue(40)
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(32)
     sliderIn(checkboxIn(page, "Show health percent").parent):SetValue(40)
@@ -1379,7 +1412,8 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     -- Everything the section adds on at once: the swing timer, the pulse, the light, beside the Riposte cue.
     checkboxIn(page, "Swing timer under the bars"):Click()
     sliderIn(rowIn(page, "Pulse below this health % (0: never)")):SetValue(50)
-    controlIn(rowIn(page, "Light the energy at the cost of"), "DropdownButton"):Pick("Sinister Strike")
+    wow.known[1758], wow.costs[1758] = true, 40
+    controlIn(rowIn(page, "Light the energy at the cost of"), "DropdownButton"):Pick("Sinister Strike (40)")
     energy:Pick("On screen")
     health:Pick("On screen")
     check(scene.swing.shown and scene.cue.shown, "the swing and the cue in the walk")
@@ -1400,7 +1434,9 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     local small, big = ns.ui.anchors.Scales()
     for _, width in ipairs({ narrow, 120, wide }) do
         for _, scale in ipairs({ small, 1, big }) do
-            ns.ui.anchors.Column.SetWidth(width)
+            -- The timers as wide as the resources, then the other way round from them.
+            ns.platform.SetOption("resources", "width", width)
+            ns.platform.SetOption("trackers", "width", scale == 1 and narrow + wide - width or width)
             sliderIn(rowIn(general, "Scale")):SetValue(scale)
             choose("General")
             fits(scene, ("general, column %d wide, scale %g"):format(width, scale))
@@ -1586,16 +1622,17 @@ scenario("settings_reset_feature_to_defaults", function()
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(20)
     check(frame._points[1][4] == 96, "moved")
     checkboxIn(page, "Energy cost marks"):Click()
+    sliderIn(rowIn(page, "Width")):SetValue(250)
     section.enable:Click()
     check(db.enabled == false, "off")
     section.reset:Click()
-    check(db.enabled == true and db.comboSize == 14 and db.costMarks == false and db.combo == "with-energy",
-        "options back")
+    check(db.enabled == true and db.comboSize == 14 and db.costMarks == false and db.combo == "with-energy"
+        and db.width == 120, "options back, the width too")
     check(db.comboLayout.point[4] == -168 and db.comboLayout.point[5] == -88, "the place back")
     check(h.overlayOf(frame).pinned == false and frame.parent ~= UIParent, "the points back with the energy")
     check(section.enable:GetChecked() and not checkboxIn(page, "Energy cost marks"):GetChecked(),
         "the checkboxes show it")
-    check(controlIn(rowIn(page, "Combo points"), "DropdownButton").text == "Above the energy bar", "the dropdown shows it")
+    check(controlIn(rowIn(page, "Combo points"), "DropdownButton").text == "Above the bars", "the dropdown shows it")
     check(sliderIn(checkboxIn(page, "Glow at full combo points").parent).Labels[2].text == "14", "the slider shows it")
     check(sceneOf(page).bar.width == 120 and sceneOf(page).bar.shown, "the picture shows it")
     check(tabFor("Resources").label.fontObject == "GameFontHighlight", "the tab is lit")
@@ -1798,24 +1835,45 @@ scenario("settings_reopen_no_duplicates", function()
     noErrors("reopening")
 end)
 
--- The scale stands on General: its slider shows its range and value, sets it on the step, and rereads it on
--- reopening. The column's width does not: General holds no "Column width".
-scenario("settings_scale_on_general_and_no_column_width", function()
+-- The scale stands on General, the widths in their sections: the resources' Width on Resources, the timers' on
+-- Timers. Each slider shows its range and value, sets it on the step, moves only its own part, and rereads it on
+-- reopening. General has no column width.
+scenario("settings_scale_and_widths", function()
     local ns = boot(nil)
     open()
     local general = shownPage()
     local anchors = ns.ui.anchors
-    check(not textIn(general, "Column width"), "no Column width on General")
     local scale = sliderIn(rowIn(general, "Scale"))
     check(scale.Slider.min == 0.5 and scale.Slider.max == 1.5 and scale.Slider.step == 0.1 and scale.Labels[2].text == "1.0",
         "scale 0.5 to 1.5 by 0.1, at 1")
+    check(not textIn(general, "Column width"), "no column width on General")
     scale:SetValue(1.24)
     check(anchors.Scale() == 1.2 and RogueUIDB.scale == 1.2 and h.column().scale == 1.2, "a move sets the scale on the step")
+    local byId = {}
+    for _, f in ipairs(ns.platform.Features()) do byId[f.id] = f end
+    local list, docked = ns.ui.TimerList("timers"), anchors.Column.Parts()
+    local function widthIn(id)
+        local _, section = chooseFeature(ns, byId[id])
+        return sliderIn(rowIn(section.body, "Width"))
+    end
+    for _, id in ipairs({ "resources", "trackers" }) do
+        local width = widthIn(id)
+        check(width.Slider.min == 60 and width.Slider.max == 400 and width.Slider.step == 5 and width.Labels[2].text == "120",
+            id .. ": width 60 to 400 by 5, at 120")
+    end
+    widthIn("resources"):SetValue(203)
+    check(RogueUIDB.features.resources.width == 205 and docked.resources.width == 205 and list.root.width == 120,
+        "the resources' width on the step, the timers keep theirs")
+    widthIn("trackers"):SetValue(152)
+    check(RogueUIDB.features.trackers.width == 150 and list.root.width == 150 and docked.resources.width == 205,
+        "the timers' width on the step, the resources keep theirs")
     anchors.SetScale(0.8)
+    ns.platform.SetOption("trackers", "width", 300)
     RogueUISettingsFrame:Hide()
     open()
-    check(sliderIn(rowIn(general, "Scale")).Labels[2].text == "0.8", "reopening rereads it")
-    noErrors("setting the scale in the window")
+    check(sliderIn(rowIn(choose("General"), "Scale")).Labels[2].text == "0.8" and widthIn("trackers").Labels[2].text == "300",
+        "reopening rereads them")
+    noErrors("setting the scale and the widths in the window")
 end)
 
 scenario("settings_entries_and_slash", function()
@@ -2087,7 +2145,7 @@ scenario("settings_rows_follow_their_conditions", function()
     end
     check(not shows("Combo points offset") and not energyOffset(), "defaults: no offset on the screen")
     local full = #shownRows(section)
-    check(full == 12, "twelve rows by default: " .. full)
+    check(full == 13, "thirteen rows by default: " .. full)
     pick("Health bar", "Hidden")
     check(not shows("Show health percent") and not shows("Pulse below this health % (0: never)")
         and #shownRows(section) == full - 2, "health hidden: its rows go")
@@ -2105,7 +2163,7 @@ scenario("settings_rows_follow_their_conditions", function()
         "points hidden: their rows go")
     check(#shownRows(section) == 4 and shows("Swing timer under the bars"), "all three hidden: the places and the swing")
     ns.platform.SetOption("resources", "combo", "plate-bottom")
-    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(section) == 7,
+    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(section) == 8,
         "a change from elsewhere: the rows follow")
     section.reset:Click()
     check(#shownRows(section) == full and shows("Show health percent") and not shows("Combo points offset"),
@@ -2305,14 +2363,43 @@ scenario("settings_cc_icons_over_the_bodies", function()
 end)
 
 -- The picture stacks Resources as the game does: health on top, then the points, then the energy.
-scenario("settings_resources_health_on_top", function()
+-- The picture stacks the resources as the game does by default: the points on top, then health, then the energy,
+-- health and energy the same size.
+scenario("settings_resources_points_health_energy", function()
     boot(nil)
     open()
     local scene = sceneOf(choose("Resources"))
     local function bottom(f) return select(2, wow.rect(f)) end
-    check(bottom(scene.health) > bottom(scene.pips) and bottom(scene.pips) > bottom(scene.bar),
-        "health over the points over the energy")
+    check(bottom(scene.pips) > bottom(scene.health) and bottom(scene.health) > bottom(scene.bar),
+        "the points over health over the energy")
+    check(scene.health.height == scene.bar.height and scene.health.width == scene.bar.width,
+        "health and energy the same size")
     noErrors("the stack")
+end)
+
+-- "Light the energy at the cost of" lists every energy ability the player knows, each with its cost as the client
+-- tells it when the menu opens; an ability with no energy cost, or not known, is not listed, but the saved choice is.
+scenario("settings_ready_light_lists_known_abilities_with_costs", function()
+    local ns = boot(nil)
+    -- Sinister Strike rank 3, Eviscerate, Ambush, and Kick with no energy cost here.
+    for id, cost in pairs({ [1758] = 40, [2098] = 35, [8676] = 60, [1766] = false }) do
+        wow.known[id], wow.costs[id] = true, cost or nil
+    end
+    wow.fire("SPELLS_CHANGED")
+    open()
+    local resources
+    for _, f in ipairs(ns.platform.Features()) do if f.id == "resources" then resources = f end end
+    local _, section = chooseFeature(ns, resources)
+    local menu = controlIn(rowIn(section.body, "Light the energy at the cost of"), "DropdownButton")
+    local function choices() return table.concat(menu:Choices(), ", ") end
+    check(choices() == "Nothing, Ambush (60), Eviscerate (35), Sinister Strike (40)", "known energy abilities: " .. choices())
+    wow.costs[1758] = 30
+    check(choices() == "Nothing, Ambush (60), Eviscerate (35), Sinister Strike (30)", "the cost now: " .. choices())
+    menu:Pick("Sinister Strike (30)")
+    check(RogueUIDB.features.resources.readyGlow == "sinisterStrike" and menu.text == "Sinister Strike (30)", "picked")
+    wow.known[1758] = nil
+    check(choices() == "Nothing, Ambush (60), Eviscerate (35), Sinister Strike", "unlearned: the choice stays listed")
+    noErrors("the ready menu")
 end)
 
 -- /rui shots shows every tab in turn and takes one screenshot of each, the whole tab lit, after the stage has had

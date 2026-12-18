@@ -8,8 +8,18 @@ local Nameplates, Column, Secret = ui.anchors.Nameplates, ui.anchors.Column, pla
 
 local ENERGY = Enum.PowerType.Energy
 local GAP = 2
--- The abilities whose energy cost the marks show and the ready light may wait for, by their name in data.spells.
-local ABILITIES = { "sliceAndDice", "eviscerate", "sinisterStrike", "backstab" }
+-- The abilities whose energy cost the marks show, by their name in data.spells.
+local MARKED = { "sliceAndDice", "eviscerate", "sinisterStrike", "backstab" }
+-- The abilities the ready light may wait for, by their name in data.spells, with their name in its menu: every rogue
+-- ability that may cost energy. The menu lists those the player knows and the client gives an energy cost.
+local ABILITIES = {
+    { "ambush", "Ambush" }, { "backstab", "Backstab" }, { "blind", "Blind" }, { "cheapShot", "Cheap Shot" },
+    { "deathMark", "Death Mark" }, { "distract", "Distract" }, { "eviscerate", "Eviscerate" },
+    { "exposeArmor", "Expose Armor" }, { "feint", "Feint" }, { "garrote", "Garrote" },
+    { "ghostlyStrike", "Ghostly Strike" }, { "gouge", "Gouge" }, { "hemorrhage", "Hemorrhage" }, { "kick", "Kick" },
+    { "kidneyShot", "Kidney Shot" }, { "mutilate", "Mutilate" }, { "riposte", "Riposte" }, { "rupture", "Rupture" },
+    { "sap", "Sap" }, { "shank", "Shank" }, { "sinisterStrike", "Sinister Strike" }, { "sliceAndDice", "Slice and Dice" },
+}
 -- The swing timer: a thin bar, for the main hand only (Enum.PlayerSwingType.MainHand, SwingTimerDocumentation.lua).
 local SWING_HEIGHT, MAIN_HAND = 8, 0
 -- Riposte is usable for about five seconds after a parry (RogueResources/Extras.lua counts it spent after 5 s); the
@@ -45,6 +55,55 @@ local function comboOnPlate(db)
     return where == "plate" or where == "below" or where == "energy" and db.energy == "plate"
 end
 
+-- costs: an ability's name in ABILITIES -> the energy its highest known rank costs, the last plain answer.
+local costs = {}
+
+-- The highest rank of the ability the player knows, or nil.
+local function knownRank(name)
+    local ranks = data.spells[name]
+    for i = #ranks, 1, -1 do
+        if C_SpellBook.IsSpellKnown(ranks[i]) then return ranks[i] end
+    end
+end
+
+-- The energy a spell costs, when the client tells it plainly; nil for a secret answer or no energy cost.
+local function energyCost(id)
+    local list = C_Spell.GetSpellPowerCost(id)
+    if Secret.Is(list) or type(list) ~= "table" then return nil end
+    for _, info in ipairs(list) do
+        local kind, cost = info.type, info.cost
+        if not Secret.Is(kind) and not Secret.Is(cost) and kind == ENERGY and type(cost) == "number" and cost > 0 then
+            return cost
+        end
+    end
+end
+
+-- What the ability's highest known rank costs now, or the last plain cost while the client hides it; nil for an
+-- ability the player does not know or that costs no energy.
+local function costNow(name)
+    local known = knownRank(name)
+    return known and (energyCost(known) or costs[name]) or nil
+end
+
+-- The ready light's menu, asked each time it opens: Nothing, then every ability the player knows with an energy cost,
+-- each with that cost now, as "Sinister Strike (40)". The saved choice stays listed, without a cost, while the player
+-- does not know it.
+local function readyChoices(db)
+    local list = { { value = "off", label = "Nothing" } }
+    for _, ability in ipairs(ABILITIES) do
+        local name, label = ability[1], ability[2]
+        local cost = costNow(name)
+        if cost then
+            list[#list + 1] = { value = name, label = ("%s (%d)"):format(label, cost) }
+        elseif db.readyGlow == name then
+            list[#list + 1] = { value = name, label = label }
+        end
+    end
+    return list
+end
+
+local LOW, HIGH, STEP, WIDTH = Column.Widths()
+
 local Resources = platform.Feature("resources", {
     title = "Resources",
     tab = "resources",
@@ -52,11 +111,12 @@ local Resources = platform.Feature("resources", {
     description = "Health, energy and combo points where you look, so you never glance at the unit frames.",
     defaults = {
         enabled = true,
-        -- The health, energy and combo points on the screen stand at the top of the column under the character, as
-        -- wide as it. Combo points on their own go left of the energy.
+        -- The combo points, health and energy on the screen stand at the top of the column under the character, width
+        -- pixels wide. Combo points on their own go left of the energy.
         comboLayout = { point = { "CENTER", "UIParent", "CENTER", -168, -88 } },
+        width = WIDTH,
         health = "screen",
-        healthHeight = 14,
+        healthHeight = 16,
         healthText = true,
         energy = "screen",
         combo = "with-energy",
@@ -74,6 +134,8 @@ local Resources = platform.Feature("resources", {
         comboFullGlow = true,
     },
     options = {
+        { key = "width", kind = "range", label = "Width", min = LOW, max = HIGH, step = STEP,
+            shown = function(db) return barShown(db) or comboShown(db) end },
         { key = "health", kind = "select", label = "Health bar", values = {
             { value = "screen", label = "On screen" },
             { value = "hidden", label = "Hidden" },
@@ -92,18 +154,13 @@ local Resources = platform.Feature("resources", {
         { key = "costMarks", kind = "toggle", label = "Energy cost marks", shown = energyShown },
         { key = "energyOffset", kind = "offset", label = "Energy bar offset", min = -100, max = 100, beside = "costMarks",
             shown = energyOnPlate },
-        { key = "readyGlow", kind = "select", label = "Light the energy at the cost of", shown = energyShown, values = {
-            { value = "off", label = "Nothing" },
-            { value = "sinisterStrike", label = "Sinister Strike" },
-            { value = "backstab", label = "Backstab" },
-            { value = "eviscerate", label = "Eviscerate" },
-            { value = "sliceAndDice", label = "Slice and Dice" },
-        } },
+        { key = "readyGlow", kind = "select", label = "Light the energy at the cost of", shown = energyShown,
+            values = readyChoices },
         { key = "riposte", kind = "toggle", label = "Riposte cue after a parry", shown = barShown },
         { key = "swing", kind = "toggle", label = "Swing timer under the bars" },
         { key = "combo", kind = "select", label = "Combo points", values = {
-            { value = "with-energy", label = "Above the energy bar" },
-            { value = "below-energy", label = "Below the energy bar" },
+            { value = "with-energy", label = "Above the bars" },
+            { value = "below-energy", label = "Below the bars" },
             { value = "separate", label = "Separate on screen" },
             { value = "plate-top", label = "Above target nameplate" },
             { value = "plate-bottom", label = "Below target nameplate" },
@@ -128,10 +185,9 @@ local Resources = platform.Feature("resources", {
 -- Only the screen stack owns the saved mover. The plate gets its own holder so health never follows the target.
 local screen, plate, health, bar, pips, swing, cue
 local hpHeight, barHeight
-local events, plates, columnWidth, where, side, onPlate, plateOffset, comboOffset
--- costs: an ability's name in ABILITIES -> the energy its highest known rank costs, the last plain answer; marksOn
--- and readyAt: the marks and the ready light as last applied.
-local costs, marksOn, readyAt = {}, false, "off"
+local events, plates, where, side, onPlate, plateOffset, comboOffset
+-- marksOn and readyAt: the marks and the ready light as last applied.
+local marksOn, readyAt = false, "off"
 -- The swing timer's own listener, a frame that registers PLAYER_SWING when the swing timer is on, and whether the
 -- client took the registration; the swing under way: its length and when it lands, in GetTime seconds.
 local swingEvents, swingHeard, swingLength, swingEnd
@@ -158,36 +214,14 @@ local function updateCombo(instant)
     pips:SetValue(GetComboPoints("player", "target"), instant)
 end
 
--- The energy a spell costs, when the client tells it plainly; nil for a secret answer or no energy cost.
-local function energyCost(id)
-    local list = C_Spell.GetSpellPowerCost(id)
-    if Secret.Is(list) or type(list) ~= "table" then return nil end
-    for _, info in ipairs(list) do
-        local kind, cost = info.type, info.cost
-        if not Secret.Is(kind) and not Secret.Is(cost) and kind == ENERGY and type(cost) == "number" and cost > 0 then
-            return cost
-        end
-    end
-end
-
 -- Reads what each ability's highest known rank costs. An ability the player does not know has no cost; one whose cost
 -- reads secret keeps the last plain one. True when a cost changed.
 local function readCosts()
     local changed = false
-    for _, name in ipairs(ABILITIES) do
+    for _, ability in ipairs(ABILITIES) do
+        local name = ability[1]
         local before = costs[name]
-        local ranks, known = data.spells[name], nil
-        for i = #ranks, 1, -1 do
-            if C_SpellBook.IsSpellKnown(ranks[i]) then
-                known = ranks[i]
-                break
-            end
-        end
-        if known then
-            costs[name] = energyCost(known) or costs[name]
-        else
-            costs[name] = nil
-        end
+        costs[name] = costNow(name)
         changed = changed or costs[name] ~= before
     end
     return changed
@@ -196,7 +230,7 @@ end
 -- One mark per distinct cost, the cheapest first, and the light at the chosen ability's cost while it has one.
 local function applyCosts()
     local marks, seen = {}, {}
-    for _, name in ipairs(marksOn and ABILITIES or {}) do
+    for _, name in ipairs(marksOn and MARKED or {}) do
         local cost = costs[name]
         if cost and not seen[cost] then
             seen[cost] = true
@@ -297,10 +331,10 @@ local function hide(frame)
     frame:Hide()
 end
 
--- Stack from the top down: health, the points when they stand over the energy, the energy, the points when they stand
--- under it, the swing timer. span pixels wide. Measure from the unshifted top so moving the points expands the holder
--- without moving the bars. Returns how far the holder's top moves off its place. Sizes come from options and the
--- column's width, never from a secret plate. The swing timer goes last, so its row, unseen between swings, leaves no
+-- Stack from the top down: the points when they stand over the bars, health, the energy, the points when they stand
+-- under them, the swing timer. span pixels wide. Measure from the unshifted top so moving the points expands the holder
+-- without moving the bars. Returns how far the holder's top moves off its place. Sizes come from options, never from a
+-- secret plate. The swing timer goes last, so its row, unseen between swings, leaves no
 -- gap between the bars.
 local function arrange(holder, span, offset, hasHealth, hasEnergy, held, hasSwing)
     local width, height = span, 0
@@ -318,8 +352,8 @@ local function arrange(holder, span, offset, hasHealth, hasEnergy, held, hasSwin
         top, bottom = math.max(top or y, y), math.min(bottom or y, y - size)
         height = height + size
     end
-    if hasHealth then add(health, hpHeight, NO_OFFSET) end
     if held and side == "TOP" then add(pips, pips.side, pipShift) end
+    if hasHealth then add(health, hpHeight, NO_OFFSET) end
     if hasEnergy then add(bar, barHeight, NO_OFFSET) end
     if held and side == "BOTTOM" then add(pips, pips.side, pipShift) end
     if hasSwing then add(swing, SWING_HEIGHT, NO_OFFSET) end
@@ -355,7 +389,6 @@ function Resources:OnEnable(db)
         cue:Hide()
     end
     self:OnSettings(db)
-    columnWidth = Column.OnWidthChange(function() self:OnSettings(db) end)
     events = platform.Events.Listen({
         UNIT_HEALTH = updateHealth,
         UNIT_MAXHEALTH = updateHealth,
@@ -387,7 +420,7 @@ end
 -- An offset moves its part only while the part stands on the target's plate, where its row shows; on the screen the
 -- player drags the frame, and the saved offset waits for the part to go back to the plate.
 function Resources:OnSettings(db)
-    local span = Column.DrawnWidth()
+    local span = db.width
     where, side = unpack(PIPS[db.combo])
     onPlate = energyOnPlate(db)
     comboOffset = comboOnPlate(db) and db.comboOffset or NO_OFFSET
@@ -440,7 +473,6 @@ function Resources:OnSettings(db)
 end
 
 function Resources:OnDisable()
-    if columnWidth then columnWidth.Stop() end
     if events then events.Stop() end
     if plates then plates.Stop() end
     if recheck then recheck:Cancel() end

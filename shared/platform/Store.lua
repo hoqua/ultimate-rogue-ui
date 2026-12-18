@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 14
+local LATEST = 15
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -168,6 +168,21 @@ local MIGRATIONS = {
         local resources = featureIn(db, "resources")
         if resources and resources.healthText == false then resources.healthText = true end
     end,
+    -- 15: the column's one width becomes two options, the resources' width and the timers', each the saved width.
+    -- The health bar is as tall as the energy by default, 16: a saved 14 is the old default and grows.
+    [15] = function(db)
+        local width = db.columnWidth
+        db.columnWidth = nil
+        local resources = featureIn(db, "resources")
+        if resources and resources.healthHeight == 14 then resources.healthHeight = 16 end
+        if type(width) ~= "number" then return end
+        db.features = type(db.features) == "table" and db.features or {}
+        for _, id in ipairs({ "resources", "trackers" }) do
+            local saved = featureIn(db, id) or {}
+            saved.width = width
+            db.features[id] = saved
+        end
+    end,
 }
 
 -- animations: theme name -> false for a theme whose animations the player turned off; every other theme animates.
@@ -179,8 +194,6 @@ local DEFAULTS = {
     -- Where the column under the character sits on the screen, as a feature's db.layout: its top edge's centre, so
     -- it grows down. Only the screen anchor writes it.
     column = { point = { "TOP", "UIParent", "CENTER", 0, -56 } },
-    -- The column's width in pixels, at scale 1. Only the column anchor writes it.
-    columnWidth = 120,
     -- The scale of every frame on the screen. Only the screen anchor writes it.
     scale = 1,
     -- The sound each shared list's timers ring when they end, by list name: a preset id, or false for none. A timer

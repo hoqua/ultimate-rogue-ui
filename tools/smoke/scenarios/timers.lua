@@ -71,7 +71,7 @@ scenario("timers_rows_stack_in_order_without_gaps", function()
     expect({ "sliceAndDice", "adrenalineRush" }, "Slice and Dice above it")
     wow.showAura("target", 11275, "HARMFUL")
     wow.showAura("target", 11198, "HARMFUL")
-    expect({ "sliceAndDice", "rupture", "exposeArmor", "adrenalineRush" }, "the debuffs between")
+    expect({ "rupture", "sliceAndDice", "exposeArmor", "adrenalineRush" }, "Rupture above Slice and Dice, Expose Armor under it")
     wow.showAura("player", 13877, "HELPFUL")
     wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
     cast(6770)
@@ -79,7 +79,7 @@ scenario("timers_rows_stack_in_order_without_gaps", function()
     -- The slot hides behind the client's row on the next tick, once the row shows the aura.
     wow.advance(0.1)
     -- The client's row for the target's Sap stands in for the slot's own, at the top: Sap leads the list.
-    expect({ "sapTarget", "sliceAndDice", "rupture", "exposeArmor", "adrenalineRush", "bladeFlurry" }, "Sap first")
+    expect({ "sapTarget", "rupture", "sliceAndDice", "exposeArmor", "adrenalineRush", "bladeFlurry" }, "Sap first")
     wow.showAura("player", 6774, nil)
     wow.showAura("target", 11198, nil)
     expect({ "sapTarget", "rupture", "adrenalineRush", "bladeFlurry" }, "fallen off: the rest close the gaps")
@@ -113,14 +113,14 @@ scenario("timers_row_added_later_takes_its_place", function()
     local list = timers(ns)
     wow.showAura("player", 6774, "HELPFUL")
     wow.showAura("target", 11275, "HARMFUL")
-    -- Between Slice and Dice and Rupture, added after both were linked.
-    local row = list:AuraRow("smokeBetween", { order = 15, unit = "player", filter = "HELPFUL|PLAYER",
+    -- Between Rupture and Slice and Dice, added after both were linked.
+    local row = list:AuraRow("smokeBetween", { order = 12.5, unit = "player", filter = "HELPFUL|PLAYER",
         spellIDs = { 2983 }, kind = "bladeFlurry" })
     row:SetEnabled(true)
     wow.showAura("player", 2983, "HELPFUL")
-    local ok, got = packed(ns, { "sliceAndDice", "smokeBetween", "rupture" })
+    local ok, got = packed(ns, { "rupture", "smokeBetween", "sliceAndDice" })
     check(ok, "the new row between them: " .. got)
-    check(list.byKey.rupture.foot._points[1][2] == row.frame, "Rupture hangs from it now")
+    check(list.byKey.sliceAndDice.foot._points[1][2] == row.frame, "Slice and Dice hangs from it now")
     check(list:AuraRow("smokeBetween", {}) == row, "the same key, the same row")
     check(has(errorOf(function() list:Row("smokeBetween", { order = 1, kind = "sap" }) end), 'row "smokeBetween" is no Lua row'),
         "a key is one kind of row")
@@ -219,8 +219,8 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
     scenario("timers_look_" .. theme, function()
         local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
         local rows = rowsByKind(ns)
-        -- Three hues: buffs on you, your debuffs on the target, Sap.
-        local groups = { sliceAndDice = "buff", adrenalineRush = "buff", bladeFlurry = "buff", ghostlyStrike = "buff",
+        -- Four hues: buffs on you, your debuffs on the target, Sap, and Ghostly Strike's permit.
+        local groups = { sliceAndDice = "buff", adrenalineRush = "buff", bladeFlurry = "buff", ghostlyStrike = "permit",
             rupture = "debuff", garrote = "debuff", exposeArmor = "debuff", deathMark = "debuff", sap = "sap" }
         for kind in pairs(groups) do check(rows[kind], kind .. " has a row in " .. theme) end
         local colorOf, groupOf = {}, {}
@@ -302,14 +302,14 @@ scenario("timers_lua_rows_never_hang_from_aura_buttons", function()
     cast(6770)
     wow.units.target = { guid = "Creature-2", name = "Маг" }
     wow.fire("PLAYER_TARGET_CHANGED")
-    local ok, got = packed(ns, { "sap1", "smokeLate", "sliceAndDice", "rupture" })
+    local ok, got = packed(ns, { "sap1", "smokeLate", "rupture", "sliceAndDice" })
     check(ok, "the Lua rows at the top in combat, the aura rows below: " .. got)
     wow.advance(2)
     check(late.time.text == "6" and list.byKey.sap1.time.text == "23", "they count down in combat: " .. late.time.text)
     ns.ui.Theme.Set("minimal")
     check(ns.ui.Theme.Applied(late) == "minimal", "and restyle in combat")
     late:Clear()
-    ok, got = packed(ns, { "sap1", "sliceAndDice", "rupture" })
+    ok, got = packed(ns, { "sap1", "rupture", "sliceAndDice" })
     check(ok, "a Lua row hides in combat, the rows below close the gap: " .. got)
     noErrors("in combat")
     wow.combat = false
@@ -317,7 +317,7 @@ scenario("timers_lua_rows_never_hang_from_aura_buttons", function()
     wow.restrict("PvPMatch", true)
     clean("in a match")
     late:SetTimer("Late", wow.now + 3, 10)
-    ok, got = packed(ns, { "sap1", "smokeLate", "sliceAndDice", "rupture" })
+    ok, got = packed(ns, { "sap1", "smokeLate", "rupture", "sliceAndDice" })
     check(ok, "and in a match: " .. got)
     noErrors("in a match")
 end)
@@ -342,7 +342,7 @@ scenario("timers_reload_in_combat", function()
     wow.advance(0.05)
     noErrors("after the encounter")
     check(list.byKey.sap1.foot._points[1][2] == list.root and list.byKey.sapTarget.foot._points[1][2] == list.byKey.sap2
-        and list.byKey.sliceAndDice.foot._points[1][2] == list.byKey.sapFocus.frame,
+        and list.byKey.rupture.foot._points[1][2] == list.byKey.sapFocus.frame,
         "the aura rows hang below the Sap slots now, the slots still from the top")
     wow.showAura("player", 1784, nil)
     wow.showAura("target", 6770, "HARMFUL")
@@ -366,33 +366,39 @@ local function box(frame)
     return { l, b, l + w, b + hgt }
 end
 
--- The list stands in the column under the resources, as wide as the column, with no mover of its own: the column's
--- drags it.
+-- The list stands in the column under the resources, centred, at the timers' default width, with no mover of its own:
+-- the column's drags it.
 scenario("timers_list_in_the_column", function()
     local ns = boot(nil)
     local root, column = timers(ns).root, h.column()
     check(h.screenFrame("Timers") == nil and ns.ui.anchors.Column.Parts().timers == root and root.parent == column,
         "the list in the column, no mover of its own")
-    check(root.width == 120 and root.height == ROW, "as wide as the column, room for one row")
+    check(root.width == 120 and root.height == ROW, "the default width, room for one row")
     local list, resources = box(root), box(ns.ui.anchors.Column.Parts().resources)
     check(math.abs((list[1] + list[3]) / 2 - 683) < 0.01 and math.abs(list[4] - (resources[2] - 8)) < 0.01,
         "centred across the screen, 8 px under the resources")
     for _, row in ipairs(timers(ns).rows) do
-        check(row.frame.width == 120, row.key .. ": as wide as the column")
+        check(row.frame.width == 120, row.key .. ": as wide as the list")
     end
     noErrors("the list in the column")
 end)
 
--- A wider column widens every row; the aura rows wait until their buttons are open to the addon.
-scenario("timers_rows_follow_the_column_width", function()
+-- The Timers width widens the list and every row in it, Sap's too, and nothing else: the resources keep theirs and
+-- both stay centred under the character. The aura rows wait until their buttons are open to the addon.
+scenario("timers_rows_follow_the_timers_width", function()
     local ns = boot(nil)
-    local list, Column = timers(ns), ns.ui.anchors.Column
-    Column.SetWidth(200)
+    local list, p = timers(ns), ns.platform
+    local resources = ns.ui.anchors.Column.Parts().resources
+    p.SetOption("trackers", "width", 200)
     check(list.root.width == 200 and list.byKey.rupture.frame.width == 200 and list.byKey.sap1.width == 200,
         "every row 200 wide")
+    check(resources.width == 120, "the resources keep their own width: " .. resources.width)
+    local rows, bars = box(list.root), box(resources)
+    check(math.abs((rows[1] + rows[3]) / 2 - (bars[1] + bars[3]) / 2) < 0.01, "both centred on one axis")
     wow.restrict("PvPMatch", true)
-    Column.SetWidth(160)
-    check(RogueUIDB.columnWidth == 160 and list.byKey.rupture.frame.width == 200, "in a match: saved now, applied later")
+    p.SetOption("trackers", "width", 160)
+    check(RogueUIDB.features.trackers.width == 160 and list.byKey.rupture.frame.width == 200,
+        "in a match: saved now, applied later")
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
     check(list.byKey.rupture.frame.width == 160 and list.root.width == 160, "match over: applied")
@@ -400,8 +406,8 @@ scenario("timers_rows_follow_the_column_width", function()
 end)
 
 -- Death Mark -----------------------------------------------------------------------------------------------------
--- Death Mark is a row of the timer list like Rupture: after the other debuffs on the target, in the debuff hue, shown
--- only while it is up. An old place of its own is dropped, and nothing of it stands beside the list.
+-- Death Mark is a row of the timer list like Rupture: after the bleeds on the target, in the debuff hue, shown only
+-- while it is up. An old place of its own is dropped, and nothing of it stands beside the list.
 scenario("death_mark_is_a_timer_row", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = true, features = {
         trackers = { deathMarkLayout = { point = { "TOP", "UIParent", "TOP", 0, -120 } } } } })
@@ -409,7 +415,7 @@ scenario("death_mark_is_a_timer_row", function()
     local keys = {}
     for _, row in ipairs(list.rows) do keys[#keys + 1] = row.key end
     keys = table.concat(keys, ",")
-    check(keys:find("exposeArmor,deathMark,adrenalineRush", 1, true), "after the debuffs, before the buffs: " .. keys)
+    check(keys:find("rupture,garrote,deathMark,sliceAndDice", 1, true), "after the bleeds, before Slice and Dice: " .. keys)
     local row = list.byKey.deathMark
     check(row.rowKind == "aura" and row.container == list.containers.target and row.frame.parent == row.container,
         "an aura row on the target")
@@ -428,36 +434,43 @@ scenario("death_mark_is_a_timer_row", function()
     noErrors("with Death Mark")
 end)
 
--- Ghostly Strike is a buff timer: the last row, on the player, in the buff hue, shown while either of its buffs is up,
--- with its own sound for both and its own toggle.
-scenario("ghostly_strike_is_a_buff_timer", function()
+-- Ghostly Strike's row times its permit, the buff that lets the next Ambush or Garrote go without Stealth: the last row,
+-- on the player, green in every theme, shown while the permit is up and gone once the client takes the permit away,
+-- as it does when Ambush or Garrote uses it. Its dodge buff alone shows no row. Its sound rings for the permit.
+scenario("ghostly_strike_times_its_permit", function()
     local ns = boot(nil)
     local list, p = timers(ns), ns.platform
     check(list.rows[#list.rows].key == "ghostlyStrike", "after Blade Flurry, last in the list")
     local row = list.byKey.ghostlyStrike
     check(row.rowKind == "aura" and row.container == list.containers.player, "an aura row on the player")
-    check(rgb(row.frame.bar) == rgb(list.byKey.sliceAndDice.frame.bar), "the buff hue, as Slice and Dice")
-    local button = list.containers.player.slots.ghostlyStrike.button
-    for _, id in ipairs({ 14278, 1329326 }) do
-        wow.showAura("player", id, "HELPFUL")
-        check(button.shown, id .. " up: shown")
-        wow.showAura("player", id, nil)
-        check(not button.shown, id .. " gone: hidden")
+    for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
+        ns.ui.Theme.Set(theme)
+        local r, g, b = lastCall(row.frame.bar, "SetStatusBarColor")[2], lastCall(row.frame.bar, "SetStatusBarColor")[3],
+            lastCall(row.frame.bar, "SetStatusBarColor")[4]
+        check(g > r + 0.2 and g > b + 0.2, theme .. ": green, got " .. rgb(row.frame.bar))
+        check(rgb(row.frame.bar) ~= rgb(list.byKey.sliceAndDice.frame.bar), theme .. ": not the buffs' hue")
     end
+    local button = list.containers.player.slots.ghostlyStrike.button
+    wow.showAura("player", 14278, "HELPFUL")
+    check(not button.shown, "the dodge alone: no row")
+    wow.showAura("player", 1329326, "HELPFUL")
+    check(button.shown, "the permit up: shown")
+    wow.showAura("player", 1329326, nil)
+    check(not button.shown, "Garrote used the permit: gone, the dodge still up")
     local function ringing()
         local ids = {}
         for _, s in pairs(wow.auraSounds) do
             if s.sound.unitToken == "player" and (s.sound.spellID == 14278 or s.sound.spellID == 1329326) then
-                ids[#ids + 1] = s.sound.soundFileID
+                ids[#ids + 1] = s.sound.spellID .. ":" .. s.sound.soundFileID
             end
         end
-        return ids
+        return table.concat(ids, ",")
     end
-    check(#ringing() == 2 and ringing()[1] == 567458, "both buffs ring the list's alarm3")
+    check(ringing() == "1329326:567458", "the permit rings the list's alarm3: " .. ringing())
     p.SetOption("trackers", "ghostlyStrikeSound", "bell")
-    check(#ringing() == 2 and ringing()[1] == 566558 and ringing()[2] == 566558, "its own sound: bell")
+    check(ringing() == "1329326:566558", "its own sound: bell")
     p.SetOption("trackers", "ghostlyStrike", false)
-    check(not row.enabled and #ringing() == 0, "off: no row, no sound")
+    check(not row.enabled and ringing() == "", "off: no row, no sound")
     noErrors("with Ghostly Strike")
 end)
 

@@ -1,9 +1,9 @@
--- Column anchor: the frames under the character stand in one column, on one mover titled "Column". The column has a
--- width of its own, which the parts in its middle take, and the screen's scale through its frame on the screen anchor.
--- A new width reaches the column and every part at once, when aura buttons are open to the addon: the timer rows take
--- it, and no part may draw at a width the rows do not have yet.
+-- Column anchor: the frames under the character stand in one column, on one mover titled "Column". The column takes
+-- the screen's scale through its frame on the screen anchor. Each part in its middle has a width of its own, a
+-- feature's option: the resources theirs, the timer list the timers'. Every middle part hangs from the column's
+-- centre line, so parts of different widths stay centred on one axis.
 -- Each part has a slot. The middle stack hangs from the column's top edge, each part under the one above. The side
--- stack hangs right of the column's top, outside the column's width.
+-- stack hangs right of the column's top, outside the widest middle part.
 -- Every part hangs from a foot, a 1x1 frame that never hides, and the foot of the next part in its stack hangs from
 -- the part's bottom. A hidden part collapses (SetCollapsesLayout): the foot below takes the part's own anchor, and the
 -- next part moves up into its place, in combat too, so a part that is off leaves no hole. Lua links the feet only out
@@ -15,8 +15,8 @@ local _, ns = ...
 local Store, Gate = ns.platform.Store, ns.platform.Gate
 
 local GAP = 8
--- The widths the column takes, in pixels at scale 1: the lowest, the highest and the step; Store holds the default.
-local LOW, HIGH, STEP = 60, 400, 5
+-- The widths a middle part may take, in pixels at scale 1: the lowest, the highest, the step and the default.
+local LOW, HIGH, STEP, WIDTH = 60, 400, 5, 120
 -- The slots, by name: the stack each stands in, in order.
 local SLOTS = {
     resources = { stack = "middle", order = 1 },
@@ -39,27 +39,17 @@ ns.ui.anchors = ns.ui.anchors or {}
 ns.ui.anchors.Column = Column
 
 -- root: the column's frame on the screen; feet: slot -> its foot; parts: slot -> its frame; slotOf: frame -> its
--- slot; sized: the middle parts whose size changes relink the column; drawn: the width the column and its parts have
--- now, nil until the first read.
+-- slot; sized: the middle parts whose size changes relink the column.
 local root
 local feet, parts, slotOf, sized = {}, {}, {}, {}
 local waiting = false
-local watchers = {}
-local drawn
 
--- A saved width as the column takes it: a number on the step between LOW and HIGH, the default for anything else.
-local function widthOf(value)
-    if type(value) ~= "number" or value ~= value then return 120 end
-    value = LOW + math.floor((value - LOW) / STEP + 0.5) * STEP
-    return math.min(math.max(value, LOW), HIGH)
-end
-
--- Hangs every foot and part, sizes the column's frame to its width and its middle stack, out of combat. Sizes come
--- from frames the addon sized itself, never from an aura button. A part wider than the column may stand out of the
--- frame: the frame's width is the column's alone, so its centre stays put whatever point it hangs by.
+-- Hangs every foot and part, sizes the column's frame to its widest middle part and its middle stack, out of combat.
+-- Sizes come from frames the addon sized itself, never from an aura button. The frame hangs by its top edge's centre,
+-- so its centre stays put whatever width it takes.
 local function relink()
     waiting = false
-    local width = Column.DrawnWidth()
+    local width = 1
     local bottom = 0
     local above = nil
     for _, name in ipairs(ORDER.middle) do
@@ -76,11 +66,11 @@ local function relink()
             part:SetPoint("TOP", foot, "TOP")
             part:SetCollapsesLayout(true)
             bottom = (above and bottom - GAP or 0) - part:GetHeight()
+            width = math.max(width, part:GetWidth())
             above = part
         end
     end
-    local head = parts.resources
-    local edge = math.max(width / 2, head and head:GetWidth() / 2 or 0)
+    local edge = width / 2
     above = nil
     for _, name in ipairs(ORDER.side) do
         local foot, part = feet[name], parts[name]
@@ -159,45 +149,13 @@ function Column.Parts()
     return out
 end
 
--- The column's width the player chose, in pixels at scale 1, and the widths it takes: the lowest, the highest and the
--- step. The settings window shows it.
-function Column.Width()
-    return widthOf(Store.Get("columnWidth"))
-end
-
--- The width the column and its parts have now, in pixels at scale 1: the parts draw at it. It is the chosen width,
--- or the one before while a new one waits for aura buttons to open.
-function Column.DrawnWidth()
-    drawn = drawn or Column.Width()
-    return drawn
-end
-
+-- The widths a middle part may take, in pixels at scale 1: the lowest, the highest, the step and the default. For the
+-- features whose parts stand in the middle, which offer their width as an option.
 function Column.Widths()
-    return LOW, HIGH, STEP
+    return LOW, HIGH, STEP, WIDTH
 end
 
--- Saves width, on the step and in range. The column and every watcher take it together, now or once aura buttons
--- are open to the addon.
-function Column.SetWidth(width)
-    Store.Set("columnWidth", widthOf(width))
-    Gate.When("auraFrames", function()
-        drawn = Column.Width()
-        for _, fn in pairs(watchers) do fn(drawn) end
-        schedule()
-    end)
-end
-
--- fn(width) runs after every SetWidth and Reset, out of combat with aura buttons open to the addon: for the parts that
--- draw at the column's width, the resources and the timer list. Returns an object with Stop().
-function Column.OnWidthChange(fn)
-    local handle = {}
-    watchers[handle] = fn
-    function handle.Stop() watchers[handle] = nil end
-    return handle
-end
-
--- Back to the default place on the screen and the default width.
+-- Back to the default place on the screen. The widths are the features' options.
 function Column.Reset()
     ns.ui.anchors.Reset(Store.Get("column"))
-    Column.SetWidth(Store.Reset("columnWidth"))
 end
