@@ -227,7 +227,8 @@ local function newMover(frame)
     return mover
 end
 
--- layout.point holds SetPoint arguments with the relative frame by name, such as { "CENTER", "UIParent", "CENTER", 0, -180 }.
+-- layout.point holds SetPoint arguments with the relative frame by name, such as { "CENTER", "UIParent", "CENTER", 0, -180 },
+-- or by the frame itself in a layout that is never saved.
 -- title names the frame on its mover, usually the feature's title; a frame with no title shows no mover, for a frame
 -- that only carries others, such as the column's. A layout from a feature's db resets to the point in the feature's
 -- defaults; a layout Store did not fill from defaults, such as a shared timer list's, passes default, a { point } or a
