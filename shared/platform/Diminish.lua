@@ -40,9 +40,9 @@ end
 local Tracker = {}
 Tracker.__index = Tracker
 
--- A tracker with no control counted yet. Its states: key -> category -> { count, appliedAt, endsAt, before }, how many
--- controls of the category landed in the open window, when the last one landed and when it ends, in GetTime() seconds,
--- and the state before it landed, nil for the first: Revert goes back to it.
+-- A tracker with no control counted yet. Its states: key -> category -> { count, spellID, appliedAt, endsAt, before },
+-- how many controls of the category landed in the open window, the last one, when it landed and when it ends, in
+-- GetTime() seconds, and the state before it landed, nil for the first: Revert goes back to it.
 function Diminish.Tracker()
     return setmetatable({ states = {} }, Tracker)
 end
@@ -79,8 +79,8 @@ function Tracker:Apply(key, spellID, now)
     local seconds = data.controlDurations[spellID] * share
     local target = self.states[key] or {}
     local before = target[category]
-    target[category] = { count = (before and before.count or 0) + 1, appliedAt = now, endsAt = now + seconds,
-        before = before }
+    target[category] = { count = (before and before.count or 0) + 1, spellID = spellID, appliedAt = now,
+        endsAt = now + seconds, before = before }
     self.states[key] = target
     return share, seconds
 end
@@ -101,6 +101,14 @@ function Tracker:Ended(key, category, appliedAt, endsAt)
     local target = self.states[key]
     local state = target and target[category]
     if state and state.appliedAt == appliedAt then state.endsAt = endsAt end
+end
+
+-- Key took damage at now: every control on it that damage breaks (ns.data.brokenByDamage) and that still runs ends
+-- then, as Ended says. A control that lands later keeps its own end.
+function Tracker:Wounded(key, now)
+    for _, state in pairs(self.states[key] or {}) do
+        if data.brokenByDamage[state.spellID] and now < state.endsAt then state.endsAt = now end
+    end
 end
 
 -- Drops every window closed at now. True while a window is still open.

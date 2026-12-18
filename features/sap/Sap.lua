@@ -7,7 +7,7 @@
 -- and in a match too, where Lua reads no aura. The slot's row hides while one of them does, so one Sap never shows
 -- twice; with the focus on the target only the target's row stays.
 -- Where Lua reads no aura, as in a battleground, damage breaks a Sap unseen. But the target's UNIT_COMBAT says WOUND
--- when it takes damage, and that ends the slot of the target at once as a break (platform.Strikes). Off the target,
+-- when it takes damage, and that ends the slot of the target as a break (platform.Strikes). Off the target,
 -- Sap lands only on a unit out of combat, and the damage that breaks it puts the unit in combat: while a unit of the
 -- slot's target is in sight and its combat flag reads, the flag turning on after it read off ends the slot as a break.
 -- A Sap the target's words say missed takes no slot and counts no DR, and a Gouge that missed counts none either.
@@ -206,13 +206,11 @@ local function tick()
     end
 end
 
--- The target took damage: the Sap on it, if it is the slot's, broke now.
-local function onWound()
-    local id = idOf("target")
-    if not id then return end
-    local now = GetTime()
+-- The target, id, took damage at: its Sap broke then, and its DR window closes drReset after, with a slot or without.
+local function onWound(id, at)
+    tracker:Wounded(id, at)
     for i = #slots, 1, -1 do
-        if slots[i].id == id then finish(i, true, now) end
+        if slots[i].id == id then finish(i, true, at) end
     end
     render()
 end
