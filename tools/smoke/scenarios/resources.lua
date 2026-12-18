@@ -88,7 +88,8 @@ scenario("resources_default", function()
     local x, y = wow.rect(holder)
     check(holder.parent == h.column() and holder.shown and x == 683 - 60 and y + 48 == 384 - 56,
         "the energy's frame at the top of the column, under the character")
-    for _, row in ipairs({ { health, 0, 14 }, { bar, 16, 16 }, { pips, 34, 14 } }) do
+    -- From the top: health, the points, the energy.
+    for _, row in ipairs({ { health, 34, 14 }, { pips, 18, 14 }, { bar, 0, 16 } }) do
         local l, b, w, height = wow.rect(row[1])
         check(row[1].shown and row[1].parent == holder and l == x and b == y + row[2] and w == 120 and height == row[3],
             "full width rows with two pixel gaps")
@@ -835,4 +836,21 @@ scenario("combat_indicator_secret_and_lifecycle", function()
     check(one.shown and not two.shown, "re-enabled: plates on screen come back, removed ones stay hidden")
     check(#indicatorsOf() == 3, "no new indicators")
     noErrors("lifecycle")
+end)
+
+-- Health shows its number by default. Migration 14 turns on a saved "off", the old default, once; an "off" saved
+-- after it stays.
+scenario("resources_health_number_by_default", function()
+    boot(nil)
+    check(RogueUIDB.features.resources.healthText == true, "on by default")
+end)
+
+scenario("resources_health_number_migrates_once", function()
+    boot({ version = 13, features = { resources = { healthText = false } } })
+    check(RogueUIDB.features.resources.healthText == true and RogueUIDB.version >= 14, "the old default turned on")
+end)
+
+scenario("resources_health_number_off_stays_off", function()
+    boot({ version = 14, features = { resources = { healthText = false } } })
+    check(RogueUIDB.features.resources.healthText == false, "chosen after the migration: kept")
 end)

@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 13
+local LATEST = 14
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -158,6 +158,12 @@ local MIGRATIONS = {
                 end
             end
         end
+    end,
+    -- 14: the health bar shows its number by default. "Show health percent" was off by default, so a saved false is
+    -- the old default, not a choice: it turns on once.
+    [14] = function(db)
+        local resources = featureIn(db, "resources")
+        if resources and resources.healthText == false then resources.healthText = true end
     end,
 }
 

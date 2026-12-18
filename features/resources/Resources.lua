@@ -57,7 +57,7 @@ local Resources = platform.Feature("resources", {
         comboLayout = { point = { "CENTER", "UIParent", "CENTER", -168, -88 } },
         health = "screen",
         healthHeight = 14,
-        healthText = false,
+        healthText = true,
         energy = "screen",
         combo = "with-energy",
         energyOffset = { x = 0, y = 0 },
@@ -287,7 +287,8 @@ local function hide(frame)
     frame:Hide()
 end
 
--- Stack from the top down, span pixels wide. Measure from the unshifted top so moving the points expands the holder
+-- Stack from the top down: health, the points when they stand over the energy, the energy, the points when they stand
+-- under it, the swing timer. span pixels wide. Measure from the unshifted top so moving the points expands the holder
 -- without moving the bars. Returns how far the holder's top moves off its place. Sizes come from options and the
 -- column's width, never from a secret plate. The swing timer goes last, so its row, unseen between swings, leaves no
 -- gap between the bars.
@@ -307,10 +308,10 @@ local function arrange(holder, span, offset, hasHealth, hasEnergy, held, hasSwin
         top, bottom = math.max(top or y, y), math.min(bottom or y, y - size)
         height = height + size
     end
+    if hasHealth then add(health, hpHeight, NO_OFFSET) end
     if held and side == "TOP" then add(pips, pips.side, pipShift) end
     if hasEnergy then add(bar, barHeight, NO_OFFSET) end
     if held and side == "BOTTOM" then add(pips, pips.side, pipShift) end
-    if hasHealth then add(health, hpHeight, NO_OFFSET) end
     if hasSwing then add(swing, SWING_HEIGHT, NO_OFFSET) end
     if height == 0 then hide(holder); return end
     holder:SetSize(width, top - bottom)

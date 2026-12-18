@@ -36,12 +36,15 @@ local TIMERS = {
 }
 for kind, color in pairs(TIMERS) do COLORS[kind] = color end
 
+-- The tooltip border's grey, tinted bronze like the wood and leather of the game's own frames.
+local EDGE = { 0.66, 0.5, 0.3, 1 }
+
 local function tooltipBorder(frame, outset, edgeSize)
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", -outset, outset)
     frame:SetPoint("BOTTOMRIGHT", outset, -outset)
     Theme.Backdrop(frame, { edgeFile = BORDER, edgeSize = edgeSize })
-    frame:SetBackdropBorderColor(1, 1, 1, 1)
+    frame:SetBackdropBorderColor(unpack(EDGE))
 end
 
 -- Other themes set fonts and colors outright; a font object alone would keep their color.

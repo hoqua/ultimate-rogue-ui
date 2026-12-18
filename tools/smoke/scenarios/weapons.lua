@@ -271,7 +271,7 @@ scenario("weapons_old_stone_choice", function()
     local saved = RogueUIDB.features.weapons
     check(saved.buffChoice[16] == STONE and saved.choice[16] == nil and saved.choice[17] == "deadly",
         "the saved stone moved, the saved poison became its family")
-    check(RogueUIWeaponsOffHand.attributes.item1 == "item:8985" and RogueUIDB.version == 13,
+    check(RogueUIWeaponsOffHand.attributes.item1 == "item:8985" and RogueUIDB.version >= 13,
         "the family's best rank stays on the large button")
     noErrors("legacy choices")
 end)

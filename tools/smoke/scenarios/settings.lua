@@ -509,14 +509,14 @@ scenario("settings_preview_follows_options", function()
     check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
     check(scene.enemy.objType == "PlayerModel" and lastCall(scene.enemy, "SetDisplayInfo")[2] == 2029
         and not lastCall(scene.enemy, "SetCreature") and not rawget(scene.enemy, "unit"), "Edwin VanCleef by his display ID")
-    under(scene.health, scene.bar, "health closes the stack")
-    under(scene.pips, scene.you, "by default the points under you")
+    under(scene.health, scene.you, "health opens the stack, under you")
+    under(scene.pips, scene.health, "by default the points under the health")
     under(scene.bar, scene.pips, "and the energy under them")
     local combo = controlIn(rowIn(page, "Combo points"), "DropdownButton")
     local energy = controlIn(rowIn(page, "Energy bar"), "DropdownButton")
     combo:Pick("Below target nameplate")
     under(scene.pips, scene.plate.cast, "combo below the plate: right under the cast bar")
-    under(scene.bar, scene.you, "the energy stays under you")
+    under(scene.bar, scene.health, "the energy stays under you, under the health")
     energy:Pick("Below target nameplate")
     under(scene.pips, scene.plate.cast, "both on the plate: the points under the cast bar")
     under(scene.bar, scene.pips, "the energy under the points")
@@ -2173,4 +2173,15 @@ scenario("settings_cc_icons_over_the_bodies", function()
         check(cc.caster.width == select(3, wow.rect(cc)), "the name as wide as the icon")
     end
     noErrors("the CC icons")
+end)
+
+-- The picture stacks Resources as the game does: health on top, then the points, then the energy.
+scenario("settings_resources_health_on_top", function()
+    boot(nil)
+    open()
+    local scene = sceneOf(choose("Resources"))
+    local function bottom(f) return select(2, wow.rect(f)) end
+    check(bottom(scene.health) > bottom(scene.pips) and bottom(scene.pips) > bottom(scene.bar),
+        "health over the points over the energy")
+    noErrors("the stack")
 end)

@@ -603,15 +603,18 @@ local function placeResources(scene, read)
     elseif combo == "above" then
         group[1] = pips
     elseif combo == "apart" then
+        -- Beside the energy, which stands under the health.
+        local drop = hp and energy == "screen" and health:GetHeight() + GAP or 0
         pips:ClearAllPoints()
-        pips:SetPoint("TOPRIGHT", scene.column, "TOP", c.x - width / 2 - APART, c.y)
+        pips:SetPoint("TOPRIGHT", scene.column, "TOP", c.x - width / 2 - APART, c.y - drop)
     elseif combo == "top" then
         pips:ClearAllPoints()
         pips:SetPoint("BOTTOM", scene.plate, "TOP", c.x, c.y + 24 / plateScale)
     end
     if energy == "screen" or energy == "plate" then group[#group + 1] = bar end
     if combo == "below" then group[#group + 1] = pips end
-    if hp then screen[#screen + 1] = health end
+    -- Health on top of the screen stack, as in the game.
+    if hp then table.insert(screen, 1, health) end
     screen[#screen + 1] = swing
     for _, item in ipairs({ health, bar, pips, swing }) do item:SetScale(1) end
     for _, item in ipairs(plate) do item:SetScale(plateScale / scene.columnScale) end
