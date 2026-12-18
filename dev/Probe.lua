@@ -21,6 +21,16 @@ local function present(v)
     return v and "present" or "missing"
 end
 
+-- Every value fn returns, each described as try describes one.
+local function tryAll(fn)
+    local function collect(...) return select("#", ...), { ... } end
+    local n, results = collect(pcall(fn))
+    if not results[1] then return "error: " .. tostring(results[2]) end
+    local parts = {}
+    for i = 2, n do parts[#parts + 1] = isSecret(results[i]) and "secret" or tostring(results[i]) end
+    return n > 1 and table.concat(parts, ", ") or "nothing"
+end
+
 local function firstNameplate()
     for i = 1, 40 do
         local unit = "nameplate" .. i
@@ -157,6 +167,21 @@ local function checks()
         { "spellID Shank", spellID("Shank") },
         { "spellID Poised", spellID("Poised") },
         { "spellID Thistle Tea", spellID("Thistle Tea") },
+        -- What the features drawn from other rogue addons lean on: usable and in range, real costs, item cooldowns,
+        -- health, swing speed and the curves the client evaluates itself.
+        { "IsSpellUsable Sinister Strike", tryAll(function() return C_Spell.IsSpellUsable("Sinister Strike") end) },
+        { "IsSpellUsable Riposte", tryAll(function() return C_Spell.IsSpellUsable("Riposte") end) },
+        { "IsSpellInRange Sinister Strike", tryAll(function() return C_Spell.IsSpellInRange("Sinister Strike", "target") end) },
+        { "Sinister Strike cost", try(function() return C_Spell.GetSpellPowerCost("Sinister Strike")[1].cost end) },
+        { "Eviscerate cost", try(function() return C_Spell.GetSpellPowerCost("Eviscerate")[1].cost end) },
+        { "energy UnitPowerMax", try(function() return UnitPowerMax("player", 3) end) },
+        { "player UnitHealth", try(function() return UnitHealth("player") end) },
+        { "target UnitHealthPercent", try(function() return UnitHealthPercent("target") end) },
+        { "UnitAttackSpeed", tryAll(function() return UnitAttackSpeed("player") end) },
+        { "Thistle Tea GetItemCooldown", tryAll(function() return C_Item.GetItemCooldown(7676) end) },
+        { "C_Item.ReplaceEnchant", present(C_Item.ReplaceEnchant) },
+        { "C_CurveUtil.CreateColorCurve", present(C_CurveUtil and C_CurveUtil.CreateColorCurve) },
+        { "Enum.DurationTextBindingProperty", present(Enum.DurationTextBindingProperty) },
     }
 end
 
@@ -397,6 +422,31 @@ local function say(text)
     print("|cffffd100RogueUI probe|r " .. text)
 end
 
+-- Events in a fight: whether UNIT_COMBAT's word (MISS, DODGE, IMMUNE, WOUND) and PLAYER_SWING's payload reach Lua
+-- readable. Each distinct shape is kept once in RogueUIDB.probe.events, numbers as "n", up to 40 lines.
+local heard = CreateFrame("Frame")
+heard:SetScript("OnEvent", function(_, event, ...)
+    local seen = RogueUIDB.probe and RogueUIDB.probe.events
+    if not seen or #seen >= 40 then return end
+    local parts = {}
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        parts[#parts + 1] = isSecret(v) and "secret" or type(v) == "number" and "n" or tostring(v)
+    end
+    local line = event .. "(" .. table.concat(parts, ", ") .. ")" .. (InCombatLockdown() and " in combat" or "")
+    for _, known in ipairs(seen) do
+        if known == line then return end
+    end
+    seen[#seen + 1] = line
+end)
+
+local function listen()
+    RogueUIDB.probe.events = {}
+    heard:RegisterUnitEvent("UNIT_COMBAT", "target", "player")
+    local ok = pcall(heard.RegisterEvent, heard, "PLAYER_SWING")
+    if not ok then RogueUIDB.probe.events[1] = "PLAYER_SWING: no such event" end
+end
+
 -- The combat snapshot waits two seconds into the next fight, so the target already carries the player's debuffs.
 local armed = CreateFrame("Frame")
 armed:SetScript("OnEvent", function(self)
@@ -415,11 +465,13 @@ EventRegistry:RegisterCallback("RogueUI.Probe", function(_, arg)
     if arg == "clear" then
         RogueUIDB.probe = nil
         armed:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        heard:UnregisterAllEvents()
         say("probe results cleared")
         return
     end
     local apiCount = saveApi()
     local phase, count = snapshot()
+    listen()
     -- The Sap checks go to the chat as well: in a battleground they answer the open questions without a /reload.
     for _, check in ipairs(sapChecks()) do say(check[1] .. ": " .. check[2]) end
     if phase == "combat" then

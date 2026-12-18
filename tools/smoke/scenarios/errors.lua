@@ -1,7 +1,7 @@
 -- Scenarios for dev/Errors.lua: RogueUI's own errors land in RogueUIDB.errors, so they can be read from the saved
 -- variables file; other addons' errors stay out, and the client's handler still sees every error.
 local h = ...
-local wow, scenario, check, boot = h.wow, h.scenario, h.check, h.boot
+local wow, scenario, check, boot, noErrors = h.wow, h.scenario, h.check, h.boot, h.noErrors
 
 scenario("errors_kept_in_saved_variables", function()
     wow.echoErrors = false
@@ -59,4 +59,21 @@ scenario("probe_clear_forgets_results", function()
     wow.combat = true
     wow.advance(3)
     check(RogueUIDB.probe == nil, "no armed combat snapshot comes back after it")
+end)
+
+-- /rui probe keeps what fight events bring: UNIT_COMBAT's word readable and its amount secret, once per shape.
+scenario("probe_records_fight_events", function()
+    boot(nil)
+    SlashCmdList.ROGUEUI("probe")
+    wow.fire("UNIT_COMBAT", "target", "DODGE", "", wow.secret("amount"), 1)
+    wow.fire("UNIT_COMBAT", "target", "DODGE", "", wow.secret("amount"), 1)
+    wow.fire("UNIT_COMBAT", "target", "WOUND", "", 12, 1)
+    local events = RogueUIDB.probe.events
+    check(#events == 2, "one line per shape: " .. #events)
+    check(events[1] == "UNIT_COMBAT(target, DODGE, , secret, n)", "the word and a secret amount: " .. tostring(events[1]))
+    check(events[2] == "UNIT_COMBAT(target, WOUND, , n, n)", "a readable amount as n: " .. tostring(events[2]))
+    SlashCmdList.ROGUEUI("probe clear")
+    wow.fire("UNIT_COMBAT", "target", "MISS", "", 0, 1)
+    check(RogueUIDB.probe == nil, "cleared: nothing heard after")
+    noErrors("probe events")
 end)

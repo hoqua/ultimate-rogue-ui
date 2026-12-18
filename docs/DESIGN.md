@@ -307,6 +307,8 @@ Vanish показывается, только пока он путь в стел
 
 `/rui probe` запущена 2026-12-17 в открытом мире, вне боя и в бою. Результаты лежат в `WTF/Account/*/SavedVariables/RogueUI.lua`.
 
+С 2026-12-18 проба проверяет и то, на что опираются приёмы из чужих аддонов разбойника: `IsSpellUsable` у Sinister Strike и Riposte, `IsSpellInRange`, стоимость из `GetSpellPowerCost`, `UnitPowerMax`, `UnitHealthPercent` цели, `UnitAttackSpeed`, перезарядку Thistle Tea (`GetItemCooldown(7676)`), наличие `ReplaceEnchant`, `CreateColorCurve` и `DurationTextBindingProperty`. Ещё она слушает события боя после команды: каждая новая форма `UNIT_COMBAT` (на цели и на себе) и `PLAYER_SWING` ложится строкой в `RogueUIDB.probe.events`, числа как `n`, секретные значения как `secret`, не больше 40 строк. Так видно, читается ли слово MISS, DODGE, IMMUNE, WOUND в бою и приходит ли событие удара. Пока строк этих проверок из игры нет, фичи на них проверяют значение на секретность и при секрете показывают меньше.
+
 | Что | Вне боя | В бою | Вывод |
 |---|---|---|---|
 | Ауры цели через `C_UnitAuras.GetAuraDataByIndex` | дебаффа не было | ошибка: «Auras cannot be accessed when secret while tainted by 'RogueUI'» | В бою ауры читает только `AuraContainer`. Сама попытка чтения из Lua бросает ошибку |
