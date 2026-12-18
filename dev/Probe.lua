@@ -188,6 +188,11 @@ local function checks()
         { "target UnitChannelInfo", tryAll(function() return UnitChannelInfo("target") end) },
         { "C_Spell.GetSpellCooldownDuration", present(C_Spell.GetSpellCooldownDuration) },
         { "Kick GetSpellCooldownDuration", try(function() return C_Spell.GetSpellCooldownDuration(1766, true) end) },
+        -- Pick Pocket marks: the two errors for an emptied pocket, the name the client gives an error, the loot's source.
+        { "ERR_ALREADY_PICKPOCKETED", try(function() return ERR_ALREADY_PICKPOCKETED end) },
+        { "SPELL_FAILED_TARGET_NO_POCKETS", try(function() return SPELL_FAILED_TARGET_NO_POCKETS end) },
+        { "GetGameMessageInfo", present(GetGameMessageInfo) },
+        { "GetLootSourceInfo", present(GetLootSourceInfo) },
     }
 end
 
@@ -499,12 +504,36 @@ local function shape(...)
     return table.concat(parts, ", ")
 end
 
+-- Pick Pocket: each error about pockets, by the name GetGameMessageInfo gives it and its text, and the source the loot
+-- window names within 2 s of a Pick Pocket beside the target's GUID at the cast; up to 10 lines in
+-- RogueUIDB.probe.pickPocket. They say whether the marks hear the client as the code expects.
+local picked = { at = -100, target = "none" }
+local function pocket(event, first, second)
+    local lines = RogueUIDB.probe and RogueUIDB.probe.pickPocket
+    if not lines or #lines >= 10 then return end
+    if event == "UI_ERROR_MESSAGE" then
+        local name = try(function() return GetGameMessageInfo(first) end)
+        local text = isSecret(second) and "secret" or tostring(second)
+        if name:find("POCKET", 1, true) or text:lower():find("pocket", 1, true) then
+            lines[#lines + 1] = "error " .. name .. ": " .. text
+        end
+    elseif GetTime() - picked.at <= 2 then
+        lines[#lines + 1] = "loot after Pick Pocket: source " .. try(function() return GetLootSourceInfo(1) end)
+            .. ", target at the cast " .. picked.target
+    end
+end
+
 -- Events in a fight: whether UNIT_COMBAT's word (MISS, DODGE, IMMUNE, WOUND) and PLAYER_SWING's payload reach Lua
 -- readable. Each distinct shape is kept once in RogueUIDB.probe.events, numbers as "n", up to 40 lines.
 local heard = CreateFrame("Frame")
 heard:SetScript("OnEvent", function(_, event, ...)
+    if event == "UI_ERROR_MESSAGE" or event == "LOOT_READY" then return pocket(event, ...) end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         local spell = select(3, ...)
+        if not isSecret(spell) and spell == ns.data.spells.pickPocket[1] then
+            picked.at, picked.target = GetTime(), try(function() return UnitGUID("target") end)
+            return
+        end
         if isSecret(spell) or spell ~= GHOSTLY[1][2] then return end
         C_Timer.After(0.3, function()
             if not RogueUIDB.probe then return end
@@ -532,6 +561,9 @@ end)
 
 local function listen()
     RogueUIDB.probe.events = {}
+    RogueUIDB.probe.pickPocket = {}
+    heard:RegisterEvent("UI_ERROR_MESSAGE")
+    heard:RegisterEvent("LOOT_READY")
     heard:RegisterUnitEvent("UNIT_COMBAT", "target", "player")
     heard:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     heard:RegisterUnitEvent("UNIT_SPELLCAST_START", "target")

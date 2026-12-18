@@ -943,6 +943,19 @@ end
 UnitCastingInfo = function(unit) return castInfo(unit, false) end
 UnitChannelInfo = function(unit) return castInfo(unit, true) end
 
+-- Game errors and loot. UI_ERROR_MESSAGE carries an index that GetGameMessageInfo names (GameErrorDocumentation.lua):
+-- wow.gameErrors[index] is that name, and a name in the list below is also a global with the error's text, as in
+-- GlobalStrings. wow.lootSources is the source GUID of each slot of the open loot window, in slot order; with none,
+-- the window is empty.
+wow.gameErrors = { [1] = "ERR_ALREADY_PICKPOCKETED", [2] = "SPELL_FAILED_TARGET_NO_POCKETS", [3] = "ERR_OUT_OF_ENERGY" }
+ERR_ALREADY_PICKPOCKETED = "Your target has already had its pockets picked"
+SPELL_FAILED_TARGET_NO_POCKETS = "No pockets to pick"
+ERR_OUT_OF_ENERGY = "Not enough energy"
+GetGameMessageInfo = function(index) return wow.gameErrors[index] end
+wow.lootSources = {}
+GetNumLootItems = function() return #wow.lootSources end
+GetLootSourceInfo = function(slot) return wow.lootSources[slot], 1 end
+
 -- Aura reads ---------------------------------------------------------------------------------------------------
 -- While auras are secret any Lua read throws, as the client does for a tainted caller. wow.auraReads counts every
 -- read the addon attempts.

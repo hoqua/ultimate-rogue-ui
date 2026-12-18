@@ -39,6 +39,7 @@ features\resources\Resources.lua
 features\trackers\Trackers.lua
 features\sap\Sap.lua
 features\combat-indicator\CombatIndicator.lua
+features\pick-pocket\PickPocket.lua
 features\cc-portrait\CcPortrait.lua
 features\dr\DR.lua
 features\stealth-guard\StealthGuard.lua
