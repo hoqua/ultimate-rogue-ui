@@ -1,6 +1,6 @@
 -- Scenarios for shared/ui/widgets/TimerList.lua and the rows the features put in it: the order of the rows, the gap a
 -- hidden row leaves closing, the look in every theme, the aura rows set up only while aura buttons are open to the
--- addon, the list's place on the screen, and Death Mark under the character.
+-- addon, the list's place on the screen, and Death Mark as one of its rows.
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
 
@@ -218,8 +218,9 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
         local rows = rowsByKind(ns)
         -- Three hues: buffs on you, your debuffs on the target, Sap.
-        local groups = { sliceAndDice = "buff", adrenalineRush = "buff", bladeFlurry = "buff",
-            rupture = "debuff", garrote = "debuff", exposeArmor = "debuff", sap = "sap" }
+        local groups = { sliceAndDice = "buff", adrenalineRush = "buff", bladeFlurry = "buff", ghostlyStrike = "buff",
+            rupture = "debuff", garrote = "debuff", exposeArmor = "debuff", deathMark = "debuff", sap = "sap" }
+        for kind in pairs(groups) do check(rows[kind], kind .. " has a row in " .. theme) end
         local colorOf, groupOf = {}, {}
         for kind, row in pairs(rows) do
             check(ns.ui.Theme.Applied(row) == theme, kind .. " row wears " .. theme)
@@ -397,35 +398,65 @@ scenario("timers_rows_follow_the_column_width", function()
 end)
 
 -- Death Mark -----------------------------------------------------------------------------------------------------
-local function deathMarkIcon()
-    for _, f in ipairs(wow.all()) do
-        local slot = f.objType == "AuraContainer" and f.slots.RogueUI
-        local ids = slot and slot.candidate and slot.candidate.includeSpellIDs
-        if ids and ids[1316709] then return f.parent end
-    end
-end
-
--- Death Mark stands left of the timer list's top, in the column; an old place of its own is dropped.
-scenario("death_mark_under_the_character", function()
+-- Death Mark is a row of the timer list like Rupture: after the other debuffs on the target, in the debuff hue, shown
+-- only while it is up. An old place of its own is dropped, and nothing of it stands beside the list.
+scenario("death_mark_is_a_timer_row", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = true, features = {
         trackers = { deathMarkLayout = { point = { "TOP", "UIParent", "TOP", 0, -120 } } } } })
-    local frame = ns.ui.anchors.Column.Parts().deathMark
-    check(frame and frame.parent == h.column() and h.screenFrame("Death Mark") == nil, "in the column, no mover of its own")
-    check(frame.width == 56 and frame.height == 56, "56px")
-    local mark, list = box(frame), box(timers(ns).root)
-    check(math.abs(mark[3] - (list[1] - 8)) < 0.01 and math.abs(mark[4] - list[4]) < 0.01,
-        "left of the timer list's top, 8 px apart")
+    local list = timers(ns)
+    local keys = {}
+    for _, row in ipairs(list.rows) do keys[#keys + 1] = row.key end
+    keys = table.concat(keys, ",")
+    check(keys:find("exposeArmor,deathMark,adrenalineRush", 1, true), "after the debuffs, before the buffs: " .. keys)
+    local row = list.byKey.deathMark
+    check(row.rowKind == "aura" and row.container == list.containers.target and row.frame.parent == row.container,
+        "an aura row on the target")
+    check(rgb(row.frame.bar) == rgb(list.byKey.rupture.frame.bar), "the debuff hue, as Rupture")
+    check(h.screenFrame("Death Mark") == nil and ns.ui.anchors.Column.Parts().deathMark == nil,
+        "no mover and no slot of its own")
     check(RogueUIDB.features.trackers.deathMarkLayout == nil and RogueUIDB.features.trackers.markLayout == nil,
         "the old places dropped")
-    local icon = deathMarkIcon()
-    check(icon and icon.size == "big" and icon.parent == frame, "one big icon")
+    local button = list.containers.target.slots.deathMark.button
     wow.showAura("target", 1784, nil)
-    check(not icon.buttons[1].shown, "hidden while Death Mark is down")
+    check(not button.shown, "hidden while Death Mark is down")
     wow.showAura("target", 1316709, "HARMFUL")
-    check(icon.buttons[1].shown, "shown while it is up")
+    check(button.shown, "shown while it is up")
     wow.showAura("target", 1316709, nil)
-    check(not icon.buttons[1].shown, "and gone when it falls off")
+    check(not button.shown, "and gone when it falls off")
     noErrors("with Death Mark")
+end)
+
+-- Ghostly Strike is a buff timer: the last row, on the player, in the buff hue, shown while either of its buffs is up,
+-- with its own sound for both and its own toggle.
+scenario("ghostly_strike_is_a_buff_timer", function()
+    local ns = boot(nil)
+    local list, p = timers(ns), ns.platform
+    check(list.rows[#list.rows].key == "ghostlyStrike", "after Blade Flurry, last in the list")
+    local row = list.byKey.ghostlyStrike
+    check(row.rowKind == "aura" and row.container == list.containers.player, "an aura row on the player")
+    check(rgb(row.frame.bar) == rgb(list.byKey.sliceAndDice.frame.bar), "the buff hue, as Slice and Dice")
+    local button = list.containers.player.slots.ghostlyStrike.button
+    for _, id in ipairs({ 14278, 1329326 }) do
+        wow.showAura("player", id, "HELPFUL")
+        check(button.shown, id .. " up: shown")
+        wow.showAura("player", id, nil)
+        check(not button.shown, id .. " gone: hidden")
+    end
+    local function ringing()
+        local ids = {}
+        for _, s in pairs(wow.auraSounds) do
+            if s.sound.unitToken == "player" and (s.sound.spellID == 14278 or s.sound.spellID == 1329326) then
+                ids[#ids + 1] = s.sound.soundFileID
+            end
+        end
+        return ids
+    end
+    check(#ringing() == 2 and ringing()[1] == 567458, "both buffs ring the list's alarm3")
+    p.SetOption("trackers", "ghostlyStrikeSound", "bell")
+    check(#ringing() == 2 and ringing()[1] == 566558 and ringing()[2] == 566558, "its own sound: bell")
+    p.SetOption("trackers", "ghostlyStrike", false)
+    check(not row.enabled and #ringing() == 0, "off: no row, no sound")
+    noErrors("with Ghostly Strike")
 end)
 
 -- Colors -----------------------------------------------------------------------------------------------------------
@@ -507,13 +538,12 @@ local function textColor(fontString)
     local call = lastCall(fontString, "SetTextColor")
     return call and ("%g,%g,%g"):format(call[2], call[3], call[4])
 end
--- Every client countdown of the list and Death Mark: the options each button handed the client.
+-- Every client countdown of the list: the options each button handed the client.
 local function clientCountdowns(ns)
     local found = {}
     for _, row in ipairs(timers(ns).rows) do
         if row.rowKind == "aura" then found[#found + 1] = { name = row.key, options = row.frame.textOptions } end
     end
-    found[#found + 1] = { name = "Death Mark", options = deathMarkIcon().buttons[1].textOptions }
     return found
 end
 

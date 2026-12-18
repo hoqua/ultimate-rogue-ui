@@ -11,7 +11,7 @@ scenario("data", function()
         for _, id in ipairs(ranks) do check(type(id) == "number" and id > 0, name .. " id") end
     end
     for _, name in ipairs({ "sliceAndDice", "rupture", "garrote", "sap", "kidneyShot", "cheapShot", "gouge", "blind",
-        "deathMark", "adrenalineRush", "bladeFlurry", "exposeArmor", "faerieFire", "pickLock", "vanish", "stealth",
+        "deathMark", "adrenalineRush", "bladeFlurry", "ghostlyStrike", "exposeArmor", "faerieFire", "pickLock", "vanish", "stealth",
         "shank", "poised", "evasion", "sprint", "kick" }) do
         check(d.spells[name], "spell list " .. name)
     end
@@ -525,10 +525,10 @@ local function auraCensus(edge)
     end
     return #containers, buttons, dressed
 end
--- Every feature on by default. Containers: the timer list's 3 (player, target and focus), Death Mark 1, cc-portrait 1
--- (on the body), stealth-guard 1. Buttons: 8 timer rows (6 trackers, Sap on the target and on the focus), Death Mark
--- 1, cc-portrait 1, stealth-guard a row of 10.
-local ALL_WIDGETS, ALL_BUTTONS = 6, 20
+-- Every feature on by default. Containers: the timer list's 3 (player, target and focus), cc-portrait 1 (on the
+-- body), stealth-guard 1. Buttons: 10 timer rows (8 trackers, Sap on the target and on the focus), cc-portrait 1,
+-- stealth-guard a row of 10.
+local ALL_WIDGETS, ALL_BUTTONS = 5, 21
 -- Whether a fresh Sap cast on a fresh target gets a row of the timer list, hanging in its chain. The slot's own row
 -- shows once the target is another: for the target the client's row stands in.
 local function sapTracks()
@@ -749,7 +749,7 @@ scenario("reload_in_combat_in_encounter", function()
     noErrors("when the pull ends inside the encounter")
     local widgets, buttons = auraCensus(0)
     check(widgets == ALL_WIDGETS and buttons == 0, "features started, their aura buttons wait: " .. widgets .. "/" .. buttons)
-    check(playerSounds() == 4, "fall-off sounds registered out of combat")
+    check(playerSounds() == 6, "fall-off sounds registered out of combat")
     wow.restrict("Encounter", false)
     wow.advance(0.05)
     noErrors("after the encounter")
@@ -769,7 +769,7 @@ scenario("reload_in_combat_in_encounter", function()
         ns.platform.SetEnabled(id, true)
     end
     check(#auraWidgets() == ALL_WIDGETS and select(2, auraCensus(0)) == ALL_BUTTONS, "toggling builds nothing twice")
-    check(playerSounds() == 4, "sounds replaced, not added")
+    check(playerSounds() == 6, "sounds replaced, not added")
     noErrors("toggling after the encounter")
 end)
 
@@ -794,7 +794,7 @@ scenario("reload_out_of_combat", function()
     local widgets, buttons, dressed = auraCensus(0)
     check(widgets == ALL_WIDGETS and buttons == ALL_BUTTONS and dressed == ALL_BUTTONS,
         "every aura button built and skinned at once: " .. widgets .. "/" .. buttons .. "/" .. dressed)
-    check(sapTracks() and playerSounds() == 4, "Sap tracks, sounds registered")
+    check(sapTracks() and playerSounds() == 6, "Sap tracks, sounds registered")
     noErrors("after a /reload out of combat")
 end)
 
@@ -808,6 +808,6 @@ scenario("reload_in_open_world_combat", function()
     local widgets, buttons, dressed = auraCensus(0)
     check(widgets == ALL_WIDGETS and buttons == ALL_BUTTONS and dressed == ALL_BUTTONS,
         "every aura button built and skinned after combat: " .. widgets .. "/" .. buttons .. "/" .. dressed)
-    check(sapTracks() and playerSounds() == 4, "Sap tracks, sounds registered")
+    check(sapTracks() and playerSounds() == 6, "Sap tracks, sounds registered")
     noErrors("after combat")
 end)

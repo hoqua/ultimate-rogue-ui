@@ -210,8 +210,8 @@ scenario("theme_every_kind_and_tone_paints_in_every_theme", function()
     local ns = boot(nil)
     local ui = ns.ui
     local kinds, tones = ui.Theme.Kinds(), ui.Theme.Tones()
-    check(table.concat(kinds, ",") == "energy,combo,duration,health,sliceAndDice,rupture,garrote,exposeArmor,adrenalineRush,"
-        .. "bladeFlurry,sap", "the kinds: " .. table.concat(kinds, ","))
+    check(table.concat(kinds, ",") == "energy,combo,duration,health,sliceAndDice,rupture,garrote,exposeArmor,deathMark,"
+        .. "adrenalineRush,bladeFlurry,ghostlyStrike,sap", "the kinds: " .. table.concat(kinds, ","))
     check(table.concat(tones, ",") == "normal,good,warn,bad", "the tones: " .. table.concat(tones, ","))
     kinds[1] = "ready"
     check(ui.Theme.Kinds()[1] == "energy", "the list handed out is a copy")

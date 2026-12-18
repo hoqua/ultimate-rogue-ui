@@ -22,7 +22,9 @@ local TONES = { "normal", "good", "warn", "bad" }
 -- so every timer keeps a color of its own in every theme. A row may carry the player's own color, row.color, which
 -- the TimerBar skin of every theme paints in place of its kind's.
 SKINS[#SKINS + 1] = "TimerBar"
-for _, kind in ipairs({ "sliceAndDice", "rupture", "garrote", "exposeArmor", "adrenalineRush", "bladeFlurry", "sap" }) do
+local TIMER_KINDS = { "sliceAndDice", "rupture", "garrote", "exposeArmor", "deathMark", "adrenalineRush", "bladeFlurry",
+    "ghostlyStrike", "sap" }
+for _, kind in ipairs(TIMER_KINDS) do
     KINDS[#KINDS + 1] = kind
 end
 

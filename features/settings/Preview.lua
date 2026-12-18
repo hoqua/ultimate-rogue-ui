@@ -1,6 +1,6 @@
 -- The stage of the settings window: one picture of every frame RogueUI draws, where it stands in the game, drawn from
 -- what is saved. You stand in the middle with the column under your feet: health, energy and combo points, the timer
--- list with Death Mark left of its top, the weapon buttons right of the column's top and the Stealth frame under them.
+-- list, the weapon buttons right of the column's top and the Stealth frame under them.
 -- Two enemies stand above with their nameplates: your target, in combat and stunned by you, and a beast a teammate
 -- blinded. The bag bar and a trade slot stand bottom right. The parts RogueUI draws are the theme's own widgets, so the
 -- stage wears the theme in use; around them stand the game's frames from the game's own art.
@@ -32,13 +32,11 @@ local YOU_X, YOU_Y, YOU_WIDTH, YOU_HEIGHT = 265, -150, 150, 170
 local PLATE_WIDTH, HEALTH_HEIGHT, CAST_HEIGHT, GAP = 110, 12, 10, 2
 -- The timer list's rows: 22 pixels tall at scale 1, with a gap of 2 below, as wide as the column.
 local ROW = 24
--- Death Mark left of the list's top; the weapon buttons right of the column's top, the poison's and, smaller, the
--- stone's or oil's.
-local MARK, MARK_GAP = 56, 28
--- Left of the column's top, past Death Mark, the combo points on their own; left of the list, Sap's label.
-local APART, SAP_NOTE = MARK_GAP + MARK + 8, 98
+-- The room left of the column: Sap's label left of the list, and as far out the combo points on their own.
+local APART = 98
 -- The most a part on the target's nameplate spans: from your model's right to the target's middle, twice.
 local PLATE_ROOM = 2 * (TARGET_X - YOU_X - YOU_WIDTH / 2 - 4)
+-- The weapon buttons right of the column's top, the poison's and, smaller, the stone's or oil's.
 local WEAPON, BUFF, WEAPONS_WIDTH, SIDE_GAP = 36, 27, 2 * (36 + 27) + 20, 8
 local Column = ui.anchors.Column
 
@@ -228,14 +226,16 @@ local function buildDR(scene)
     end
 end
 
--- The timer list: Sap's rows first, on another enemy and on your target, then the trackers'; Death Mark beside.
+-- The timer list: Sap's rows first, on another enemy and on your target, then the trackers'.
 local TIMERS = {
     { key = "sliceAndDice", spells = data.spells.sliceAndDice, time = "24", fill = 0.8 },
     { key = "rupture", spells = data.spells.rupture, time = "11", fill = 0.5 },
     { key = "garrote", spells = data.spells.garrote, time = "15", fill = 0.85 },
     { key = "exposeArmor", spells = data.spells.exposeArmor, time = "27", fill = 0.9 },
+    { key = "deathMark", spells = data.spells.deathMark, time = "6", fill = 0.3 },
     { key = "adrenalineRush", spells = data.spells.adrenalineRush, time = "12", fill = 0.8 },
     { key = "bladeFlurry", spells = data.spells.bladeFlurry, time = "8", fill = 0.55 },
+    { key = "ghostlyStrike", spells = data.spells.ghostlyStrike, time = "5", fill = 0.7 },
 }
 
 -- The caption feature id gives the option key, the key itself if it has none.
@@ -266,9 +266,6 @@ local function buildTimers(scene, features)
             icon = spellIcon(timer.spells), name = labelOf(features, "trackers", timer.key), time = timer.time,
             fill = timer.fill }))
     end
-    scene.mark = scene:Own("trackers", icon(column, spellIcon(data.spells.deathMark), MARK))
-    scene.mark:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -MARK_GAP, 0)
-    scene.markCaption = scene:Note("trackers", "Death Mark", column)
 end
 
 local function buildResources(scene)
@@ -666,16 +663,13 @@ local function placeTimers(scene, read, above)
     scene.rows:SetSize(width, math.max(1, #shown) * ROW)
     scene.rows:ClearAllPoints()
     scene.rows:SetPoint("TOP", above, above == scene.column and "TOP" or "BOTTOM", 0, -4)
-    scene.mark:SetShown(trackersOn and read("trackers", "deathMark") == true)
-    scene.markCaption:ClearAllPoints()
-    scene.markCaption:SetPoint("TOP", scene.mark, "BOTTOM", 0, -4)
     scene.exact:SetText(exact and "exact on target" or "from your cast")
     scene.exact:ClearAllPoints()
-    scene.exact:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -6, -MARK - 6)
+    scene.exact:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -6, -6)
 end
 
 -- The column's scale: the screen's, as small as it must be for the column and what stands beside it to stay inside the
--- stage, left of the target and above the bags.
+-- stage, left of the target and above the bags and the note that says a feature is off.
 local function columnScale(scene, read)
     local width = Column.Width()
     local rows = read("sap", "enabled") and 2 or 0
@@ -684,17 +678,17 @@ local function columnScale(scene, read)
     end
     local side = read("resources", "comboSize") or 14
     local apart = read("resources", "combo") == "separate"
-    local left = width / 2 + (apart and APART + width + side or SAP_NOTE)
+    local left = width / 2 + APART + (apart and width + side or 0)
     local right = width / 2 + SIDE_GAP + WEAPONS_WIDTH
-    -- What hangs under you: the parts of Resources there, the timer list under them, Death Mark beside its top.
-    local tall = 4 + math.max(rows * ROW, MARK + 20)
+    -- What hangs under you: the parts of Resources there and the timer list under them.
+    local tall = 4 + math.max(rows, 1) * ROW
     local under = { health = read("resources", "health") == "screen", energy = read("resources", "energy") == "screen",
         combo = read("resources", "combo") == "with-energy" or read("resources", "combo") == "below-energy" }
     if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 14, 14) end
     if under.energy then tall = tall + GAP + math.max(read("resources", "height") or 16, 14) end
     if under.combo and under.energy then tall = tall + GAP + side end
     if read("resources", "swing") then tall = tall + GAP + SWING_HEIGHT end
-    local room = scene.height + YOU_Y - YOU_HEIGHT - 30
+    local room = scene.height + YOU_Y - YOU_HEIGHT - 44
     return math.min(ui.anchors.Scale(), (YOU_X - 8) / left, (scene.width - 8 - YOU_X) / right, room / tall)
 end
 

@@ -218,6 +218,7 @@ local SPELLS = {
     { "Slice and Dice", 5171 }, { "Rupture", 1943 }, { "Garrote", 703 }, { "Sap", 6770 },
     { "Kidney Shot", 408 }, { "Cheap Shot", 1833 }, { "Gouge", 1776 }, { "Blind", 2094 },
     { "Death Mark", 1316709 }, { "Adrenaline Rush", 13750 }, { "Blade Flurry", 13877 },
+    { "Ghostly Strike", 14278 }, { "Ghostly Strike permit", 1329326 },
     { "Hunter's Mark", ns.data.spells.huntersMark[1] }, { "Faerie Fire", 770 }, { "Expose Armor", 8647 },
 }
 local FILTERS = { "HARMFUL|PLAYER", "HARMFUL|CROWD_CONTROL", "HARMFUL|CROWD_CONTROL|PLAYER", "HARMFUL|IMPORTANT", "HARMFUL|RAID", "HELPFUL|BIG_DEFENSIVE", "HARMFUL|NOT_A_FILTER" }

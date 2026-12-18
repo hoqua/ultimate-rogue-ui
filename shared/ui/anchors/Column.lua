@@ -3,8 +3,7 @@
 -- A new width reaches the column and every part at once, when aura buttons are open to the addon: the timer rows take
 -- it, and no part may draw at a width the rows do not have yet.
 -- Each part has a slot. The middle stack hangs from the column's top edge, each part under the one above. The side
--- stacks hang beside a slot of the middle, outside the column's width: the left beside the timer list, so Death Mark
--- stays by the timers, the right beside the column's top.
+-- stack hangs right of the column's top, outside the column's width.
 -- Every part hangs from a foot, a 1x1 frame that never hides, and the foot of the next part in its stack hangs from
 -- the part's bottom. A hidden part collapses (SetCollapsesLayout): the foot below takes the part's own anchor, and the
 -- next part moves up into its place, in combat too, so a part that is off leaves no hole. Lua links the feet only out
@@ -22,15 +21,8 @@ local LOW, HIGH, STEP = 60, 400, 5
 local SLOTS = {
     resources = { stack = "middle", order = 1 },
     timers = { stack = "middle", order = 2 },
-    deathMark = { stack = "left", order = 1 },
-    weapons = { stack = "right", order = 1 },
-    stealth = { stack = "right", order = 2 },
-}
--- How each stack hangs: by which point of a part, from which side of the part above, and beside which middle slot.
-local STACKS = {
-    middle = { point = "TOP", below = "BOTTOM" },
-    left = { point = "TOPRIGHT", below = "BOTTOMRIGHT", beside = "timers", side = -1 },
-    right = { point = "TOPLEFT", below = "BOTTOMLEFT", beside = "resources", side = 1 },
+    weapons = { stack = "side", order = 1 },
+    stealth = { stack = "side", order = 2 },
 }
 -- The slots of each stack in order.
 local ORDER = {}
@@ -87,27 +79,23 @@ local function relink()
             above = part
         end
     end
-    for _, stack in ipairs({ "left", "right" }) do
-        local how = STACKS[stack]
-        local edge = width / 2
-        local head = parts[how.beside]
-        if stack == "right" and head then edge = math.max(edge, head:GetWidth() / 2) end
-        above = nil
-        for _, name in ipairs(ORDER[stack]) do
-            local foot, part = feet[name], parts[name]
-            foot:ClearAllPoints()
-            if above then
-                foot:SetPoint(how.point, above, how.below, 0, -GAP)
-            else
-                foot:SetPoint(how.point, feet[how.beside], "TOP", how.side * (edge + GAP), 0)
-            end
-            if part then
-                part:SetParent(root)
-                part:ClearAllPoints()
-                part:SetPoint(how.point, foot, how.point)
-                part:SetCollapsesLayout(true)
-                above = part
-            end
+    local head = parts.resources
+    local edge = math.max(width / 2, head and head:GetWidth() / 2 or 0)
+    above = nil
+    for _, name in ipairs(ORDER.side) do
+        local foot, part = feet[name], parts[name]
+        foot:ClearAllPoints()
+        if above then
+            foot:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -GAP)
+        else
+            foot:SetPoint("TOPLEFT", feet.resources, "TOP", edge + GAP, 0)
+        end
+        if part then
+            part:SetParent(root)
+            part:ClearAllPoints()
+            part:SetPoint("TOPLEFT", foot, "TOPLEFT")
+            part:SetCollapsesLayout(true)
+            above = part
         end
     end
     root:SetSize(width, math.max(-bottom, 1))

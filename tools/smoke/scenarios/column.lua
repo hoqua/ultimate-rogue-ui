@@ -33,26 +33,26 @@ local function drag(dx, dy)
     mover.scripts.OnDragStop(mover)
 end
 
--- By default every part stands in the column: the resources at its top, the timer list under them, Death Mark left
--- of the list's top, the poisons right of the column's top and Stealth under them. One mover, the column's, drags
--- them all; none has a mover of its own.
+-- By default every part stands in the column: the resources at its top, the timer list under them, the poisons right
+-- of the column's top and Stealth under them. Nothing stands left of the list. One mover, the column's, drags them
+-- all; none has a mover of its own.
 scenario("column_holds_the_parts_and_drags_them", function()
     local ns = boot(nil)
     local docked, column = parts(ns), h.column()
-    for _, slot in ipairs({ "resources", "timers", "deathMark", "weapons", "stealth" }) do
+    check(docked.deathMark == nil, "no slot for Death Mark: it is a timer row")
+    for _, slot in ipairs({ "resources", "timers", "weapons", "stealth" }) do
         local frame = docked[slot]
         check(frame and frame.parent == column, slot .. ": in the column")
         local mover = h.overlayOf(frame)
         check(not (mover and mover.pinned), slot .. ": no mover of its own")
     end
-    for _, title in ipairs({ "Resources", "Timers", "Death Mark", "Poisons & Buffs", "Stealth Blockers" }) do
+    for _, title in ipairs({ "Resources", "Timers", "Poisons & Buffs", "Stealth Blockers" }) do
         check(h.screenFrame(title) == nil, title .. ": no mover of its own")
     end
-    local res, list, mark = box(docked.resources), box(docked.timers), box(docked.deathMark)
+    local res, list = box(docked.resources), box(docked.timers)
     local weapons, stealth = box(docked.weapons), box(docked.stealth)
     check(near(res[4], 384 - 56) and near((res[1] + res[3]) / 2, 683), "the resources at the column's top, centred")
     check(near(list[4], res[2] - 8), "the timer list 8 px under them")
-    check(near(mark[3], list[1] - 8) and near(mark[4], list[4]), "Death Mark left of the list's top")
     check(near(weapons[1], math.max(683 + 60, res[3]) + 8) and near(weapons[4], res[4]), "the poisons right of the top")
     check(near(stealth[1], weapons[1]) and near(stealth[4], weapons[2] - 8), "Stealth under the poisons")
     ns.ui.anchors.SetLocked(false)
@@ -76,9 +76,8 @@ scenario("column_part_off_leaves_no_hole", function()
     local weaponsTop = box(docked.weapons)[4]
     p.SetEnabled("resources", false)
     check(parts(ns).resources == nil, "Resources off: out of the column")
-    local list, mark = box(docked.timers), box(docked.deathMark)
+    local list = box(docked.timers)
     check(near(list[4], top), "the timer list up at the column's top: " .. show(list))
-    check(near(mark[4], top) and near(mark[3], list[1] - 8), "Death Mark with it")
     check(near(box(docked.weapons)[4], weaponsTop), "the poisons stay at the top")
     p.SetEnabled("resources", true)
     check(near(box(docked.timers)[4], box(docked.resources)[2] - 8), "Resources back: the list under them again")

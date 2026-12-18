@@ -25,9 +25,11 @@ local TIMERS = {
     sliceAndDice = BUFF,
     adrenalineRush = BUFF,
     bladeFlurry = BUFF,
+    ghostlyStrike = BUFF,
     rupture = DEBUFF,
     garrote = DEBUFF,
     exposeArmor = DEBUFF,
+    deathMark = DEBUFF,
     sap = { 0.5, 0.65, 0.9 },
 }
 for kind, color in pairs(TIMERS) do COLORS[kind] = color end
