@@ -145,13 +145,16 @@ local function focusIsTarget()
 end
 
 -- A slot's row hides while the client's row for the target or the focus is live and shows that slot's target; a unit
--- the client will not name hides none. It runs on every target and focus change, and after every gate event: the
+-- the client will not name hides none. Where the client's button reads, out of combat, it must show an aura too: in
+-- the game two Saps once showed one row, the client's row for the sapped target empty and the slot's row hidden
+-- behind it. In combat the button does not read, and a live row hides the slot as before. The ticker renders every
+-- TICK, so a row the client fills a frame later takes the slot's place then. It runs on every target and focus change, and after every gate event: the
 -- client's rows turn live once the gate lets them be built, at the end of a match or an encounter, and a focus row
 -- suppressed or let go in combat changes after it, and the slot's row must follow in the same moment.
 local function render()
     local hidden = {}
     for unit, row in pairs({ target = targetRow, focus = focusRow }) do
-        local id = row:Live() and idOf(unit)
+        local id = row:Showing() ~= false and idOf(unit)
         if id then hidden[id] = true end
     end
     for i, row in ipairs(rows) do

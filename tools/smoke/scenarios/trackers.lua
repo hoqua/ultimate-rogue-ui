@@ -807,6 +807,28 @@ scenario("sap_target_shows_once_in_combat", function()
     noErrors("in combat")
 end)
 
+-- In the game two mobs sapped showed one row: the client's row for the sapped target stayed empty, and the slot's row
+-- of that target hid behind it. Out of combat the client's button reads, so a slot hides only behind a row that shows.
+scenario("sap_slot_stays_while_the_client_row_is_empty", function()
+    local ns = boot(nil)
+    wow.showAura("target", 1784, nil)
+    local matriarch = { guid = "Creature-0-1-2-3-4-5", name = "Ice Thistle Matriarch" }
+    local patriarch = { guid = "Creature-0-1-2-3-4-7", name = "Ice Thistle Patriarch" }
+    sapTarget(matriarch, false)
+    cast(11297)
+    wow.showAura("target", 11297, "HARMFUL")
+    wow.advance(0.2)
+    check(sapShown(ns) == "sapTarget", "the first Sap: the client's row alone: " .. sapShown(ns))
+    sapTarget(patriarch, false)
+    cast(11297)
+    wow.advance(0.2)
+    check(sapShown(ns) == "sap1,sap2", "the client's row stays empty: both slots show: " .. sapShown(ns))
+    wow.showAura("target", 11297, "HARMFUL")
+    wow.advance(0.2)
+    check(sapShown(ns) == "sapTarget,sap1", "it fills: the slot hides behind it: " .. sapShown(ns))
+    noErrors("an empty client row")
+end)
+
 -- The focus gets a client's row of its own, like the target: the exact time where Lua reads no aura, and the slot's row
 -- of the focus hides behind it. With the focus on the target the focus's row is suppressed and the target's stays:
 -- one row per Sap at every moment out of combat, and the list keeps its size, so no row jumps.

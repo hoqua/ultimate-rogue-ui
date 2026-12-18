@@ -321,7 +321,10 @@ end
 local function sapRow(key)
     local row = ns.ui.TimerList("timers"):Get(key)
     if not row then return "none: Sap has not been on" end
-    if row:Live() then return "live" end
+    if row:Live() then
+        local showing = row:Showing()
+        return "live, " .. (showing == nil and "showing unreadable" or showing and "showing an aura" or "showing nothing")
+    end
     if not row.enabled then return "off: Sap or its exact timer option is off" end
     if not row.frame then return "waiting: built once the gate allows auraFrames" end
     if row.suppressed then return "suppressed: the focus is the target" end

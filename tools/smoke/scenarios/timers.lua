@@ -76,6 +76,8 @@ scenario("timers_rows_stack_in_order_without_gaps", function()
     wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
     cast(6770)
     wow.showAura("target", 6770, "HARMFUL")
+    -- The slot hides behind the client's row on the next tick, once the row shows the aura.
+    wow.advance(0.1)
     -- The client's row for the target's Sap stands in for the slot's own, at the top: Sap leads the list.
     expect({ "sapTarget", "sliceAndDice", "rupture", "exposeArmor", "adrenalineRush", "bladeFlurry" }, "Sap first")
     wow.showAura("player", 6774, nil)

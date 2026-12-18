@@ -258,6 +258,15 @@ function AuraRow:Live()
     return self.frame ~= nil and self.slotOn == true
 end
 
+-- Whether the client shows an aura in the row now: true or false while its button reads, nil while the client keeps
+-- that from the addon (aura buttons deny access while auras are secret) or answers secret. False while not Live.
+function AuraRow:Showing()
+    if not self:Live() then return false end
+    local ok, shown = pcall(self.frame.IsShown, self.frame)
+    if not ok or ns.platform.Secret.Is(shown) then return nil end
+    return shown == true
+end
+
 -- Lua rows --------------------------------------------------------------------------------------------------------
 local LuaRow = {}
 
