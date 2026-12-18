@@ -283,7 +283,7 @@ for _, kind in ipairs(KINDS) do
         for _, combo in ipairs({ "plate-bottom", "with-energy" }) do
             p.SetOption("resources", "combo", combo)
             for _, width in ipairs({ 180, 400 }) do
-                ns.ui.anchors.Column.SetWidth(width)
+                p.SetOption("resources", "width", width)
                 for _, side in ipairs({ "LEFT", "RIGHT", "TOP" }) do
                     p.SetOption("combat-indicator", "side", side)
                     for _, size in ipairs({ 16, 40 }) do

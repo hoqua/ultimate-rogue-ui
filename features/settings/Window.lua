@@ -209,11 +209,16 @@ function build.range(row, feature, option)
 end
 
 -- values entries are { value = ..., label = "..." } as docs/ARCHITECTURE.md says; a bare string or number is its own label.
+-- values may be a function of the feature's db, asked each time the menu opens.
 function build.select(row, feature, option)
     caption(row, captionOf(option))
-    local choices = {}
-    for i, entry in ipairs(option.values) do
-        choices[i] = type(entry) == "table" and entry or { value = entry, label = tostring(entry) }
+    local function choices()
+        local values = type(option.values) == "function" and option.values(feature.db) or option.values
+        local list = {}
+        for i, entry in ipairs(values) do
+            list[i] = type(entry) == "table" and entry or { value = entry, label = tostring(entry) }
+        end
+        return list
     end
     local menu = dropdown(row, 180, choices,
         function() return feature.db[option.key] end,
@@ -664,20 +669,11 @@ local function newGeneralPage(tab)
         end)
         return function() lock:SetChecked(ui.anchors.IsLocked()) end
     end)
-    -- The scale and the column's width belong to the screen and the column, not to a feature: the column holds the
-    -- parts of several features.
+    -- The scale belongs to the screen, not to a feature: it sizes the frames of every feature.
     local low, high, step = ui.anchors.Scales()
     addRow(section, function(row)
         return slider(row, "Scale", low, high, step, ui.anchors.Scale, function(value)
             ui.anchors.SetScale(value)
-            picture(tab)
-        end)
-    end)
-    local Column = ui.anchors.Column
-    low, high, step = Column.Widths()
-    addRow(section, function(row)
-        return slider(row, "Column width", low, high, step, Column.Width, function(value)
-            Column.SetWidth(value)
             picture(tab)
         end)
     end)

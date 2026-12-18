@@ -256,6 +256,24 @@ local function auraRules()
     return found
 end
 
+-- Which of Ghostly Strike's two buffs the client puts on the player, with its time: its own 14278, the dodge, and
+-- 1329326, the permit to Ambush or Garrote out of Stealth, which the Timers row times alone. Out of combat only: the
+-- probe reads it when it runs and a moment after each Ghostly Strike the player casts once it ran.
+local GHOSTLY = { { "dodge", ns.data.spells.ghostlyStrike[1] }, { "permit", ns.data.spells.ghostlyStrikePermit[1] } }
+
+local function ghostlyAuras()
+    if not Gate.Allows("auraRead") then return SKIPPED end
+    local parts = {}
+    for _, buff in ipairs(GHOSTLY) do
+        parts[#parts + 1] = buff[2] .. " " .. buff[1] .. " " .. try(function()
+            local aura = C_UnitAuras.GetUnitAuraBySpellID("player", buff[2])
+            if not aura then return "not on" end
+            return "on, duration " .. try(function() return aura.duration end)
+        end)
+    end
+    return table.concat(parts, "; ")
+end
+
 -- The fall-off sounds RogueUI holds now, one row per unit: how many the client took, how many it refused (no
 -- auraSoundID came back), and their spell IDs. Trackers registers Garrote and Rupture on "target".
 local function auraSounds()
@@ -380,6 +398,7 @@ local function snapshot()
     for _, debuff in ipairs(playerDebuffs()) do all[#all + 1] = debuff end
     for _, rule in ipairs(auraRules()) do all[#all + 1] = rule end
     for _, sound in ipairs(auraSounds()) do all[#all + 1] = sound end
+    all[#all + 1] = { "Ghostly Strike buffs on player", ghostlyAuras() }
     for _, check in ipairs(all) do
         local line = check[1] .. ": " .. check[2]
         lines[#lines + 1] = line
@@ -431,6 +450,16 @@ end
 -- readable. Each distinct shape is kept once in RogueUIDB.probe.events, numbers as "n", up to 40 lines.
 local heard = CreateFrame("Frame")
 heard:SetScript("OnEvent", function(_, event, ...)
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        local spell = select(3, ...)
+        if isSecret(spell) or spell ~= GHOSTLY[1][2] then return end
+        C_Timer.After(0.3, function()
+            if not RogueUIDB.probe then return end
+            RogueUIDB.probe.ghostly = "after Ghostly Strike" .. (InCombatLockdown() and " in combat" or "") .. ": "
+                .. ghostlyAuras()
+        end)
+        return
+    end
     local seen = RogueUIDB.probe and RogueUIDB.probe.events
     if not seen or #seen >= 40 then return end
     local parts = {}
@@ -448,6 +477,7 @@ end)
 local function listen()
     RogueUIDB.probe.events = {}
     heard:RegisterUnitEvent("UNIT_COMBAT", "target", "player")
+    heard:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     local ok = pcall(heard.RegisterEvent, heard, "PLAYER_SWING")
     if not ok then RogueUIDB.probe.events[1] = "PLAYER_SWING: no such event" end
 end

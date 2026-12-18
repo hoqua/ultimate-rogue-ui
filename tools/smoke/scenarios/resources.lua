@@ -84,12 +84,12 @@ scenario("resources_default", function()
     boot(nil)
     local holder, bar, pips = resourcesWidgets()
     local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
-    check(holder.width == 120 and holder.height == 48, "compact stack")
+    check(holder.width == 120 and holder.height == 50, "compact stack")
     local x, y = wow.rect(holder)
-    check(holder.parent == h.column() and holder.shown and x == 683 - 60 and y + 48 == 384 - 56,
+    check(holder.parent == h.column() and holder.shown and x == 683 - 60 and y + 50 == 384 - 56,
         "the energy's frame at the top of the column, under the character")
-    -- From the top: health, the points, the energy.
-    for _, row in ipairs({ { health, 34, 14 }, { pips, 18, 14 }, { bar, 0, 16 } }) do
+    -- From the top: the points, health, the energy; health and energy the same size.
+    for _, row in ipairs({ { pips, 36, 14 }, { health, 18, 16 }, { bar, 0, 16 } }) do
         local l, b, w, height = wow.rect(row[1])
         check(row[1].shown and row[1].parent == holder and l == x and b == y + row[2] and w == 120 and height == row[3],
             "full width rows with two pixel gaps")
@@ -127,7 +127,7 @@ for _, only in ipairs({ "health", "energy", "combo", "none" }) do
         check(holder.shown == (only ~= "none") and not overlayOf(holder), "no mover of its own")
         check((ns.ui.anchors.Column.Parts().resources == holder) == (only ~= "none"), "an empty stack leaves the column")
         if only ~= "none" then
-            check(holder.width == 120 and holder.height == (only == "energy" and 16 or 14), "no space reserved")
+            check(holder.width == 120 and holder.height == (only == "combo" and 14 or 16), "no space reserved")
         end
         if only == "combo" then
             ns.platform.SetOption("resources", "comboOffset", { x = 5, y = -10 })
@@ -167,7 +167,7 @@ end)
 scenario("resources_migrate_defaults", function()
     local old = { width = 180, layout = { point = { "CENTER", "UIParent", "CENTER", 0, -88 } } }
     boot({ version = 5, features = { resources = old } })
-    check(old.width == nil and old.layout == nil and RogueUIDB.columnWidth == 120 and old.health == "screen",
+    check(old.width == 120 and old.layout == nil and RogueUIDB.columnWidth == nil and old.health == "screen",
         "compact upgraded defaults, at the top of the column")
 end)
 
@@ -176,8 +176,9 @@ scenario("resources_migrate_custom", function()
         layout = { point = { "CENTER", "UIParent", "CENTER", 48, -88 } }, comboOffset = { x = 0, y = -7 } }
     boot({ version = 5, features = { resources = old } })
     local holder = resourcesWidgets()
-    check(holder.width == 235 and holder.height == 14 and holder.parent == h.column() and RogueUIDB.columnWidth == 235,
-        "health stays at the top of the column, its width the column's")
+    check(holder.width == 235 and holder.height == 16 and holder.parent == h.column() and old.width == 235
+        and RogueUIDB.features.trackers.width == 235 and RogueUIDB.columnWidth == nil,
+        "health stays at the top of the column, the old width the resources' and the timers'")
     check(old.height == 22 and old.comboSize == 20 and not old.text and old.comboOffset.y == -7
         and old.energy == "plate" and old.combo == "plate-bottom", "custom values survive")
 end)
@@ -525,7 +526,7 @@ scenario("resources_energy_stays_secret", function()
             wow.advance(0.1)
         end
     end
-    ns.ui.anchors.Column.SetWidth(240)
+    p.SetOption("resources", "width", 240)
     p.SetOption("resources", "height", 22)
     p.SetOption("resources", "text", false)
     p.SetOption("resources", "text", true)
@@ -555,6 +556,7 @@ scenario("resources_placements", function()
     local ns = boot(nil)
     local p = ns.platform
     local holder, bar, pips = resourcesWidgets()
+    local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     wow.target = "nameplate1"
@@ -579,11 +581,12 @@ scenario("resources_placements", function()
             end
             check(holder.shown and pips.shown, name .. ": both shown")
             local inside = e[4] == "top" or e[4] == "bottom"
-            check(holder.height == (inside and 32 or 16) + (e[3] == "screen" and 16 or 0), name .. ": the frame fits what it holds: " .. holder.height)
+            check(holder.height == (inside and 32 or 16) + (e[3] == "screen" and 18 or 0), name .. ": the frame fits what it holds: " .. holder.height)
             check(pips.height == 14 and pips.width == 120, name .. ": the pips keep their size")
             local pp, bp = pips._points[1], bar._points[1]
             if inside then
-                local above, below = pips, bar
+                -- Over the bars on the screen: the points over the health, which stands over the energy.
+                local above, below = pips, e[3] == "screen" and health or bar
                 if e[4] == "bottom" then above, below = bar, pips end
                 local _, y = wow.rect(above)
                 local _, bottom, _, height = wow.rect(below)
@@ -669,7 +672,7 @@ for _, theme in ipairs(THEMES) do
         local _, bottom = wow.rect(holder)
         check(holder.width == 120 and holder.height == 16 + 2 + 14 and bottom + holder.height == 384 - 56,
             theme .. ": at the top of the column")
-        ns.ui.anchors.Column.SetWidth(60)
+        ns.platform.SetOption("resources", "width", 60)
         ns.platform.SetOption("resources", "comboSize", 32)
         check(pips.width == 60 and pips.side <= 12 and holder.width == pips.width, theme .. ": narrow bar fits all pips")
         checkBelow(holder, bar, pips, theme .. ", wide pips")
@@ -688,14 +691,14 @@ scenario("resources_options", function()
     local ns = boot(nil)
     local p = ns.platform
     local holder, bar, pips = resourcesWidgets()
-    ns.ui.anchors.Column.SetWidth(250)
+    p.SetOption("resources", "width", 250)
     p.SetOption("resources", "height", 20)
     p.SetOption("resources", "comboSize", 18)
-    check(holder.width == 250 and holder.height == 20 + 2 + 18 + 16, "the frame follows the sizes")
+    check(holder.width == 250 and holder.height == 18 + 2 + 16 + 2 + 20, "the frame follows the sizes")
     check(bar.width == 250 and bar.height == 20, "bar size")
     check(pips.height == 18 and pips.width == 250 and pips.pips[5].width == 18, "pip size")
     p.SetOption("resources", "combo", "separate")
-    check(holder.height == 36 and pips.height == 18, "separate pips keep their size, the frame holds both bars")
+    check(holder.height == 16 + 2 + 20 and pips.height == 18, "separate pips keep their size, the frame holds both bars")
     noErrors("options")
 end)
 
@@ -853,4 +856,25 @@ end)
 scenario("resources_health_number_off_stays_off", function()
     boot({ version = 14, features = { resources = { healthText = false } } })
     check(RogueUIDB.features.resources.healthText == false, "chosen after the migration: kept")
+end)
+
+-- Health and energy are the same height by default, 16. Migration 15 grows a saved 14, the old default, once; a
+-- height the player chose stays, and a 14 saved after the migration stays too.
+scenario("resources_health_height_migrates_once", function()
+    boot({ version = 14, features = { resources = { healthHeight = 14, height = 16 } } })
+    local holder, bar = resourcesWidgets()
+    local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
+    check(RogueUIDB.features.resources.healthHeight == 16 and health.height == 16 and bar.height == 16
+        and health.width == bar.width, "the old default grows to the energy's height and width")
+    check(holder.height == 14 + 2 + 16 + 2 + 16, "the points, health and energy")
+end)
+
+scenario("resources_health_height_chosen_stays", function()
+    boot({ version = 14, features = { resources = { healthHeight = 22 } } })
+    check(RogueUIDB.features.resources.healthHeight == 22, "a chosen height stays")
+end)
+
+scenario("resources_health_height_after_the_migration_stays", function()
+    boot({ version = 15, features = { resources = { healthHeight = 14 } } })
+    check(RogueUIDB.features.resources.healthHeight == 14, "chosen after the migration: kept")
 end)

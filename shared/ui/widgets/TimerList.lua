@@ -15,8 +15,8 @@
 -- Sap showed twice. So the Lua rows lead the list, whatever their order: they and their feet hang only from the list's
 -- top and from each other, and the aura rows hang below them. An aura button may hang from the addon's frame; no frame
 -- the addon touches hangs from an aura button.
--- The list stands in the column under the character (anchors.Column), as wide as the column, and takes the screen's
--- scale from it: icon, text and bar grow together in every skin. Its frame keeps room for one row: which rows show is
+-- The list stands in the column under the character (anchors.Column), centred on it, as wide as the width the timers
+-- feature sets (List:SetWidth), and takes the screen's scale from it: icon, text and bar grow together in every skin. Its frame keeps room for one row: which rows show is
 -- the client's to know while auras are secret, and room for every row would grow the column past the screen's bottom,
 -- where the client would push the whole column up. The rows below the first hang under the frame.
 -- Parts for skins, on every row: size (the height the skin may draw in; the row is GAP taller, the gap below), kind,
@@ -26,9 +26,9 @@ local _, ns = ...
 local Store, Gate = ns.platform.Store, ns.platform.Gate
 local Theme = ns.ui.Theme
 
--- The width of every row: the one the column has now.
-local function width()
-    return ns.ui.anchors.Column.DrawnWidth()
+-- The width a list and a sample row start at: the default of a part of the column, which loads after this file.
+local function defaultWidth()
+    return select(4, ns.ui.anchors.Column.Widths())
 end
 
 -- The lists there are, by name: their slot in the column, and the sound their timers ring until the player picks
@@ -84,9 +84,9 @@ local function paint(frame, color)
     Theme.Refresh(frame)
 end
 
-local function addParts(row, kind)
+local function addParts(row, kind, width)
     row.kind, row.size = kind, HEIGHT
-    row:SetSize(width(), ROW)
+    row:SetSize(width, ROW)
     row:SetCollapsesLayout(true)
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.bar = CreateFrame("StatusBar", nil, row, LAYOUT)
@@ -145,15 +145,14 @@ local function resize(list)
     for _, row in ipairs(list.rows) do
         any = any or row.enabled
     end
-    list.root:SetSize(width(), ROW)
+    list.root:SetSize(list.width, ROW)
     list.root:SetShown(any)
 end
 
--- Every built row at the column's width. The column calls it with aura buttons open to the addon, since the width
--- reaches them.
+-- Every built row at the list's width, with aura buttons open to the addon, since the width reaches them.
 local function widen(list)
     for _, row in ipairs(list.rows) do
-        if row.frame then row.frame:SetWidth(width()) end
+        if row.frame then row.frame:SetWidth(list.width) end
     end
     resize(list)
 end
@@ -197,7 +196,7 @@ local function build(row)
     container:AddAuraSlot(row.key, row.filter, {
         candidateFilters = { includeSpellIDs = ns.data.Set(row.spellIDs) },
         initializeFrame = function(button)
-            addParts(button, row.kind)
+            addParts(button, row.kind, row.list.width)
             button.color = row.color
             -- Click-through, as Plater's slots: the list sits beside the character, where the mouse turns the camera.
             button:SetMouseClickEnabled(false)
@@ -351,7 +350,7 @@ function List:Row(key, opts)
     row = CreateFrame("Frame", nil, self.root, LAYOUT)
     Mixin(row, LuaRow)
     row.list, row.rowKind, row.key, row.order = self, "Lua", key, opts.order
-    addParts(row, kind)
+    addParts(row, kind, self.width)
     row.icon:SetTexture(opts.icon)
     row:Hide()
     row:SetScript("OnUpdate", tick)
@@ -405,7 +404,19 @@ function List:OnSoundChange(fn)
     return handle
 end
 
--- Back to the default sound. The list's place and width are the column's.
+-- Sets the width of the list and every row, in pixels at scale 1: now, or once aura buttons are open to the addon,
+-- since it reaches them. The feature whose option it is sets it; the other features' rows take it too.
+function List:SetWidth(width)
+    assert(type(width) == "number" and width > 0, "TimerList:SetWidth: a width in pixels")
+    self.wanted = width
+    Gate.When("auraFrames", function()
+        if self.width == self.wanted then return end
+        self.width = self.wanted
+        widen(self)
+    end)
+end
+
+-- Back to the default sound. The list's place is the column's, its width the timers feature's.
 function List:Reset()
     Store.Get("listSounds")[self.name] = nil
     soundChanged(self)
@@ -414,8 +425,8 @@ end
 -- A row standing alone, in no list: the parts and the TimerBar look of the list's rows, with a fixed name, time and
 -- fill. For pictures of the list, such as the settings window's preview; it never counts down. opts: kind (its bar
 -- color, from the theme's kinds), icon (a texture), name, time (text) and fill (0 to 1). The frame is a row of the
--- column's width and its gap; SetScale grows it as the screen's scale grows the list's rows. row:SetColor(color)
--- paints it as a list's row.
+-- default width and its gap; SetWidth gives it another, SetScale grows it as the screen's scale grows the list's rows.
+-- row:SetColor(color) paints it as a list's row.
 local Sample = {}
 
 function Sample:SetColor(color)
@@ -425,7 +436,7 @@ end
 function ns.ui.TimerRowSample(parent, opts)
     local kind = Theme.Check("kind", opts.kind, "TimerRowSample")
     local row = Mixin(CreateFrame("Frame", nil, parent), Sample)
-    addParts(row, kind)
+    addParts(row, kind, defaultWidth())
     row.icon:SetTexture(opts.icon)
     row.name:SetText(opts.name)
     row.time:SetText(opts.time)
@@ -449,12 +460,13 @@ function ns.ui.TimerList(name)
         error(("TimerList: unknown list %s; the lists are %s"):format(tostring(name), table.concat(names, ", ")), 2)
     end
     -- rows in order; byKey: key -> row; containers: unit -> AuraContainer; lua: the Lua rows' frames.
-    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {}, soundWatchers = {} }, List)
+    -- width: the list's and its rows' now; wanted: the last SetWidth's, which waits for auraFrames.
+    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {}, soundWatchers = {},
+        width = defaultWidth(), wanted = defaultWidth() }, List)
     list.root = CreateFrame("Frame", nil, UIParent)
     list.root:Hide()
     resize(list)
     ns.ui.anchors.Column.Dock(list.root, spec.slot)
-    ns.ui.anchors.Column.OnWidthChange(function() widen(list) end)
     lists[name] = list
     return list
 end

@@ -37,7 +37,8 @@ local function isColor(value)
 end
 
 -- An option the settings window draws: kind picks the control, label is its English caption,
--- range needs min, max and step, select needs values as a list of { value = ..., label = ... }, offset needs min and
+-- range needs min, max and step, select needs values as a list of { value = ..., label = ... }, or a function of the
+-- feature's saved settings that returns such a list each time the menu opens, offset needs min and
 -- max for both x and y, color needs themeKind, the theme's kind whose color it replaces. beside, the key of a toggle
 -- declared before it, draws the option in that toggle's row. Each toggle can take one control or a color and a
 -- timerSound; "enabled" is the feature's own checkbox in the head of its section. shown, a function of the
@@ -57,7 +58,8 @@ local function checkOption(id, defaults, option)
         assert(type(option.min) == "number" and type(option.max) == "number" and type(option.step) == "number",
             where .. ": range needs min, max and step")
     elseif option.kind == "select" then
-        assert(type(option.values) == "table" and #option.values > 0, where .. ": select needs values")
+        assert(type(option.values) == "function" or type(option.values) == "table" and #option.values > 0,
+            where .. ": select needs values, a list or a function of db that returns one")
     elseif option.kind == "offset" then
         assert(type(option.min) == "number" and type(option.max) == "number" and option.min <= 0 and option.max >= 0,
             where .. ": offset needs min and max around 0")

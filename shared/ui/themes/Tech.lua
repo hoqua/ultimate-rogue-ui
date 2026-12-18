@@ -22,13 +22,13 @@ local TONES = {
     bad = { 1, 0.25, 0.35 },
 }
 
--- Timer kinds by what the timer watches: buffs on you, your debuffs on the target, Sap.
+-- Timer kinds by what the timer watches: buffs on you, your debuffs on the target, Sap; Ghostly Strike's permit green.
 local BUFF, DEBUFF = { 1, 0.6, 0.1 }, { 1, 0.2, 0.35 }
 local TIMERS = {
     sliceAndDice = BUFF,
     adrenalineRush = BUFF,
     bladeFlurry = BUFF,
-    ghostlyStrike = BUFF,
+    ghostlyStrike = { 0.2, 1, 0.45 },
     rupture = DEBUFF,
     garrote = DEBUFF,
     exposeArmor = DEBUFF,

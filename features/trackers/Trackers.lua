@@ -4,28 +4,35 @@
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
--- order places the entry in the timer list: Slice and Dice first, the debuffs on the target, then the cooldown buffs;
--- Sap's rows come before them. Every entry's bar wears the theme's kind of its own id. Every entry has three options:
--- its toggle under its id, its sound under id .. "Sound" and its bar color under id .. "Color".
+-- order places the entry in the timer list: the bleeds and Death Mark on the target, then Slice and Dice and Expose
+-- Armor, then the cooldown buffs; Sap's rows come before them. Every entry's bar wears the theme's kind of its own id.
+-- Every entry has three options: its toggle under its id, its sound under id .. "Sound" and its bar color under
+-- id .. "Color".
+-- Ghostly Strike's row times its permit, the buff the next Ambush or Garrote uses up, so the row goes once one of them
+-- is cast; its own dodge buff, 14278, is not timed. The client drops the permit itself, in combat too.
 -- AddAuraSound keys a sound by unit token and spell ID alone (UnitAuraSoundInfo in UnitConstantsDocumentation.lua of
 -- the live client; the Forever docs name the type without its fields). It has no caster or aura filter, so another
 -- rogue's Garrote falling off the target rings too, while the bar shows only the player's. Nothing in the client
 -- source says whether "Removed" on "target" fires when the target changes, so each timer's sound is its own: a target
 -- switch may ring Rupture, and the player can silence Rupture alone. See DESIGN.md, "Звук спадания".
 local ENTRIES = {
-    { id = "sliceAndDice", label = "Slice and Dice", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.sliceAndDice, order = 10 },
-    { id = "rupture", label = "Rupture", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.rupture, order = 20 },
-    { id = "garrote", label = "Garrote", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.garrote, order = 21 },
-    { id = "exposeArmor", label = "Expose Armor", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.exposeArmor, order = 22 },
-    { id = "deathMark", label = "Death Mark", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.deathMark, order = 23 },
-    { id = "adrenalineRush", label = "Adrenaline Rush", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.adrenalineRush, order = 30 },
-    { id = "bladeFlurry", label = "Blade Flurry", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.bladeFlurry, order = 31 },
-    { id = "ghostlyStrike", label = "Ghostly Strike", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.ghostlyStrike, order = 32 },
+    { id = "rupture", label = "Rupture", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.rupture, order = 10 },
+    { id = "garrote", label = "Garrote", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.garrote, order = 11 },
+    { id = "deathMark", label = "Death Mark", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.deathMark, order = 12 },
+    { id = "sliceAndDice", label = "Slice and Dice", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.sliceAndDice, order = 13 },
+    { id = "exposeArmor", label = "Expose Armor", unit = "target", filter = "HARMFUL|PLAYER", spells = data.spells.exposeArmor, order = 14 },
+    { id = "adrenalineRush", label = "Adrenaline Rush", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.adrenalineRush, order = 15 },
+    { id = "bladeFlurry", label = "Blade Flurry", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.bladeFlurry, order = 16 },
+    { id = "ghostlyStrike", label = "Ghostly Strike", unit = "player", filter = "HELPFUL|PLAYER", spells = data.spells.ghostlyStrikePermit, order = 17 },
 }
+local LOW, HIGH, STEP, WIDTH = ui.anchors.Column.Widths()
 
--- A timer's own sound and color default to nil: the timer list's sound and the theme's color of its kind.
-local defaults = { enabled = true }
-local options = {}
+-- A timer's own sound and color default to nil: the timer list's sound and the theme's color of its kind. The width is
+-- the timer list's, Sap's rows too.
+local defaults = { enabled = true, width = WIDTH }
+local options = {
+    { key = "width", kind = "range", label = "Width", min = LOW, max = HIGH, step = STEP },
+}
 -- Each timer's toggle shares a row with its color and sound, which show while the toggle is on.
 for _, entry in ipairs(ENTRIES) do
     defaults[entry.id] = true
@@ -54,6 +61,7 @@ local settings, listSound
 
 local function layout(db)
     local list = ui.TimerList("timers")
+    list:SetWidth(db.width)
     for _, entry in ipairs(ENTRIES) do
         rows[entry.id] = rows[entry.id] or list:AuraRow(entry.id, {
             order = entry.order, unit = entry.unit, filter = entry.filter, spellIDs = entry.spells, kind = entry.id,
