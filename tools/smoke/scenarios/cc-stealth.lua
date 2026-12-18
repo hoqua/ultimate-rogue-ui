@@ -20,7 +20,7 @@ local function ccIcons()
     for _, f in ipairs(wow.all()) do
         if f.objType == "AuraContainer" and f.unit == "target" then
             local s = f.slots.RogueUI
-            if s and s.filter == "HARMFUL|CROWD_CONTROL" then found[#found + 1] = f.parent end
+            if s and s.filter:find("^HARMFUL|CROWD_CONTROL") then found[#found + 1] = f.parent end
         end
     end
     return found
@@ -37,9 +37,11 @@ local function onTargetFrame()
     end
     return found
 end
-local function candidates(value)
+-- Whether every CC icon keeps only the player's own control: the filter word PLAYER.
+local function candidates(mine)
+    local want = mine and "HARMFUL|CROWD_CONTROL|PLAYER" or "HARMFUL|CROWD_CONTROL"
     for _, icon in ipairs(ccIcons()) do
-        if icon.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet ~= value then return false end
+        if icon.container.slots.RogueUI.filter ~= want then return false end
     end
     return true
 end
@@ -193,7 +195,7 @@ scenario("cc_every_plate", function()
         check(icon._points[1][4] == 4 and icon._points[1][5] == -103, "offset stays in plate pixels")
     end
     p.SetOption("cc-portrait", "onlyMine", true)
-    check(other.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet, "filter follows the setting")
+    check(other.container.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL|PLAYER", "filter follows the setting")
     wow.target = "nameplate2"
     wow.fire("PLAYER_TARGET_CHANGED")
     check(not other.shown and auraWidget("nameplate1", filter).shown, "target swap hands off both icons")
@@ -234,32 +236,43 @@ scenario("cc_recycle_in_combat", function()
     noErrors("recycling a plate")
 end)
 
+-- Under the icon, as wide as it, the name of whoever put the control on: another rogue's Sap names that rogue, your
+-- own names you. The client writes the name; Lua reads no aura for it, in a match neither.
 scenario("cc_caster", function()
     local ns = boot(nil)
     local icon, sap = bodyIcon(), ns.data.spells.sap[1]
-    local button, own = icon.buttons[1], icon.container.slots.RogueUIPlayerCaster
+    local button = icon.buttons[1]
     local label = button.parts.caster
     check(label and label.alpha == 1 and not button.casterOptions.showRealmName, "native name without realm")
+    check(label.width * icon.container:GetScale() == icon.width, "the name as wide as the icon: " .. label.width)
+    check(#icon.container.buttons == 1, "one button: no label of the addon's own over the client's")
     wow.casters.target = { [sap] = { name = "Vale", mine = false } }
     wow.showAura("target", sap, "HARMFUL")
-    check(label.shown and label.text == "Vale" and not own.button.shown, "known caster")
+    check(label.shown and label.text == "Vale", "another rogue's Sap: that rogue's name")
+    wow.casters.target[sap] = { name = "Shadow", mine = true }
+    wow.showAura("target", sap, "HARMFUL")
+    check(label.shown and label.text == "Shadow", "your own Sap: your name")
     wow.casters.target[sap] = { mine = false }
     wow.showAura("target", sap, "HARMFUL")
-    check(not label.shown and not own.button.shown, "no name when unknown")
+    check(not label.shown, "no name when unknown")
     wow.restrict("PvPMatch", true)
     local reads = wow.auraReads
     wow.casters.target[sap] = { name = wow.secret("caster"), mine = false }
     wow.showAura("target", sap, "HARMFUL")
-    check(wow.denied(label) and issecretvalue(label.text) and not own.button.shown, "only the client handles secret text")
-    wow.casters.target[sap] = { mine = true }
-    wow.showAura("target", sap, "HARMFUL")
-    check(own.button.shown and own.button.children[1].text == "You", "own Sap even without a name")
+    check(wow.denied(label) and issecretvalue(label.text), "only the client handles secret text")
     wow.showAura("target", sap, nil)
-    check(not own.button.shown and wow.auraReads == reads, "early break leaves no guessed name or Lua aura reads")
+    check(wow.auraReads == reads, "no Lua aura reads")
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
+    ns.platform.SetOption("cc-portrait", "onlyMine", true)
+    wow.casters.target[sap] = { name = "Vale", mine = false }
+    wow.showAura("target", sap, "HARMFUL")
+    check(not button.shown, "only mine: another rogue's Sap stays off")
+    wow.casters.target[sap] = { name = "Shadow", mine = true }
+    wow.showAura("target", sap, "HARMFUL")
+    check(button.shown and label.text == "Shadow", "only mine: your own shows")
     ns.platform.SetOption("cc-portrait", "caster", false)
-    check(label.alpha == 0 and not own.enabled, "both labels off")
+    check(label.alpha == 0, "the name off")
     noErrors("caster names")
 end)
 

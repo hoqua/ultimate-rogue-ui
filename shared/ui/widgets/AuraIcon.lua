@@ -16,32 +16,20 @@ local GAP = 2
 -- The container builds aura buttons ten at a time. Up to ten, every button exists before the first fight.
 local MAX = 10
 local KEY = "RogueUI"
-local OWN = "RogueUIPlayerCaster"
 -- Between the icon and the caster's name under it.
 local CASTER_GAP = 10
 
--- DefaultAuraCompare puts the player's auras first. A second, text-only slot for the player's
--- spells can therefore replace the native caster name with "You" exactly while that CC is present.
--- Neither label is ever read by Lua. No cast estimate survives a miss, break or change of unit.
-local function casterLabel(widget, button, own)
+-- The name of whoever put the aura on, under the icon and as wide as it: the client sets the text from the aura's
+-- casterGUID, your own name on your own aura, and hides a name it does not know (ApplyCasterName in
+-- Blizzard_CustomAuraButton.lua). Lua never reads it, so a secret name works too.
+local function casterLabel(widget, button)
     local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     label:SetWordWrap(false)
-    if own then
-        button:SetSize(88, 16)
-        button:SetPoint("TOP", widget, "BOTTOM", 0, -CASTER_GAP)
-        label:SetAllPoints(button)
-        button:SetFrameLevel(widget.container:GetFrameLevel() + 2)
-        local back = button:CreateTexture(nil, "BACKGROUND")
-        back:SetAllPoints(button)
-        back:SetColorTexture(0.04, 0.04, 0.04, 1)
-        label:SetText("You")
-    else
-        label:SetSize(88, 16)
-        label:SetPoint("TOP", widget, "BOTTOM", 0, -CASTER_GAP)
-        label:SetAlpha(widget.showCaster and 1 or 0)
-        button:SetCasterName(label, { showRealmName = false })
-        widget.caster = label
-    end
+    label:SetSize(SIZES[widget.size], 16)
+    label:SetPoint("TOP", widget, "BOTTOM", 0, -CASTER_GAP)
+    label:SetAlpha(widget.showCaster and 1 or 0)
+    button:SetCasterName(label, { showRealmName = false })
+    widget.caster = label
 end
 
 -- How a row of icons grows: the flow layout's axis, the corner it starts from and its growth directions.
@@ -94,7 +82,7 @@ local function build(widget, button)
         button.text:SetPoint("CENTER", button, "CENTER")
         button.bar:SetAlpha(0)
     end
-    if widget.playerSpells then casterLabel(widget, button, false) end
+    if widget.hasCaster then casterLabel(widget, button) end
     button:SetIcon(button.icon)
     button:SetDurationCooldown(button.cooldown)
     button:SetDurationBar(button.bar, { direction = Enum.StatusBarTimerDirection.RemainingTime })
@@ -154,7 +142,7 @@ local function candidateFilters(candidate, spellIDs)
 end
 
 -- The slot or row of buttons, made from the unit and candidate wished last.
-local function addAuras(widget, filter)
+local function addAuras(widget)
     local container = widget.container
     container:SetUnit(widget.unit)
     local options = {
@@ -162,29 +150,23 @@ local function addAuras(widget, filter)
         initializeFrame = function(button) build(widget, button) end,
     }
     if widget.max == 1 then
-        container:AddAuraSlot(KEY, filter, options)
-        if widget.playerSpells then
-            container:AddAuraSlot(OWN, filter, {
-                candidateFilters = { isFromPlayerOrPlayerPet = true, includeSpellIDs = widget.playerSpells },
-                initializeFrame = function(button) casterLabel(widget, button, true) end,
-            })
-            container:SetAuraSlotEnabled(OWN, widget.showCaster)
-        end
+        container:AddAuraSlot(KEY, widget.filter, options)
     else
         options.maxFrameCount = widget.max
         options.layout = { elementSpacing = GAP }
-        container:AddAuraGroup(KEY, filter, options)
+        container:AddAuraGroup(KEY, widget.filter, options)
     end
     widget.built = true
 end
 
--- Hands the wished unit and candidate to the container. Before the buttons exist addAuras reads them instead.
+-- Hands the wished unit, filter and candidate to the container. Before the buttons exist addAuras reads them instead.
 local function sync(widget)
     if not widget.built then return end
     local container = widget.container
     container:SetUnit(widget.unit)
     local filters = candidateFilters(widget.candidate, widget.spellIDs)
     if widget.max == 1 then
+        container:SetAuraSlotFilterString(KEY, widget.filter)
         container:SetAuraSlotCandidateFilters(KEY, filters)
     else
         container:SetAuraGroupCandidateFilters(KEY, filters)
@@ -197,7 +179,7 @@ local AuraIcon = {}
 -- the middle, clear of the name under it.
 local function finish(widget)
     if widget.liveSlot then widget.buttons[1].bar:SetAlpha(1) end
-    if widget.playerSpells then
+    if widget.hasCaster then
         local button = widget.buttons[1]
         button.text:ClearAllPoints()
         button.text:SetPoint("CENTER", button, "CENTER")
@@ -211,13 +193,19 @@ function AuraIcon:SetCasterShown(shown)
     if not self.built then return end
     Gate.When("auraFrames", function()
         self.caster:SetAlpha(self.showCaster and 1 or 0)
-        self.container:SetAuraSlotEnabled(OWN, self.showCaster)
     end)
 end
 
 -- Applied now, or after combat.
 function AuraIcon:SetUnit(unit)
     self.unit = unit
+    Gate.When("protected", function() sync(self) end)
+end
+
+-- Replaces a single slot's filter string, such as "HARMFUL|CROWD_CONTROL|PLAYER", now or after combat.
+function AuraIcon:SetFilter(filter)
+    assert(self.max == 1, "SetFilter: a single slot")
+    self.filter = filter
     Gate.When("protected", function() sync(self) end)
 end
 
@@ -229,14 +217,14 @@ end
 
 -- opts: unit, filter (such as "HARMFUL|PLAYER"), spellIDs (list or nil), candidate (candidateFilters or nil),
 -- size ("normal" or "big"), max (1 for one aura, up to 10 for a row), grow (RIGHT, LEFT, UP or DOWN for a row).
--- Single slots: liveSlot for nameplates first seen while locked, playerSpells (set) and showCaster (boolean)
--- for a native caster label with "You" on the player's spells. Anchor the widget, never its buttons.
+-- Single slots: liveSlot for nameplates first seen while locked, and showCaster (boolean) for the client's caster name
+-- under the icon, shown or not. Anchor the widget, never its buttons.
 function ns.ui.AuraIcon(parent, opts)
     local widget, px = newWidget(parent, opts.size)
     Mixin(widget, AuraIcon)
     widget.max = opts.max or 1
     assert(widget.max >= 1 and widget.max <= MAX, "max must be 1 to " .. MAX)
-    widget.unit, widget.spellIDs, widget.candidate = opts.unit, opts.spellIDs, opts.candidate
+    widget.unit, widget.filter, widget.spellIDs, widget.candidate = opts.unit, opts.filter, opts.spellIDs, opts.candidate
     local container = widget.container
     if widget.max == 1 then
         widget:SetSize(px, px)
@@ -250,12 +238,12 @@ function ns.ui.AuraIcon(parent, opts)
         container:SetFlowLayoutAnchorPoint(grow.point)
         container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection[grow.h], AnchorUtil.FlowDirection[grow.v])
     end
-    widget.playerSpells, widget.showCaster = opts.playerSpells, opts.showCaster
+    widget.hasCaster, widget.showCaster = opts.showCaster ~= nil and widget.max == 1, opts.showCaster
     widget.liveSlot = opts.liveSlot and widget.max == 1
     if widget.liveSlot then
-        addAuras(widget, opts.filter)
+        addAuras(widget)
     else
-        Gate.When("auraFrames", function() addAuras(widget, opts.filter) end)
+        Gate.When("auraFrames", function() addAuras(widget) end)
     end
     ns.ui.Theme.Track(widget, "AuraIcon", "auraFrames", finish)
     return widget

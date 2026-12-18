@@ -519,12 +519,8 @@ local function auraCensus(edge)
     local containers, buttons, dressed = auraWidgets(), 0, 0
     for _, container in ipairs(containers) do
         for _, button in ipairs(container.buttons) do
-            -- The CC "You" slot only draws text and has no icon to crop.
-            local caster = container.slots.RogueUIPlayerCaster
-            if not caster or button ~= caster.button then
-                buttons = buttons + 1
-                if crop(button) == edge then dressed = dressed + 1 end
-            end
+            buttons = buttons + 1
+            if crop(button) == edge then dressed = dressed + 1 end
         end
     end
     return #containers, buttons, dressed

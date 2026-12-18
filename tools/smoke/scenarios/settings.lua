@@ -709,7 +709,7 @@ scenario("settings_cc_picture", function()
     check(not scene.cc.caster.shown and not scene.beastCc.caster.shown, "no names")
     caster:Click()
     checkboxIn(section.body, "Only my crowd control"):Click()
-    check(scene.beastCc.caster.text == "You", "only yours")
+    check(scene.beastCc.caster.text == scene.cc.caster.text and scene.beastCc.caster.text ~= "Vale", "only yours")
     local size = sliderIn(rowIn(section.body, "Icon size"))
     size:SetValue(96)
     check(math.abs(select(3, wow.rect(scene.cc)) - 96) < 1e-6 and math.abs(select(3, wow.rect(scene.beastCc)) - 96) < 1e-6,
@@ -2159,4 +2159,18 @@ scenario("settings_box_grid_only_on_its_section", function()
     clickOn(bags)
     check(db[option.key] == true, "on Lockpicking a click queues the type")
     noErrors("the box grid elsewhere")
+end)
+
+-- The CC icons stand over the 3D bodies, as a nameplate's icon stands over the world, and the caster's name under
+-- each is as wide as its icon.
+scenario("settings_cc_icons_over_the_bodies", function()
+    boot(nil)
+    open()
+    local scene = sceneOf(choose("On Enemies"))
+    for _, pair in ipairs({ { scene.cc, scene.enemy }, { scene.beastCc, scene.beast } }) do
+        local cc, body = pair[1], pair[2]
+        check(cc:GetFrameLevel() > body:GetFrameLevel(), "the icon over its body")
+        check(cc.caster.width == select(3, wow.rect(cc)), "the name as wide as the icon")
+    end
+    noErrors("the CC icons")
 end)

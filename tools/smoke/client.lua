@@ -687,6 +687,10 @@ function Container:AddAuraGroup(key, filter, options)
     self.layoutForbidden = true
     wow.display(self)
 end
+function Container:SetAuraSlotFilterString(key, filter)
+    assert(self.slots[key], "aura slot not found"); validFilter(filter); self.slots[key].filter = filter
+    wow.display(self)
+end
 function Container:SetAuraSlotCandidateFilters(key, c)
     assert(self.slots[key], "aura slot not found"); validCandidate(c); self.slots[key].candidate = c
     wow.display(self)
@@ -730,8 +734,9 @@ local function admits(filter, candidate, unit)
     for spellID, side in pairs(wow.shown[unit] or {}) do
         local ids = candidate and candidate.includeSpellIDs
         local caster = wow.casters[unit] and wow.casters[unit][spellID]
-        local mine = candidate and candidate.isFromPlayerOrPlayerPet
-        if filter:find(side, 1, true) and (not ids or ids[spellID]) and (not caster or not mine or caster.mine) then
+        -- The filter word PLAYER admits only the player's own auras; a caster the stub knows says whose it is.
+        local onlyMine = filter:find("PLAYER", 1, true)
+        if filter:find(side, 1, true) and (not ids or ids[spellID]) and (not caster or not onlyMine or caster.mine) then
             return true, caster
         end
     end
@@ -928,7 +933,8 @@ C_UnitAuras.GetUnitAuraBySpellID = function(unit, spellID)
     if not aura then return nil end
     if aura == true then aura = {} end
     return { spellId = spellID, expirationTime = aura.expirationTime or 0, duration = aura.duration or 0,
-        isFromPlayerOrPlayerPet = aura.mine ~= false, isHarmful = true, isHelpful = false }
+        sourceUnit = aura.mine ~= false and "player" or "party1", isFromPlayerOrPlayerPet = true, isHarmful = true,
+        isHelpful = false }
 end
 -- The stub keeps only harmful auras, so any HARMFUL filter reads them all.
 C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)

@@ -3,9 +3,6 @@ local _, ns = ...
 local ui, platform = ns.ui, ns.platform
 
 local Nameplates = ui.anchors.Nameplates
-local spells = ns.data.spells
--- PLAYER includes pets and vehicles. Limit the "You" override to the rogue's own controls.
-local PLAYER_CC = ns.data.Set(spells.sap, spells.blind, spells.gouge, spells.cheapShot, spells.kidneyShot)
 
 -- How far under the centre of the target's health bar the body icon's centre sits before the offset. The client
 -- tells an addon nothing about where a unit's model is on the screen: the nameplate, over the head, is the only point
@@ -43,9 +40,10 @@ local CcPortrait = platform.Feature("cc-portrait", {
 local icons, visible, tokens = {}, {}, {}
 local settings, events, plates, targetPlate
 
-local MINE = { isFromPlayerOrPlayerPet = true }
-local function candidate()
-    if settings.onlyMine then return MINE end
+-- The filter word PLAYER keeps the auras you cast. The aura field isFromPlayerOrPlayerPet would not: it is true for any
+-- player's aura, as TargetFrameAuraContainer.lua reads it to tell players' debuffs from creatures'.
+local function filter()
+    return settings.onlyMine and "HARMFUL|CROWD_CONTROL|PLAYER" or "HARMFUL|CROWD_CONTROL"
 end
 
 local function resize(icon)
@@ -58,9 +56,8 @@ end
 local function iconFor(place)
     if not icons[place] then
         local plate = place ~= "body"
-        local icon = ui.AuraIcon(UIParent, { unit = plate and place or "target", filter = "HARMFUL|CROWD_CONTROL",
-            size = "big", candidate = candidate(), liveSlot = plate, playerSpells = PLAYER_CC,
-            showCaster = settings.caster })
+        local icon = ui.AuraIcon(UIParent, { unit = plate and place or "target", filter = filter(), size = "big",
+            liveSlot = plate, showCaster = settings.caster })
         resize(icon)
         icons[place] = icon
     end
@@ -122,7 +119,7 @@ end
 function CcPortrait:OnSettings(db)
     settings = db
     for _, icon in pairs(icons) do
-        if icon.candidate ~= candidate() then icon:SetCandidate(candidate()) end
+        if icon.filter ~= filter() then icon:SetFilter(filter()) end
         icon:SetCasterShown(db.caster)
         resize(icon)
     end

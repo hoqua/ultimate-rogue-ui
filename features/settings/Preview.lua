@@ -197,8 +197,12 @@ end
 local CC_ICON = 56
 local function ccIcon(scene, spell, time, caster)
     local cc = scene:Own("cc-portrait", icon(scene.world, spellIcon(spell), CC_ICON))
+    -- Over the bodies: a model drawn at the same level covers the icon, as the 3D world never covers a nameplate.
+    cc:SetFrameLevel(math.max(scene.enemy:GetFrameLevel(), scene.beast:GetFrameLevel()) + 10)
     text(cc, "NumberFontNormalLarge", time):SetPoint("CENTER")
     cc.caster = text(cc, "GameFontHighlightSmall", caster)
+    cc.caster:SetWordWrap(false)
+    cc.caster:SetWidth(CC_ICON)
     cc.caster:SetPoint("TOP", cc, "BOTTOM", 0, -6)
     return cc
 end
@@ -490,7 +494,7 @@ local function newScene(panel, features)
     buildWeapons(scene)
     buildStealth(scene)
     buildHelper(scene)
-    scene.cc = ccIcon(scene, data.spells.cheapShot, "3.2", "You")
+    scene.cc = ccIcon(scene, data.spells.cheapShot, "3.2", UnitName("player") or "You")
     scene.beastCc = ccIcon(scene, data.spells.blind, "7.5", "Vale")
     buildDR(scene)
     buildBags(scene, features)
@@ -723,7 +727,7 @@ local function placeCC(scene, read, under)
     scene.enemy:ClearAllPoints()
     scene.enemy:SetHeight(math.max(70, ENEMY_HEIGHT - drop))
     scene.enemy:SetPoint("BOTTOM", scene.plate, "CENTER", 0, -BODY - ENEMY_HEIGHT / 2)
-    scene.beastCc.caster:SetText(read("cc-portrait", "onlyMine") and "You" or "Vale")
+    scene.beastCc.caster:SetText(read("cc-portrait", "onlyMine") and scene.cc.caster:GetText() or "Vale")
     local x = math.max(-60, math.min(60, offset.x))
     local y = math.max(-40, math.min(30, offset.y))
     local caster = read("cc-portrait", "caster") == true

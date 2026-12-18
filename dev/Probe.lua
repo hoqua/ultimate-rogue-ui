@@ -220,7 +220,7 @@ local SPELLS = {
     { "Death Mark", 1316709 }, { "Adrenaline Rush", 13750 }, { "Blade Flurry", 13877 },
     { "Hunter's Mark", ns.data.spells.huntersMark[1] }, { "Faerie Fire", 770 }, { "Expose Armor", 8647 },
 }
-local FILTERS = { "HARMFUL|PLAYER", "HARMFUL|CROWD_CONTROL", "HARMFUL|IMPORTANT", "HARMFUL|RAID", "HELPFUL|BIG_DEFENSIVE", "HARMFUL|NOT_A_FILTER" }
+local FILTERS = { "HARMFUL|PLAYER", "HARMFUL|CROWD_CONTROL", "HARMFUL|CROWD_CONTROL|PLAYER", "HARMFUL|IMPORTANT", "HARMFUL|RAID", "HELPFUL|BIG_DEFENSIVE", "HARMFUL|NOT_A_FILTER" }
 
 local function auraRules()
     local found = {}

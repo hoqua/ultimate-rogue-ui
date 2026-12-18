@@ -107,8 +107,11 @@ local function look(slot, unit)
     local ok, aura = pcall(C_UnitAuras.GetUnitAuraBySpellID, unit, slot.spellID)
     if not ok or Secret.Is(aura) then return nil end
     if aura == nil then return false end
-    local mine, expires = aura.isFromPlayerOrPlayerPet, aura.expirationTime
-    if Secret.Is(mine) or Secret.Is(expires) or not mine or type(expires) ~= "number" or expires <= 0 then return nil end
+    -- sourceUnit, not isFromPlayerOrPlayerPet: that one is true for every player's aura, another rogue's Sap too.
+    local source, expires = aura.sourceUnit, aura.expirationTime
+    if Secret.Is(source) or Secret.Is(expires) or source ~= "player" or type(expires) ~= "number" or expires <= 0 then
+        return nil
+    end
     return aura
 end
 
