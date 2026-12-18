@@ -322,11 +322,11 @@ local function descendants(obj, out)
     end
     return out
 end
--- Opens the settings window on the Under You tab, whose first section, open, is Resources with the offsets.
+-- Opens the settings window on the Resources tab, whose first section, open, is Resources with the offsets.
 local function openResources()
     SlashCmdList.ROGUEUI("")
     for _, o in ipairs(descendants(RogueUISettingsFrame)) do
-        if o.objType == "Button" and o.label and o.label.text == "Under You" then o.scripts.OnClick(o, "LeftButton") end
+        if o.objType == "Button" and o.label and o.label.text == "Resources" then o.scripts.OnClick(o, "LeftButton") end
     end
 end
 -- The row captioned text: its four arrows in order left, right, up, down, its "0" button and its value text.

@@ -60,7 +60,8 @@ local GENERAL_TAB = {
 -- The places on the screen, in the list's order: a feature names one as its tab. A feature that names none has a tab
 -- of its own after them.
 local PLACES = {
-    { id = "under-you", title = "Under You", icon = { atlas = "uf-roguecp-icon-red" } },
+    { id = "resources", title = "Resources", icon = { atlas = "uf-roguecp-icon-red" } },
+    { id = "timers", title = "Timers", icon = { spell = data.spells.sliceAndDice[1] } },
     { id = "on-enemies", title = "On Enemies", icon = { spell = data.spells.kidneyShot[1] } },
     { id = "stealth", title = "Stealth", icon = { spell = data.spells.stealth[1] } },
     { id = "bags", title = "Bags & Weapons", icon = { spell = data.poisons[1].spellID } },

@@ -43,7 +43,7 @@ end
 
 local Trackers = platform.Feature("trackers", {
     title = "Timers",
-    tab = "under-you",
+    tab = "timers",
     icon = { spell = data.spells.sliceAndDice[1] },
     description = "Buffs and bleeds count down under you, so you renew them before they drop.",
     defaults = defaults,

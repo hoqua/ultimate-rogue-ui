@@ -36,9 +36,9 @@ end
 
 local Resources = platform.Feature("resources", {
     title = "Resources",
-    tab = "under-you",
+    tab = "resources",
     icon = { atlas = "uf-roguecp-icon-red" },
-    description = "Health, energy and points under you, so you never look away to the unit frames.",
+    description = "Health, energy and combo points where you look, so you never glance at the unit frames.",
     defaults = {
         enabled = true,
         -- The health, energy and combo points on the screen stand at the top of the column under the character, as

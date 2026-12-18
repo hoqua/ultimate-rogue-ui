@@ -28,7 +28,7 @@ local function on(db) return db.enabled end
 
 local Sap = platform.Feature("sap", {
     title = "Sap",
-    tab = "under-you",
+    tab = "timers",
     icon = { spell = data.spells.sap[1] },
     description = "Two Saps count down off target too, so you Sap again before the enemy wakes.",
     -- sound and color default to nil: the timer list's sound and the theme's color of Sap.
