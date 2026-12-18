@@ -1715,7 +1715,7 @@ scenario("settings_reset_everything_asks_first", function()
         check(RogueUIDB.locked == true and ns.ui.anchors.IsLocked(), when .. ": locked")
         check(ns.ui.anchors.Scale() == 1 and RogueUIDB.scale == 1 and h.column().scale == 1, when .. ": scale 1")
         local point = RogueUIDB.column.point
-        check(point[1] == "TOP" and point[4] == 0 and point[5] == -56, when .. ": the column in its place")
+        check(point[1] == "TOP" and point[4] == 0 and point[5] == -104, when .. ": the column in its place")
         check(h.column()._points[1][1] == "TOP" and h.column()._points[1][4] == 0, when .. ": and on the screen there")
         check(controlIn(rowIn(general, "Theme"), "DropdownButton").text == "blizzard"
             and checkboxIn(general, "Lock frames"):GetChecked() and checkboxIn(general, "Animation"):GetChecked()
@@ -1991,7 +1991,7 @@ scenario("anchors_reset_layouts", function()
     anchors.SetLocked(true)
     check(column._points[1][4] == 64 and RogueUIDB.column.point[4] == 64, "the column moved")
     check(anchors.Reset(RogueUIDB.column) == true, "the column's layout resets")
-    check(RogueUIDB.column.point[4] == 0 and column._points[1][4] == 0 and column._points[1][5] == -56,
+    check(RogueUIDB.column.point[4] == 0 and column._points[1][4] == 0 and column._points[1][5] == -104,
         "to its default, frame and all")
     -- Combo points on their own, then back in the energy's frame: only the saved point changes.
     local db = RogueUIDB.features.resources

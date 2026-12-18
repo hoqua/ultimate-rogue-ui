@@ -72,7 +72,7 @@ scenario("seal_hides_store", function()
     frame._points = {}
     RogueUIDB.column.point = { "TOP", "UIParent", "CENTER", 8, 8 }
     mover.scripts.OnMouseUp(mover, "RightButton")
-    check(RogueUIDB.column.point[5] == -56 and frame._points[1][5] == -56, "the anchors still find defaults")
+    check(RogueUIDB.column.point[5] == -104 and frame._points[1][5] == -104, "the anchors still find defaults")
     noErrors("with Store hidden")
 end)
 

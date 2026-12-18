@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 15
+local LATEST = 16
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -183,6 +183,15 @@ local MIGRATIONS = {
             db.features[id] = saved
         end
     end,
+    -- 16: the column's default place moves down from -56 to -104, under the character's feet. A saved point at the old
+    -- default is the default, not a place the player dragged it to: it moves too.
+    [16] = function(db)
+        local point = type(db.column) == "table" and db.column.point
+        if type(point) == "table" and point[1] == "TOP" and point[2] == "UIParent" and point[3] == "CENTER"
+            and point[4] == 0 and point[5] == -56 then
+            point[5] = -104
+        end
+    end,
 }
 
 -- animations: theme name -> false for a theme whose animations the player turned off; every other theme animates.
@@ -192,8 +201,9 @@ local DEFAULTS = {
     locked = true,
     features = {},
     -- Where the column under the character sits on the screen, as a feature's db.layout: its top edge's centre, so
-    -- it grows down. Only the screen anchor writes it.
-    column = { point = { "TOP", "UIParent", "CENTER", 0, -56 } },
+    -- it grows down. -104, on the 8-point drag grid, puts the resources under the character's feet; it was -56.
+    -- Only the screen anchor writes it.
+    column = { point = { "TOP", "UIParent", "CENTER", 0, -104 } },
     -- The scale of every frame on the screen. Only the screen anchor writes it.
     scale = 1,
     -- The sound each shared list's timers ring when they end, by list name: a preset id, or false for none. A timer

@@ -86,7 +86,7 @@ scenario("resources_default", function()
     local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
     check(holder.width == 120 and holder.height == 50, "compact stack")
     local x, y = wow.rect(holder)
-    check(holder.parent == h.column() and holder.shown and x == 683 - 60 and y + 50 == 384 - 56,
+    check(holder.parent == h.column() and holder.shown and x == 683 - 60 and y + 50 == 384 - 104,
         "the energy's frame at the top of the column, under the character")
     -- From the top: the points, health, the energy; health and energy the same size.
     for _, row in ipairs({ { pips, 36, 14 }, { health, 18, 16 }, { bar, 0, 16 } }) do
@@ -132,7 +132,7 @@ for _, only in ipairs({ "health", "energy", "combo", "none" }) do
         if only == "combo" then
             ns.platform.SetOption("resources", "comboOffset", { x = 5, y = -10 })
             local x, y = pips:GetCenter()
-            check(x == 683 and y == 384 - 56 - 7 and holder.height == 14 and holder.width == 120,
+            check(x == 683 and y == 384 - 104 - 7 and holder.height == 14 and holder.width == 120,
                 "solo points on the screen: a saved offset leaves them in place")
         end
         noErrors("only " .. only)
@@ -670,7 +670,7 @@ for _, theme in ipairs(THEMES) do
         local holder, bar, pips = resourcesWidgets()
         checkBelow(holder, bar, pips, theme)
         local _, bottom = wow.rect(holder)
-        check(holder.width == 120 and holder.height == 16 + 2 + 14 and bottom + holder.height == 384 - 56,
+        check(holder.width == 120 and holder.height == 16 + 2 + 14 and bottom + holder.height == 384 - 104,
             theme .. ": at the top of the column")
         ns.platform.SetOption("resources", "width", 60)
         ns.platform.SetOption("resources", "comboSize", 32)

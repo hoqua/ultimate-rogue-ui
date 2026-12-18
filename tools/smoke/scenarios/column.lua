@@ -51,7 +51,7 @@ scenario("column_holds_the_parts_and_drags_them", function()
     end
     local res, list = box(docked.resources), box(docked.timers)
     local weapons, stealth = box(docked.weapons), box(docked.stealth)
-    check(near(res[4], 384 - 56) and near((res[1] + res[3]) / 2, 683), "the resources at the column's top, centred")
+    check(near(res[4], 384 - 104) and near((res[1] + res[3]) / 2, 683), "the resources at the column's top, centred")
     check(near(list[4], res[2] - 8), "the timer list 8 px under them")
     check(near(weapons[1], math.max(683 + 60, res[3]) + 8) and near(weapons[4], res[4]), "the poisons right of the top")
     check(near(stealth[1], weapons[1]) and near(stealth[4], weapons[2] - 8), "Stealth under the poisons")
@@ -63,7 +63,7 @@ scenario("column_holds_the_parts_and_drags_them", function()
         local now, was = box(frame), before[slot]
         check(near(now[1] - was[1], -64) and near(now[4] - was[4], 40), slot .. ": moved with the column, now at " .. show(now))
     end
-    check(RogueUIDB.column.point[4] == -64 and RogueUIDB.column.point[5] == -16, "one place saved for them all")
+    check(RogueUIDB.column.point[4] == -64 and RogueUIDB.column.point[5] == -64, "one place saved for them all")
     noErrors("dragging the column")
 end)
 
@@ -277,7 +277,7 @@ scenario("column_migration_from_sizes_and_places", function()
         and f.trackers.markLayout == nil and f.weapons.size == nil and f.weapons.layout == nil
         and f["stealth-guard"].layout == nil and RogueUIDB.rowHeights == nil and RogueUIDB.lists == nil,
         "the old keys gone")
-    check(RogueUIDB.column.point[5] == -56, "the column at its default place")
+    check(RogueUIDB.column.point[5] == -104, "the column at its default place")
     noErrors("migrating")
 end)
 
@@ -313,4 +313,17 @@ scenario("column_width_migration_without_a_width", function()
     boot({ version = 14, theme = "blizzard", locked = true, features = {} })
     check(RogueUIDB.features.resources.width == 120 and RogueUIDB.features.trackers.width == 120
         and RogueUIDB.columnWidth == nil, "the defaults")
+end)
+
+-- The column's default place is under the character's feet, at -104. A save still at the old default, -56, moves there
+-- once; a place the player dragged it to stays.
+scenario("column_default_moves_under_the_feet", function()
+    boot({ version = 15, column = { point = { "TOP", "UIParent", "CENTER", 0, -56 } } })
+    check(RogueUIDB.version >= 16 and RogueUIDB.column.point[5] == -104 and h.column()._points[1][5] == -104,
+        "the old default moves under the feet")
+end)
+
+scenario("column_dragged_place_stays", function()
+    boot({ version = 15, column = { point = { "TOP", "UIParent", "CENTER", 40, -56 } } })
+    check(RogueUIDB.column.point[4] == 40 and RogueUIDB.column.point[5] == -56, "a dragged place stays")
 end)

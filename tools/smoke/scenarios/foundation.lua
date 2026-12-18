@@ -394,11 +394,11 @@ scenario("screen_unlock", function()
     overlay.scripts.OnDragStart(overlay)
     wow.cursor = { 683 + 37, 384 - 13 }
     wow.advance(0.05)
-    check(bar._points[1][1] == "TOP" and bar._points[1][4] == 40 and bar._points[1][5] == -72,
+    check(bar._points[1][1] == "TOP" and bar._points[1][4] == 40 and bar._points[1][5] == -120,
         "dragging the overlay moves the frame by its top, on the grid")
     overlay.scripts.OnDragStop(overlay)
     local point = RogueUIDB.column.point
-    check(point[1] == "TOP" and point[2] == "UIParent" and point[3] == "CENTER" and point[4] == 40 and point[5] == -72,
+    check(point[1] == "TOP" and point[2] == "UIParent" and point[3] == "CENTER" and point[4] == 40 and point[5] == -120,
         "drop saved to layout")
     wow.cursor = { 683, 384 }
     wow.combat = true

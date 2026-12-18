@@ -199,11 +199,11 @@ scenario("screen_mover_snaps_to_grid", function()
     ns.ui.anchors.SetLocked(false)
     local frame = h.column()
     local mover = overlayOf(frame)
-    check(frame._points[1][4] == 0 and frame._points[1][5] == -56, "the column at its default point")
+    check(frame._points[1][4] == 0 and frame._points[1][5] == -104, "the column at its default point")
     wow.cursor = { 700, 300 }
     mover.scripts.OnDragStart(mover)
     wow.advance(0.05)
-    check(frame._points[1][4] == 0 and frame._points[1][5] == -56, "grabbing does not move the frame")
+    check(frame._points[1][4] == 0 and frame._points[1][5] == -104, "grabbing does not move the frame")
     for _, step in ipairs({ { 3, 2 }, { 11, -5 }, { -29, 17 }, { 101, -63 } }) do
         wow.cursor = { 700 + step[1], 300 + step[2] }
         wow.advance(0.05)
@@ -211,12 +211,12 @@ scenario("screen_mover_snaps_to_grid", function()
         check(#frame._points == 1 and pt[1] == "TOP" and pt[2] == UIParent and pt[3] == "CENTER",
             "the top on UIParent's centre")
         check(pt[4] % GRID == 0 and pt[5] % GRID == 0, "on the grid: " .. pt[4] .. "," .. pt[5])
-        check(math.abs(pt[4] - step[1]) <= GRID / 2 and math.abs(pt[5] - (-56 + step[2])) <= GRID / 2,
+        check(math.abs(pt[4] - step[1]) <= GRID / 2 and math.abs(pt[5] - (-104 + step[2])) <= GRID / 2,
             "at the grid point nearest the cursor: " .. pt[4] .. "," .. pt[5])
     end
     mover.scripts.OnDragStop(mover)
     local saved = RogueUIDB.column.point
-    check(saved[1] == "TOP" and saved[2] == "UIParent" and saved[4] == 104 and saved[5] == -120, "the drop is saved: "
+    check(saved[1] == "TOP" and saved[2] == "UIParent" and saved[4] == 104 and saved[5] == -168, "the drop is saved: "
         .. list(saved))
     wow.cursor = { 100, 100 }
     wow.advance(0.05)
@@ -307,7 +307,7 @@ scenario("screen_lock_ends_drags", function()
     check(not mover.shown and not mover.hot and not mover.scripts.OnUpdate, "locked: mover hidden, drag over")
     wow.cursor = { 900, 100 }
     wow.advance(0.05)
-    check(frame._points[1][4] == 0 and frame._points[1][5] == -56, "the frame stays")
+    check(frame._points[1][4] == 0 and frame._points[1][5] == -104, "the frame stays")
     anchors.SetLocked(false)
     for _, f in ipairs(pinned()) do check(overlayOf(f).shown, overlayOf(f).title.text .. ": shown when unlocked") end
     noErrors("lock")
