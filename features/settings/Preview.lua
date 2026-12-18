@@ -4,9 +4,10 @@
 -- Two enemies stand above with their nameplates: your target, in combat and stunned by you, and a beast a teammate
 -- blinded. The bag bar and a trade slot stand bottom right. The parts RogueUI draws are the theme's own widgets, so the
 -- stage wears the theme in use; around them stand the game's frames from the game's own art.
--- The window sends "RogueUI.SettingsPreview" (the page's picture frame, the lit feature's id or nil) after every
--- change, and the stage is drawn again in that frame. The lit feature's parts show in full with its short
--- labels, every other feature's parts dimmed; with nil, on General, every part shows in full and no label.
+-- The window sends "RogueUI.SettingsPreview" (the page's picture frame, the lit features or nil) after every change,
+-- and the stage is drawn again in that frame. The lit features are a set of feature ids: the section under the mouse,
+-- else every feature on the tab. Their parts show in full with their short labels, every other feature's parts dimmed;
+-- with nil, on General, every part shows in full and no label.
 -- The stage knows the features only through the options they declare, read here by key. A key a feature does not
 -- declare, or a select value the stage does not know, shows a note on the stage instead of an error, and the smoke
 -- scenario that turns every value of every option fails on that note: a renamed option or a new value cannot slip by.
@@ -134,7 +135,7 @@ function Scene:Pick(key, map, value)
     return entry
 end
 
--- Marks frame as a part of feature id: it shows in full while id is lit, dimmed otherwise.
+-- Marks frame as a part of feature id: it shows in full while id is lit or nothing is, dimmed otherwise.
 function Scene:Own(id, frame)
     self.parts[id] = self.parts[id] or {}
     table.insert(self.parts[id], frame)
@@ -417,7 +418,7 @@ local function boxGrid(scene, feature, parent)
         cell.check:SetSize(14, 14)
         cell.check:SetPoint("BOTTOMRIGHT", 3, -3)
         cell:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-        -- Only while Lockpicking is the lit section: a dimmed grid seen from another tab is not a control.
+        -- Only while Lockpicking is lit: a dimmed grid seen from another tab or section is not a control.
         cell:SetScript("OnClick", function(self)
             if not grid.active then return end
             if not drop() then set(option.key, not feature.db[option.key]) end
@@ -525,7 +526,7 @@ function Scene:ShowMoment(i)
     self.moment = i
     for n, group in ipairs(self.moments) do group:SetShown(n == i) end
     for _, note in ipairs(self.labels["stealth-guard"]) do
-        note:SetShown(self.lit == "stealth-guard" and note.moment == self.moments[i])
+        note:SetShown(self.lit ~= nil and self.lit["stealth-guard"] == true and note.moment == self.moments[i])
     end
 end
 
@@ -793,16 +794,16 @@ local function placeLockpick(scene, read)
     end
 end
 
--- Every feature's parts in full while it is lit, the rest dimmed; the lit feature's labels; on General, every part in
--- full and the theme's two states instead of labels.
+-- The lit features' parts in full, the rest dimmed; the lit features' labels; on General, every part in full and the
+-- theme's two states instead of labels.
 local function light(scene, lit)
     for id, frames in pairs(scene.parts) do
-        for _, frame in ipairs(frames) do frame:SetAlpha((lit == nil or lit == id) and 1 or OTHER) end
+        for _, frame in ipairs(frames) do frame:SetAlpha((lit == nil or lit[id]) and 1 or OTHER) end
     end
     for id, labels in pairs(scene.labels) do
-        for _, label in ipairs(labels) do label:SetShown(lit == id) end
+        for _, label in ipairs(labels) do label:SetShown(lit ~= nil and lit[id] == true) end
     end
-    scene.boxes.active = lit == "lockpick"
+    scene.boxes.active = lit ~= nil and lit.lockpick == true
     for _, cell in pairs(scene.boxes.cells) do cell:EnableMouse(scene.boxes.active) end
     scene.motion:SetShown(lit == nil)
     scene.lock:SetShown(lit == nil)
@@ -830,8 +831,17 @@ end
 
 local scene
 
--- The stage is drawn in the window's picture frame, and the lit feature's parts show in full. It says the lit
--- feature is off while it is.
+-- Whether every lit feature is off: then nothing lit shows in the game.
+local function allOff(features, lit)
+    if lit == nil then return false end
+    for id in pairs(lit) do
+        if features[id] and features[id].db.enabled then return false end
+    end
+    return true
+end
+
+-- The stage is drawn in the window's picture frame, and the lit features' parts show in full. It says they are off
+-- while every one of them is.
 EventRegistry:RegisterCallback("RogueUI.SettingsPreview", function(_, panel, lit)
     local features = {}
     for _, entry in ipairs(platform.Features()) do features[entry.id] = entry end
@@ -839,6 +849,6 @@ EventRegistry:RegisterCallback("RogueUI.SettingsPreview", function(_, panel, lit
     scene.gaps = {}
     local read = reader(scene, features)
     draw(scene, read, lit)
-    scene.off:SetShown(lit ~= nil and features[lit] ~= nil and features[lit].db.enabled ~= true)
+    scene.off:SetShown(allOff(features, lit))
     scene.missing:SetText(#scene.gaps > 0 and "No picture for: " .. table.concat(scene.gaps, ", ") or "")
 end)

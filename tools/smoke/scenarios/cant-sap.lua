@@ -158,12 +158,12 @@ scenario("cant_sap_picture_shows_two_marks", function()
     local tab, section
     local function walk(obj)
         for _, child in ipairs(obj.children) do
-            if child.objType == "Button" and rawget(child, "label") and child.label.text == "On Enemies" then tab = child end
+            if child.objType == "Button" and rawget(child, "label") and child.label.text == "CC" then tab = child end
             walk(child)
         end
     end
     walk(RogueUISettingsFrame)
-    check(tab, "a tab titled On Enemies")
+    check(tab, "a tab titled CC")
     tab.scripts.OnClick(tab, "LeftButton")
     local page
     for _, child in ipairs(RogueUISettingsFrame.Inset.children) do

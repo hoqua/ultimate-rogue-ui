@@ -7,7 +7,7 @@ local OPEN_SETTINGS = "RogueUI.OpenSettings"
 local PROBE = "RogueUI.Probe"
 -- dev/Errors.lua listens on it the same way.
 local ERRORS = "RogueUI.Errors"
--- The settings window listens on it: a screenshot of every section of every tab.
+-- The settings window listens on it: a screenshot of every tab.
 local SHOTS = "RogueUI.Shots"
 
 local function say(text)
@@ -23,7 +23,7 @@ local function help()
     print("  /rui probe: probe the client now, out of combat, and early in the next fight")
     print("  /rui probe clear: forget the saved probe results")
     print("  /rui errors: how many RogueUI errors are saved; /rui errors clear: clear them")
-    print("  /rui shots: a screenshot of every section of the settings window")
+    print("  /rui shots: a screenshot of every tab of the settings window")
     print("  /rui help: this list")
 end
 

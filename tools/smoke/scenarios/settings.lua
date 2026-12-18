@@ -20,7 +20,9 @@ local function countIn(root, pred)
     for _, obj in ipairs(descendants(root)) do if pred(obj) then n = n + 1 end end
     return n
 end
+-- Opens the window with the mouse off it, so no section is under the mouse.
 local function open()
+    wow.cursor = { 1, 1 }
     SlashCmdList.ROGUEUI("")
     return RogueUISettingsFrame
 end
@@ -80,7 +82,7 @@ end
 local PLACES = {
     { id = "resources", title = "Resources", features = { "resources" } },
     { id = "timers", title = "Timers", features = { "trackers", "sap" } },
-    { id = "on-enemies", title = "On Enemies", features = { "combat-indicator", "cc-portrait", "dr" } },
+    { id = "on-enemies", title = "CC", features = { "combat-indicator", "cc-portrait", "dr" } },
     { id = "stealth", title = "Stealth", features = { "stealth-guard" } },
     { id = "bags", title = "Bags & Weapons", features = { "weapons", "lockpick" } },
 }
@@ -97,17 +99,22 @@ local function sectionOf(page, title)
         if findIn(section.head, function(o) return o.objType == "FontString" and o.text == title end) then return section end
     end
 end
--- Opens the section titled title on page, as a click on its head does, and returns it.
-local function openSection(page, title)
-    local section = sectionOf(page, title)
-    check(section, "a section titled " .. title)
-    section.head.scripts.OnClick(section.head, "LeftButton")
-    return section
+-- The section titled title on page, which must be there.
+local function sectionTitled(page, title)
+    local found = sectionOf(page, title)
+    check(found, "a section titled " .. title)
+    return found
 end
--- The page of the tab a feature stands on, with the feature's section open, and the section.
+-- The page of the tab a feature stands on, and the feature's section.
 local function chooseFeature(ns, f)
     local page = choose(tabTitleOf(ns, f))
-    return page, openSection(page, f.title)
+    return page, sectionTitled(page, f.title)
+end
+-- Puts the mouse on the middle of frame and lets a frame pass, so the window sees where it is.
+local function hover(frame)
+    local l, b, w, hgt = wow.rect(frame)
+    wow.cursor = { l + w / 2, b + hgt / 2 }
+    wow.advance(0.05)
 end
 -- The rows of a section, top down: the frames in its body; its buttons are not rows.
 local function rowsOf(section)
@@ -177,7 +184,7 @@ scenario("settings_window_every_kind", function()
 
     -- General on top, then the places, then a tab for each feature that names no place, in load order.
     local buttons = tabButtons()
-    local titles = { "General", "Resources", "Timers", "On Enemies", "Stealth", "Bags & Weapons", "Test fake", "Test later" }
+    local titles = { "General", "Resources", "Timers", "CC", "Stealth", "Bags & Weapons", "Test fake", "Test later" }
     check(#buttons == #titles, "General, the places and a tab per feature with no place: " .. #buttons)
     for i, title in ipairs(titles) do
         check(buttons[i].label.text == title, "tab " .. i .. " is " .. title .. ": " .. tostring(buttons[i].label.text))
@@ -283,14 +290,15 @@ end)
 
 -- Every option of every feature has its control in the feature's section, once, and nowhere else: a row of its own in
 -- the section's body, captioned with its label; beside a toggle, in that toggle's row without a caption; beside
--- "enabled", in the head's first line; on the picture, no row. General's section holds its six rows.
+-- "enabled", in the head's first line; on the picture, no row. General's section holds its four rows, and the Timers
+-- section starts with the timer list's default sound.
 scenario("settings_every_option_in_exactly_one_section", function()
     local ns = boot(nil)
     local w = open()
-    local rows, options = 0, 6
+    local rows, options = 0, 4 + 1
     for _, f in ipairs(ns.platform.Features()) do
         local page, section = chooseFeature(ns, f)
-        local own = 0
+        local own = f.id == "trackers" and 1 or 0
         for _, option in ipairs(f.options) do
             if option.onPicture then
                 check(not textIn(section.body, option.label) and pictureControl(page, option),
@@ -306,7 +314,7 @@ scenario("settings_every_option_in_exactly_one_section", function()
             end
         end
         check(#rowsOf(section) == own, f.id .. ": a row per option of its own")
-        options = options + own
+        options = options + own - (f.id == "trackers" and 1 or 0)
     end
     for _, child in ipairs(w.Inset.children) do
         for _, section in ipairs(child.sections or {}) do rows = rows + #rowsOf(section) end
@@ -316,9 +324,9 @@ scenario("settings_every_option_in_exactly_one_section", function()
 end)
 
 -- Six tabs, one per place on the screen after General, each with a section per feature there in load order: its
--- icon, its title, its own Enabled and its sentence of why. The first section is open; a click on another's head opens
--- that one and closes the first, and the caret says which is open.
-scenario("settings_six_tabs_by_place", function()
+-- icon, its title, its own Enabled and its sentence of why. Every section is open, its rows under its head and the
+-- next section under them: nothing to expand or collapse, no caret, no head to click.
+scenario("settings_six_tabs_every_section_open", function()
     local ns = boot(nil)
     open()
     local byId = {}
@@ -337,22 +345,23 @@ scenario("settings_six_tabs_by_place", function()
             check(findIn(section.head, function(o) return o.objType == "Texture" and o.texture == want end), id .. ": its icon")
             check(countIn(section.head, function(o) return o.objType == "CheckButton" and o.Text.text == "Enabled" end) == 1,
                 id .. ": its own Enabled")
-            check(section.body:IsVisible() == (n == 1), id .. ": open only if first")
+            check(section.body:IsVisible() and #rowsOf(section) > 0 and rowsOf(section)[1]:IsVisible(), id .. ": open")
+            check(not section.head.scripts.OnClick, id .. ": its head opens nothing")
+            local _, headBottom = wow.rect(section.head)
+            local _, bodyBottom, _, bodyHeight = wow.rect(section.body)
+            check(bodyBottom + bodyHeight <= headBottom + 1e-6, id .. ": its rows under its head")
+            local before = page.sections[n - 1]
+            if before then
+                local _, _, _, headHeight = wow.rect(section.head)
+                local _, aboveBottom = wow.rect(before.body)
+                check(headBottom + headHeight < aboveBottom, id .. ": under the rows of " .. before.feature.id)
+            end
         end
-        if #place.features > 1 then
-            local last = page.sections[#page.sections]
-            openSection(page, last.feature.title)
-            check(last.body:IsVisible() and not page.sections[1].body:IsVisible(), place.title .. ": one section open")
-            check(last.caret.texture == "atlas:Options_ListExpand_Right_Expanded"
-                and page.sections[1].caret.texture == "atlas:Options_ListExpand_Right", place.title .. ": the carets say so")
-            local _, lastBottom = wow.rect(last.body)
-            local _, firstTop = wow.rect(page.sections[2].head)
-            check(lastBottom < firstTop, place.title .. ": the open body under its head, below the others")
-        else
-            check(not page.sections[1].caret, place.title .. ": one section, nothing to open")
-        end
+        check(not findIn(page, function(o) return o.objType == "Texture" and tostring(o.texture):find("ListExpand") end),
+            place.title .. ": no caret")
     end
     check(not tabFor("Sap") and not tabFor("Sap Helper") and not tabFor("Lockpicking"), "no tab per feature")
+    check(not tabFor("On Enemies"), "the tab of the enemies' control is CC")
     noErrors("visiting the places")
 end)
 
@@ -397,6 +406,81 @@ scenario("settings_sections_act_on_their_own_feature", function()
     noErrors("Enabled and reset per section")
 end)
 
+-- Every section's reset is the game's undo icon at the right of its head's first line, General's too, and says what it
+-- resets; no "Reset to defaults" button stands under the rows.
+scenario("settings_reset_in_each_section_head", function()
+    boot(nil)
+    local w = open()
+    local titles = { "General" }
+    for _, place in ipairs(PLACES) do titles[#titles + 1] = place.title end
+    local seen = 0
+    for _, title in ipairs(titles) do
+        local page = choose(title)
+        for _, section in ipairs(page.sections) do
+            local name = section.feature and section.feature.title or "General"
+            local reset = section.reset
+            check(reset and reset.objType == "Button" and reset.parent == section.head, name .. ": the reset in the head")
+            check(lastCall(reset, "SetNormalAtlas")[2] == "common-icon-undo", name .. ": the game's undo icon")
+            local hl, hb, hw, hh = wow.rect(section.head)
+            local rl, rb, rw, rh = wow.rect(reset)
+            check(rl + rw <= hl + hw and rl + rw >= hl + hw - 10, name .. ": at the head's right")
+            check(rb >= hb + hh - 30 - 1e-6 and rb + rh <= hb + hh + 1e-6, name .. ": on the head's first line")
+            -- No control in the head, such as Sap's sound and speaker beside its Enabled, runs under the reset.
+            for _, o in ipairs(descendants(section.head)) do
+                if o ~= reset and o.parent ~= reset and o.objType ~= "FontString" and o.objType ~= "Texture"
+                    and o.objType ~= "Frame" and o.shown and wow.rect(o) then
+                    local ol, ob, ow, oh = wow.rect(o)
+                    check(ol + ow <= rl or ob >= rb + rh or ob + oh <= rb,
+                        ("%s: a %s at %g..%g under the reset at %g"):format(name, o.objType, ol, ol + ow, rl))
+                end
+            end
+            reset.scripts.OnEnter(reset)
+            check(GameTooltip.shown and GameTooltip.text == "Reset " .. name .. " to defaults", name .. ": "
+                .. tostring(GameTooltip.text))
+            reset.scripts.OnLeave(reset)
+            check(not buttonIn(section.body, "Reset to defaults"), name .. ": no reset under the rows")
+            seen = seen + 1
+        end
+    end
+    check(seen == 10 and not buttonIn(w, "Reset to defaults"), "ten sections, no old reset anywhere: " .. seen)
+    noErrors("the resets in the heads")
+end)
+
+-- The timer list's default sound heads the Timers section as "Default sound", not General; each timer's own sound
+-- starts with "Default", which rings it. The Timers section's reset brings it back, Sap's leaves it.
+scenario("settings_default_sound_heads_the_timers", function()
+    local ns = boot(nil)
+    open()
+    local general = choose("General")
+    check(not textIn(general, "Timer sound") and not textIn(general, "Default sound"), "no timer sound on General")
+    local page = choose("Timers")
+    local timers, sap = sectionOf(page, "Timers"), sectionOf(page, "Sap")
+    local first = rowsOf(timers)[1]
+    check(textIn(first, "Default sound"), "the first row of Timers: Default sound")
+    local menu = controlIn(first, "DropdownButton")
+    check(menu.text == "Alarm clock" and menu:Choices()[1] == "No sound", "it shows the list's sound")
+    menu:Pick("Bell")
+    check(RogueUIDB.listSounds.timers == "bell" and ns.ui.TimerList("timers"):Sound() == "bell", "the same saved value")
+    local dropdowns = 0
+    for _, o in ipairs(descendants(page)) do
+        if o.objType == "DropdownButton" and o ~= menu and o:Choices()[1] ~= nil and o.text ~= nil then
+            local choices = o:Choices()
+            if choices[2] == "No sound" then
+                dropdowns = dropdowns + 1
+                check(choices[1] == "Default" and o.text == "Default", "a timer's sound follows the default: " .. o.text)
+            end
+        end
+    end
+    check(dropdowns >= 8, "every timer's sound, Sap's too: " .. dropdowns)
+    check(not findIn(page, function(o) return o.objType == "FontString" and o.text == "Same as all timers" end),
+        "no Same as all timers")
+    sap.reset:Click()
+    check(RogueUIDB.listSounds.timers == "bell", "Sap's reset leaves the default sound")
+    timers.reset:Click()
+    check(RogueUIDB.listSounds.timers == nil and menu.text == "Alarm clock", "the Timers reset brings it back")
+    noErrors("the default sound")
+end)
+
 -- Every description is one sentence of at most 90 characters that says what the rogue gains.
 scenario("settings_descriptions_one_sentence", function()
     local ns = boot(nil)
@@ -425,13 +509,13 @@ scenario("settings_tab_switching", function()
     check(sapTab.back.shown and sapTab.back.texture == "atlas:Options_List_Active", "the chosen tab is lit")
     check(not generalTab.back.shown and generalTab.label.fontObject == "GameFontNormal", "the other goes dark")
     check(sapTab.label.fontObject == "GameFontHighlight", "the chosen tab's text is white, as in the game's settings")
-    local timers = tabFor("On Enemies")
+    local timers = tabFor("CC")
     timers.scripts.OnEnter(timers)
     check(timers.back.shown and timers.back.texture == "atlas:Options_List_Hover", "a tab under the mouse lights up")
     timers.scripts.OnLeave(timers)
     check(not timers.back.shown, "and goes dark again")
     -- Tab icons: each place's from the game.
-    local ICONS = { Resources = "atlas:uf-roguecp-icon-red", Timers = C_Spell.GetSpellTexture(5171), ["On Enemies"] = C_Spell.GetSpellTexture(408),
+    local ICONS = { Resources = "atlas:uf-roguecp-icon-red", Timers = C_Spell.GetSpellTexture(5171), CC = C_Spell.GetSpellTexture(408),
         Stealth = C_Spell.GetSpellTexture(1784), ["Bags & Weapons"] = C_Spell.GetSpellTexture(ns.data.poisons[1].spellID) }
     for title, want in pairs(ICONS) do
         check(tabFor(title).icon.texture == want, title .. " tab icon: " .. tostring(tabFor(title).icon.texture))
@@ -471,21 +555,30 @@ scenario("settings_window_fits_1366x768", function()
     check(listLeft + listWidth <= insetLeft, "the tab list left of the pages")
     local titles = { "General" }
     for _, place in ipairs(PLACES) do titles[#titles + 1] = place.title end
+    local everything = buttonIn(w, "Reset all RogueUI settings...")
+    local el, eb, ew, eh = inside(everything, "the reset of everything")
+    local _, lastTabBottom = wow.rect(tabButtons()[#tabButtons()])
+    check(el + ew <= insetLeft and eb + eh < lastTabBottom, "the reset of everything under the tab list")
     for _, title in ipairs(titles) do
         local page = choose(title)
         inside(page, title .. " page")
-        local pl, pb = inside(page.picture, title .. " stage")
+        local pl, pb, _, ph = inside(page.picture, title .. " stage")
+        local cl, cb, cw = inside(page.column, title .. ": the sections")
+        check(cl + cw <= pl and cb >= pb, title .. ": the sections left of the stage, above its bottom")
+        -- Every section open with every row it may show: the heads, the rows and the gaps still fit the stage's height,
+        -- so no page needs a scroll bar.
+        local most = 0
         for _, section in ipairs(page.sections) do
-            if section.feature then openSection(page, section.feature.title) end
             local what = title .. ", " .. (section.feature and section.feature.id or "general")
-            local cl, cb, cw = inside(page.column, what .. ": the sections")
-            check(cl + cw <= pl and cb >= pb, what .. ": the sections left of the stage, above its bottom")
-            for _, other in ipairs(page.sections) do inside(other.head, what .. ": a head") end
+            inside(section.head, what .. ": its head")
+            inside(section.reset, what .. ": its reset")
+            most = most + section.head.height + 10
             for _, row in ipairs(rowsOf(section)) do
+                most = most + row.height
                 if row:IsVisible() then inside(row, what .. ": a row") end
             end
-            inside(section.reset, what .. ": its reset")
         end
+        check(most <= ph, ("%s: every row shown fits: %d of %d"):format(title, most, ph))
     end
     noErrors("on a small screen")
 end)
@@ -527,7 +620,7 @@ scenario("settings_preview_follows_options", function()
     check(bottom(scene.pips) > top(scene.plate), "points above the plate")
     combo:Pick("Separate on screen")
     check(top(scene.pips) < bottom(scene.you), "separate: the points on the screen")
-    sliderIn(rowIn(choose("General"), "Column width")):SetValue(300)
+    ns.ui.anchors.Column.SetWidth(300)
     choose("Resources")
     check(scene.bar.width == 300, "the bar takes the column's width")
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(24)
@@ -631,8 +724,8 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     local function at() local p = icon._points[1]; return p[4], p[5] end
     check(icon and icon.shown and select(2, at()) == -100, "on the target's body")
     open()
-    local page = choose("On Enemies")
-    local section = openSection(page, "CC on Target")
+    local page = choose("CC")
+    local section = sectionTitled(page, "CC on Target")
     local scene = sceneOf(page)
     local row = rowIn(section.body, "Offset on the body")
     local arrows = {}
@@ -678,8 +771,8 @@ end)
 scenario("settings_cc_picture", function()
     boot(nil)
     open()
-    local page = choose("On Enemies")
-    local section = openSection(page, "CC on Target")
+    local page = choose("CC")
+    local section = sectionTitled(page, "CC on Target")
     local scene = sceneOf(page)
     check(not checkboxIn(page, "On the target's portrait") and not checkboxIn(page, "On the enemy's body"),
         "no portrait or body toggle")
@@ -785,7 +878,7 @@ scenario("settings_timer_color_and_sound", function()
     local ns = boot(nil)
     open()
     local page = choose("Timers")
-    local timers = openSection(page, "Timers")
+    local timers = sectionTitled(page, "Timers")
     local swatch = swatchIn(checkboxIn(page, "Rupture").parent)
     local db = RogueUIDB.features.trackers
     local list = ns.ui.TimerList("timers")
@@ -837,7 +930,7 @@ scenario("settings_timer_color_and_sound", function()
     check(db.ruptureSound == "bell" and shows(db.ruptureColor) == "1,0,0", "Rupture's own color and sound")
     timers.reset:Click()
     check(db.ruptureColor == nil and db.ruptureSound == nil and wears(rupture.bar) == themes(), "reset: both gone")
-    check(shows(swatch.Color.vertex) == themes() and sound.text == "Same as all timers", "the page shows it")
+    check(shows(swatch.Color.vertex) == themes() and sound.text == "Default", "the page shows it")
     -- Sap on the same tab: its color in its head beside its checkbox, and its own section's reset covers it.
     local sap = sectionOf(page, "Sap")
     local sapSwatch = swatchIn(sap.line)
@@ -921,8 +1014,8 @@ end)
 scenario("settings_dr_used_categories", function()
     boot(nil)
     open()
-    local page = choose("On Enemies")
-    local section = openSection(page, "Diminishing Returns")
+    local page = choose("CC")
+    local section = sectionTitled(page, "Diminishing Returns")
     local scene = sceneOf(page)
     check(#rowsOf(section) == 1 and rowIn(section.body, "Position"), "only the position setting remains")
     check(scene.cells.width == 3 * 40, "three used categories in 40px columns")
@@ -1238,8 +1331,8 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     end
     walkEveryValue(ns, fits)
 
-    local enemies = choose("On Enemies")
-    local helper = openSection(enemies, "Sap Helper")
+    local enemies = choose("CC")
+    local helper = sectionTitled(enemies, "Sap Helper")
     local side = controlIn(rowIn(helper.body, "Nameplate side"), "DropdownButton")
     sliderIn(rowIn(helper.body, "Icon size")):SetValue(40)
     for _, edge in ipairs(side:Choices()) do
@@ -1250,7 +1343,7 @@ scenario("settings_pictures_stay_inside_and_apart", function()
 
     -- Lockpicking's grid, every box queued, one by one.
     local bags = choose("Bags & Weapons")
-    local lockpick = openSection(bags, "Lockpicking")
+    local lockpick = sectionTitled(bags, "Lockpicking")
     checkboxIn(lockpick.body, "Queue new boxes for deletion"):Click()
     for key, cell in pairs(sceneOf(bags).boxes.cells) do
         cell.scripts.OnClick(cell, "LeftButton")
@@ -1277,7 +1370,7 @@ scenario("settings_pictures_stay_inside_and_apart", function()
         end
     end
     everyPlace("at the defaults")
-    sliderIn(rowIn(choose("General"), "Column width")):SetValue(400)
+    ns.ui.anchors.Column.SetWidth(400)
     choose("Resources")
     sliderIn(checkboxIn(page, "Show energy value").parent):SetValue(40)
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(32)
@@ -1307,8 +1400,9 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     local small, big = ns.ui.anchors.Scales()
     for _, width in ipairs({ narrow, 120, wide }) do
         for _, scale in ipairs({ small, 1, big }) do
-            sliderIn(rowIn(general, "Column width")):SetValue(width)
+            ns.ui.anchors.Column.SetWidth(width)
             sliderIn(rowIn(general, "Scale")):SetValue(scale)
+            choose("General")
             fits(scene, ("general, column %d wide, scale %g"):format(width, scale))
             choose("Resources")
             fits(scene, ("under you, column %d wide, scale %g"):format(width, scale))
@@ -1318,50 +1412,74 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     noErrors("laying out the stage")
 end)
 
--- The stage lights what a section is about: with a section open, its feature's parts show in full and its labels
--- show, every other feature's parts are dimmed and their labels hidden; the mouse over another section's head lights
--- that one until it leaves. On General every part shows in full, with no label.
-scenario("settings_stage_lights_the_section", function()
+-- The stage lights what the mouse is on: over a section, its head or any of its rows, that feature's parts show in
+-- full with its labels, every other feature's parts dimmed and their labels hidden; with the mouse anywhere else, every
+-- feature on the tab is lit. On General every part shows in full, with no label.
+scenario("settings_stage_lights_the_section_under_the_mouse", function()
     local ns = boot(nil)
     open()
     local scene = sceneOf(shownPage())
-    local function lit(id, what)
+    -- lit: the set of feature ids lit, nil for every part.
+    local function lights(lit, what)
         for owner, frames in pairs(scene.parts) do
             for _, frame in ipairs(frames) do
-                check((frame.alpha == 1) == (id == nil or owner == id), what .. ": " .. owner .. " at " .. tostring(frame.alpha))
+                check((frame.alpha == 1) == (lit == nil or lit[owner] == true),
+                    what .. ": " .. owner .. " at " .. tostring(frame.alpha))
             end
         end
         for owner, labels in pairs(scene.labels) do
             for _, label in ipairs(labels) do
-                check(not label.shown or owner == id, what .. ": no label of " .. owner)
+                check(not label.shown or (lit ~= nil and lit[owner]), what .. ": no label of " .. owner)
             end
         end
     end
-    lit(nil, "General")
+    lights(nil, "General")
     check(scene.motion.shown and scene.lock.shown, "General: the theme's two states")
     for _, place in ipairs(PLACES) do
         local page = choose(place.title)
-        for _, id in ipairs(place.features) do
-            local section
-            for _, s in ipairs(page.sections) do if s.feature.id == id then section = s end end
-            openSection(page, section.feature.title)
-            lit(id, place.title .. ", " .. id .. " open")
+        local tab = {}
+        for _, id in ipairs(place.features) do tab[id] = true end
+        lights(tab, place.title .. ", the mouse off the window: the whole tab")
+        check(not scene.motion.shown, place.title .. ": no General state")
+        for _, section in ipairs(page.sections) do
+            local id = section.feature.id
             check(scene.parts[id] and #scene.parts[id] > 0, id .. ": has parts on the stage")
-            check(not scene.motion.shown, id .. ": no General state")
+            hover(section.head)
+            lights({ [id] = true }, place.title .. ", the mouse over the head of " .. id)
+            local last
+            for _, row in ipairs(rowsOf(section)) do
+                if row.shown then last = row end
+            end
+            if last then
+                hover(last)
+                lights({ [id] = true }, place.title .. ", the mouse over the last row of " .. id)
+                -- A control in a row takes the mouse from the row, and the light stays.
+                local control = findIn(last, function(o) return o.objType ~= "FontString" and o.objType ~= "Texture" end)
+                if control and wow.rect(control) then
+                    hover(control)
+                    lights({ [id] = true }, place.title .. ", the mouse over a control of " .. id)
+                end
+            end
         end
-        local open, other = page.open, page.sections[1]
-        if other ~= open then
-            other.head.scripts.OnEnter(other.head)
-            lit(other.feature.id, place.title .. ", the mouse over " .. other.feature.id)
-            other.head.scripts.OnLeave(other.head)
-            lit(open.feature.id, place.title .. ", the mouse gone")
+        -- Between two sections the light stays on the upper one rather than flicker to the whole tab.
+        local upper, lower = page.sections[1], page.sections[2]
+        if lower then
+            local l, b = wow.rect(upper.body)
+            local _, hb, _, hh = wow.rect(lower.head)
+            wow.cursor = { l + 10, (b + hb + hh) / 2 }
+            wow.advance(0.05)
+            lights({ [upper.feature.id] = true }, place.title .. ", the mouse between two sections")
         end
+        hover(page.picture)
+        lights(tab, place.title .. ", the mouse on the picture: the whole tab")
+        wow.cursor = { 1, 1 }
+        wow.advance(0.05)
+        lights(tab, place.title .. ", the mouse off the window")
     end
-    -- A label shows next to its part while its section is lit.
+    -- A label shows next to its part while its feature is lit.
     local page = choose("Timers")
-    openSection(page, "Timers")
     check(scene.labels.trackers == nil, "Timers lit: no caption, every row names itself")
-    openSection(page, "Sap")
+    hover(sectionOf(page, "Sap").head)
     check(scene.exact.shown and scene.exact.text == "exact on target", "Sap's label")
     ns.platform.SetOption("sap", "exactTarget", false)
     check(scene.exact.text == "from your cast", "and it follows the option")
@@ -1433,13 +1551,12 @@ scenario("settings_sound_pick_plays_and_speaker_replays", function()
     speaker.scripts.OnClick(speaker, "LeftButton")
     check(#wow.sounds == played + 2, "nor does the speaker")
     -- A timer's own sound follows the timer list's until it gets one: the pick and the speaker play the list's.
-    check(menu:Choices()[1] == "Same as all timers", "a timer's sound starts with the list's")
-    menu:Pick("Same as all timers")
+    check(menu:Choices()[1] == "Default", "a timer's sound starts with the list's")
+    menu:Pick("Default")
     check(RogueUIDB.features.sap.sound == nil and wow.sounds[#wow.sounds].file == 567458 and #wow.sounds == played + 3,
-        "Same as all timers saves nil and plays the list's alarm3")
-    local general = choose("General")
-    local listSpeaker, listMenu = speakerOf(rowIn(general, "Timer sound"))
-    check(listMenu.text == "Alarm clock" and listMenu:Choices()[1] == "No sound", "General: the timer list's sound")
+        "Default saves nil and plays the list's alarm3")
+    local listSpeaker, listMenu = speakerOf(rowIn(sectionOf(page, "Timers").body, "Default sound"))
+    check(listMenu.text == "Alarm clock" and listMenu:Choices()[1] == "No sound", "Timers: the timer list's sound")
     listMenu:Pick("Flag taken")
     check(RogueUIDB.listSounds.timers == "flagTaken" and wow.sounds[#wow.sounds].file == 569200, "picked and played")
     listSpeaker.scripts.OnClick(listSpeaker, "LeftButton")
@@ -1509,7 +1626,7 @@ scenario("settings_reset_in_combat_applies_after", function()
     local heard = #logs.fake
     wow.combat = true
     wow.fire("PLAYER_REGEN_DISABLED")
-    buttonIn(page, "Reset to defaults"):Click()
+    sectionOf(page, "Test fake").reset:Click()
     check(RogueUIDB.features.fake.side == "LEFT" and RogueUIDB.features.fake.enabled == true, "saved at once")
     check(checkboxIn(page, "Enabled"):GetChecked() and controlIn(rowIn(page, "Side"), "DropdownButton").text == "Left",
         "the page shows the defaults at once")
@@ -1527,21 +1644,27 @@ scenario("settings_reset_in_combat_applies_after", function()
     noErrors("after combat")
 end)
 
--- General's own reset covers the theme, the animation, the lock, the scale, the column and the timer sound;
--- "Reset everything..." asks first
--- and then resets the features too.
+-- General's own reset, in its head, covers the theme, the animation, the lock, the scale and the column's place.
+-- "Reset all RogueUI settings...", under the tab list and on no page, asks first and then resets the timer list's
+-- default sound and the features too.
 scenario("settings_reset_everything_asks_first", function()
     local ns = boot(nil)
-    open()
+    local w = open()
     local general = shownPage()
     local list = ns.ui.TimerList("timers")
+    local everything = buttonIn(w, "Reset all RogueUI settings...")
+    check(everything, "one control for the whole window")
+    for _, child in ipairs(w.Inset.children) do
+        check(not buttonIn(child, "Reset all RogueUI settings...") and not buttonIn(child, "Reset everything..."),
+            "on no page")
+    end
+    check(not buttonIn(w, "Reset to defaults"), "no reset button with that text anywhere")
     local function mess()
         controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
         checkboxIn(general, "Animation"):Click()
         checkboxIn(general, "Lock frames"):Click()
         sliderIn(rowIn(general, "Scale")):SetValue(1.3)
-        sliderIn(rowIn(general, "Column width")):SetValue(250)
-        controlIn(rowIn(general, "Timer sound"), "DropdownButton"):Pick("Bell")
+        list:SetSound("bell")
         RogueUIDB.column.point = { "TOP", "UIParent", "CENTER", 40, 40 }
         ns.platform.SetOption("sap", "exactTarget", false)
         ns.platform.SetEnabled("dr", false)
@@ -1551,25 +1674,21 @@ scenario("settings_reset_everything_asks_first", function()
         check(next(RogueUIDB.animations) == nil and ns.ui.Theme.Animated(), when .. ": every theme animates")
         check(RogueUIDB.locked == true and ns.ui.anchors.IsLocked(), when .. ": locked")
         check(ns.ui.anchors.Scale() == 1 and RogueUIDB.scale == 1 and h.column().scale == 1, when .. ": scale 1")
-        check(ns.ui.anchors.Column.Width() == 120 and RogueUIDB.columnWidth == 120 and list.root.width == 120,
-            when .. ": the column 120 wide")
-        check(list:Sound() == "alarm3" and RogueUIDB.listSounds.timers == nil, when .. ": the timers ring alarm3")
         local point = RogueUIDB.column.point
         check(point[1] == "TOP" and point[4] == 0 and point[5] == -56, when .. ": the column in its place")
         check(h.column()._points[1][1] == "TOP" and h.column()._points[1][4] == 0, when .. ": and on the screen there")
         check(controlIn(rowIn(general, "Theme"), "DropdownButton").text == "blizzard"
             and checkboxIn(general, "Lock frames"):GetChecked() and checkboxIn(general, "Animation"):GetChecked()
-            and sliderIn(rowIn(general, "Scale")).Labels[2].text == "1.0"
-            and sliderIn(rowIn(general, "Column width")).Labels[2].text == "120"
-            and controlIn(rowIn(general, "Timer sound"), "DropdownButton").text == "Alarm clock", when .. ": the page shows it")
+            and sliderIn(rowIn(general, "Scale")).Labels[2].text == "1.0", when .. ": the page shows it")
     end
     mess()
-    buttonIn(general, "Reset to defaults"):Click()
+    general.sections[1].reset:Click()
     generalIsDefault("General's reset")
     check(RogueUIDB.features.sap.exactTarget == false and RogueUIDB.features.dr.enabled == false, "the features keep theirs")
+    check(list:Sound() == "bell", "the timers keep their default sound")
 
     mess()
-    buttonIn(general, "Reset everything..."):Click()
+    everything:Click()
     local popup = wow.popups[#wow.popups]
     check(popup and popup.which == "ROGUEUI_RESET_ALL" and popup.shown, "it asks first")
     local dialog = StaticPopupDialogs.ROGUEUI_RESET_ALL
@@ -1577,12 +1696,13 @@ scenario("settings_reset_everything_asks_first", function()
     check(RogueUIDB.theme == "tech" and RogueUIDB.features.sap.exactTarget == false, "nothing reset before the answer")
     popup:Hide()
     check(RogueUIDB.theme == "tech", "cancelled: nothing reset")
-    buttonIn(general, "Reset everything..."):Click()
+    everything:Click()
     check(wow.acceptPopup("ROGUEUI_RESET_ALL"), "accepted")
     generalIsDefault("everything reset")
+    check(list:Sound() == "alarm3" and RogueUIDB.listSounds.timers == nil, "the timers ring alarm3 again")
     check(RogueUIDB.features.sap.exactTarget == true and RogueUIDB.features.dr.enabled == true
         and RogueUIDB.features.resources.comboSize == 14, "every feature back to its defaults")
-    check(tabFor("On Enemies").label.fontObject == "GameFontNormal", "the tabs show it")
+    check(tabFor("CC").label.fontObject == "GameFontNormal", "the tabs show it")
     noErrors("resetting everything")
 end)
 
@@ -1668,42 +1788,34 @@ scenario("settings_reopen_no_duplicates", function()
     check(sliderIn(rowIn(page, "Targets")).Labels[2].text == "4", "the page rereads db")
     local later = choose("Test later")
     check(checkboxIn(later, "Enabled"):GetChecked() == true, "a feature enabled elsewhere shows checked")
-    -- A section's body is as tall as its rows shown and its reset under them.
+    -- A section's body is as tall as its rows shown, and its reset stands in its head.
     local section, total = page.sections[1], 0
     for _, row in ipairs(rowsOf(section)) do
         if row.shown then total = total + row.height end
     end
-    local _, resetBottom = wow.rect(section.reset)
-    local _, bodyBottom = wow.rect(section.body)
-    check(section.body.height > total and total > 0 and resetBottom >= bodyBottom, "the body holds its rows and its reset")
+    check(section.body.height == total and total > 0 and section.reset.parent == section.head,
+        "the body holds its rows, the head its reset")
     noErrors("reopening")
 end)
 
--- The scale and the column's width stand on General: each slider shows its range and value, sets it on the step,
--- and rereads it on reopening.
-scenario("settings_scale_and_column_width", function()
+-- The scale stands on General: its slider shows its range and value, sets it on the step, and rereads it on
+-- reopening. The column's width does not: General holds no "Column width".
+scenario("settings_scale_on_general_and_no_column_width", function()
     local ns = boot(nil)
     open()
     local general = shownPage()
-    local anchors, Column = ns.ui.anchors, ns.ui.anchors.Column
-    local scale, width = sliderIn(rowIn(general, "Scale")), sliderIn(rowIn(general, "Column width"))
+    local anchors = ns.ui.anchors
+    check(not textIn(general, "Column width"), "no Column width on General")
+    local scale = sliderIn(rowIn(general, "Scale"))
     check(scale.Slider.min == 0.5 and scale.Slider.max == 1.5 and scale.Slider.step == 0.1 and scale.Labels[2].text == "1.0",
         "scale 0.5 to 1.5 by 0.1, at 1")
-    check(width.Slider.min == 60 and width.Slider.max == 400 and width.Slider.step == 5 and width.Labels[2].text == "120",
-        "width 60 to 400 by 5, at 120")
     scale:SetValue(1.24)
     check(anchors.Scale() == 1.2 and RogueUIDB.scale == 1.2 and h.column().scale == 1.2, "a move sets the scale on the step")
-    width:SetValue(203)
-    check(Column.Width() == 205 and RogueUIDB.columnWidth == 205 and h.column().width == 205,
-        "a move sets the width on the step")
-    check(ns.ui.TimerList("timers").root.width == 205, "the timer list takes it")
     anchors.SetScale(0.8)
-    Column.SetWidth(150)
     RogueUISettingsFrame:Hide()
     open()
-    check(sliderIn(rowIn(general, "Scale")).Labels[2].text == "0.8"
-        and sliderIn(rowIn(general, "Column width")).Labels[2].text == "150", "reopening rereads both")
-    noErrors("setting the scale and the width in the window")
+    check(sliderIn(rowIn(general, "Scale")).Labels[2].text == "0.8", "reopening rereads it")
+    noErrors("setting the scale in the window")
 end)
 
 scenario("settings_entries_and_slash", function()
@@ -1934,8 +2046,8 @@ scenario("probe_reports_what_sap_leans_on", function()
     noErrors("probing Sap")
 end)
 
--- The rows a section shows, top down. They stack from the top of its body with no gap and no overlap, and its reset
--- stands under them.
+-- The rows a section shows, top down. They stack from the top of its body with no gap and no overlap, and the body
+-- ends under the last.
 local function shownRows(section)
     local list = {}
     for _, row in ipairs(rowsOf(section)) do
@@ -1949,10 +2061,7 @@ local function shownRows(section)
             ("row %d at %s, wanted %s"):format(i, tostring(at[1] and at[1][5]), y))
         y = y - row.height
     end
-    local _, _, _, top = wow.rect(section.reset)
-    local _, b, _, hgt = wow.rect(section.body)
-    check(section.reset.shown and b + hgt + y >= (select(2, wow.rect(section.reset)) + top) - 1e-6,
-        "the reset under the rows shown")
+    check(section.body.height == -y, "the body ends under the rows shown: " .. section.body.height .. " for " .. -y)
     return list
 end
 
@@ -2003,14 +2112,14 @@ scenario("settings_rows_follow_their_conditions", function()
         "reset: the default rows")
     -- A timer's color and sound show while it is on, Sap's options while Sap is on.
     page = choose("Timers")
-    openSection(page, "Timers")
+    sectionTitled(page, "Timers")
     local rupture = checkboxIn(page, "Rupture")
     rupture:Click()
     check(not swatchIn(rupture.parent):IsVisible() and not controlIn(rupture.parent, "DropdownButton"):IsVisible()
         and rupture:IsVisible(), "Rupture off: its checkbox, no color, no sound")
     rupture:Click()
     check(swatchIn(rupture.parent):IsVisible() and controlIn(rupture.parent, "DropdownButton"):IsVisible(), "on: back")
-    section = openSection(page, "Sap")
+    section = sectionTitled(page, "Sap")
     local before = #shownRows(section)
     section.enable:Click()
     check(not checkboxIn(page, "Exact Sap timer on target and focus"):IsVisible() and #shownRows(section) == before - 1
@@ -2028,7 +2137,7 @@ scenario("settings_rows_follow_their_conditions", function()
     sliderIn(rowIn(page, "Warn at charges left (0: never)")):SetValue(0)
     check(not rowIn(page, "Warning sound"):IsVisible(), "no warning: no warning sound")
     shownRows(section)
-    openSection(page, "Lockpicking")
+    sectionTitled(page, "Lockpicking")
     check(not rowIn(page, "Sound after deletion"):IsVisible(), "no queue: no deletion sound")
     checkboxIn(page, "Queue new boxes for deletion"):Click()
     check(rowIn(page, "Sound after deletion"):IsVisible(), "queueing: the deletion sound")
@@ -2065,7 +2174,7 @@ scenario("settings_lockpick_box_grid", function()
     local ns = boot(nil)
     open()
     local page = choose("Bags & Weapons")
-    local section = openSection(page, "Lockpicking")
+    local section = sectionTitled(page, "Lockpicking")
     local scene = sceneOf(page)
     local db = RogueUIDB.features.lockpick
     local feature
@@ -2137,25 +2246,24 @@ scenario("settings_lockpick_box_grid", function()
     noErrors("lockpick grid")
 end)
 
--- A closed section's head follows its conditions too: Sap's color and sound sit in its head, so turning Sap off from
--- elsewhere while another section is open hides them at once.
-scenario("settings_closed_section_head_follows_conditions", function()
+-- A section's head follows its conditions too: Sap's color and sound sit in its head, so turning Sap off from
+-- elsewhere hides them at once.
+scenario("settings_section_head_follows_conditions", function()
     local ns = boot(nil)
     open()
     local page = choose("Timers")
     local sap = sectionOf(page, "Sap")
-    check(sap and page.open ~= sap, "Sap's section closed")
     local swatch = swatchIn(sap.line)
     check(swatch:IsVisible(), "Sap on: its color in the head")
     ns.platform.SetEnabled("sap", false)
-    check(not swatch:IsVisible(), "Sap off: its color goes while the section is closed")
+    check(not swatch:IsVisible(), "Sap off: its color goes")
     ns.platform.SetEnabled("sap", true)
     check(swatch:IsVisible(), "Sap on again: back")
-    noErrors("a closed section's head")
+    noErrors("a section's head")
 end)
 
--- The box grid is a control only on the Lockpicking section: seen dimmed from another tab or section, a click on a box
--- changes nothing.
+-- The box grid is a control only while Lockpicking is lit: with the mouse on the picture of its tab. Seen dimmed from
+-- another tab, or while another section is lit, a click on a box changes nothing.
 scenario("settings_box_grid_only_on_its_section", function()
     local ns = boot(nil)
     ns.platform.SetOption("lockpick", "autoDelete", true)
@@ -2173,12 +2281,12 @@ scenario("settings_box_grid_only_on_its_section", function()
     clickOn(stealth)
     check(db[option.key] ~= true, "a click from the Stealth tab changes nothing")
     local bags = choose("Bags & Weapons")
-    openSection(bags, "Poisons & Buffs")
+    hover(sectionOf(bags, "Poisons & Buffs").head)
     clickOn(bags)
-    check(db[option.key] ~= true, "a click while Poisons & Buffs is open changes nothing")
-    openSection(bags, "Lockpicking")
+    check(db[option.key] ~= true, "a click while Poisons & Buffs is lit changes nothing")
+    hover(bags.picture)
     clickOn(bags)
-    check(db[option.key] == true, "on Lockpicking a click queues the type")
+    check(db[option.key] == true, "with the mouse on the picture, the whole tab lit, a click queues the type")
     noErrors("the box grid elsewhere")
 end)
 
@@ -2187,7 +2295,7 @@ end)
 scenario("settings_cc_icons_over_the_bodies", function()
     boot(nil)
     open()
-    local scene = sceneOf(choose("On Enemies"))
+    local scene = sceneOf(choose("CC"))
     for _, pair in ipairs({ { scene.cc, scene.enemy }, { scene.beastCc, scene.beast } }) do
         local cc, body = pair[1], pair[2]
         check(cc:GetFrameLevel() > body:GetFrameLevel(), "the icon over its body")
@@ -2207,39 +2315,52 @@ scenario("settings_resources_health_on_top", function()
     noErrors("the stack")
 end)
 
--- /rui shots opens every section of every tab in turn and takes one screenshot of each, after the stage has had time
--- to draw; closing the window ends the tour.
-scenario("settings_shots_every_section", function()
+-- /rui shots shows every tab in turn and takes one screenshot of each, the whole tab lit, after the stage has had
+-- time to draw; the mouse resting over a section does not light that one alone. Closing the window ends the tour.
+scenario("settings_shots_every_tab", function()
     boot(nil)
     local seen, lit = {}, nil
-    EventRegistry:RegisterCallback("RogueUI.SettingsPreview", function(_, _, id) lit = id end)
+    EventRegistry:RegisterCallback("RogueUI.SettingsPreview", function(_, _, ids) lit = ids end)
     Screenshot = function()
         local page = shownPage()
-        seen[#seen + 1] = page.open
-        check(page.open.body:IsVisible(), "the section open on its shot")
-        -- The mouse resting where another section's header landed does not light that one on the shot.
-        for _, other in ipairs(page.sections) do
-            if other ~= page.open then other.head.scripts.OnEnter(other.head) end
+        seen[#seen + 1] = page
+        for _, section in ipairs(page.sections) do
+            check(section.body:IsVisible(), "every section open on the shot")
         end
-        check(lit == (page.open.feature and page.open.feature.id), "the open section lit, not the one under the mouse")
+        -- The mouse resting where a section landed does not light that one alone on the shot.
+        local first = page.sections[1]
+        if first.feature then
+            local l, b, w, hgt = wow.rect(first.head)
+            wow.cursor = { l + w / 2, b + hgt / 2 }
+            page.scripts.OnUpdate(page, 0)
+        end
+        local want = 0
+        for _, section in ipairs(page.sections) do
+            if section.feature then
+                want = want + 1
+                check(lit and lit[section.feature.id], "the whole tab lit: " .. section.feature.id)
+            end
+        end
+        local got = 0
+        for _ in pairs(lit or {}) do got = got + 1 end
+        check(got == want, "only the tab's features lit")
+        wow.cursor = { 1, 1 }
     end
     SlashCmdList.ROGUEUI("shots")
-    local total, sections = 0, {}
-    for _, child in ipairs(RogueUISettingsFrame.Inset.children) do
-        for _, section in ipairs(child.sections or {}) do
-            total = total + 1
-            sections[section] = true
-        end
-    end
+    local total = #tabButtons()
     wow.advance(1)
-    check(total >= 10 and #seen == 0, "the first shot waits for the stage to draw")
+    check(total == 6 and #seen == 0, "the first shot waits for the stage to draw")
     for _ = 1, total * 4 do wow.advance(0.5) end
-    check(#seen == total, ("a shot per section: %d of %d"):format(#seen, total))
-    for _, section in ipairs(seen) do
-        check(sections[section], "a section of the window")
-        sections[section] = nil
+    check(#seen == total, ("a shot per tab: %d of %d"):format(#seen, total))
+    local pages = {}
+    for _, child in ipairs(RogueUISettingsFrame.Inset.children) do
+        if child.sections then pages[child] = true end
     end
-    check(next(sections) == nil, "every section once")
+    for _, page in ipairs(seen) do
+        check(pages[page], "a page of the window")
+        pages[page] = nil
+    end
+    check(next(pages) == nil, "every tab once")
     wow.printed = {}
     SlashCmdList.ROGUEUI("shots")
     wow.advance(0.5)

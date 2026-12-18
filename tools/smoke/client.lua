@@ -464,6 +464,18 @@ function Object:SetShown(v)
     if v then self:Show() else self:Hide() end
 end
 function Object:IsShown() return self.shown end
+-- A button's click from Lua, as Button:Click() in the client: its OnClick with the left button.
+function Object:Click()
+    assert(KINDS[self.objType].Button, self.objType .. " has no Click")
+    if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end
+end
+-- Whether wow.cursor stands within the frame's rect, edges included, whatever frame takes the mouse there.
+function Object:IsMouseOver()
+    local l, b, w, hgt = wow.rect(self)
+    if not l then return false end
+    local x, y = wow.cursor[1], wow.cursor[2]
+    return x >= l and x <= l + w and y >= b and y <= b + hgt
+end
 function Object:IsVisible()
     local obj = self
     while obj do
