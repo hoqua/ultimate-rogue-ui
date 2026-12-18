@@ -31,6 +31,8 @@ local spells = {
     -- 16857, 17390, 17391 and 17392 are Classic IDs that no Forever source lists (unverified).
     faerieFire = { 770, 778, 9749, 9907, 16857, 17390, 17391, 17392 },
     pickLock = { 1804 },
+    -- One rank: the trainer catalogue; RogueResources/Extras.lua, ThousandKnives/Macros.lua and SBF's GECLoot use 921 too.
+    pickPocket = { 921 },
     distract = { 1725 },
     ambush = { 8676, 8724, 8725, 11267, 11268, 11269 },
     vanish = { 1856, 1857 },

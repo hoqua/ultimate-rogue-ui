@@ -193,6 +193,14 @@ local function buildHelper(scene)
     scene.never.note = scene:Note("combat-indicator", "never Sap")
 end
 
+-- Pick Pocket: Pick Pocket crossed out under your target's plate: you picked him before you opened on him.
+local function buildPicked(scene)
+    scene.picked = scene:Own("pick-pocket", icon(scene.world, spellIcon(data.spells.pickPocket), 16))
+    scene.picked:SetCrossed(true)
+    scene.picked.note = scene:Note("pick-pocket", "picked", scene.picked)
+    scene.picked.note:SetPoint("LEFT", scene.picked, "RIGHT", 4, 0)
+end
+
 -- CC on Target: the icon big on the middle of a body, its time on it and the caster under it.
 local CC_ICON = 56
 local function ccIcon(scene, spell, time, caster)
@@ -452,6 +460,7 @@ local function newScene(panel, features)
     buildWeapons(scene)
     buildStealth(scene)
     buildHelper(scene)
+    buildPicked(scene)
     scene.cc = ccIcon(scene, data.spells.cheapShot, "3.2", UnitName("player") or "You")
     scene.beastCc = ccIcon(scene, data.spells.blind, "7.5", "Vale")
     buildDR(scene)
@@ -515,7 +524,8 @@ local HEALTHY, SWING_HEIGHT = 0.83, 8
 local CUE_GAP, CUE_FRAME = 4, 3
 
 -- Health, energy and combo points under you, or under or over the target's nameplate. Returns the last part under
--- you, for the timer list to hang under, and the height of what hangs under the target's cast bar.
+-- you, for the timer list to hang under, the height of what hangs under the target's cast bar, and the last part there
+-- with how far it moved, as stack returns them.
 local function placeResources(scene, read)
     local on = read("resources", "enabled") == true
     local hp = scene:Pick("health", HEALTH, read("resources", "health"))
@@ -598,8 +608,8 @@ local function placeResources(scene, read)
             under = under + (GAP + item:GetHeight()) * plateScale
         end
     end
-    stack(shown, scene.plate.cast, GAP, moved)
-    return last, under
+    local plateLast, plateMoved = stack(shown, scene.plate.cast, GAP, moved)
+    return last, under, plateLast, plateMoved
 end
 
 -- The rows the stage shows, in the timer list's order and at most ROWS of them: Sap's named row while Sap is on, then
@@ -682,6 +692,21 @@ local function placeHelper(scene, read)
         mark.note:ClearAllPoints()
         mark.note:SetPoint("BOTTOM", plate, "TOP", 0, side == SIDES.TOP and 26 + size or 18)
     end
+end
+
+-- Pick Pocket's mark last in the stack under the target's cast bar, under above, the part there that moved by moved, in
+-- its own scale; as in the game, it takes back the part's sideways shift and hangs PICKED_GAP under it, clear of its
+-- border. Returns how far the stack now reaches, the border under the mark included.
+local PICKED_GAP = 4
+local function placePicked(scene, read, under, above, moved)
+    local mark, size = scene.picked, read("pick-pocket", "size") or 16
+    mark:SetShown(read("pick-pocket", "enabled") == true)
+    if not mark:IsShown() then return under end
+    local scale = above == scene.plate.cast and 1 or above:GetScale() * scene.columnScale
+    mark:SetSize(size, size)
+    mark:ClearAllPoints()
+    mark:SetPoint("TOP", above, "BOTTOM", -moved.x * scale, -PICKED_GAP)
+    return under + 2 * PICKED_GAP + size
 end
 
 -- The target's body under its plate, lower while parts of Resources hang under the cast bar; the beast's too while
@@ -784,10 +809,10 @@ local function draw(scene, read, lit)
     scene.column:SetSize(columnWidth(read), 1)
     scene.column:ClearAllPoints()
     scene.column:SetPoint("TOP", scene.you, "BOTTOM", 0, -4 / scene.columnScale)
-    local last, under = placeResources(scene, read)
+    local last, under, plateLast, plateMoved = placeResources(scene, read)
     placeTimers(scene, read, last)
     placeHelper(scene, read)
-    placeCC(scene, read, under)
+    placeCC(scene, read, placePicked(scene, read, under, plateLast, plateMoved))
     placeDR(scene, read)
     placeWeaponsAndStealth(scene, read)
     placeLockpick(scene, read)

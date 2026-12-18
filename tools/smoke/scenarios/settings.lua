@@ -82,7 +82,7 @@ end
 local PLACES = {
     { id = "resources", title = "Resources", features = { "resources" } },
     { id = "timers", title = "Timers", features = { "trackers", "sap" } },
-    { id = "on-enemies", title = "CC", features = { "combat-indicator", "cc-portrait", "dr" } },
+    { id = "on-enemies", title = "CC", features = { "combat-indicator", "pick-pocket", "cc-portrait", "dr" } },
     { id = "stealth", title = "Stealth", features = { "stealth-guard" } },
     { id = "bags", title = "Bags & Weapons", features = { "weapons", "lockpick" } },
 }
@@ -373,7 +373,8 @@ scenario("settings_sections_act_on_their_own_feature", function()
     -- One option of each feature off its default, so a reset shows which feature it reached.
     local CHANGE = {
         resources = { "costMarks", true }, trackers = { "rupture", false }, sap = { "exactTarget", false },
-        ["combat-indicator"] = { "side", "TOP" }, ["cc-portrait"] = { "caster", false }, dr = { "anchor", "nameplate" },
+        ["combat-indicator"] = { "side", "TOP" }, ["pick-pocket"] = { "size", 24 }, ["cc-portrait"] = { "caster", false },
+        dr = { "anchor", "nameplate" },
         ["stealth-guard"] = { "sound", false }, weapons = { "warnMinutes", 10 }, lockpick = { "autoDelete", true },
     }
     for _, place in ipairs(PLACES) do
@@ -442,7 +443,7 @@ scenario("settings_reset_in_each_section_head", function()
             seen = seen + 1
         end
     end
-    check(seen == 10 and not buttonIn(w, "Reset to defaults"), "ten sections, no old reset anywhere: " .. seen)
+    check(seen == 11 and not buttonIn(w, "Reset to defaults"), "eleven sections, no old reset anywhere: " .. seen)
     noErrors("the resets in the heads")
 end)
 
