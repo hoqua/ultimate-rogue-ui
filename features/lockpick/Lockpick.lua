@@ -1,26 +1,31 @@
--- Lockpick: a button over the backpack that picks the first locked box in the bags, and one beside the trade window
--- that picks the box the other player put in the slot for items that are not traded.
+-- Lockpick: a button over the backpack that picks the first locked box in the bags and then opens the box it picked,
+-- and one beside the trade window that picks the box the other player put in the slot for items that are not traded.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
 
 -- _forever_/Interface/AddOns/Gargul/Data/Constants.lua, vanilla lockboxes and junkboxes only.
 -- QuestieDB/support/Forever/DropTables/classicItemDrops.lua also lists Heavy Junkbox on BRD mobs.
+-- The skill each needs: LazyLockBoxes/LazyLockBoxes.lua:83-113 (from nexus-devs/wow-classic-items) and
+-- GoldGuideRogue/Data.lua (built from the Forever 1.60.1 client) agree on all thirteen.
 local boxes = {
-    { 16885, "Heavy Junkbox" },
-    { 16884, "Sturdy Junkbox" },
-    { 16883, "Worn Junkbox" },
-    { 16882, "Battered Junkbox" },
-    { 5760, "Eternium Lockbox" },
-    { 5759, "Thorium Lockbox" },
-    { 5758, "Mithril Lockbox" },
-    { 4638, "Reinforced Steel Lockbox" },
-    { 4637, "Steel Lockbox" },
-    { 4636, "Strong Iron Lockbox" },
-    { 4634, "Iron Lockbox" },
-    { 4633, "Heavy Bronze Lockbox" },
-    { 4632, "Ornate Bronze Lockbox" },
+    { 16885, "Heavy Junkbox", 250 },
+    { 16884, "Sturdy Junkbox", 175 },
+    { 16883, "Worn Junkbox", 70 },
+    { 16882, "Battered Junkbox", 1 },
+    { 5760, "Eternium Lockbox", 225 },
+    { 5759, "Thorium Lockbox", 225 },
+    { 5758, "Mithril Lockbox", 225 },
+    { 4638, "Reinforced Steel Lockbox", 225 },
+    { 4637, "Steel Lockbox", 175 },
+    { 4636, "Strong Iron Lockbox", 125 },
+    { 4634, "Iron Lockbox", 70 },
+    { 4633, "Heavy Bronze Lockbox", 25 },
+    { 4632, "Ornate Bronze Lockbox", 1 },
 }
+-- Lockpicking's skill line. LockpickAtlas/Core.lua:17 reads 633, and GoldGuideRogue/Client.lua:26 notes that the
+-- client's SkillLineAbility links Pick Lock (1804) to 633.
+local LOCKPICKING = 633
 local defaults = { enabled = true, autoDelete = false, deleteSound = false }
 local function queueing(db) return db.autoDelete end
 local options = {
@@ -33,7 +38,8 @@ for _, box in ipairs(boxes) do
     local key = "delete" .. box[1]
     keyByID[box[1]] = key
     defaults[key] = false
-    options[#options + 1] = { key = key, kind = "toggle", label = box[2], itemID = box[1], onPicture = true }
+    options[#options + 1] = { key = key, kind = "toggle", label = box[2], itemID = box[1], skill = box[3],
+        onPicture = true }
 end
 
 local Lockpick = platform.Feature("lockpick", {
@@ -46,24 +52,60 @@ local Lockpick = platform.Feature("lockpick", {
 })
 
 local TRADE_SLOT = 7
--- The client's own word for a box not picked yet; "Locked" on an English client.
+-- The client's own words for a box not picked yet and for one that opens, separate lines of its tooltip
+-- (LazyLockBoxes/LazyLockBoxes.lua:188-194); "Locked" and "<Right Click to Open>" on an English client.
 local LOCKED_TEXT = LOCKED or "Locked"
+local OPEN_TEXT = ITEM_OPENABLE or "<Right Click to Open>"
 
 local db, bagButton, tradeButton, bags, events
 local running, queued, tradeBox = false, false, false
+-- What the bag button does now: { bag, slot, itemID, verb } of its box, or nil while it does nothing.
+local target
+-- GUIDs of the boxes in the bags seen locked this session. Such a box that has lost its lock was picked: open it next.
+local wasLocked = {}
 
 -- The client paints an unmet requirement red, such as "Requires Lockpicking (175)" above the player's skill.
 local function red(color)
     return color ~= nil and color.r > 0.9 and color.g < 0.2 and color.b < 0.2
 end
 
-local function lockedBox(tooltip, requireSkill)
-    local locked = false
+-- What an item's tooltip says of it as a box: "pick", locked and nothing on it red; "locked", locked with a
+-- requirement the player does not meet; "open", not locked and the client offers to open it; nil, anything else or a
+-- tooltip that cannot be read.
+local function readBox(tooltip)
+    local locked, unmet, openable = false, false, false
     for _, line in ipairs(tooltip and tooltip.lines or {}) do
-        if Secret.Is(line.leftText) or (requireSkill and red(line.leftColor)) then return false end
+        if Secret.Is(line.leftText) then return nil end
+        unmet = unmet or red(line.leftColor)
         locked = locked or line.leftText == LOCKED_TEXT
+        openable = openable or line.leftText == OPEN_TEXT
     end
-    return locked
+    if locked then return unmet and "locked" or "pick" end
+    if openable then return "open" end
+end
+
+-- "Lockpicking 240/300", and a note while the skill sits at a cap the player can still raise. The cap grows with the
+-- level (LockpickAtlas/Core.lua:100-117). C_SkillInfo declares no secret returns; a secret value shows nothing.
+local function skillText()
+    local info = C_SkillInfo.GetSkillLineInfoByID(LOCKPICKING)
+    if not info then return end
+    local rank, cap, level = info.rank, info.maxRank, UnitLevel("player")
+    if Secret.Is(rank) or Secret.Is(cap) or type(rank) ~= "number" or type(cap) ~= "number" or cap <= 0 then return end
+    local note
+    if rank >= cap and not Secret.Is(level) and level < GetMaxPlayerLevel() then
+        note = "At cap: level up to raise it."
+    end
+    return "Lockpicking " .. rank .. "/" .. cap, note
+end
+
+local function tip(button)
+    if not target then return end
+    GameTooltip:SetOwner(button, "ANCHOR_LEFT")
+    GameTooltip:SetText(target.verb .. ": " .. (C_Item.GetItemNameByID(target.itemID) or "box"), 1, 1, 1)
+    local line, note = skillText()
+    if line then GameTooltip:AddLine(line) end
+    if note then GameTooltip:AddLine(note) end
+    GameTooltip:Show()
 end
 
 local function knownSpell()
@@ -92,7 +134,8 @@ local function disposable(item)
     if not info or Secret.Is(info.itemID) or info.itemID ~= item.itemID or Secret.Is(info.stackCount)
         or info.stackCount ~= 1 or Secret.Is(info.hasLoot) or info.hasLoot ~= false
         or Secret.Is(info.isLocked) or info.isLocked ~= false then return false end
-    return lockedBox(C_TooltipInfo.GetBagItem(item.bag, item.slot), false)
+    local state = readBox(C_TooltipInfo.GetBagItem(item.bag, item.slot))
+    return state == "pick" or state == "locked"
 end
 
 -- DeleteItem returns nothing. Report only a submitted GUID that actually left inventory. A rejected request
@@ -171,25 +214,46 @@ local function deleteBoxes()
     scanBoxes(platform.Bags.Items())
 end
 
+-- The button opens a box it saw locked and that has lost its lock, else picks the first box the player can pick.
+-- With neither it carries no action: a key binding presses a hidden button too.
 local function updateBags()
     queued = false
     if not running then return end
-    local spell, first, count = knownSpell(), nil, 0
+    local spell, open, pick, count, locked = knownSpell(), nil, nil, 0, {}
     local items = (spell or db.autoDelete) and platform.Bags.Items() or {}
     scanBoxes(items)
     if spell then
         for _, item in ipairs(items) do
-            if lockedBox(C_TooltipInfo.GetBagItem(item.bag, item.slot), true) then
-                first = first or item
+            local state = readBox(C_TooltipInfo.GetBagItem(item.bag, item.slot))
+            local guid = state and instance(item)
+            if guid and (state ~= "open" or wasLocked[guid]) then locked[guid] = true end
+            if state == "pick" or state == "open" and guid and wasLocked[guid] then
                 count = count + 1
+                if state == "open" then open = open or item else pick = pick or item end
             end
         end
     end
-    if first then
-        bagButton:SetAttributes({ type = "spell", spell = spell, ["target-bag"] = first.bag, ["target-slot"] = first.slot })
-        bagButton:SetCount(count)
+    wasLocked = locked
+    local box = open or pick
+    if open then
+        bagButton:SetAttributes({ type = "item", item = open.bag .. " " .. open.slot, spell = false,
+            ["target-bag"] = false, ["target-slot"] = false })
+        bagButton:SetIcon(C_Item.GetItemIconByID(open.itemID))
+    elseif pick then
+        bagButton:SetAttributes({ type = "spell", spell = spell, item = false, ["target-bag"] = pick.bag,
+            ["target-slot"] = pick.slot })
+        bagButton:SetIcon(C_Spell.GetSpellTexture(spell))
+    else
+        bagButton:SetAttributes({ type = false, spell = false, item = false, ["target-bag"] = false,
+            ["target-slot"] = false })
     end
-    bagButton:SetShown(first ~= nil)
+    target = box and { bag = box.bag, slot = box.slot, itemID = box.itemID,
+        verb = open and "Open" or C_Spell.GetSpellName(spell) or "Pick Lock" }
+    bagButton:SetCount(box and count or nil)
+    bagButton:SetShown(box ~= nil)
+    if GameTooltip:IsOwned(bagButton) then
+        if box then tip(bagButton) else GameTooltip:Hide() end
+    end
 end
 
 -- Bag tooltips are read out of combat; every change in combat folds into one scan after it.
@@ -200,7 +264,7 @@ local function refreshBags()
 end
 
 local function updateTrade(closed)
-    local box = not closed and knownSpell() ~= nil and lockedBox(C_TooltipInfo.GetTradeTargetItem(TRADE_SLOT), true)
+    local box = not closed and knownSpell() ~= nil and readBox(C_TooltipInfo.GetTradeTargetItem(TRADE_SLOT)) == "pick"
     tradeBox = box
     platform.Gate.When("protected", function() tradeButton:SetShown(running and tradeBox) end)
 end
@@ -209,6 +273,8 @@ local function build()
     local spell = data.spells.pickLock[1]
     bagButton = ui.ActionButton(UIParent, { name = "RogueUILockpick" })
     bagButton:SetIcon(C_Spell.GetSpellTexture(spell))
+    bagButton:SetScript("OnEnter", tip)
+    bagButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ui.anchors.Bags(bagButton)
     deleteButton = CreateFrame("Button", "RogueUILockpickDelete", MainMenuBarBackpackButton, "UIPanelButtonTemplate")
     deleteButton:SetSize(122, 24)
@@ -236,6 +302,14 @@ function Lockpick:OnEnable(saved)
         end,
         SPELLS_CHANGED = refreshBags,
         SKILL_LINES_CHANGED = refreshBags,
+        -- The client locks and releases the slot a cast targets, so a pick of the button's box ends on this event
+        -- for its slot; the scan then moves the button on. LazyLockBoxes/LazyLockBoxes.lua:1010-1031 and
+        -- GoldGuideRogue/Core.lua:36 refresh on it too, and a bag update still refreshes as before.
+        ITEM_LOCK_CHANGED = function(bag, slot)
+            if target and not Secret.Is(bag) and not Secret.Is(slot) and bag == target.bag and slot == target.slot then
+                refreshBags()
+            end
+        end,
         TRADE_SHOW = function() updateTrade(false) end,
         TRADE_TARGET_ITEM_CHANGED = function() updateTrade(false) end,
         TRADE_CLOSED = function() updateTrade(true) end,
@@ -251,6 +325,7 @@ end
 function Lockpick:OnDisable()
     running = false
     seen, pending, submitted = nil, {}, {}
+    target, wasLocked = nil, {}
     if deleteButton then deleteButton:Hide() end
     if bags then bags.Stop() end
     if events then events.Stop() end
