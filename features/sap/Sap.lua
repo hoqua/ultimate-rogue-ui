@@ -210,7 +210,7 @@ end
 local function onWound(id, at)
     tracker:Wounded(id, at)
     for i = #slots, 1, -1 do
-        if slots[i].id == id then finish(i, true, at) end
+        if slots[i].id == id and slots[i].startedAt <= at then finish(i, true, at) end
     end
     render()
 end

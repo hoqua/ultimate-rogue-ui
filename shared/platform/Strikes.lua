@@ -23,41 +23,42 @@ local WINDOW = 0.15
 -- seconds. A target the client names neither way takes no wound. Returns { Cast, Stop }: Cast(undo) says a cast of
 -- the player's landed on the target now, and undo() runs if a word says it did not; Stop() ends the watch.
 function Strikes.Watch(onWound)
-    -- Casts a word may still undo, { at, undo }; when the last avoid word that undid none came; wounds that wait for
+    -- Casts a word may still undo, { deadline, undo }; when the last avoid word that undid none came; wounds that wait for
     -- those casts to settle, { id, at }, and the timer that settles them.
     local pending, avoidedAt, wounds, timer = {}, nil, {}, nil
     local function live(now)
         for i = #pending, 1, -1 do
-            if now - pending[i].at > WINDOW then table.remove(pending, i) end
+            if now > pending[i].deadline then table.remove(pending, i) end
         end
     end
-    -- The provisional casts stand as they are now, and the wounds that waited for them run.
     local function settle()
         if timer then timer:Cancel() end
+        timer = nil
+        local now = GetTime()
+        live(now)
+        if #pending > 0 then
+            -- A miss still counts at the deadline. A zero delay checks again next frame.
+            timer = C_Timer.NewTimer(pending[#pending].deadline - now, settle)
+            return
+        end
         local held = wounds
-        pending, wounds, timer = {}, {}, nil
+        wounds = {}
         for _, wound in ipairs(held) do onWound(wound.id, wound.at) end
     end
     local function avoided()
         local now = GetTime()
+        live(now)
         local casts = pending
-        pending, avoidedAt = {}, now
-        for _, cast in ipairs(casts) do
-            if now - cast.at <= WINDOW then
-                avoidedAt = nil
-                cast.undo()
-            end
-        end
+        pending = {}
+        avoidedAt = #casts == 0 and now or nil
+        for _, cast in ipairs(casts) do cast.undo() end
         settle()
     end
     local function wounded()
         local id = Diminish.Key("target", true)
         if not id then return end
-        local now = GetTime()
-        live(now)
-        wounds[#wounds + 1] = { id = id, at = now }
-        if #pending == 0 then return settle() end
-        timer = timer or C_Timer.NewTimer(pending[#pending].at + WINDOW - now, settle)
+        wounds[#wounds + 1] = { id = id, at = GetTime() }
+        settle()
     end
     local events = Events.Listen({
         UNIT_COMBAT = function(_, word)
@@ -70,6 +71,7 @@ function Strikes.Watch(onWound)
         end,
         -- A new target's words tell of another unit: the casts on the last one stand.
         PLAYER_TARGET_CHANGED = function()
+            pending = {}
             settle()
             avoidedAt = nil
         end,
@@ -83,7 +85,7 @@ function Strikes.Watch(onWound)
                 return undo()
             end
             live(now)
-            pending[#pending + 1] = { at = now, undo = undo }
+            pending[#pending + 1] = { deadline = now + WINDOW, undo = undo }
         end,
         Stop = function()
             if timer then timer:Cancel() end
