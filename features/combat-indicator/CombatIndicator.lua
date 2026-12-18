@@ -13,7 +13,7 @@ local SKULL = 237274
 -- neither the client's source nor its API documentation says UNIT_FLAGS comes when another unit's combat flag turns.
 -- The mark used to change only on it, on a new plate or on the rogue's own combat, so in a battleground, where the
 -- rogue waits out of combat while enemies fight his allies, it could keep the flag read when the plate appeared.
--- Plater reads the flag on its own tick as well (Plater.lua, the plate's tick).
+-- Plater reads the flag on its own tick as well (Plater.NameplateTick in Plater.lua).
 local REREAD = 0.25
 
 local CombatIndicator = platform.Feature("combat-indicator", {
