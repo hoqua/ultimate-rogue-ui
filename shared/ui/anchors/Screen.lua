@@ -43,6 +43,9 @@ local carried
 -- Anchors that keep frames in state of their own, such as the stack under a plate: each gave a function that lets a
 -- frame go. Screen and Unpin call them all, so a frame another anchor places is held by that anchor alone.
 local holders = {}
+-- Anchors that lay frames out one way while unlocked and another while locked: each gave a function run after every
+-- change of the lock.
+local lockWatchers = {}
 
 local function release(frame)
     for _, let in ipairs(holders) do let(frame) end
@@ -86,12 +89,14 @@ local function pin(frame, point)
     frame:SetPoint(anchor, relative, relativePoint, (x or 0) / scale, (y or 0) / scale)
 end
 
--- Ends a drag; the last point the frame took is its layout now.
+-- Ends a drag; the last point the frame took is its layout now, and the caller that asked hears of the move.
 local function stopDrag(mover)
     local drag = mover.drag
     mover.drag = nil
     mover:SetScript("OnUpdate", nil)
-    if drag and drag.point then mover.layout.point = drag.point end
+    if not (drag and drag.point) then return end
+    mover.layout.point = drag.point
+    if mover.moved then mover.moved(mover.frame) end
 end
 
 -- One frame of a drag: the frame follows the cursor, and the point it hangs by, the layout's own, lands on the grid
@@ -154,10 +159,17 @@ local function rescale(mover)
     end)
 end
 
+-- The default a layout resets to: default, or the one the frame came to Screen with, either a { point } or a function
+-- that returns one now, or else the layout's default in the feature's defaults.
+local function defaultOf(layout, default)
+    if type(default) == "function" then default = default() end
+    return default or Store.Default(layout)
+end
+
 -- Back to the point the feature declared as the default for this layout, now or after combat. default, a { point },
 -- overrides the declared one.
 local function reset(mover, default)
-    default = default or mover.default or Store.Default(mover.layout)
+    default = defaultOf(mover.layout, default or mover.default)
     if not (default and default.point) then return end
     stopDrag(mover)
     mover.layout.point = { unpack(default.point) }
@@ -215,21 +227,27 @@ local function newMover(frame)
     return mover
 end
 
--- layout.point holds SetPoint arguments with the relative frame by name, such as { "CENTER", "UIParent", "CENTER", 0, -180 }.
--- title names the frame on its mover, usually the feature's title. A layout from a feature's db resets to the point
--- in the feature's defaults; a layout Store did not fill from defaults, such as a shared timer list's, passes default,
--- a { point } to reset to. The frame's size is what the mover shows, so a feature sizes the frame to its content.
--- The frame takes the scale the frames on the screen carry and keeps its place at any scale.
-function ns.ui.anchors.Screen(frame, layout, title, default)
+-- layout.point holds SetPoint arguments with the relative frame by name, such as { "CENTER", "UIParent", "CENTER", 0, -180 },
+-- or by the frame itself in a layout that is never saved.
+-- title names the frame on its mover, usually the feature's title; a frame with no title shows no mover, for a frame
+-- that only carries others, such as the column's. A layout from a feature's db resets to the point in the feature's
+-- defaults; a layout Store did not fill from defaults, such as a shared timer list's, passes default, a { point } or a
+-- function that returns one at the time of the reset. moved, a function or nil, runs as moved(frame) after the player
+-- drops the frame somewhere new, once its layout holds the new point. The frame's size is what the mover shows, so a
+-- feature sizes the frame to its content. The frame takes the scale the frames on the screen carry and keeps its place
+-- at any scale.
+function ns.ui.anchors.Screen(frame, layout, title, default, moved)
     release(frame)
     local mover = movers[frame] or newMover(frame)
     movers[frame] = mover
     mover.layout = layout
     mover.default = default
+    mover.moved = moved
     mover.pinned = true
+    mover.titled = title ~= nil
     mover.title:SetText(title)
     paint(mover)
-    mover:SetShown(not Store.Get("locked"))
+    mover:SetShown(mover.titled and not Store.Get("locked"))
     Gate.When("protected", function()
         frame:SetParent(UIParent)
         pin(frame, layout.point)
@@ -262,6 +280,12 @@ function ns.ui.anchors.Hold(let)
     holders[#holders + 1] = let
 end
 
+-- For anchors only: fn() runs after every change of the lock, for an anchor that lays frames out otherwise while the
+-- movers show.
+function ns.ui.anchors.OnLock(fn)
+    lockWatchers[#lockWatchers + 1] = fn
+end
+
 -- Puts a layout back to its default point, as a right click on its mover does, whether or not the frame shows a mover
 -- now: a frame on the screen anchor moves there, now or after combat; a frame on another anchor, or none made yet,
 -- takes the point the next time it comes to the screen. The default is default, a { point }, as Screen takes it, or
@@ -269,7 +293,7 @@ end
 -- nothing, for a table with no default point, so a caller may offer it every table of a feature's settings.
 function ns.ui.anchors.Reset(layout, default)
     local mover = moverOf(layout)
-    default = default or mover and mover.default or Store.Default(layout)
+    default = defaultOf(layout, default or mover and mover.default)
     if not (type(default) == "table" and type(default.point) == "table") then return false end
     if mover and mover.pinned then
         reset(mover, default)
@@ -320,6 +344,7 @@ function ns.ui.anchors.SetLocked(locked)
             stopDrag(mover)
             light(mover, false)
         end
-        mover:SetShown(mover.pinned and not locked)
+        mover:SetShown(mover.pinned and mover.titled and not locked)
     end
+    for _, fn in ipairs(lockWatchers) do fn() end
 end

@@ -422,18 +422,23 @@ function wow.rect(obj)
     local bottom, height = span(ys, h)
     return left, bottom, width, height
 end
+-- GetCenter, GetLeft and GetBottom count in the region's own effective scale, as in the client: times
+-- GetEffectiveScale they are UIParent units again (UIParent's own scale is 1 here).
 function Object:GetCenter()
     if anchoringSecret(self) then return wow.secret("x"), wow.secret("y") end
     local l, b, w, h = wow.rect(self)
-    if l then return l + w / 2, b + h / 2 end
+    local s = effectiveScale(self)
+    if l then return (l + w / 2) / s, (b + h / 2) / s end
 end
 function Object:GetLeft()
     if anchoringSecret(self) then return wow.secret("left") end
-    return (wow.rect(self))
+    local l = wow.rect(self)
+    return l and l / effectiveScale(self)
 end
 function Object:GetBottom()
     if anchoringSecret(self) then return wow.secret("bottom") end
-    return select(2, wow.rect(self))
+    local _, b = wow.rect(self)
+    return b and b / effectiveScale(self)
 end
 -- BackdropTemplateMixin (Blizzard_SharedXML/Backdrop.lua): SetBackdrop with an edge or a background lays the pieces
 -- out from the frame's width and height, arithmetic on them at Backdrop.lua:226, so a frame whose size reads secret

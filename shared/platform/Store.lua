@@ -211,7 +211,8 @@ local DEFAULTS = {
     features = {},
     -- Where the column under the character sits on the screen, as a feature's db.layout: its top edge's centre, so
     -- it grows down. -104, on the 8-point drag grid, puts the resources under the character's feet; it was -56.
-    -- Only the screen anchor writes it.
+    -- column.free, absent by default, holds each part's own layout once the player dragged one: slot -> { point }.
+    -- Only the screen anchor and the column anchor write them.
     column = { point = { "TOP", "UIParent", "CENTER", 0, -104 } },
     -- The scale of every frame on the screen. Only the screen anchor writes it.
     scale = 1,

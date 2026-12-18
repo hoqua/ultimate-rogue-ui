@@ -367,12 +367,12 @@ local function box(frame)
 end
 
 -- The list stands in the column under the resources, centred, at the timers' default width, with no mover of its own:
--- the column's drags it.
+-- its box in the column carries it.
 scenario("timers_list_in_the_column", function()
     local ns = boot(nil)
     local root, column = timers(ns).root, h.column()
-    check(h.screenFrame("Timers") == nil and ns.ui.anchors.Column.Parts().timers == root and root.parent == column,
-        "the list in the column, no mover of its own")
+    check(h.screenFrame("Timers") == h.box("timers") and ns.ui.anchors.Column.Parts().timers == root
+        and root.parent == column and not h.overlayOf(root), "the list in the column, no mover of its own")
     check(root.width == 120 and root.height == ROW, "the default width, room for one row")
     local list, resources = box(root), box(ns.ui.anchors.Column.Parts().resources)
     check(math.abs((list[1] + list[3]) / 2 - 683) < 0.01 and math.abs(list[4] - (resources[2] - 8)) < 0.01,

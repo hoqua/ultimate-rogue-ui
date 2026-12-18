@@ -1,6 +1,6 @@
 -- Scenarios for shared/ui/anchors/Column.lua and the screen's scale: the parts under the character stand in one
--- column on one mover, a part that is off leaves no hole, the scale reaches every frame on the screen, and saves from
--- before the column take its width and scale.
+-- column, each with a mover of its own, the first drag frees them all, a part that is off leaves no hole in the
+-- column, the scale reaches every frame on the screen, and saves from before the column take its width and scale.
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
 
@@ -22,32 +22,40 @@ end
 
 -- Every part of the column now, by slot.
 local function parts(ns) return ns.ui.anchors.Column.Parts() end
+local SLOTS = { "resources", "timers", "weapons", "stealth" }
+local TITLES = { resources = "Resources", timers = "Timers", weapons = "Poisons & Buffs", stealth = "Stealth Blockers" }
 
--- Drags the column's mover by dx, dy in UIParent units.
-local function drag(dx, dy)
-    local mover = h.overlayOf(h.column())
+-- Drags a slot's mover by dx, dy in UIParent units.
+local function drag(slot, dx, dy)
+    local mover = h.overlayOf(h.box(slot))
     wow.cursor = { 683, 384 }
     mover.scripts.OnDragStart(mover)
     wow.cursor = { 683 + dx, 384 + dy }
     wow.advance(0.05)
     mover.scripts.OnDragStop(mover)
 end
+-- Every slot's box on the screen, by slot.
+local function boxes()
+    local out = {}
+    for _, slot in ipairs(SLOTS) do out[slot] = box(h.box(slot)) end
+    return out
+end
+local function same(a, b) return near(a[1], b[1]) and near(a[2], b[2]) and near(a[3], b[3]) and near(a[4], b[4]) end
 
 -- By default every part stands in the column: the resources at its top, the timer list under them, the poisons right
--- of the column's top and Stealth under them. Nothing stands left of the list. One mover, the column's, drags them
--- all; none has a mover of its own.
-scenario("column_holds_the_parts_and_drags_them", function()
+-- of the column's top and Stealth under them. Nothing stands left of the list. The column shows no mover; each part's
+-- box carries one, titled after the part, and none is the part's own.
+scenario("column_holds_the_parts", function()
     local ns = boot(nil)
     local docked, column = parts(ns), h.column()
     check(docked.deathMark == nil, "no slot for Death Mark: it is a timer row")
-    for _, slot in ipairs({ "resources", "timers", "weapons", "stealth" }) do
+    check(not h.overlayOf(column).shown and h.overlayOf(column).title.text == nil, "no Column mover")
+    for _, slot in ipairs(SLOTS) do
         local frame = docked[slot]
         check(frame and frame.parent == column, slot .. ": in the column")
-        local mover = h.overlayOf(frame)
-        check(not (mover and mover.pinned), slot .. ": no mover of its own")
-    end
-    for _, title in ipairs({ "Resources", "Timers", "Poisons & Buffs", "Stealth Blockers" }) do
-        check(h.screenFrame(title) == nil, title .. ": no mover of its own")
+        check(not h.overlayOf(frame), slot .. ": no mover of the part's own")
+        check(h.screenFrame(TITLES[slot]) == h.box(slot), slot .. ": its box carries the mover " .. TITLES[slot])
+        check(not h.overlayOf(h.box(slot)).shown, slot .. ": locked, the mover hidden")
     end
     local res, list = box(docked.resources), box(docked.timers)
     local weapons, stealth = box(docked.weapons), box(docked.stealth)
@@ -55,16 +63,121 @@ scenario("column_holds_the_parts_and_drags_them", function()
     check(near(list[4], res[2] - 8), "the timer list 8 px under them")
     check(near(weapons[1], math.max(683 + 60, res[3]) + 8) and near(weapons[4], res[4]), "the poisons right of the top")
     check(near(stealth[1], weapons[1]) and near(stealth[4], weapons[2] - 8), "Stealth under the poisons")
+    noErrors("the column")
+end)
+
+-- Unlocked, each part shows its own mover over itself, every part in its box. Each part under another in its stack
+-- stands 16 lower, and the side stack 16 further right, so every title stands clear of the boxes and titles around it.
+-- A part that is off or hidden keeps its mover, the size its part last had, where the column puts it, and the parts
+-- under it keep their places, so no two movers overlap. Locked again, the column closes up.
+local SHIFT = { resources = { 0, 0 }, timers = { 0, -16 }, weapons = { 16, 0 }, stealth = { 16, -16 } }
+scenario("column_unlocked_every_part_has_a_mover", function()
+    local ns = boot(nil)
+    local p, docked = ns.platform, parts(ns)
+    local locked = {}
+    for _, slot in ipairs(SLOTS) do locked[slot] = box(docked[slot]) end
     ns.ui.anchors.SetLocked(false)
-    local before = {}
-    for slot, frame in pairs(docked) do before[slot] = box(frame) end
-    drag(-64, 40)
-    for slot, frame in pairs(docked) do
-        local now, was = box(frame), before[slot]
-        check(near(now[1] - was[1], -64) and near(now[4] - was[4], 40), slot .. ": moved with the column, now at " .. show(now))
+    local before = boxes()
+    for _, slot in ipairs(SLOTS) do
+        local mover = h.overlayOf(h.box(slot))
+        check(mover.shown and mover.title.text == TITLES[slot], slot .. ": its mover shows, titled " .. TITLES[slot])
+        check(docked[slot].parent == h.box(slot) and same(box(docked[slot]), before[slot]), slot .. ": the part in its box")
+        local was, now, shift = locked[slot], before[slot], SHIFT[slot]
+        check(near(now[1] - was[1], shift[1]) and near(now[4] - was[4], shift[2]), slot .. ": moved by "
+            .. shift[1] .. "," .. shift[2] .. " from the column, at " .. show(now))
     end
-    check(RogueUIDB.column.point[4] == -64 and RogueUIDB.column.point[5] == -64, "one place saved for them all")
-    noErrors("dragging the column")
+    p.SetEnabled("resources", false)
+    p.SetEnabled("weapons", false)
+    check(parts(ns).resources == nil, "Resources off: out of the column")
+    local now = boxes()
+    for _, slot in ipairs(SLOTS) do
+        check(h.overlayOf(h.box(slot)).shown and same(now[slot], before[slot]), slot .. ": its mover where it was, at "
+            .. show(now[slot]))
+    end
+    check(same(box(docked.timers), before.timers), "the timer list stays under the room of the resources")
+    ns.ui.anchors.SetLocked(true)
+    check(near(box(docked.timers)[4], locked.resources[4]), "locked: the list up at the column's top")
+    check(near(box(docked.stealth)[4], locked.weapons[4]), "locked: Stealth up in the place of the poisons")
+    check(docked.timers.parent == h.column(), "locked: back in the column")
+    noErrors("movers of the parts")
+end)
+
+-- The first drop of any part turns the column Free: every part saved where it stands, at any scale, so only the
+-- dragged one moves. In Free each part keeps its own place: another drag moves only it, a hidden part leaves its
+-- hole, and the places stay after a reload. A drag that starts in combat moves nothing and changes no layout.
+scenario("column_first_drag_frees_every_part", function()
+    local ns = boot(nil)
+    local anchors, docked = ns.ui.anchors, parts(ns)
+    anchors.SetScale(1.5)
+    anchors.SetLocked(false)
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    local mover = h.overlayOf(h.box("timers"))
+    mover.scripts.OnDragStart(mover)
+    check(not mover.scripts.OnUpdate and RogueUIDB.column.free == nil, "combat: no drag, still the column")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    local before = boxes()
+    drag("timers", 64, -40)
+    local free = RogueUIDB.column.free
+    check(type(free) == "table", "Free now")
+    local now = boxes()
+    for _, slot in ipairs(SLOTS) do
+        check(type(free[slot]) == "table" and free[slot].point[2] == "UIParent", slot .. ": a point of its own")
+        check(docked[slot].parent == h.box(slot) and same(box(docked[slot]), now[slot]), slot .. ": in its box")
+        if slot ~= "timers" then
+            check(same(now[slot], before[slot]), slot .. ": stays at " .. show(before[slot]) .. ", got " .. show(now[slot]))
+        end
+    end
+    local moved = now.timers
+    -- The point it hangs by lands on the 8-point grid, so it lands within 4 of the cursor's move.
+    check(math.abs(moved[1] - before.timers[1] - 64) <= 4 and math.abs(moved[4] - before.timers[4] + 40) <= 4,
+        "the timers moved alone, to " .. show(moved) .. " from " .. show(before.timers))
+    drag("resources", -80, 16)
+    local after = boxes()
+    check(same(after.timers, moved) and same(after.weapons, before.weapons), "a second drag moves only the resources")
+    -- Locked in Free: a hidden part leaves its hole.
+    anchors.SetLocked(true)
+    check(docked.weapons.parent == h.box("weapons"), "locked: the parts stay in their boxes")
+    docked.weapons:Hide()
+    check(same(box(docked.stealth), after.stealth), "the poisons hidden: Stealth stays")
+    docked.weapons:Show()
+    -- After a reload, every part where it was.
+    local saved = RogueUIDB
+    boot(saved)
+    for _, slot in ipairs(SLOTS) do
+        check(same(box(h.box(slot)), after[slot]), slot .. ": after a reload at " .. show(after[slot]) .. ", got "
+            .. show(box(h.box(slot))))
+    end
+    noErrors("freeing the parts")
+end)
+
+-- In Free a right click puts one part back where the column puts it, and the layout stays Free; the reset in
+-- General's header brings the column back: no free points, the parts in the column.
+scenario("column_right_click_and_reset", function()
+    local ns = boot(nil)
+    local anchors, docked = ns.ui.anchors, parts(ns)
+    anchors.SetScale(1.3)
+    local column = {}
+    for _, slot in ipairs(SLOTS) do column[slot] = box(docked[slot]) end
+    anchors.SetLocked(false)
+    local home = boxes()
+    drag("weapons", 96, 64)
+    drag("stealth", -200, 0)
+    local mover = h.overlayOf(h.box("weapons"))
+    mover.scripts.OnMouseUp(mover, "RightButton")
+    check(same(box(h.box("weapons")), home.weapons), "the poisons back where the column puts them: "
+        .. show(box(h.box("weapons"))))
+    check(type(RogueUIDB.column.free) == "table" and not same(box(h.box("stealth")), home.stealth), "still Free")
+    ns.ui.anchors.Column.Reset()
+    check(RogueUIDB.column.free == nil, "reset: no free points")
+    check(docked.stealth.parent == h.box("stealth") and same(box(h.box("stealth")), home.stealth),
+        "reset, unlocked: Stealth back in the column's place, in its box")
+    anchors.SetLocked(true)
+    for _, slot in ipairs(SLOTS) do
+        check(docked[slot].parent == h.column() and same(box(docked[slot]), column[slot]), slot .. ": in the column")
+    end
+    noErrors("right click and reset")
 end)
 
 -- A part that is off leaves no hole: the parts under it in its stack move up into its place, whether its feature is
@@ -123,7 +236,7 @@ scenario("column_scale_applies_to_the_screen", function()
     anchors.SetScale(1.5)
     check(RogueUIDB.scale == 1.5 and anchors.Scale() == 1.5, "saved")
     for _, frame in ipairs({ column, combo, dr }) do
-        local title = h.overlayOf(frame).title.text
+        local title = h.overlayOf(frame).title.text or "Column"
         check(frame.scale == 1.5 and h.overlayOf(frame).scale == 1 / 1.5, title .. ": scaled, its mover at scale 1")
         local was, now = before[frame], box(frame)
         local point = frame._points[1][1]

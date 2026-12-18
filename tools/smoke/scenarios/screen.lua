@@ -18,12 +18,12 @@ local function list(t) return table.concat((function()
     return out
 end)(), ",") end
 
--- Every frame on the screen anchor now, with its mover.
+-- Every frame on the screen anchor now that shows a mover while unlocked; the column's own frame shows none.
 local function pinned()
     local found = {}
     for _, f in ipairs(wow.all()) do
         local mover = overlayOf(f)
-        if mover and mover.pinned then found[#found + 1] = f end
+        if mover and mover.pinned and mover.titled then found[#found + 1] = f end
     end
     return found
 end
@@ -39,10 +39,10 @@ local function overlaps(a, b)
 end
 local function show(r) return ("%.1f..%.1f x %.1f..%.1f"):format(r[1], r[3], r[2], r[4]) end
 
--- What the player sees of every screen frame while unlocked: its box and the title's tab above it, and for the
--- column the box of every part in it, each shown, as when all of them show at once. No two may touch, all stay on the
--- screen, and every one has a title outside its box. Returns how many frames it counted, each part of the column one.
-local function checkApart(where, ns)
+-- What the player sees of every screen frame while unlocked: its box and the title's tab above it; each part of the
+-- column is a frame of its own, its box there whether or not the part shows. No two may touch, all stay on the screen,
+-- and every one has a title outside its box. Returns how many frames it counted.
+local function checkApart(where)
     local parts = {}
     local count = 0
     for _, frame in ipairs(pinned()) do
@@ -53,14 +53,7 @@ local function checkApart(where, ns)
         check(tabBox[2] >= frameBox[4], where .. ": " .. title .. "'s title sits above its box")
         check(mover.tab.width >= mover.title:GetStringWidth(), where .. ": " .. title .. "'s tab holds its title")
         local boxes = { { title .. " box", frameBox }, { title .. " title", tabBox } }
-        if title == "Column" then
-            boxes = { { title .. " title", tabBox } }
-            local docked, shown = ns.ui.anchors.Column.Parts(), {}
-            for _, part in pairs(docked) do shown[part], part.shown = part.shown == true, true end
-            for slot, part in pairs(docked) do boxes[#boxes + 1] = { "Column " .. slot, box(part) } end
-            for part, was in pairs(shown) do part.shown = was end
-        end
-        count = count + math.max(#boxes - 1, 1)
+        count = count + 1
         for _, part in ipairs(boxes) do
             local r = part[2]
             check(r[1] >= 0 and r[2] >= 0 and r[3] <= UIParent.width and r[4] <= UIParent.height,
@@ -94,7 +87,7 @@ scenario("screen_defaults_do_not_overlap", function()
     local timers = Column.Parts().timers
     for _, theme in ipairs(THEMES) do
         ns.ui.Theme.Set(theme)
-        local n = checkApart(theme .. " defaults", ns)
+        local n = checkApart(theme .. " defaults")
         -- Resources, Poisons & Buffs, Stealth Blockers, Diminishing Returns and Timers (Sap and Death Mark among them).
         check(n >= 5, theme .. ": every default screen frame counted, got " .. n)
         checkCentred(theme .. ": Timers", timers)
@@ -107,7 +100,7 @@ scenario("screen_defaults_do_not_overlap", function()
             local what = ("resources %d, timers %d wide"):format(widths[1], widths[2])
             checkCentred(theme .. ": Timers, " .. what, timers)
             checkCentred(theme .. ": Resources, " .. what, Column.Parts().resources)
-            checkApart(theme .. ", " .. what, ns)
+            checkApart(theme .. ", " .. what)
         end
         p.SetOption("resources", "width", default)
         p.SetOption("trackers", "width", default)
@@ -115,7 +108,7 @@ scenario("screen_defaults_do_not_overlap", function()
         for _, scale in ipairs({ small, big }) do
             anchors.SetScale(scale)
             checkCentred(theme .. ": Timers at scale " .. scale, timers)
-            checkApart(theme .. ", scale " .. scale, ns)
+            checkApart(theme .. ", scale " .. scale)
         end
         anchors.SetScale(1)
         for _, feature in ipairs(p.Features()) do
@@ -125,7 +118,7 @@ scenario("screen_defaults_do_not_overlap", function()
                     local values = type(option.values) == "function" and option.values(feature.db) or option.values
                     for _, value in ipairs(values) do
                         p.SetOption(feature.id, option.key, value.value)
-                        checkApart(theme .. ", " .. feature.id .. " " .. option.key .. "=" .. value.value, ns)
+                        checkApart(theme .. ", " .. feature.id .. " " .. option.key .. "=" .. value.value)
                     end
                     p.SetOption(feature.id, option.key, default)
                 end
@@ -140,7 +133,7 @@ end)
 scenario("screen_mover_style_per_theme", function()
     local ns = boot(nil)
     ns.ui.anchors.SetLocked(false)
-    local frame = h.column()
+    local frame = h.box("resources")
     local mover = overlayOf(frame)
     local looks = {}
     for _, theme in ipairs(THEMES) do
@@ -160,7 +153,7 @@ scenario("screen_mover_style_per_theme", function()
         local lit = list(mover.shade.color)
         local litEdge = list({ table.unpack(lastCall(mover.border, "SetBackdropBorderColor"), 2) })
         check(lit ~= idle or litEdge ~= idleEdge or (mover.glow and mover.glow.shown), theme .. ": lit under the mouse")
-        check(GameTooltip.shown and GameTooltip.text == "Column", theme .. ": a tooltip names the frame")
+        check(GameTooltip.shown and GameTooltip.text == "Resources", theme .. ": a tooltip names the frame")
         local hint = lastCall(GameTooltip, "AddLine")[2]
         check(hint:find("grid", 1, true) and hint:find("Right-click", 1, true), theme .. ": the tooltip tells grid and reset")
         mover.scripts.OnDragStart(mover)
@@ -194,12 +187,14 @@ scenario("screen_mover_style_per_theme", function()
 end)
 
 -- Dragging ----------------------------------------------------------------------------------------------------------
+-- The resources' box, free on the screen at the column's default place.
 scenario("screen_mover_snaps_to_grid", function()
-    local ns = boot(nil)
+    local ns = boot({ version = 16, column = { point = { "TOP", "UIParent", "CENTER", 0, -104 },
+        free = { resources = { point = { "TOP", "UIParent", "CENTER", 0, -104 } } } } })
     ns.ui.anchors.SetLocked(false)
-    local frame = h.column()
+    local frame = h.box("resources")
     local mover = overlayOf(frame)
-    check(frame._points[1][4] == 0 and frame._points[1][5] == -104, "the column at its default point")
+    check(frame._points[1][4] == 0 and frame._points[1][5] == -104, "the resources at their point")
     wow.cursor = { 700, 300 }
     mover.scripts.OnDragStart(mover)
     wow.advance(0.05)
@@ -215,7 +210,7 @@ scenario("screen_mover_snaps_to_grid", function()
             "at the grid point nearest the cursor: " .. pt[4] .. "," .. pt[5])
     end
     mover.scripts.OnDragStop(mover)
-    local saved = RogueUIDB.column.point
+    local saved = RogueUIDB.column.free.resources.point
     check(saved[1] == "TOP" and saved[2] == "UIParent" and saved[4] == 104 and saved[5] == -168, "the drop is saved: "
         .. list(saved))
     wow.cursor = { 100, 100 }
@@ -231,7 +226,7 @@ scenario("screen_mover_snaps_to_grid", function()
     wow.combat = true
     wow.cursor = { 800, 300 }
     wow.advance(0.05)
-    check(frame._points[1][4] == 120 and RogueUIDB.column.point[4] == 120, "combat: stopped and saved")
+    check(frame._points[1][4] == 120 and RogueUIDB.column.free.resources.point[4] == 120, "combat: stopped and saved")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     wow.advance(0.05)
@@ -249,28 +244,29 @@ scenario("screen_mover_right_click_resets", function()
     local titles = {}
     for _, frame in ipairs(frames) do titles[#titles + 1] = overlayOf(frame).title.text end
     table.sort(titles)
-    check(table.concat(titles, ",") == "Column,Diminishing Returns", "every screen frame, got " .. table.concat(titles, ","))
+    check(table.concat(titles, ",") == "Diminishing Returns,Poisons & Buffs,Resources,Stealth Blockers,Timers",
+        "every screen frame, got " .. table.concat(titles, ","))
     for _, frame in ipairs(frames) do
         local mover = overlayOf(frame)
         local title = mover.title.text
-        local default = list(frame._points[1])
+        local default = show(box(frame))
         wow.cursor = { 683, 384 }
         mover.scripts.OnDragStart(mover)
         wow.cursor = { 683 + 64, 384 + 40 }
         wow.advance(0.05)
         mover.scripts.OnDragStop(mover)
-        local moved = list(frame._points[1])
+        local moved = show(box(frame))
         check(moved ~= default, title .. ": dragged away")
         mover.scripts.OnMouseUp(mover, "LeftButton")
-        check(list(frame._points[1]) == moved, title .. ": a left click leaves it")
+        check(show(box(frame)) == moved, title .. ": a left click leaves it")
         mover.scripts.OnMouseUp(mover, "RightButton")
-        check(list(frame._points[1]) == default, title .. ": back at " .. default .. ", got " .. list(frame._points[1]))
+        check(show(box(frame)) == default, title .. ": back at " .. default .. ", got " .. show(box(frame)))
         local saved = mover.layout.point
         check(_G[saved[2]] == frame._points[1][2] and saved[4] == frame._points[1][4] and saved[5] == frame._points[1][5],
             title .. ": the default point saved")
     end
     -- In combat the saved point changes at once and the frame follows after combat.
-    local frame = h.column()
+    local frame = h.box("resources")
     local mover = overlayOf(frame)
     wow.cursor = { 683, 384 }
     mover.scripts.OnDragStart(mover)
@@ -279,7 +275,7 @@ scenario("screen_mover_right_click_resets", function()
     mover.scripts.OnDragStop(mover)
     wow.combat = true
     mover.scripts.OnMouseUp(mover, "RightButton")
-    check(RogueUIDB.column.point[4] == 0 and frame._points[1][4] == 80, "combat: saved, not moved yet")
+    check(RogueUIDB.column.free.resources.point[4] == 0 and frame._points[1][4] == 80, "combat: saved, not moved yet")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(frame._points[1][4] == 0, "after combat: back at the default point")
@@ -298,7 +294,7 @@ scenario("screen_lock_ends_drags", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
     anchors.SetLocked(false)
-    local frame = h.column()
+    local frame = h.box("resources")
     local mover = overlayOf(frame)
     wow.cursor = { 683, 384 }
     mover.scripts.OnDragStart(mover)
@@ -307,7 +303,8 @@ scenario("screen_lock_ends_drags", function()
     check(not mover.shown and not mover.hot and not mover.scripts.OnUpdate, "locked: mover hidden, drag over")
     wow.cursor = { 900, 100 }
     wow.advance(0.05)
-    check(frame._points[1][4] == 0 and frame._points[1][5] == -104, "the frame stays")
+    local left, bottom, width, height = wow.rect(frame)
+    check(left + width / 2 == 683 and bottom + height == 384 - 104, "the frame stays")
     anchors.SetLocked(false)
     for _, f in ipairs(pinned()) do check(overlayOf(f).shown, overlayOf(f).title.text .. ": shown when unlocked") end
     noErrors("lock")

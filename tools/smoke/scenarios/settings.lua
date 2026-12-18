@@ -1249,7 +1249,8 @@ local function reach(region, stop, box, played)
     end
     for _, a in ipairs(ancestors) do
         local at = on[a]
-        local x, y = a:GetCenter()
+        local l, b, w, hgt = wow.rect(a)
+        local x, y = l and l + w / 2, l and b + hgt / 2
         if at.scale > 1 and x then
             local f = at.scale
             box = union(box, { left = x + (box.left - x) * f, right = x + (box.right - x) * f,
@@ -1704,7 +1705,8 @@ scenario("settings_reset_in_combat_applies_after", function()
     noErrors("after combat")
 end)
 
--- General's own reset, in its head, covers the theme, the animation, the lock, the scale and the column's place.
+-- General's own reset, in its head, covers the theme, the animation, the lock, the scale, the column's place and the
+-- parts' own places.
 -- "Reset all RogueUI settings...", under the tab list and on no page, asks first and then resets the timer list's
 -- default sound and the features too.
 scenario("settings_reset_everything_asks_first", function()
@@ -1726,6 +1728,13 @@ scenario("settings_reset_everything_asks_first", function()
         sliderIn(rowIn(general, "Scale")):SetValue(1.3)
         list:SetSound("bell")
         RogueUIDB.column.point = { "TOP", "UIParent", "CENTER", 40, 40 }
+        local mover = h.overlayOf(h.box("timers"))
+        wow.cursor = { 683, 384 }
+        mover.scripts.OnDragStart(mover)
+        wow.cursor = { 683 + 64, 384 }
+        wow.advance(0.05)
+        mover.scripts.OnDragStop(mover)
+        check(type(RogueUIDB.column.free) == "table", "the parts free")
         ns.platform.SetOption("sap", "exactTarget", false)
         ns.platform.SetEnabled("dr", false)
     end
@@ -1737,6 +1746,8 @@ scenario("settings_reset_everything_asks_first", function()
         local point = RogueUIDB.column.point
         check(point[1] == "TOP" and point[4] == 0 and point[5] == -104, when .. ": the column in its place")
         check(h.column()._points[1][1] == "TOP" and h.column()._points[1][4] == 0, when .. ": and on the screen there")
+        check(RogueUIDB.column.free == nil and ns.ui.anchors.Column.Parts().timers.parent == h.column(),
+            when .. ": the parts back in the column")
         check(controlIn(rowIn(general, "Theme"), "DropdownButton").text == "blizzard"
             and checkboxIn(general, "Lock frames"):GetChecked() and checkboxIn(general, "Animation"):GetChecked()
             and sliderIn(rowIn(general, "Scale")).Labels[2].text == "1.0", when .. ": the page shows it")
@@ -1780,7 +1791,7 @@ scenario("settings_theme_and_lock", function()
     check(lock:GetChecked() == true, "locked by default")
     lock:Click()
     check(ns.ui.anchors.IsLocked() == false, "unchecking unlocks")
-    local overlay = h.overlayOf(h.column())
+    local overlay = h.overlayOf(h.box("timers"))
     check(overlay.shown, "unlock shows the overlay")
     -- /rui lock elsewhere, then reopen: the checkbox follows.
     SlashCmdList.ROGUEUI("lock")
@@ -1998,17 +2009,10 @@ end)
 -- The screen anchor resets a layout whether its frame shows a mover, hangs elsewhere, or does not exist yet; a table
 -- with no default point is left alone.
 scenario("anchors_reset_layouts", function()
-    local ns = boot(nil)
+    -- The column, at a place an older version let the player drag it to.
+    local ns = boot({ version = 16, column = { point = { "TOP", "UIParent", "CENTER", 64, 64 } } })
     local anchors = ns.ui.anchors
     local column = h.column()
-    local mover = h.overlayOf(column)
-    anchors.SetLocked(false)
-    wow.cursor = { 683, 384 }
-    mover.scripts.OnDragStart(mover)
-    wow.cursor = { 683 + 64, 384 + 64 }
-    wow.advance(0.05)
-    mover.scripts.OnDragStop(mover)
-    anchors.SetLocked(true)
     check(column._points[1][4] == 64 and RogueUIDB.column.point[4] == 64, "the column moved")
     check(anchors.Reset(RogueUIDB.column) == true, "the column's layout resets")
     check(RogueUIDB.column.point[4] == 0 and column._points[1][4] == 0 and column._points[1][5] == -104,

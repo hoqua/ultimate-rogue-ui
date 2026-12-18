@@ -29,7 +29,8 @@ end
 local function resourcesWidgets()
     local holder
     for _, health in ipairs(findAll(function(f) return rawget(f, "kind") == "health" end)) do
-        if health.parent and health.parent.parent == h.column() then holder = health.parent end
+        local at = health.parent and health.parent.parent
+        if at and (at == h.column() or at == h.box("resources")) then holder = health.parent end
     end
     local bar
     for _, child in ipairs(holder and holder.children or {}) do
@@ -599,7 +600,8 @@ scenario("resources_placements", function()
                     name .. ": energy under the cast bar, or under the pips there, got " .. tostring(hp[1]) .. " " .. tostring(hp[5]))
                 check(not overlayOf(holder) or not overlayOf(holder).shown, name .. ": no overlay on a plate")
             else
-                check(holder.parent == h.column() and hp[1] == "TOP" and not overlayOf(holder), name .. ": energy in the column")
+                check(holder.parent == h.box("resources") and hp[1] == "TOP" and not overlayOf(holder),
+                    name .. ": energy in the column, unlocked in its box")
             end
             check(holder.shown and pips.shown, name .. ": both shown")
             local inside = e[4] == "top" or e[4] == "bottom"
@@ -676,12 +678,13 @@ scenario("resources_placements", function()
     p.SetOption("resources", "combo", "with-energy")
     p.SetOption("resources", "comboPlate", "none")
     holder = bar.parent
-    check(holder.shown and pips.shown and holder.parent == h.column() and pips.parent == holder, "back on the screen")
+    check(holder.shown and pips.shown and holder.parent == h.box("resources") and pips.parent == holder,
+        "back on the screen, unlocked in its box")
     noErrors("placements")
 end)
 
 -- Combo points under the energy bar, in every theme: the frame "Resources" holds the bar on top and the pips under it,
--- and its mover covers both. Even oversized pips fit inside the bar width through theme changes.
+-- and the mover of its box covers both. Even oversized pips fit inside the bar width through theme changes.
 local function box(frame)
     local l, b, w, hgt = wow.rect(frame)
     return { l, b, l + w, b + hgt }
@@ -696,9 +699,9 @@ local function checkBelow(holder, bar, pips, where)
         where .. ": both inside the frame, the pips under the bar")
     check(holder.width == math.max(bar.width, pips.width) and holder.height == bar.height + 2 + pips.height,
         where .. ": the frame as big as both: " .. holder.width .. "x" .. holder.height)
-    local column = h.column()
-    check(not overlayOf(holder) and overlayOf(column).shown and within(hb, box(column)),
-        where .. ": the column's mover covers the frame")
+    local own = h.box("resources")
+    check(not overlayOf(holder) and overlayOf(own).shown and same(hb, box(own)),
+        where .. ": the mover of its box covers the frame")
 end
 
 for _, theme in ipairs(THEMES) do
