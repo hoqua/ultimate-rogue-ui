@@ -106,7 +106,7 @@ local function homeOf(name)
     return { point = point }
 end
 
--- The saved Free layout, each slot's layout valid, or nil in Column.
+-- The saved Free layout, or nil in Column. A slot with no valid layout there takes its place in the column.
 local function freeLayout()
     local free = Store.Get("column").free
     if type(free) ~= "table" then return nil end
@@ -119,17 +119,18 @@ end
 
 local schedule
 
--- A box dropped somewhere new. In Column every box is saved where it stands, the dropped one where it landed, and the
--- layout turns Free; the dropped box's Column layout, which holds the drop now, is made again.
+-- A box dropped somewhere new. In Column the layout turns Free with the dropped box where it landed; freeLayout saves
+-- every other box at its place in the column, where it stands now. The dropped box's Column layout, which holds the
+-- drop now, is made again.
 local function moved(box)
     local column = Store.Get("column")
     if type(column.free) == "table" then return end
-    local free = {}
     for name in pairs(SLOTS) do
-        free[name] = { point = pointOf(boxes[name], hangOf(name)) }
-        if boxes[name] == box then spots[name] = nil end
+        if boxes[name] == box then
+            column.free = { [name] = { point = pointOf(box, hangOf(name)) } }
+            spots[name] = nil
+        end
     end
-    column.free = free
     schedule()
 end
 

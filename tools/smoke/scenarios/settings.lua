@@ -1685,7 +1685,8 @@ scenario("settings_reset_in_combat_applies_after", function()
     noErrors("after combat")
 end)
 
--- General's own reset, in its head, covers the theme, the animation, the lock, the scale and the column's place.
+-- General's own reset, in its head, covers the theme, the animation, the lock, the scale, the column's place and the
+-- parts' own places.
 -- "Reset all RogueUI settings...", under the tab list and on no page, asks first and then resets the timer list's
 -- default sound and the features too.
 scenario("settings_reset_everything_asks_first", function()
