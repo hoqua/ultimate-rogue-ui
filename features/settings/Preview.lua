@@ -215,12 +215,13 @@ local function ccIcon(scene, spell, time, caster)
     return cc
 end
 
--- Diminishing Returns: the categories you use, each with what the next one of them does, in the theme's tones.
-local CELL, LABEL_HEIGHT, COLUMN = 22, 14, 40
+-- Diminishing Returns: the categories you use, each icon edged in the tone of what the next one of them does, the
+-- seconds to its reset on it and the level under it; the immune one crossed out.
+local CELL, LABEL_HEIGHT, COLUMN = 22, 12, 40
 local CELLS = {
-    { spells = data.drCategories.stun, text = "50%", tone = "normal" },
-    { spells = data.drCategories.kidneyShot, text = "25%", tone = "warn" },
-    { spells = data.drCategories.incapacitate, text = "immune", tone = "bad" },
+    { spells = data.drCategories.stun, text = "50%", tone = "normal", time = "12" },
+    { spells = data.drCategories.kidneyShot, text = "25%", tone = "warn", time = "7" },
+    { spells = data.drCategories.incapacitate, text = "immune", tone = "bad", time = "15", immune = true },
 }
 
 local function buildDR(scene)
@@ -229,6 +230,12 @@ local function buildDR(scene)
     for i, spec in ipairs(CELLS) do
         local cell = icon(scene.cells, spellIcon(spec.spells), CELL)
         cell:SetPoint("TOP", scene.cells, "TOPLEFT", (i - 0.5) * COLUMN, 0)
+        cell:SetCrossed(spec.immune == true)
+        ui.IconEdge(cell):SetTone(spec.tone)
+        local time = ui.Label(cell, {})
+        time:SetPoint("CENTER")
+        time:SetFrameLevel(cell:GetFrameLevel() + 7)
+        time:SetText(spec.time)
         local label = ui.Label(scene.cells, {})
         label:SetPoint("CENTER", cell, "BOTTOM", 0, -LABEL_HEIGHT / 2)
         label:SetText(spec.text)
@@ -720,17 +727,18 @@ end
 
 -- Pick Pocket's mark last in the stack under the target's cast bar, under above, the part there that moved by moved, in
 -- its own scale; as in the game, it takes back the part's sideways shift and hangs PICKED_GAP under it, clear of its
--- border. Returns how far the stack now reaches, the border under the mark included.
+-- border. Returns how far the stack now reaches, the border under the mark included, and what stands last in it and
+-- how far that moved.
 local PICKED_GAP = 4
 local function placePicked(scene, read, under, above, moved)
     local mark, size = scene.picked, read("pick-pocket", "size") or 16
     mark:SetShown(read("pick-pocket", "enabled") == true)
-    if not mark:IsShown() then return under end
+    if not mark:IsShown() then return under, above, moved end
     local scale = above == scene.plate.cast and 1 or above:GetScale() * scene.columnScale
     mark:SetSize(size, size)
     mark:ClearAllPoints()
     mark:SetPoint("TOP", above, "BOTTOM", -moved.x * scale, -PICKED_GAP)
-    return under + 2 * PICKED_GAP + size
+    return under + 2 * PICKED_GAP + size, mark, STILL
 end
 
 -- The target's body under its plate, lower while parts of Resources hang under the cast bar; the beast's too while
@@ -739,9 +747,11 @@ local function placeCC(scene, read, under)
     local on = read("cc-portrait", "enabled") == true
     local offset, size = read("cc-portrait", "offset") or STILL, read("cc-portrait", "size") or CC_ICON
     local drop = under > 0 and under + 2 or 0
+    -- The body shrinks from its top down to 70 pixels, then stands lower by what is left.
+    local lower = math.max(0, drop - (ENEMY_HEIGHT - 70))
     scene.enemy:ClearAllPoints()
     scene.enemy:SetHeight(math.max(70, ENEMY_HEIGHT - drop))
-    scene.enemy:SetPoint("BOTTOM", scene.plate, "CENTER", 0, -BODY - ENEMY_HEIGHT / 2)
+    scene.enemy:SetPoint("BOTTOM", scene.plate, "CENTER", 0, -BODY - ENEMY_HEIGHT / 2 - lower)
     scene.beastCc.caster:SetText(read("cc-portrait", "onlyMine") and scene.cc.caster:GetText() or "Vale")
     local x = math.max(-60, math.min(60, offset.x))
     local y = math.max(-40, math.min(30, offset.y))
@@ -757,19 +767,24 @@ local function placeCC(scene, read, under)
     scene.beastCc:SetShown(on and read("cc-portrait", "everyPlate") == true)
 end
 
-local DR_PLACES = { screen = true, nameplate = true }
+local DR_PLACES = { plates = true, nameplate = true, screen = true }
+-- On a plate the cells hang in the stack under the cast bar, last, DR_GAP under the part above them and taking back its
+-- sideways shift, as in the game. Returns how far the stack now reaches.
+local DR_GAP = 6
 
-local function placeDR(scene, read)
+local function placeDR(scene, read, under, above, moved)
     local anchor = read("dr", "anchor")
-    scene.cells:ClearAllPoints()
-    if scene:Pick("anchor", DR_PLACES, anchor) then
-        if anchor == "screen" then
-            scene.cells:SetPoint("TOP", scene.world, "TOPLEFT", YOU_X, -10)
-        else
-            scene.cells:SetPoint("BOTTOMLEFT", scene.plate, "BOTTOMRIGHT", 4, 0)
-        end
+    local cells = scene.cells
+    cells:ClearAllPoints()
+    cells:SetShown(read("dr", "enabled") == true and scene:Pick("anchor", DR_PLACES, anchor) == true)
+    if not cells:IsShown() then return under end
+    if anchor == "screen" then
+        cells:SetPoint("TOP", scene.world, "TOPLEFT", YOU_X, -10)
+        return under
     end
-    scene.cells:SetShown(read("dr", "enabled") == true and DR_PLACES[anchor] == true)
+    local scale = above == scene.plate.cast and 1 or above:GetScale() * scene.columnScale
+    cells:SetPoint("TOP", above, "BOTTOM", -moved.x * scale, -DR_GAP)
+    return under + DR_GAP + cells:GetHeight()
 end
 
 -- The weapon buttons right of the column's top, the Stealth frame under them. A button whose time is within the
@@ -836,8 +851,7 @@ local function draw(scene, read, lit)
     local last, under, plateLast, plateMoved = placeResources(scene, read)
     placeTimers(scene, read, last)
     placeHelper(scene, read)
-    placeCC(scene, read, placePicked(scene, read, under, plateLast, plateMoved))
-    placeDR(scene, read)
+    placeCC(scene, read, placeDR(scene, read, placePicked(scene, read, under, plateLast, plateMoved)))
     placeWeaponsAndStealth(scene, read)
     placeLockpick(scene, read)
     light(scene, lit)

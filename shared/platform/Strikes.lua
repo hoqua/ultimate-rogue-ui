@@ -23,11 +23,12 @@ local SLACK = 0.001
 -- A watch on the target's words for one feature. onWound(id, at), or nil, runs for every plain WOUND on the target
 -- once no cast is provisional: id says who took the damage (Diminish.Key, mobs counted), at is when, in GetTime()
 -- seconds. A target the client names neither way takes no wound. Returns { Cast, Stop }: Cast(undo) says a cast of
--- the player's landed on the target now, and undo() runs if a word says it did not; Stop() ends the watch.
+-- the player's landed on the target now, and undo(word) runs if a word says it did not, word the one it said, such as
+-- IMMUNE; Stop() ends the watch.
 function Strikes.Watch(onWound)
     -- Casts a word may still undo, { deadline, undo }; when the last avoid word that undid none came; wounds that wait for
     -- those casts to settle, { id, at }, and the timer that settles them.
-    local pending, avoidedAt, wounds, timer = {}, nil, {}, nil
+    local pending, avoidedAt, avoidedWord, wounds, timer = {}, nil, nil, {}, nil
     local function live(now)
         for i = #pending, 1, -1 do
             if now > pending[i].deadline + SLACK then table.remove(pending, i) end
@@ -47,13 +48,13 @@ function Strikes.Watch(onWound)
         wounds = {}
         for _, wound in ipairs(held) do onWound(wound.id, wound.at) end
     end
-    local function avoided()
+    local function avoided(word)
         local now = GetTime()
         live(now)
         local casts = pending
         pending = {}
-        avoidedAt = #casts == 0 and now or nil
-        for _, cast in ipairs(casts) do cast.undo() end
+        avoidedAt, avoidedWord = #casts == 0 and now or nil, word
+        for _, cast in ipairs(casts) do cast.undo(word) end
         settle()
     end
     local function wounded()
@@ -66,7 +67,7 @@ function Strikes.Watch(onWound)
         UNIT_COMBAT = function(_, word)
             if Secret.Is(word) then return end
             if AVOIDED[word] then
-                avoided()
+                avoided(word)
             elseif word == "WOUND" and onWound then
                 wounded()
             end
@@ -84,7 +85,7 @@ function Strikes.Watch(onWound)
             -- The word came first, in the cast's own frame.
             if avoidedAt == now then
                 avoidedAt = nil
-                return undo()
+                return undo(avoidedWord)
             end
             live(now)
             pending[#pending + 1] = { deadline = now + WINDOW, undo = undo }

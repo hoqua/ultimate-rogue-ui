@@ -195,7 +195,7 @@ for _, case in ipairs({
     scenario("resources_migrate_combo_" .. case[1], function()
         boot({ version = 16, features = { resources = { combo = case[1], comboOffset = { x = 3, y = -4 } } } })
         local saved = RogueUIDB.features.resources
-        check(RogueUIDB.version == 17 and saved.combo == case[2] and saved.comboPlate == case[3]
+        check(RogueUIDB.version >= 17 and saved.combo == case[2] and saved.comboPlate == case[3]
             and saved.comboOffset.x == 3 and saved.comboOffset.y == -4,
             case[1] .. ": " .. tostring(saved.combo) .. " and " .. tostring(saved.comboPlate))
         noErrors("migrating " .. case[1])

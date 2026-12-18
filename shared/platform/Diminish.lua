@@ -1,5 +1,6 @@
 -- Diminishing returns of the rogue's own control, counted from the player's own casts: the client's DR data is off in
--- the open world (C_SpellDiminish.IsSystemSupported() is false) and the combat log is gone. A control gets the share
+-- the open world (C_SpellDiminish.IsSystemSupported() is false), CC auras are secret in combat, and the combat log is
+-- gone (DESIGN.md, «Диминишинг»). A control gets the share
 -- ns.data.drShares gives it as the first, second or third of its category on one target, and the fourth finds the
 -- target immune. The count starts over ns.data.drReset seconds after the last control of the category ends.
 -- A feature that needs DR keeps a tracker of its own and feeds it the casts it hears, so features share the rules and
@@ -65,6 +66,13 @@ function Tracker:Count(key, category, now)
     return state and state.count or 0
 end
 
+-- When the window of key's category open at now closes, in GetTime() seconds: ns.data.drReset after its last control
+-- ends. Nil while no window is open.
+function Tracker:ResetAt(key, category, now)
+    local state = open(self, key, category, now)
+    return state and state.endsAt + data.drReset
+end
+
 -- The share of its full length the next control of category on key gets at now: 1, 0.5, 0.25, or 0 when immune.
 function Tracker:Share(key, category, now)
     return data.drShares[self:Count(key, category, now) + 1] or 0
@@ -93,6 +101,14 @@ function Tracker:Revert(key, category, appliedAt)
     if not state or state.appliedAt ~= appliedAt then return end
     target[category] = state.before
     if next(target) == nil then self.states[key] = nil end
+end
+
+-- The target, key, answered a control of category IMMUNE at now. With one control short of immunity in the window, a
+-- control the tracker never saw, a teammate's, filled it: key is immune until the window closes. With fewer it is a
+-- shield such as Divine Shield, not DR, and nothing changes (Drpulse/Runtime/Tracker.lua:133-141 does the same).
+function Tracker:Immune(key, category, now)
+    local state = open(self, key, category, now)
+    if state and state.count >= #data.drShares - 1 then state.count = #data.drShares end
 end
 
 -- The control of category that landed on key at appliedAt ends at endsAt instead: it broke early, or its aura told

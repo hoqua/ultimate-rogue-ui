@@ -228,6 +228,7 @@ scenario("column_scale_applies_to_the_screen", function()
     local ns = boot(nil)
     local anchors, docked = ns.ui.anchors, parts(ns)
     ns.platform.SetOption("resources", "combo", "separate")
+    ns.platform.SetOption("dr", "anchor", "screen")
     local column, combo, dr = h.column(), h.screenFrame("Combo Points"), h.screenFrame("Diminishing Returns")
     check(column and combo and dr, "the column, the combo points and the DR frame on the screen")
     local before = {}

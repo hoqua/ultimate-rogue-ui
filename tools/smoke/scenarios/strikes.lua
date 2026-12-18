@@ -239,7 +239,9 @@ scenario("strikes_wound_waits_for_the_newer_cast", function()
 end)
 
 -- Diminishing Returns ----------------------------------------------------------------------------------------------
+-- The cell of spellID's category in the target's row, which these scenarios keep on the screen.
 local function cellFor(spellID)
+    h.ns.platform.SetOption("dr", "anchor", "screen")
     for _, f in ipairs(wow.all()) do
         local icon = rawget(f, "icon")
         if type(icon) == "table" and rawget(f, "label") and rawget(icon, "alphaFrom") and icon.icon.texture == 100000 + spellID then
