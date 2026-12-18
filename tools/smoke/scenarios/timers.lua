@@ -492,3 +492,88 @@ scenario("timers_row_color_saved", function()
     check(not ok and tostring(err):find("LuaRow:SetColor: a color", 1, true), "so does the row: " .. tostring(err))
     noErrors("saved colors")
 end)
+
+-- Countdown colors -------------------------------------------------------------------------------------------------
+-- Every countdown turns to the theme's warn tone in its last 5 seconds and to its bad tone in its last 2. The client
+-- draws its own countdowns through one color curve keyed on the seconds left, whose colors follow the theme; Lua rows
+-- color their time from Lua alike.
+local TONES = {
+    blizzard = { normal = "1,1,1", warn = "1,0.82,0", bad = "1,0.1,0.1" },
+    tech = { normal = "0.85,1,1", warn = "1,0.78,0.1", bad = "1,0.25,0.35" },
+}
+local function colorOf(c) return ("%g,%g,%g"):format(c.r, c.g, c.b) end
+local function curveSays(curve, left) return colorOf(curve:Evaluate(left)) end
+local function textColor(fontString)
+    local call = lastCall(fontString, "SetTextColor")
+    return call and ("%g,%g,%g"):format(call[2], call[3], call[4])
+end
+-- Every client countdown of the list and Death Mark: the options each button handed the client.
+local function clientCountdowns(ns)
+    local found = {}
+    for _, row in ipairs(timers(ns).rows) do
+        if row.rowKind == "aura" then found[#found + 1] = { name = row.key, options = row.frame.textOptions } end
+    end
+    found[#found + 1] = { name = "Death Mark", options = deathMarkIcon().buttons[1].textOptions }
+    return found
+end
+
+scenario("timers_countdown_turns_warn_then_bad", function()
+    local ns = boot(nil)
+    local curve
+    for _, c in ipairs(clientCountdowns(ns)) do
+        local color = c.options and c.options.textColor
+        check(color and color.property == Enum.DurationTextBindingProperty.RemainingDuration,
+            c.name .. ": the client colors the countdown by the seconds left")
+        check(curve == nil or color.curve == curve, c.name .. ": one curve for every countdown")
+        curve = color.curve
+    end
+    check(timers(ns).byKey.rupture.frame.textOptions.textFormatter, "the formatter stays beside the color")
+    local blizzard = TONES.blizzard
+    for left, tone in pairs({ [3600] = "normal", [5] = "normal", [4.9] = "warn", [2.01] = "warn", [1.99] = "bad",
+        [0] = "bad" }) do
+        check(curveSays(curve, left) == blizzard[tone], ("%s s left: %s, got %s"):format(left, tone, curveSays(curve, left)))
+    end
+    ns.ui.Theme.Set("tech")
+    check(curveSays(curve, 4) == TONES.tech.warn and curveSays(curve, 1) == TONES.tech.bad
+        and curveSays(curve, 30) == TONES.tech.normal, "the curve follows the theme")
+
+    local row = timers(ns):Row("smokeClock", { order = 99, kind = "sap", icon = 136175 })
+    row:SetEnabled(true)
+    row:SetTimer("Тест", wow.now + 8, 8)
+    check(textColor(row.time) == TONES.tech.normal, "a Lua row: the normal tone with time to spare")
+    wow.advance(3.1)
+    check(row.time.text == "4.9" and textColor(row.time) == TONES.tech.warn, "warn in its last 5 s: " .. row.time.text)
+    wow.advance(3)
+    check(row.time.text == "1.9" and textColor(row.time) == TONES.tech.bad, "bad in its last 2 s")
+    ns.ui.Theme.Set("blizzard")
+    wow.advance(0.05)
+    check(textColor(row.time) == TONES.blizzard.bad, "a theme switch: the new theme's bad, got " .. textColor(row.time))
+    ns.ui.Theme.SetAnimated(false)
+    wow.advance(0.05)
+    check(textColor(row.time) == TONES.blizzard.bad, "a restyle in the same theme keeps it, got " .. textColor(row.time))
+    noErrors("coloring countdowns")
+end)
+
+-- A client without color curves keeps today's countdown; so does one that refuses the color: no error either way.
+scenario("timers_countdown_without_curves", function()
+    C_CurveUtil = nil
+    local ns = boot(nil)
+    for _, c in ipairs(clientCountdowns(ns)) do
+        check(c.options and c.options.textColor == nil, c.name .. ": no curve, no color")
+    end
+    check(timers(ns).byKey.rupture.frame.textOptions.textFormatter, "the formatter still")
+    noErrors("without curves")
+end)
+
+scenario("timers_countdown_color_refused", function()
+    -- A curve the stub's SetDurationText does not know, as a client that rejects the option.
+    C_CurveUtil.CreateColorCurve = function()
+        return { ClearPoints = function() end, AddPoint = function() end }
+    end
+    local ns = boot(nil)
+    for _, c in ipairs(clientCountdowns(ns)) do
+        check(c.options and c.options.textColor == nil, c.name .. ": refused, the plain countdown")
+    end
+    check(timers(ns).byKey.rupture.frame.parts.text == timers(ns).byKey.rupture.frame.time, "the client still draws it")
+    noErrors("with the color refused")
+end)

@@ -83,6 +83,8 @@ Enum = {
     UnitAuraSoundTrigger = { Added = 0, ApplicationsIncreased = 1, Removed = 2 },
     StatusBarTimerDirection = { ElapsedTime = 0, RemainingTime = 1 },
     StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 },
+    DurationTextBindingProperty = { RemainingDuration = 0, RemainingPercent = 1, ElapsedDuration = 2,
+        ElapsedPercent = 3, TotalDuration = 4, StartTime = 5, EndTime = 6 },
 }
 AnchorUtil = {
     FlowLayoutAxis = { Horizontal = 0, Vertical = 1 },
@@ -505,6 +507,12 @@ function Button:SetDurationText(fs, options)
     if options and options.textFormatter ~= nil then
         assert(wow.formatters[options.textFormatter], "textFormatter must be a NumericRuleFormatter")
     end
+    if options and options.textColor ~= nil then
+        local color = options.textColor
+        assert(type(color) == "table" and wow.curves[color.curve] and type(color.property) == "number"
+            and color.property >= 0 and color.property <= 6,
+            "textColor must be { curve = a LuaColorCurveObject, property = a DurationTextBindingProperty }")
+    end
     self.parts.text = fs
     self.textOptions = options
 end
@@ -707,6 +715,42 @@ C_StringUtil = {
         end
         wow.formatters[formatter] = true
         return formatter
+    end,
+}
+
+-- C_CurveUtil.CreateColorCurve: the curve keeps its points by x and blends linearly between them, holding the end
+-- points' colors beyond them; Evaluate(x) returns a color as the client's ColorMixin does. AddPoint checks its
+-- arguments as LuaColorCurveObjectAPIDocumentation.lua names them.
+wow.curves = setmetatable({}, { __mode = "k" })
+C_CurveUtil = {
+    CreateColorCurve = function()
+        local curve = { points = {} }
+        function curve:ClearPoints() self.points = {} end
+        function curve:AddPoint(x, color)
+            assert(type(x) == "number" and type(color) == "table" and type(color.r) == "number"
+                and type(color.g) == "number" and type(color.b) == "number", "AddPoint(x, color)")
+            local at = #self.points + 1
+            for i, p in ipairs(self.points) do
+                if x < p.x then at = i; break end
+            end
+            table.insert(self.points, at, { x = x, y = color })
+        end
+        function curve:Evaluate(x)
+            local points = self.points
+            if #points == 0 then return CreateColor(0, 0, 0, 0) end
+            if x <= points[1].x then return points[1].y end
+            for i = 2, #points do
+                local a, b = points[i - 1], points[i]
+                if x <= b.x then
+                    local t = (x - a.x) / (b.x - a.x)
+                    local function mix(k) return a.y[k] + (b.y[k] - a.y[k]) * t end
+                    return CreateColor(mix("r"), mix("g"), mix("b"), mix("a"))
+                end
+            end
+            return points[#points].y
+        end
+        wow.curves[curve] = true
+        return curve
     end,
 }
 

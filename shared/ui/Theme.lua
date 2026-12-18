@@ -132,6 +132,62 @@ function Theme.Color(kind)
     return { color[1], color[2], color[3] }
 end
 
+-- Countdowns: a timer's time turns to the warn tone in its last 5 seconds, where it starts showing tenths, and to the
+-- bad tone in its last 2. Each step holds below its seconds; above the last the time wears the normal tone, the color
+-- every theme's skin gives timer text.
+local COUNTDOWN = { { below = 2, tone = "bad" }, { below = 5, tone = "warn" } }
+
+local function countdownTone(left)
+    for _, step in ipairs(COUNTDOWN) do
+        if left < step.below then return step.tone end
+    end
+    return "normal"
+end
+
+-- The current theme's color of a countdown with left seconds to go, as r, g, b: for a countdown Lua draws itself.
+function Theme.CountdownColor(left)
+    local color = themes[Theme.Current()].tones[countdownTone(left)]
+    return color[1], color[2], color[3]
+end
+
+-- A color curve holds no steps, only points it blends between, so each step ends a hair before the next begins. The
+-- last point stands far out, for timers of hours.
+local HAIR, FAR = 0.001, 86400
+
+local function fillCountdown(curve, tones)
+    curve:ClearPoints()
+    local from = 0
+    for _, step in ipairs(COUNTDOWN) do
+        local c = tones[step.tone]
+        curve:AddPoint(from, CreateColor(c[1], c[2], c[3], 1))
+        curve:AddPoint(step.below - HAIR, CreateColor(c[1], c[2], c[3], 1))
+        from = step.below
+    end
+    local c = tones.normal
+    curve:AddPoint(from, CreateColor(c[1], c[2], c[3], 1))
+    curve:AddPoint(FAR, CreateColor(c[1], c[2], c[3], 1))
+end
+
+-- { curve } once made, false where the client cannot make it.
+local countdown
+
+-- The client's color curve for the countdowns it draws, keyed on the seconds left: the colors of CountdownColor,
+-- whose points follow every theme switch. One curve for every countdown. nil where the client has no color curves, so
+-- its countdowns keep the skin's color. Made at the first call, once the saved theme is known.
+function Theme.CountdownCurve()
+    if countdown == nil then
+        countdown = false
+        if C_CurveUtil and C_CurveUtil.CreateColorCurve and CreateColor then
+            local ok, curve = pcall(C_CurveUtil.CreateColorCurve)
+            if ok and curve and pcall(fillCountdown, curve, themes[Theme.Current()].tones) then
+                countdown = { curve = curve }
+                Theme.Track(countdown, nil, nil, function(holder, theme) fillCountdown(holder.curve, theme.tones) end)
+            end
+        end
+    end
+    return countdown and countdown.curve or nil
+end
+
 -- The theme the widget wears, or nil while its skin failed or waits at the gate. For checks; a feature never needs it.
 function Theme.Applied(widget)
     return applied[widget]

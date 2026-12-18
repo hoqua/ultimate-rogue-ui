@@ -52,6 +52,21 @@ local GROW = {
     UP = { axis = "Vertical", point = "BOTTOMLEFT", h = "Right", v = "Up" },
 }
 
+-- Hands the client fontString for the aura button's countdown with options, its color keyed on the seconds left
+-- through the theme's countdown curve (textColor, CustomAuraButtonDurationTextOptions in
+-- AuraContainerUtilDocumentation.lua), so the client turns the time warn, then bad, secret or not. A client without
+-- curves, or one that refuses the color, gets the plain countdown. For shared/ui widgets with aura buttons.
+function ns.ui.SetCountdownText(button, fontString, options)
+    local curve = ns.ui.Theme.CountdownCurve()
+    local property = Enum.DurationTextBindingProperty and Enum.DurationTextBindingProperty.RemainingDuration
+    if curve and property then
+        local colored = { textColor = { curve = curve, property = property } }
+        for key, value in pairs(options) do colored[key] = value end
+        if pcall(button.SetDurationText, button, fontString, colored) then return end
+    end
+    button:SetDurationText(fontString, options)
+end
+
 -- Runs inside the container for each new button, before the client locks it
 -- (Blizzard_AuraContainerFrameProviders.lua:76-86), so a slot's button is anchored here too.
 local function build(widget, button)
@@ -83,7 +98,7 @@ local function build(widget, button)
     button:SetIcon(button.icon)
     button:SetDurationCooldown(button.cooldown)
     button:SetDurationBar(button.bar, { direction = Enum.StatusBarTimerDirection.RemainingTime })
-    button:SetDurationText(button.text, {})
+    ns.ui.SetCountdownText(button, button.text, {})
     button:SetApplicationCount(button.count, {})
     widget.buttons[#widget.buttons + 1] = button
 end
