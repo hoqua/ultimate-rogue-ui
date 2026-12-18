@@ -355,6 +355,89 @@ scenario("resources_pip_effect_waits_for_its_theme", function()
     noErrors("effect across a theme switch")
 end)
 
+-- A count that comes at once, on a target change or a combo target change, lands every pip on it fully drawn, even
+-- while a gain or a spend still eases toward the same count; the effects still waiting their turn do not play. A row
+-- hidden in the middle of a fill draws the count it holds once back. The owner's two pips stayed three quarters full
+-- with nobody targeted (2026-12-18).
+local function drawnAt(rows, points)
+    for _, row in ipairs(rows) do
+        for i, pip in ipairs(row.pips) do
+            if not rawequal(pip.bar:GetInterpolatedValue(), points) then return false, i end
+        end
+    end
+    return true
+end
+for _, theme in ipairs(THEMES) do
+    scenario("resources_pips_land_on_an_instant_count_" .. theme, function()
+        local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
+        local _, _, pips, platePips = resourcesWidgets()
+        -- The row on the target's plate stays hidden here, and an instant count lands it too.
+        local rows = { pips, platePips }
+        local function lands(points, what)
+            local ok, i = drawnAt(rows, points)
+            check(ok, what .. ": pip " .. tostring(i) .. " drawn at " .. points .. " at once")
+            wow.advance(1)
+            ok, i = drawnAt(rows, points)
+            check(ok, what .. ": pip " .. tostring(i) .. " still at " .. points .. " a second on")
+        end
+
+        setCombo(2)
+        wow.advance(1)
+        check(drawnAt({ pips }, 2), "two points drawn once the fill ends")
+        setCombo(0)
+        wow.combo = 0
+        wow.fire("COMBO_TARGET_CHANGED")
+        lands(0, "a spend, then the combo target change")
+
+        setCombo(2)
+        wow.advance(1)
+        setCombo(0)
+        wow.fire("PLAYER_TARGET_CHANGED")
+        lands(0, "a spend, then the target lost")
+
+        setCombo(1)
+        wow.fire("COMBO_TARGET_CHANGED")
+        lands(1, "the first point on a new target")
+
+        setCombo(3)
+        wow.fire("PLAYER_TARGET_CHANGED")
+        lands(3, "a gain, then a target with the same points")
+
+        wow.combo = 0
+        wow.fire("PLAYER_TARGET_CHANGED")
+        wow.advance(1)
+        local taken = snapshot(pips)
+        setCombo(3)
+        wow.combo = 0
+        wow.fire("PLAYER_TARGET_CHANGED")
+        wow.advance(1)
+        local played = which(playedSince(pips, taken))
+        check(played == "1", "only the first point's effect played before the target went: " .. played)
+        lands(0, "a gain, then the target lost")
+
+        setCombo(2)
+        ns.platform.SetOption("resources", "combo", "hidden")
+        wow.advance(1)
+        ns.platform.SetOption("resources", "combo", "with-energy")
+        check(pips:IsVisible(), "the row is back")
+        wow.advance(1)
+        check(drawnAt({ pips }, 2), "a row hidden in the middle of a fill draws its count once back")
+        noErrors("pips land on an instant count in " .. theme)
+    end)
+end
+
+-- /rui probe tells whether an Immediate value a bar already eases toward ends the ease on this client, and the combo
+-- points the player holds apart from the target.
+scenario("resources_probe_tells_how_an_ease_ends", function()
+    boot(nil)
+    SlashCmdList.ROGUEUI("probe")
+    local lines = table.concat(RogueUIDB.probe.rest, "\n")
+    check(lines:find("StatusBar Immediate to its own target: drawn 0, easing false, after SetToTargetValue 1", 1, true),
+        "the stub's ease stops where it stands, and SetToTargetValue ends it")
+    check(lines:find("combo UnitPower: ", 1, true), "the player's own combo points")
+    noErrors("the ease probe")
+end)
+
 -- The combo animation the player picks: every choice the option offers plays on a gain and, with an effect of its own,
 -- on a spend, in every theme; each choice but the theme's own draws something other than the theme's effect and other
 -- than every other choice; None plays nothing.

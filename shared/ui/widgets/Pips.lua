@@ -397,7 +397,8 @@ local function play(self, which, pip, delay)
 end
 
 -- points may be secret. instant skips the easing and the effects, for a jump that is no gain or spend, such as a new
--- target. The effects play only while the theme animates and both counts are readable; the full glow follows any.
+-- target: every pip lands on the count at once, and an effect still waiting its turn does not play. The effects play
+-- only while the theme animates and both counts are readable; the full glow follows any.
 function Pips:SetValue(points, instant)
     local before, had = self.points, self.valued
     self.points, self.valued = points, true
@@ -405,7 +406,11 @@ function Pips:SetValue(points, instant)
     local eased = self.flow and animated and not instant
     for _, pip in ipairs(self.pips) do
         pip.bar:SetValue(points, eased and Interpolation.ExponentialEaseOut or Interpolation.Immediate)
+        -- An Immediate value alone may not end an ease: after a spend and a lost target the owner's pips stayed three
+        -- quarters full (inferred: an Immediate value the bar already heads for stops its ease where it stands).
+        if not eased then pip.bar:SetToTargetValue() end
         pip.full:SetValue(points, Interpolation.Immediate)
+        if instant then pip.wave = (pip.wave or 0) + 1 end
     end
     if instant or not animated or not had or Secret.Is(points) or Secret.Is(before) or points == before then return end
     local step = self.cascade or 0

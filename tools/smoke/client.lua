@@ -518,11 +518,28 @@ function Object:SetAtlas(name, useAtlasSize)
 end
 function Object:SetColorTexture(r, g, b, a) self.texture, self.color = nil, { r, g, b, a } end
 function Object:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
--- interpolation is an Enum.StatusBarInterpolation value or nil; the client never takes it secret.
+-- interpolation is an Enum.StatusBarInterpolation value or nil; the client never takes it secret. The bar draws
+-- drawn (GetInterpolatedValue): an ease (1) sets out for a new value and reaches it after EASE_SECONDS of frames the
+-- bar is visible in. Immediate draws a new value at once, but one the bar already heads for stops the ease where it
+-- stands: two combo pips stayed three quarters full with no target on the owner's screen after an eased spend and the
+-- Immediate 0 of the target change (2026-12-18; inferred from that screenshot, /rui probe "StatusBar Immediate to its
+-- own target" tells). SetToTargetValue finishes any ease.
+local EASE_SECONDS = 0.3
 function Object:SetValue(v, interpolation)
     assert(interpolation == nil or interpolation == 0 or interpolation == 1, "SetValue: interpolation")
+    local same = rawequal(v, self.value)
     self.value, self.interpolation = v, interpolation
+    if interpolation == 1 then
+        if not same then self.easeLeft = EASE_SECONDS end
+    elseif same then
+        self.easeLeft = nil
+    else
+        self.drawn, self.easeLeft = v, nil
+    end
 end
+function Object:SetToTargetValue() self.drawn, self.easeLeft = self.value, nil end
+function Object:GetInterpolatedValue() return self.drawn end
+function Object:IsInterpolating() return self.easeLeft ~= nil end
 -- A font string's width: six pixels a character, close enough for layout checks.
 function Object:GetStringWidth()
     if isSecret(self.text) then return wow.secret("width") end
@@ -1148,6 +1165,11 @@ function wow.advance(seconds)
         for _, f in ipairs(wow.everything) do
             local onUpdate = f.scripts.OnUpdate
             if onUpdate and visible(f) then onUpdate(f, wow.now - before) end
+            local left = rawget(f, "easeLeft")
+            if left and visible(f) then
+                f.easeLeft = left - (wow.now - before)
+                if f.easeLeft <= 1e-9 then f:SetToTargetValue() end
+            end
         end
     end
 end

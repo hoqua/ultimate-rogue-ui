@@ -147,6 +147,20 @@ local function checks()
         { "target portrait frame", try(function() return TargetFrame.TargetFrameContainer.Portrait and "present" end) },
         { "energy UnitPower", try(function() return UnitPower("player", 3) end) },
         { "combo GetComboPoints", try(function() return GetComboPoints("player", "target") end) },
+        { "combo UnitPower", try(function() return UnitPower("player", Enum.PowerType.ComboPoints) end) },
+        -- Whether an Immediate value a bar already eases toward ends the ease; the pips finish it with SetToTargetValue.
+        { "StatusBar Immediate to its own target", try(function()
+            local bar = CreateFrame("StatusBar", nil, UIParent)
+            bar:SetMinMaxValues(0, 1)
+            bar:SetValue(0)
+            bar:SetValue(1, Enum.StatusBarInterpolation.ExponentialEaseOut)
+            bar:SetValue(1, Enum.StatusBarInterpolation.Immediate)
+            local drawn, easing = bar:GetInterpolatedValue(), bar:IsInterpolating()
+            bar:SetToTargetValue()
+            local after = bar:GetInterpolatedValue()
+            bar:Hide()
+            return ("drawn %s, easing %s, after SetToTargetValue %s"):format(drawn, tostring(easing), after)
+        end) },
         { "target GUID", try(function() return UnitGUID("target") end) },
         { "target debuff duration", targetDebuff("duration") },
         { "target debuff expirationTime", targetDebuff("expirationTime") },
