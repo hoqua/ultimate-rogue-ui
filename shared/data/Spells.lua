@@ -34,6 +34,12 @@ local spells = {
     evasion = { 5277 },
     sprint = { 2983, 8696, 11305 },
     kick = { 1766, 1767, 1768, 1769 },
+    -- Rank 1 of Sinister Strike and Eviscerate is the starting spell; the catalogue names it as the family of rank 2.
+    sinisterStrike = { 1752, 1757, 1758, 1759, 1760, 8621, 11293, 11294 },
+    backstab = { 53, 2589, 2590, 2591, 8721, 11279, 11280, 11281 },
+    eviscerate = { 2098, 6760, 6761, 6762, 8623, 8624, 11299, 11300 },
+    -- A talent, one rank: RogueResources/Extras.lua, ThousandKnives/Macros.lua and Drpulse/Runtime/SpellCatalog.lua.
+    riposte = { 14251 },
 }
 data.spells = spells
 

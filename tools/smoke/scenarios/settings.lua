@@ -505,7 +505,7 @@ scenario("settings_preview_follows_options", function()
         local gap = bottom(above) - top(item)
         check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
     end
-    check(#rowsOf(section) == 9 and textIn(page, "Height") and textIn(page, "Size"), "nine rows with labelled sliders")
+    check(#rowsOf(section) == 13 and textIn(page, "Height") and textIn(page, "Size"), "thirteen rows with labelled sliders")
     check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
     check(scene.enemy.objType == "PlayerModel" and lastCall(scene.enemy, "SetDisplayInfo")[2] == 2029
         and not lastCall(scene.enemy, "SetCreature") and not rawget(scene.enemy, "unit"), "Edwin VanCleef by his display ID")
@@ -536,6 +536,25 @@ scenario("settings_preview_follows_options", function()
     check(scene.bar.text.shown == false, "the value text goes")
     checkboxIn(page, "Energy cost marks"):Click()
     check(#scene.bar.marks == 4, "cost marks on the bar")
+    -- What the section adds shows only while it is on: by default the Riposte cue alone.
+    local fill = scene.health.status:GetStatusBarTexture()
+    check(scene.cue.shown and scene.cue._points[1][2] == scene.bar and scene.cue.width == scene.bar.height - 6,
+        "the Riposte cue left of the energy bar, its frame as tall as the bar")
+    check(not scene.swing.shown and not (scene.bar.ready and scene.bar.ready.clip.shown)
+        and not (scene.health.low and scene.health.low.shown), "no swing, no light, no pulse by default")
+    check(lastCall(fill, "SetVertexColor")[2] == 0.12, "most of the health: the theme's health color")
+    controlIn(rowIn(page, "Light the energy at the cost of"), "DropdownButton"):Pick("Backstab")
+    local ready = scene.bar.ready
+    check(ready and ready.clip.shown and ready.meter.min == 59 and ready.meter.max == 60, "the light at Backstab's cost")
+    checkboxIn(page, "Swing timer under the bars"):Click()
+    check(scene.swing.shown, "the swing timer")
+    under(scene.swing, scene.health, "the swing closes the stack")
+    sliderIn(rowIn(page, "Pulse below this health % (0: never)")):SetValue(30)
+    local r, g = select(2, table.unpack(lastCall(fill, "SetVertexColor")))
+    check(scene.health.low.shown and scene.health.low.alpha == 1 and r == 1 and g == 0.1,
+        "the pulse on: the health under it, in the bad tone, pulsing")
+    checkboxIn(page, "Riposte cue after a parry"):Click()
+    check(not scene.cue.shown, "the cue off")
     check(scene.bar.alpha == 1 and not scene.off.shown, "on: drawn in full")
     section.enable:Click()
     check(not scene.bar.shown and not scene.pips.shown and scene.off.shown, "off: gone, and it says so")
@@ -1242,8 +1261,15 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     choose("Resources")
     sliderIn(checkboxIn(page, "Show energy value").parent):SetValue(40)
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(32)
-    sliderIn(checkboxIn(page, "Show health value").parent):SetValue(40)
+    sliderIn(checkboxIn(page, "Show health percent").parent):SetValue(40)
     check(scene.pips.fullGlow, "full glow enabled for the animation walk")
+    -- Everything the section adds on at once: the swing timer, the pulse, the light, beside the Riposte cue.
+    checkboxIn(page, "Swing timer under the bars"):Click()
+    sliderIn(rowIn(page, "Pulse below this health % (0: never)")):SetValue(50)
+    controlIn(rowIn(page, "Light the energy at the cost of"), "DropdownButton"):Pick("Sinister Strike")
+    energy:Pick("On screen")
+    health:Pick("On screen")
+    check(scene.swing.shown and scene.cue.shown, "the swing and the cue in the walk")
     for _, choice in ipairs(effect:Choices()) do
         effect:Pick(choice)
         everyPlace("at the biggest, " .. choice)
@@ -1924,32 +1950,35 @@ scenario("settings_rows_follow_their_conditions", function()
     end
     local function energyOffset() return buttonIn(checkboxIn(page, "Energy cost marks").parent, "0"):IsVisible() end
     local function pick(label, choice) controlIn(rowIn(page, label), "DropdownButton"):Pick(choice) end
-    for _, label in ipairs({ "Show health value", "Show energy value", "Energy cost marks", "Glow at full combo points",
-        "Combo animation" }) do
+    for _, label in ipairs({ "Show health percent", "Pulse below this health % (0: never)", "Show energy value",
+        "Energy cost marks", "Light the energy at the cost of", "Riposte cue after a parry", "Swing timer under the bars",
+        "Glow at full combo points", "Combo animation" }) do
         check(shows(label), "defaults: " .. label)
     end
     check(not shows("Combo points offset") and not energyOffset(), "defaults: no offset on the screen")
     local full = #shownRows(section)
-    check(full == 8, "eight rows by default: " .. full)
+    check(full == 12, "twelve rows by default: " .. full)
     pick("Health bar", "Hidden")
-    check(not shows("Show health value") and #shownRows(section) == full - 1, "health hidden: its row goes")
+    check(not shows("Show health percent") and not shows("Pulse below this health % (0: never)")
+        and #shownRows(section) == full - 2, "health hidden: its rows go")
     pick("Energy bar", "Below target nameplate")
-    check(energyOffset() and shows("Combo points offset") and #shownRows(section) == full,
+    check(energyOffset() and shows("Combo points offset") and #shownRows(section) == full - 1,
         "energy on the plate: its offset, and the offset of the points it holds")
     pick("Energy bar", "Hidden")
-    check(not shows("Show energy value") and not shows("Energy cost marks") and not shows("Combo points offset"),
-        "energy hidden: its rows and the offsets go")
+    check(not shows("Show energy value") and not shows("Energy cost marks") and not shows("Combo points offset")
+        and not shows("Light the energy at the cost of") and not shows("Riposte cue after a parry"),
+        "energy hidden: its rows, the offsets and the cue that stands beside a bar go")
     pick("Combo points", "Above target nameplate")
     check(shows("Combo points offset") and shows("Glow at full combo points"), "points on the plate: their offset")
     pick("Combo points", "Hidden")
     check(not shows("Glow at full combo points") and not shows("Combo animation") and not shows("Combo points offset"),
         "points hidden: their rows go")
-    check(#shownRows(section) == 3, "all three hidden: the three places")
+    check(#shownRows(section) == 4 and shows("Swing timer under the bars"), "all three hidden: the places and the swing")
     ns.platform.SetOption("resources", "combo", "plate-bottom")
-    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(section) == 6,
+    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(section) == 7,
         "a change from elsewhere: the rows follow")
     section.reset:Click()
-    check(#shownRows(section) == full and shows("Show health value") and not shows("Combo points offset"),
+    check(#shownRows(section) == full and shows("Show health percent") and not shows("Combo points offset"),
         "reset: the default rows")
     -- A timer's color and sound show while it is on, Sap's options while Sap is on.
     page = choose("Timers")

@@ -151,8 +151,8 @@ scenario("resources_health_events", function()
         UnitHealth = function(unit) check(unit == "player", "player health"); return value end
         UnitHealthMax = function(unit) check(unit == "player", "player cap"); return cap end
         wow.fire("UNIT_HEALTH", "player")
-        check(rawequal(health.status.value, value) and health.text.shown and rawequal(health.text.text, value),
-            "secret health reaches the bar and value text")
+        check(rawequal(health.status.value, value) and health.text.shown and issecretvalue(health.text.text)
+            and rawget(health.text.text, "label") == "formatted %.0f%%", "secret health reaches the bar, its percent the text")
         cap = wow.secret("changed cap")
         wow.fire("UNIT_MAXHEALTH", "player")
         check(rawequal(health.status.max, cap), "new secret maximum reaches the bar")
@@ -203,6 +203,10 @@ for _, theme in ipairs(THEMES) do
         local labels = findAll(function(f) return rawget(f, "palette") and f.parent == bar end)
         check(#labels == 0, "no second number over the bar")
 
+        -- The marks stand at what the abilities the player knows cost: Slice and Dice, Eviscerate, Sinister Strike, Backstab.
+        for id, cost in pairs({ [5171] = 25, [2098] = 35, [1752] = 40, [53] = 60 }) do
+            wow.known[id], wow.costs[id] = true, cost
+        end
         p.SetOption("resources", "costMarks", true)
         check(#bar.marks == 4, "four cost marks")
         for i, mark in ipairs(bar.marks) do
