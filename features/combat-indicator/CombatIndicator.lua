@@ -1,5 +1,6 @@
 -- Sap Helper: two marks on an enemy's nameplate. Crossed-out Sap: the enemy is in combat, so Sap and Distract fail
--- now. Skull: a creature type or form that can never be Sapped, in combat or not.
+-- now. Skull: no Humanoid, so never Sapped while it stays so, in combat or not: a creature of another type, or a player
+-- in an animal form.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
@@ -31,14 +32,49 @@ local CombatIndicator = platform.Feature("combat-indicator", {
     },
 })
 
--- By token: { combat, skull }, the skull made the first time a unit on that token needs it.
+-- By token: { combat, skull, form }, the skull made the first time a unit on that token needs it; form is whether the
+-- player on it was last read in an animal form.
 local marks, onScreen = {}, {}
-local settings, events, plates
+local settings, events, plates, gate
 
--- A known type Sap does not work on. An unknown, secret or refused type says nothing.
-local function never(unit)
-    local ok, _, id = pcall(UnitCreatureType, unit)
-    return ok and not Secret.Is(id) and type(id) == "number" and id > 0 and not data.sapCreatureTypes[id]
+-- Whether Sap takes unit's creature type: by its ID, or by its name where the client gives a name alone. nil for a
+-- secret, refused or empty answer, which says nothing.
+local function sapType(unit)
+    local ok, name, id = pcall(UnitCreatureType, unit)
+    if not ok or Secret.Is(name) or Secret.Is(id) then return nil end
+    if type(id) == "number" and id > 0 then return data.sapCreatureTypes[id] == true end
+    if type(name) ~= "string" or name == "" then return nil end
+    for typeID in pairs(data.sapCreatureTypes) do
+        local info = C_CreatureInfo.GetCreatureTypeInfo(typeID)
+        if not info then return nil end
+        if info.name == name then return true end
+    end
+    return false
+end
+
+-- Whether a player is in an animal form, by the form's aura: the client may name him Humanoid still. False for any
+-- other unit, nil while Lua may not read auras, as in the player's combat.
+local function animal(unit)
+    local ok, player = pcall(UnitIsPlayer, unit)
+    if not ok or Secret.Is(player) or not player then return false end
+    if not platform.Gate.Allows("auraRead") then return nil end
+    for _, spellID in ipairs(data.animalForms) do
+        local read, aura = pcall(C_UnitAuras.GetUnitAuraBySpellID, unit, spellID)
+        if not read or Secret.Is(aura) then return nil end
+        if aura ~= nil then return true end
+    end
+    return false
+end
+
+-- A type Sap does not work on now: a creature's, or a player's form. An unknown, secret or refused type says nothing.
+-- The form last read stays on the pair while auras do not read.
+local function never(unit, pair)
+    local sappable = sapType(unit)
+    if sappable == nil then return false end
+    if not sappable then return true end
+    local form = animal(unit)
+    if form ~= nil then pair.form = form end
+    return pair.form == true
 end
 
 -- A unit whose attackability the client will not say gets the marks.
@@ -67,7 +103,7 @@ local function show(unit)
     if not wanted(unit) then return hide(pair) end
 
     local offset = GAP
-    if never(unit) then
+    if never(unit, pair) then
         local skull = pair.skull or ui.Indicator(UIParent, { icon = SKULL })
         pair.skull = skull
         skull:SetSize(size, size)
@@ -96,9 +132,12 @@ function CombatIndicator:OnEnable(db)
         removed = function(unit)
             onScreen[unit] = nil
             hide(marks[unit])
+            marks[unit].form = nil
         end,
     })
+    -- A shapeshift changes the model; a form's aura reads again once the player's own combat ends.
     events = platform.Events.Listen({ UNIT_FLAGS = changed, UNIT_FACTION = changed, UNIT_MODEL_CHANGED = changed })
+    gate = platform.Gate.OnChange(function() CombatIndicator:OnSettings(settings) end)
 end
 
 function CombatIndicator:OnSettings(db)
@@ -109,6 +148,7 @@ end
 function CombatIndicator:OnDisable()
     if plates then plates.Stop() end
     if events then events.Stop() end
+    if gate then gate.Stop() end
     for _, pair in pairs(marks) do hide(pair) end
     onScreen = {}
 end

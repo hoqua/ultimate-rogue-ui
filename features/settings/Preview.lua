@@ -367,12 +367,11 @@ end
 
 -- Lockpicking: a pick over the backpack, one beside the trade slot for items that are not traded, and, while new boxes
 -- queue, the Delete button and the box types. The box types are their items' icons, BOX_COLUMNS to a row, each row
--- centred: a click queues new boxes of that type for deletion or stops it, and a box dropped from the bags queues its
--- type. A queued type shows in colour with a check mark, the others grey. A cell's tooltip names the box and the
--- Lockpicking skill it needs, its option's skill. grid.cells holds each type's cell by its option's key.
+-- centred; a type chosen in the section's rows shows in colour with a check mark, the others grey. The rows choose, the
+-- picture only shows. grid.cells holds each type's cell by its option's key.
 local BOX, BOX_STEP, BOX_COLUMNS = 22, 26, 7
 
-local function boxGrid(scene, feature, parent)
+local function boxGrid(feature, parent)
     local types = {}
     for _, option in ipairs(feature.options) do
         if option.itemID then types[#types + 1] = option end
@@ -380,32 +379,10 @@ local function boxGrid(scene, feature, parent)
     local grid = CreateFrame("Frame", nil, parent)
     grid:SetSize(BOX_COLUMNS * BOX_STEP - (BOX_STEP - BOX), math.ceil(#types / BOX_COLUMNS) * BOX_STEP - (BOX_STEP - BOX))
     grid.cells = {}
-    local function set(key, value) platform.SetOption(feature.id, key, value) end
-    -- An item on the cursor is a drop: a listed box queues its type and leaves the cursor, anything else stays there.
-    local function drop()
-        local kind, id = GetCursorInfo()
-        if kind ~= "item" then return false end
-        if platform.Secret.Is(id) then return true end
-        for _, option in ipairs(types) do
-            if option.itemID == id then
-                ClearCursor()
-                set(option.key, true)
-            end
-        end
-        return true
-    end
-    local function tip(cell)
-        GameTooltip:SetOwner(cell, "ANCHOR_RIGHT")
-        GameTooltip:SetText(cell.option.label, 1, 1, 1)
-        GameTooltip:AddLine("Requires Lockpicking (" .. cell.option.skill .. ")", 1, 1, 1)
-        GameTooltip:AddLine(feature.db[cell.option.key] and "Queued for deletion. Click to keep."
-            or "Click to queue for deletion.")
-        GameTooltip:Show()
-    end
     for i, option in ipairs(types) do
         local column, row = (i - 1) % BOX_COLUMNS, math.floor((i - 1) / BOX_COLUMNS)
         local inRow = math.min(BOX_COLUMNS, #types - row * BOX_COLUMNS)
-        local cell = CreateFrame("Button", nil, grid)
+        local cell = CreateFrame("Frame", nil, grid)
         cell.option = option
         cell:SetSize(BOX, BOX)
         cell:SetPoint("TOPLEFT", (column + (BOX_COLUMNS - inRow) / 2) * BOX_STEP, -row * BOX_STEP)
@@ -416,16 +393,6 @@ local function boxGrid(scene, feature, parent)
         cell.check:SetAtlas("common-icon-checkmark")
         cell.check:SetSize(14, 14)
         cell.check:SetPoint("BOTTOMRIGHT", 3, -3)
-        cell:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-        -- Only while Lockpicking is the lit section: a dimmed grid seen from another tab is not a control.
-        cell:SetScript("OnClick", function(self)
-            if not grid.active then return end
-            if not drop() then set(option.key, not feature.db[option.key]) end
-            tip(self)
-        end)
-        cell:SetScript("OnReceiveDrag", function() if grid.active then drop() end end)
-        cell:SetScript("OnEnter", tip)
-        cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
         grid.cells[option.key] = cell
     end
     return grid
@@ -453,11 +420,11 @@ local function buildBags(scene, features)
     scene.queue = scene:Own("lockpick", CreateFrame("Frame", nil, world))
     scene.queue:SetSize(BOX_COLUMNS * BOX_STEP - (BOX_STEP - BOX), 70)
     scene.queue:SetPoint("BOTTOMLEFT", world, "TOPLEFT", 8, -606)
-    scene.boxes = boxGrid(scene, features.lockpick, scene.queue)
+    scene.boxes = boxGrid(features.lockpick, scene.queue)
     scene.boxes:SetPoint("BOTTOMLEFT")
     scene.delete = atlas(scene.queue, "common-icon-delete", 18, 18)
     scene.delete:SetPoint("TOPRIGHT")
-    scene:Note("lockpick", "click or drop boxes", scene.queue):SetPoint("TOPLEFT", 0, -2)
+    scene:Note("lockpick", "to delete", scene.queue):SetPoint("TOPLEFT", 0, -2)
 end
 
 -- General: whether the theme animates and whether the frames are locked, top right.
@@ -802,8 +769,6 @@ local function light(scene, lit)
     for id, labels in pairs(scene.labels) do
         for _, label in ipairs(labels) do label:SetShown(lit == id) end
     end
-    scene.boxes.active = lit == "lockpick"
-    for _, cell in pairs(scene.boxes.cells) do cell:EnableMouse(scene.boxes.active) end
     scene.motion:SetShown(lit == nil)
     scene.lock:SetShown(lit == nil)
     scene.motion:SetText(ui.Theme.Animated() and "Animation on" or "Animation off")
