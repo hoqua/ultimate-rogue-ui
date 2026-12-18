@@ -92,6 +92,35 @@ scenario("cant_sap_secrets_never_error", function()
     noErrors("with secrets")
 end)
 
+-- In a battleground the rogue waits in Stealth, out of combat, while an enemy player fights his allies. Nothing in the
+-- client's source or API documentation says UNIT_FLAGS comes when another unit's combat flag turns, and the mark changed
+-- only on it, on a new plate, or on the rogue's own combat, which hides the gap in the open world: there the mob enters
+-- combat with the rogue. With no UNIT_FLAGS the mark must still follow the fight.
+scenario("cant_sap_combat_mark_follows_a_fight_without_unit_flags", function()
+    wow.instanceType = "pvp"
+    local p = boot(nil).platform
+    wow.restrict("PvPMatch", true)
+    wow.advance(0.1)
+    local token = "nameplate1"
+    plate(token, { guid = wow.secret("guid"), name = "Warrior", player = true, creature = HUMANOID })
+    check(markOn(token).shown and clear(token), "out of combat when his plate appears: Sap works")
+    wow.inCombat[token] = true
+    wow.advance(0.3)
+    check(lit(token), "he fights an ally, no UNIT_FLAGS: crossed within 0.25 s")
+    wow.inCombat[token] = false
+    wow.advance(0.3)
+    check(clear(token), "he leaves combat: clear again")
+    wow.inCombat[token] = wow.secret("combat")
+    wow.advance(0.3)
+    check(issecretvalue(markOn(token).alphaFrom[1]), "a secret flag on a later read reaches the client untouched")
+    wow.fire("NAME_PLATE_UNIT_REMOVED", token)
+    check(wow.liveTimers("combat-indicator") == 0, "no plate on screen: nothing reads")
+    plate(token, { guid = wow.secret("guid"), name = "Mage", player = true, creature = HUMANOID })
+    p.SetEnabled("combat-indicator", false)
+    check(wow.liveTimers("combat-indicator") == 0, "turned off: nothing reads")
+    noErrors("a fight the addon never hears of")
+end)
+
 scenario("cant_sap_form_and_combat_change_independently", function()
     local p = boot(nil).platform
     local token = "nameplate1"
