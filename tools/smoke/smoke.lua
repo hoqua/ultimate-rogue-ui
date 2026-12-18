@@ -25,6 +25,7 @@ end
 function h.boot(saved)
     RogueUIDB = saved
     local ns = wow.load(repo)
+    h.ns = ns
     wow.fire("ADDON_LOADED", "RogueUI")
     wow.login()
     return ns
@@ -33,6 +34,7 @@ end
 function h.bootWith(register)
     RogueUIDB = nil
     local ns = wow.load(repo)
+    h.ns = ns
     local result = register(ns)
     wow.fire("ADDON_LOADED", "RogueUI")
     wow.login()
@@ -54,8 +56,10 @@ function h.overlayOf(frame)
         if child.title and child.scripts.OnDragStart then return child end
     end
 end
--- The column under the character (anchors.Column): its frame on the screen, under the title "Column".
-function h.column() return h.screenFrame("Column") end
+-- The column under the character (anchors.Column): its frame on the screen, which shows no mover.
+function h.column() return (h.ns.ui.anchors.Column.Frames()) end
+-- The box of a slot of the column, which carries the slot's mover.
+function h.box(slot) return select(2, h.ns.ui.anchors.Column.Frames())[slot] end
 -- The frame a feature put on the screen under title, found by the title on its overlay, so the feature's other
 -- frames and other features' frames of the same kind do not get in the way.
 function h.screenFrame(title)

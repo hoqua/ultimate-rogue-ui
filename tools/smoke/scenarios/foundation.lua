@@ -381,10 +381,10 @@ end)
 scenario("screen_unlock", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
-    local bar = h.column()
-    check(bar and bar._points[1][1] == "TOP" and bar.parent == UIParent, "the column placed on the screen by its top")
+    local bar = h.box("resources")
+    check(bar and bar._points[1][1] == "TOP" and bar.parent == UIParent, "the resources' box placed on the screen by its top")
     local overlay = overlayOf(bar)
-    check(overlay and overlay.title.text == "Column", "overlay titled with the column")
+    check(overlay and overlay.title.text == "Resources", "overlay titled with the part")
     check(not overlay.shown, "locked: overlay hidden")
     for _, call in ipairs(bar.calls) do check(call[1] ~= "EnableMouse", "the frame's own mouse is left alone") end
     anchors.SetLocked(false)
@@ -394,10 +394,11 @@ scenario("screen_unlock", function()
     overlay.scripts.OnDragStart(overlay)
     wow.cursor = { 683 + 37, 384 - 13 }
     wow.advance(0.05)
-    check(bar._points[1][1] == "TOP" and bar._points[1][4] == 40 and bar._points[1][5] == -120,
+    local left, bottom, width, height = wow.rect(bar)
+    check(bar._points[1][1] == "TOP" and left + width / 2 == 683 + 40 and bottom + height == 384 - 120,
         "dragging the overlay moves the frame by its top, on the grid")
     overlay.scripts.OnDragStop(overlay)
-    local point = RogueUIDB.column.point
+    local point = RogueUIDB.column.free.resources.point
     check(point[1] == "TOP" and point[2] == "UIParent" and point[3] == "CENTER" and point[4] == 40 and point[5] == -120,
         "drop saved to layout")
     wow.cursor = { 683, 384 }
@@ -405,7 +406,7 @@ scenario("screen_unlock", function()
     overlay.scripts.OnDragStart(overlay)
     wow.cursor = { 900, 100 }
     wow.advance(0.05)
-    check(bar._points[1][4] == 40 and not overlay.scripts.OnUpdate, "no drag in combat")
+    check(bar._points[1][4] == 40 and bar._points[1][5] == -120 and not overlay.scripts.OnUpdate, "no drag in combat")
     wow.combat = false
     wow.cursor = { 683, 384 }
 

@@ -1,15 +1,24 @@
--- Column anchor: the frames under the character stand in one column, on one mover titled "Column". The column takes
--- the screen's scale through its frame on the screen anchor. Each part in its middle has a width of its own, a
--- feature's option: the resources theirs, the timer list the timers'. Every middle part hangs from the column's
--- centre line, so parts of different widths stay centred on one axis.
--- Each part has a slot. The middle stack hangs from the column's top edge, each part under the one above. The side
--- stack hangs right of the column's top, outside the widest middle part.
--- Every part hangs from a foot, a 1x1 frame that never hides, and the foot of the next part in its stack hangs from
--- the part's bottom. A hidden part collapses (SetCollapsesLayout): the foot below takes the part's own anchor, and the
--- next part moves up into its place, in combat too, so a part that is off leaves no hole. Lua links the feet only out
--- of combat, from sizes the addon set itself; nothing hangs from the bottom of the timer list, whose rows come and go
--- as the client shows auras, and no part hangs from an aura button. The list keeps room for one row, so the column's
--- frame, which the client keeps on the screen, never grows with the rows the list may show.
+-- Column anchor: the frames under the character, its parts, stand in one column by default, and each moves on its own
+-- once the player drags it. Each part has a slot and a box: a frame on the screen anchor, the size of the part, with
+-- the part's own mover titled after the slot. A box shows nothing itself and never hides, so a part that is off or
+-- hidden keeps a mover the player can place.
+-- Two layouts, in RogueUIDB.column. Column, the default: the boxes stand where the column puts them. Free, once
+-- column.free holds a layout for every slot: each box stands at its own saved point. The first drop of any box turns
+-- Column into Free, every other box saved where it stands, so nothing moves but the dragged one. A right click puts a
+-- box where the column would put it; the reset in General's header goes back to Column.
+-- The column: the middle stack hangs from the column's top edge, each part under the one above, every part hanging
+-- from the centre line, so parts of different widths stay centred on one axis; each part in the middle has a width of
+-- its own, a feature's option. The side stack hangs right of the column's top, outside the widest middle part. The
+-- column's frame stands at column.point on the screen anchor, with no mover, and carries the screen's scale.
+-- Every slot hangs from a foot, a 1x1 frame in the column that never hides. Locked in Column, the parts stand in the
+-- column on their feet, the foot of the next part in a stack hanging from the part's bottom, and a hidden part
+-- collapses (SetCollapsesLayout): the foot below takes the part's own anchor, and the next part moves up into its
+-- place, in combat too, so a part that is off leaves no hole. Otherwise, unlocked or Free, each part stands in its box,
+-- and the feet keep room for every slot at the size its part last had, so the boxes of Column never overlap, and a
+-- foot is where the column puts its slot. Lua links the feet only out of combat, from sizes the addon set itself;
+-- nothing hangs from the bottom of the timer list, whose rows come and go as the client shows auras, and no part hangs
+-- from an aura button. The list keeps room for one row, so the column's frame, which the client keeps on the screen,
+-- never grows with the rows the list may show.
 local _, ns = ...
 
 local Store, Gate = ns.platform.Store, ns.platform.Gate
@@ -17,13 +26,25 @@ local Store, Gate = ns.platform.Store, ns.platform.Gate
 local GAP = 8
 -- The widths a middle part may take, in pixels at scale 1: the lowest, the highest, the step and the default.
 local LOW, HIGH, STEP, WIDTH = 60, 400, 5, 120
--- The slots, by name: the stack each stands in, in order.
+-- The size of a slot whose part has shown none yet, such as one whose feature was off since login: one timer row.
+local FALLBACK = { WIDTH, 24 }
+-- Room for the title tab of a mover, in UIParent units: the screen anchor's tab is 16 high on a lift of up to 3, the
+-- column's gap gives at least 4 more at the lowest scale, and a title may be wider than its box. While the movers show,
+-- each box under another in its stack stands this much lower than its part would in the column, and the side stack
+-- this much further right, so no title covers a box or a title.
+local TITLE_ROOM = 16
+-- The slots, by name: the stack each stands in, in order, and the title on its mover.
 local SLOTS = {
-    resources = { stack = "middle", order = 1 },
-    timers = { stack = "middle", order = 2 },
-    weapons = { stack = "side", order = 1 },
-    stealth = { stack = "side", order = 2 },
+    resources = { stack = "middle", order = 1, title = "Resources" },
+    timers = { stack = "middle", order = 2, title = "Timers" },
+    weapons = { stack = "side", order = 1, title = "Poisons & Buffs" },
+    stealth = { stack = "side", order = 2, title = "Stealth Blockers" },
 }
+-- The point a part of each stack hangs by, and the point of the part above it its foot hangs from.
+local HANG = { middle = "TOP", side = "TOPLEFT" }
+local UNDER = { middle = "BOTTOM", side = "BOTTOMLEFT" }
+-- Where those points sit on a frame, as shares of its width and height from its bottom left corner.
+local SHARES = { TOP = { 0.5, 1 }, TOPLEFT = { 0, 1 } }
 -- The slots of each stack in order.
 local ORDER = {}
 for name, slot in pairs(SLOTS) do
@@ -38,61 +59,130 @@ local Column = {}
 ns.ui.anchors = ns.ui.anchors or {}
 ns.ui.anchors.Column = Column
 
--- root: the column's frame on the screen; feet: slot -> its foot; parts: slot -> its frame; slotOf: frame -> its
--- slot; sized: the middle parts whose size changes relink the column.
+-- root: the column's frame on the screen; feet: slot -> its foot; boxes: slot -> its box; placed: slot -> the layout
+-- its box stands on now; spots: slot -> the layout of its box in Column, its foot's point; parts: slot -> its frame;
+-- slotOf: frame -> its slot; sized: the parts whose size changes relink the column; seen: slot -> { width, height },
+-- the last size its part had.
 local root
-local feet, parts, slotOf, sized = {}, {}, {}, {}
+local feet, boxes, placed, spots, parts, slotOf, sized, seen = {}, {}, {}, {}, {}, {}, {}, {}
 local waiting = false
 
--- Hangs every foot and part, sizes the column's frame to its widest middle part and its middle stack, out of combat.
--- Sizes come from frames the addon sized itself, never from an aura button. The frame hangs by its top edge's centre,
--- so its centre stays put whatever width it takes.
-local function relink()
-    waiting = false
-    local width = 1
-    local bottom = 0
-    local above = nil
-    for _, name in ipairs(ORDER.middle) do
-        local foot, part = feet[name], parts[name]
-        foot:ClearAllPoints()
-        if above then
-            foot:SetPoint("TOP", above, "BOTTOM", 0, -GAP)
-        else
-            foot:SetPoint("TOP", root, "TOP", 0, 0)
-        end
-        if part then
-            part:SetParent(root)
-            part:ClearAllPoints()
-            part:SetPoint("TOP", foot, "TOP")
-            part:SetCollapsesLayout(true)
-            bottom = (above and bottom - GAP or 0) - part:GetHeight()
-            width = math.max(width, part:GetWidth())
-            above = part
-        end
-    end
-    local edge = width / 2
-    above = nil
-    for _, name in ipairs(ORDER.side) do
-        local foot, part = feet[name], parts[name]
-        foot:ClearAllPoints()
-        if above then
-            foot:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -GAP)
-        else
-            foot:SetPoint("TOPLEFT", feet.resources, "TOP", edge + GAP, 0)
-        end
-        if part then
-            part:SetParent(root)
-            part:ClearAllPoints()
-            part:SetPoint("TOPLEFT", foot, "TOPLEFT")
-            part:SetCollapsesLayout(true)
-            above = part
-        end
-    end
-    root:SetSize(width, math.max(-bottom, 1))
-    root:SetShown(next(parts) ~= nil)
+local function hangOf(name) return HANG[SLOTS[name].stack] end
+-- How far right of and under its foot a slot's box stands, in UIParent units: a title's room right of the middle for
+-- the side stack, and a title's room for every box above it in its stack.
+local function shiftOf(name)
+    local slot = SLOTS[name]
+    return slot.stack == "side" and TITLE_ROOM or 0, -(slot.order - 1) * TITLE_ROOM
 end
 
-local function schedule()
+-- The size a slot takes: its part's, read from a frame the addon sized itself, never from an aura button, or the last
+-- one its part had.
+local function sizeOf(name)
+    local part = parts[name]
+    if part then
+        local width, height = part:GetSize()
+        if width >= 1 and height >= 1 then seen[name] = { width, height } end
+    end
+    return seen[name] or FALLBACK
+end
+
+-- Where frame's point stands on the screen, as a layout point on UIParent's centre in UIParent units, so a box pinned
+-- there stays where it is.
+local function pointOf(frame, point)
+    local x, y = frame:GetCenter()
+    local width, height = frame:GetSize()
+    local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local share = SHARES[point]
+    local screenWidth, screenHeight = UIParent:GetSize()
+    return { point, "UIParent", "CENTER", (x + (share[1] - 0.5) * width) * ratio - screenWidth / 2,
+        (y + (share[2] - 0.5) * height) * ratio - screenHeight / 2 }
+end
+
+-- Where the column puts a slot's box while the movers show, as a layout on UIParent: for a right click in Free.
+local function homeOf(name)
+    local point = pointOf(feet[name], hangOf(name))
+    local dx, dy = shiftOf(name)
+    point[4], point[5] = point[4] + dx, point[5] + dy
+    return { point = point }
+end
+
+-- The saved Free layout, each slot's layout valid, or nil in Column.
+local function freeLayout()
+    local free = Store.Get("column").free
+    if type(free) ~= "table" then return nil end
+    for name in pairs(SLOTS) do
+        local layout = free[name]
+        if not (type(layout) == "table" and type(layout.point) == "table") then free[name] = homeOf(name) end
+    end
+    return free
+end
+
+local schedule
+
+-- A box dropped somewhere new. In Column every box is saved where it stands, the dropped one where it landed, and the
+-- layout turns Free; the dropped box's Column layout, which holds the drop now, is made again.
+local function moved(box)
+    local column = Store.Get("column")
+    if type(column.free) == "table" then return end
+    local free = {}
+    for name in pairs(SLOTS) do
+        free[name] = { point = pointOf(boxes[name], hangOf(name)) }
+        if boxes[name] == box then spots[name] = nil end
+    end
+    column.free = free
+    schedule()
+end
+
+
+-- Hangs every foot, part and box, out of combat, and sizes the column's frame to its widest middle part and its
+-- middle stack. The column's frame hangs by its top edge's centre, so its centre stays put whatever width it takes.
+local function relink()
+    waiting = false
+    local loose = type(Store.Get("column").free) == "table" or not Store.Get("locked")
+    local sizes, width, height = {}, 1, 0
+    for name in pairs(SLOTS) do sizes[name] = sizeOf(name) end
+    for _, name in ipairs(ORDER.middle) do
+        if loose or parts[name] then
+            width = math.max(width, sizes[name][1])
+            height = height + (height > 0 and GAP or 0) + sizes[name][2]
+        end
+    end
+    local tops = { middle = { "TOP", root, "TOP", 0, 0 }, side = { "TOPLEFT", root, "TOP", width / 2 + GAP, 0 } }
+    for stack, names in pairs(ORDER) do
+        local hang, at = HANG[stack], tops[stack]
+        for _, name in ipairs(names) do
+            local foot, part, box = feet[name], parts[name], boxes[name]
+            foot:ClearAllPoints()
+            foot:SetPoint(unpack(at))
+            box:SetSize(unpack(sizes[name]))
+            if part then
+                part:SetParent(loose and box or root)
+                part:ClearAllPoints()
+                part:SetPoint(hang, loose and box or foot, hang)
+                part:SetCollapsesLayout(true)
+            end
+            if loose then
+                at = { hang, foot, hang, 0, -(sizes[name][2] + GAP) }
+            elseif part then
+                at = { hang, part, UNDER[stack], 0, -GAP }
+            end
+        end
+    end
+    root:SetSize(width, math.max(height, 1))
+    root:SetShown(next(parts) ~= nil)
+    local free = freeLayout()
+    for name, slot in pairs(SLOTS) do
+        spots[name] = spots[name] or { point = { hangOf(name), feet[name], hangOf(name), shiftOf(name) } }
+        local layout = free and free[name] or spots[name]
+        if placed[name] ~= layout then
+            placed[name] = layout
+            local home = free and function() return homeOf(name) end or nil
+            ns.ui.anchors.Screen(boxes[name], layout, slot.title, home, moved)
+        end
+    end
+end
+
+schedule = function()
     if waiting or not root then return end
     waiting = true
     Gate.When("protected", relink)
@@ -105,8 +195,9 @@ local function newRoot()
         local foot = CreateFrame("Frame", nil, root)
         foot:SetSize(1, 1)
         feet[name] = foot
+        boxes[name] = CreateFrame("Frame", nil, UIParent)
     end
-    ns.ui.anchors.Screen(root, Store.Get("column"), "Column")
+    ns.ui.anchors.Screen(root, Store.Get("column"))
 end
 
 -- A frame leaving the column, for Screen, Unpin and the other anchors.
@@ -118,10 +209,13 @@ ns.ui.anchors.Hold(function(frame)
     schedule()
 end)
 
--- Puts frame in the column's slot, a name from SLOTS, now or after combat; the frame takes the column's place and
--- scale and leaves every other anchor. A frame the feature hides stays in its slot, and the parts below close up.
--- Unpin takes it out. The frame's size is what the feature set; a part of the middle stack that changes size moves
--- the parts under it after combat.
+-- Unlocked, every part stands in its box; locked in Column, the parts stand in the column again.
+ns.ui.anchors.OnLock(function() schedule() end)
+
+-- Puts frame in the column's slot, a name from SLOTS, now or after combat; the frame takes its box's or the column's
+-- place and scale and leaves every other anchor. A frame the feature hides stays in its slot; in Column the parts below
+-- close up. Unpin takes it out. The frame's size is what the feature set; a part that changes size moves the parts
+-- around it after combat.
 function Column.Dock(frame, slot)
     if not SLOTS[slot] then
         local names = {}
@@ -135,7 +229,7 @@ function Column.Dock(frame, slot)
     if held and held ~= frame then slotOf[held] = nil end
     parts[slot] = frame
     slotOf[frame] = slot
-    if SLOTS[slot].stack == "middle" and not sized[frame] then
+    if not sized[frame] then
         sized[frame] = true
         frame:HookScript("OnSizeChanged", schedule)
     end
@@ -149,13 +243,23 @@ function Column.Parts()
     return out
 end
 
+-- The column's own frame and each slot's box, by slot, or nil before the first part came: for checks.
+function Column.Frames()
+    local out = {}
+    for name, box in pairs(boxes) do out[name] = box end
+    return root, out
+end
+
 -- The widths a middle part may take, in pixels at scale 1: the lowest, the highest, the step and the default. For the
 -- features whose parts stand in the middle, which offer their width as an option.
 function Column.Widths()
     return LOW, HIGH, STEP, WIDTH
 end
 
--- Back to the default place on the screen. The widths are the features' options.
+-- Back to the Column layout at the column's default place. The widths are the features' options.
 function Column.Reset()
-    ns.ui.anchors.Reset(Store.Get("column"))
+    local column = Store.Get("column")
+    column.free = nil
+    ns.ui.anchors.Reset(column)
+    schedule()
 end

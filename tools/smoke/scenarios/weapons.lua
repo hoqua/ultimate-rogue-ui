@@ -25,11 +25,13 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         check(mh and oh and mh.protected and oh.protected, "two named secure buttons")
         local frame = mh.parent
         local column = h.column()
-        check(frame == oh.parent and frame.parent == column, "both on one frame in the column under the character")
+        check(frame == oh.parent and frame.parent == h.box("weapons"),
+            "both on one frame, unlocked in its box in the column under the character")
         local left, bottom = wow.rect(frame)
         local cl, cb, cw, ch = wow.rect(column)
         check(left > cl + cw and bottom + frame.height <= cb + ch, "right of the column, at its top")
-        check(not overlayOf(frame), "no mover of its own: the column's moves it")
+        check(not overlayOf(frame) and h.screenFrame("Poisons & Buffs") == h.box("weapons"),
+            "no mover of its own: its box carries it")
         check(mh.width == 36 and frame.width == 2 * (36 + 27) + 20 and frame.height == 36 + 14,
             "the buttons and the time under them")
         check(mh.icon.texture == 136518 and oh.icon.texture == 136524 and mh.count.text == nil,
