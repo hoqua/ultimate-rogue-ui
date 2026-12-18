@@ -916,6 +916,32 @@ UnitCanAttack = function(a, b)
     if v == nil then return true end
     return v
 end
+-- wow.units[token].dead: the unit is a corpse or a ghost.
+UnitIsDeadOrGhost = function(unit)
+    assert(type(unit) == "string", "UnitIsDeadOrGhost: unit")
+    local u = wow.units[unit]
+    return u ~= nil and u.dead == true
+end
+-- wow.casts[token] = { channel, locked }: the unit casts, or channels with channel true. locked is notInterruptible:
+-- true, false, nil or "secret". The payload reads secret for every unit but the player
+-- (SecretWhenUnitSpellCastRestricted), except isTradeskill, which never does; with no cast both return nothing.
+wow.casts = {}
+local function castInfo(unit, channel)
+    assert(type(unit) == "string", "UnitCastingInfo: unit")
+    local cast = wow.casts[unit]
+    if not cast or (cast.channel == true) ~= channel then return end
+    local function hidden(v, label)
+        if unit == "player" then return v end
+        return wow.secret(label)
+    end
+    local locked = cast.locked
+    if locked == "secret" then locked = wow.secret("notInterruptible") end
+    local name, start, stop = hidden("Shadow Bolt", "name"), hidden(1000, "start"), hidden(4000, "end")
+    if channel then return name, name, 136197, start, stop, false, locked, hidden(686, "spellID") end
+    return name, name, 136197, start, stop, false, hidden("Cast-1", "castID"), locked, hidden(686, "spellID")
+end
+UnitCastingInfo = function(unit) return castInfo(unit, false) end
+UnitChannelInfo = function(unit) return castInfo(unit, true) end
 
 -- Aura reads ---------------------------------------------------------------------------------------------------
 -- While auras are secret any Lua read throws, as the client does for a tainted caller. wow.auraReads counts every
@@ -1267,6 +1293,11 @@ C_Spell.GetSpellCooldown = function(id)
     end
     return { startTime = start, duration = duration, isEnabled = not (cd and cd.onHold), isActive = active,
         modRate = 1, isOnGCD = active and cd.gcd == true }
+end
+-- The client's duration object for a spell's cooldown, opaque to Lua: the stub records which spell it describes.
+C_Spell.GetSpellCooldownDuration = function(id, ignoreGCD)
+    assert(type(id) == "number", "GetSpellCooldownDuration: a spell ID")
+    return { spell = id, ignoreGCD = ignoreGCD }
 end
 wow.stealthed = false
 IsStealthed = function() return wow.stealthed end

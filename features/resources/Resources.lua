@@ -1,6 +1,7 @@
 -- Resources: health, energy and combo points, on the screen or on the target's nameplate; with them, as the player
 -- chooses, the real costs of the main abilities on the energy bar, a light once energy covers one of them, health
--- colored by its share with a pulse when low, a Riposte cue after a parry and a swing timer.
+-- colored by its share with a pulse when low, a Riposte cue after a parry, a Kick cue while the target casts and a
+-- swing timer.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
@@ -26,8 +27,11 @@ local SWING_HEIGHT, MAIN_HAND = 8, 0
 -- cue looks again then, in case the client sends no event when the window shuts.
 local RIPOSTE, RIPOSTE_WINDOW = data.spells.riposte[1], 5.2
 -- The Riposte cue's icon stands CUE_GAP pixels left of its bar, CUE_FRAME pixels shorter at each end than the bar, so
--- the theme's frame round the icon, up to 3 pixels, keeps to the bar's own band and off the column.
+-- the theme's frame round the icon, up to 3 pixels, keeps to the bar's own band and off the column. The Kick cue's
+-- stands CUE_APART pixels further left, so the two frames keep 2 pixels apart; the right of the bars is the weapon
+-- buttons' (anchors.Column).
 local CUE_GAP, CUE_FRAME = 4, 3
+local CUE_APART = 2 * CUE_FRAME + 2
 
 -- Where the pips sit, by combo placement: in the energy's frame above or below the bar, on the screen in a frame of
 -- their own, above the target's plate, or in the stack under its cast bar.
@@ -126,6 +130,7 @@ local Resources = platform.Feature("resources", {
         readyGlow = "off",
         lowHealth = 0,
         riposte = true,
+        kick = true,
         swing = false,
         text = true,
         height = 16,
@@ -157,6 +162,7 @@ local Resources = platform.Feature("resources", {
         { key = "readyGlow", kind = "select", label = "Light the energy at the cost of", shown = energyShown,
             values = readyChoices },
         { key = "riposte", kind = "toggle", label = "Riposte cue after a parry", shown = barShown },
+        { key = "kick", kind = "toggle", label = "Kick cue when the target casts", shown = barShown },
         { key = "swing", kind = "toggle", label = "Swing timer under the bars" },
         { key = "combo", kind = "select", label = "Combo points", values = {
             { value = "with-energy", label = "Above the bars" },
@@ -183,7 +189,7 @@ local Resources = platform.Feature("resources", {
 })
 
 -- Only the screen stack owns the saved mover. The plate gets its own holder so health never follows the target.
-local screen, plate, health, bar, pips, swing, cue
+local screen, plate, health, bar, pips, swing, cue, kick, kickSwipe
 local hpHeight, barHeight
 local events, plates, where, side, onPlate, plateOffset, comboOffset
 -- marksOn and readyAt: the marks and the ready light as last applied.
@@ -193,6 +199,8 @@ local marksOn, readyAt = false, "off"
 local swingEvents, swingHeard, swingLength, swingEnd
 -- The bar the Riposte cue stands beside, nil while the cue is off; the look again at the end of Riposte's window.
 local cueHost, recheck
+-- The bar the Kick cue stands beside, nil while the cue is off; the target's cast events.
+local kickHost, castEvents
 
 -- The client's value of curve at the player's share of health, secret in combat: the health bar colors itself and
 -- writes its percent from it.
@@ -262,6 +270,40 @@ local function updateRiposte()
     recheck = shown == true and C_Timer.NewTimer(RIPOSTE_WINDOW, updateRiposte) or nil
 end
 
+-- A living target the player can attack. A secret or refused answer counts as attackable, as on the Sap Helper's marks.
+local function enemyTarget()
+    if not UnitExists("target") or UnitIsDeadOrGhost("target") then return false end
+    local ok, enemy = pcall(UnitCanAttack, "player", "target")
+    return not ok or Secret.Is(enemy) or enemy == true
+end
+
+-- Whether the target casts or channels now, and that cast's notInterruptible. isTradeskill never reads secret
+-- (UnitDocumentation.lua), so it tells plainly whether a cast runs; notInterruptible reads secret for every unit but
+-- the player and the pet (SecretWhenUnitSpellCastRestricted) and may be nil. The calls run protected: their unit is a
+-- UnitTokenPvPRestrictedForAddOns, which the client may refuse in a PvP match.
+local function targetCast()
+    local ok, _, _, _, _, _, trade, _, locked = pcall(UnitCastingInfo, "target")
+    if ok and (Secret.Is(trade) or trade ~= nil) then return true, locked end
+    ok, _, _, _, _, _, trade, locked = pcall(UnitChannelInfo, "target")
+    if ok and (Secret.Is(trade) or trade ~= nil) then return true, locked end
+    return false
+end
+
+-- The Kick cue shows while an attackable target casts or channels and the player knows Kick. notInterruptible goes
+-- to its alpha, through the client when it is secret, so a cast Kick cannot stop leaves the cue unseen. Kick's own
+-- cooldown runs on it as the client's swipe, since Lua cannot read it in combat. ended: a stop event, after which the
+-- target casts nothing.
+local function updateKick(ended)
+    local id = kickHost and knownRank("kick")
+    local casting, locked = false, nil
+    if id and not ended and enemyTarget() then casting, locked = targetCast() end
+    kick:SetShown(casting)
+    if not casting then return end
+    if Secret.Is(locked) then kick:SetAlphaFromBoolean(locked, 0, 1) else kick:SetAlpha(locked and 0 or 1) end
+    local duration = C_Spell.GetSpellCooldownDuration(id, true)
+    if duration then kickSwipe:SetCooldownFromDurationObject(duration) else kickSwipe:Clear() end
+end
+
 -- Costs change without SPELLS_CHANGED: on Forever Sinister Strike costs 30 out of combat and 40 in it (/rui probe).
 local function usableChanged()
     if readCosts() then applyCosts() end
@@ -324,6 +366,7 @@ local function updateAll()
     updateEnergy()
     updateCombo(true)
     updateRiposte()
+    updateKick()
 end
 
 local function hide(frame)
@@ -387,6 +430,11 @@ function Resources:OnEnable(db)
         swing = ui.Bar(screen, { kind = "duration" })
         cue = ui.Icon(screen, { icon = C_Spell.GetSpellTexture(RIPOSTE) })
         cue:Hide()
+        kick = ui.Icon(screen, { icon = C_Spell.GetSpellTexture(data.spells.kick[1]) })
+        kickSwipe = CreateFrame("Cooldown", nil, kick, "CooldownFrameTemplate")
+        kickSwipe:SetAllPoints(kick)
+        kickSwipe:SetHideCountdownNumbers(true)
+        kick:Hide()
     end
     self:OnSettings(db)
     events = platform.Events.Listen({
@@ -404,15 +452,32 @@ function Resources:OnEnable(db)
         PLAYER_TARGET_CHANGED = function()
             follow()
             updateCombo(true)
+            updateKick()
         end,
         SPELLS_CHANGED = function()
             spellsChanged()
             updateRiposte()
+            updateKick()
         end,
         CHARACTER_POINTS_CHANGED = spellsChanged,
         SPELL_UPDATE_USABLE = usableChanged,
-        SPELL_UPDATE_COOLDOWN = updateRiposte,
+        SPELL_UPDATE_COOLDOWN = function()
+            updateRiposte()
+            updateKick()
+        end,
     }, "player")
+    local function look() updateKick() end
+    local function ended() updateKick(true) end
+    castEvents = platform.Events.Listen({
+        UNIT_SPELLCAST_START = look,
+        UNIT_SPELLCAST_CHANNEL_START = look,
+        UNIT_SPELLCAST_INTERRUPTIBLE = look,
+        UNIT_SPELLCAST_NOT_INTERRUPTIBLE = look,
+        UNIT_SPELLCAST_STOP = ended,
+        UNIT_SPELLCAST_CHANNEL_STOP = ended,
+        UNIT_SPELLCAST_FAILED = ended,
+        UNIT_SPELLCAST_INTERRUPTED = ended,
+    }, "target")
     plates = Nameplates.Watch({ added = follow, removed = follow })
     updateAll()
 end
@@ -459,27 +524,36 @@ function Resources:OnSettings(db)
         ui.anchors.Screen(pips, db.comboLayout, "Combo Points")
         pips:Show()
     end
-    -- The Riposte cue stands left of the energy bar, or of the health bar while the energy is hidden, as tall as it.
-    cueHost = db.riposte and (db.energy ~= "hidden" and bar or db.health == "screen" and health) or nil
-    if cueHost then
-        local size = math.max((cueHost == bar and barHeight or hpHeight) - 2 * CUE_FRAME, 8)
-        cue:SetParent(cueHost)
-        cue:SetSize(size, size)
-        cue:ClearAllPoints()
-        cue:SetPoint("RIGHT", cueHost, "LEFT", -CUE_GAP, 0)
+    -- The cues stand left of the energy bar, or of the health bar while the energy is hidden, as tall as it: Riposte's
+    -- next to the bar, Kick's left of Riposte's, or in its place while the Riposte cue is off. The settings alone place
+    -- them, so a cue never moves in a fight.
+    local host = db.energy ~= "hidden" and bar or db.health == "screen" and health or nil
+    cueHost, kickHost = db.riposte and host or nil, db.kick and host or nil
+    if host then
+        local size = math.max((host == bar and barHeight or hpHeight) - 2 * CUE_FRAME, 8)
+        for _, icon in ipairs({ cue, kick }) do
+            icon:SetParent(host)
+            icon:SetSize(size, size)
+            icon:ClearAllPoints()
+        end
+        cue:SetPoint("RIGHT", host, "LEFT", -CUE_GAP, 0)
+        kick:SetPoint("RIGHT", host, "LEFT", db.riposte and -CUE_GAP - size - CUE_APART or -CUE_GAP, 0)
     end
     updateRiposte()
+    updateKick()
     follow()
 end
 
 function Resources:OnDisable()
     if events then events.Stop() end
+    if castEvents then castEvents.Stop() end
     if plates then plates.Stop() end
     if recheck then recheck:Cancel() end
-    recheck, cueHost = nil, nil
+    recheck, cueHost, kickHost = nil, nil, nil
     if screen then
         listenSwing(false)
         cue:Hide()
+        kick:Hide()
         hide(screen)
         hide(plate)
         hide(pips)

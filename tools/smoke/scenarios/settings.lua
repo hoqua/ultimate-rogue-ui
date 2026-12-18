@@ -601,7 +601,7 @@ scenario("settings_preview_follows_options", function()
         local gap = bottom(above) - top(item)
         check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
     end
-    check(#rowsOf(section) == 14 and textIn(page, "Height") and textIn(page, "Size"), "fourteen rows with labelled sliders")
+    check(#rowsOf(section) == 15 and textIn(page, "Height") and textIn(page, "Size"), "fifteen rows with labelled sliders")
     check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
     check(scene.enemy.objType == "PlayerModel" and lastCall(scene.enemy, "SetDisplayInfo")[2] == 2029
         and not lastCall(scene.enemy, "SetCreature") and not rawget(scene.enemy, "unit"), "Edwin VanCleef by his display ID")
@@ -632,10 +632,13 @@ scenario("settings_preview_follows_options", function()
     check(scene.bar.text.shown == false, "the value text goes")
     checkboxIn(page, "Energy cost marks"):Click()
     check(#scene.bar.marks == 4, "cost marks on the bar")
-    -- What the section adds shows only while it is on: by default the Riposte cue alone.
+    -- What the section adds shows only while it is on: by default the Riposte and Kick cues alone.
     local fill = scene.health.status:GetStatusBarTexture()
     check(scene.cue.shown and scene.cue._points[1][2] == scene.bar and scene.cue.width == scene.bar.height - 6,
         "the Riposte cue left of the energy bar, its frame as tall as the bar")
+    local side = scene.bar.height - 6
+    check(scene.kick.shown and scene.kick._points[1][2] == scene.bar and scene.kick._points[1][4] == -4 - side - 8
+        and scene.kick.width == side, "the Kick cue left of the Riposte cue")
     check(not scene.swing.shown and not (scene.bar.ready and scene.bar.ready.clip.shown)
         and not (scene.health.low and scene.health.low.shown), "no swing, no light, no pulse by default")
     check(lastCall(fill, "SetVertexColor")[2] == 0.12, "most of the health: the theme's health color")
@@ -651,7 +654,9 @@ scenario("settings_preview_follows_options", function()
     check(scene.health.low.shown and scene.health.low.alpha == 1 and r == 1 and g == 0.1,
         "the pulse on: the health under it, in the bad tone, pulsing")
     checkboxIn(page, "Riposte cue after a parry"):Click()
-    check(not scene.cue.shown, "the cue off")
+    check(not scene.cue.shown and scene.kick._points[1][4] == -4, "the Riposte cue off: the Kick cue by the bar")
+    checkboxIn(page, "Kick cue when the target casts"):Click()
+    check(not scene.kick.shown, "the Kick cue off")
     check(scene.bar.alpha == 1 and not scene.off.shown, "on: drawn in full")
     section.enable:Click()
     check(not scene.bar.shown and not scene.pips.shown and scene.off.shown, "off: gone, and it says so")
@@ -682,7 +687,8 @@ scenario("settings_preview_follows_offsets", function()
     local function at(obj) local x, y = wow.rect(obj); return { x, y } end
     local function moved(obj, from, dx, dy, what)
         local now = at(obj)
-        local scale = scene.column:GetEffectiveScale()
+        -- A part on the plate takes the plate's scale, as small as the stage's room for it and the cues beside it.
+        local scale = obj:GetEffectiveScale()
         check(math.abs(now[1] - from[1] - dx * scale) < 1e-6 and math.abs(now[2] - from[2] - dy * scale) < 1e-6,
             ("%s: moved %g, %g, wanted %g, %g"):format(what, (now[1] - from[1]) / scale, (now[2] - from[2]) / scale, dx, dy))
     end
@@ -1419,7 +1425,7 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     controlIn(rowIn(page, "Light the energy at the cost of"), "DropdownButton"):Pick("Sinister Strike (40)")
     energy:Pick("On screen")
     health:Pick("On screen")
-    check(scene.swing.shown and scene.cue.shown, "the swing and the cue in the walk")
+    check(scene.swing.shown and scene.cue.shown and scene.kick.shown, "the swing and the cues in the walk")
     for _, choice in ipairs(effect:Choices()) do
         effect:Pick(choice)
         everyPlace("at the biggest, " .. choice)
@@ -2142,13 +2148,14 @@ scenario("settings_rows_follow_their_conditions", function()
     local function energyOffset() return buttonIn(checkboxIn(page, "Energy cost marks").parent, "0"):IsVisible() end
     local function pick(label, choice) controlIn(rowIn(page, label), "DropdownButton"):Pick(choice) end
     for _, label in ipairs({ "Show health percent", "Pulse below this health % (0: never)", "Show energy value",
-        "Energy cost marks", "Light the energy at the cost of", "Riposte cue after a parry", "Swing timer under the bars",
+        "Energy cost marks", "Light the energy at the cost of", "Riposte cue after a parry",
+        "Kick cue when the target casts", "Swing timer under the bars",
         "Glow at full combo points", "Combo animation" }) do
         check(shows(label), "defaults: " .. label)
     end
     check(not shows("Combo points offset") and not energyOffset(), "defaults: no offset on the screen")
     local full = #shownRows(section)
-    check(full == 13, "thirteen rows by default: " .. full)
+    check(full == 14, "fourteen rows by default: " .. full)
     pick("Health bar", "Hidden")
     check(not shows("Show health percent") and not shows("Pulse below this health % (0: never)")
         and #shownRows(section) == full - 2, "health hidden: its rows go")
@@ -2157,7 +2164,8 @@ scenario("settings_rows_follow_their_conditions", function()
         "energy on the plate: its offset, and the offset of the points it holds")
     pick("Energy bar", "Hidden")
     check(not shows("Show energy value") and not shows("Energy cost marks") and not shows("Combo points offset")
-        and not shows("Light the energy at the cost of") and not shows("Riposte cue after a parry"),
+        and not shows("Light the energy at the cost of") and not shows("Riposte cue after a parry")
+        and not shows("Kick cue when the target casts"),
         "energy hidden: its rows, the offsets and the cue that stands beside a bar go")
     pick("Combo points", "Above target nameplate")
     check(shows("Combo points offset") and shows("Glow at full combo points"), "points on the plate: their offset")

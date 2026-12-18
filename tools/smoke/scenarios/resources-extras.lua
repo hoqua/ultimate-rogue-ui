@@ -3,7 +3,7 @@
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
 
-local RIPOSTE = 14251
+local RIPOSTE, KICK = 14251, 1766
 
 -- The resources' frame at the top of the column and its bars, by kind.
 local function widgets()
@@ -198,6 +198,81 @@ scenario("resources_riposte_cue", function()
     ns.platform.SetEnabled("resources", false)
     check(not icon.shown, "the feature off: hidden")
     noErrors("Riposte cue")
+end)
+
+-- The Kick cue: left of the Riposte cue's place while an attackable target casts or channels and Kick is known. The client
+-- applies notInterruptible to its alpha, secret or plain, and draws Kick's cooldown on it; a stop event hides it.
+scenario("resources_kick_cue", function()
+    local ns = boot(nil)
+    local w = widgets()
+    local kick
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "icon") and f.icon.texture == C_Spell.GetSpellTexture(KICK) then kick = f end
+    end
+    local swipe = kick.children[#kick.children]
+    local function cast(event, state)
+        wow.casts.target = state
+        wow.fire(event, "target")
+        return kick.shown
+    end
+    wow.units.target = { guid = "Creature-1", name = "Defias Mystic" }
+    check(kick and not kick.shown, "the cue, hidden")
+    check(not cast("UNIT_SPELLCAST_START", {}), "Kick not known: nothing")
+    wow.known[KICK] = true
+    wow.fire("SPELLS_CHANGED")
+    check(kick.shown and kick.alpha == 1, "a cast already under way when Kick is learned: shown")
+    check(not cast("UNIT_SPELLCAST_STOP", nil), "the cast over: hidden")
+    check(cast("UNIT_SPELLCAST_START", {}), "a cast: shown")
+    local side = w.energy.height - 6
+    local pt = kick._points[1]
+    check(kick.parent == w.energy and pt[1] == "RIGHT" and pt[2] == w.energy and pt[3] == "LEFT"
+        and pt[4] == -4 - side - 8 and kick.width == side, "left of the Riposte cue's place, its frame as tall as the bar")
+    local call = swipe.calls[#swipe.calls]
+    check(swipe.objType == "Cooldown" and call[1] == "SetCooldownFromDurationObject" and call[2].spell == KICK
+        and call[2].ignoreGCD == true, "Kick's own cooldown on it, as the client's swipe")
+    check(cast("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", { locked = "secret" }) and issecretvalue(kick.alphaFrom[1])
+        and kick.alphaFrom[2] == 0 and kick.alphaFrom[3] == 1, "a secret notInterruptible reaches the client untouched")
+    check(cast("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", { locked = true }) and kick.alpha == 0, "a plain lock: unseen")
+    check(cast("UNIT_SPELLCAST_INTERRUPTIBLE", { locked = false }) and kick.alpha == 1, "interruptible again: seen")
+    check(not cast("UNIT_SPELLCAST_INTERRUPTED", {}), "kicked: hidden, though the client still reports the cast")
+    check(cast("UNIT_SPELLCAST_CHANNEL_START", { channel = true }), "a channel: shown")
+    check(not cast("UNIT_SPELLCAST_CHANNEL_STOP", nil), "the channel over: hidden")
+    wow.casts.player = {}
+    wow.fire("UNIT_SPELLCAST_START", "player")
+    check(not kick.shown, "the player's own cast: nothing")
+    wow.units.target = { guid = "Creature-2", name = "Defias Pillager" }
+    wow.casts.target = { locked = "secret" }
+    wow.combat = true
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(kick.shown and issecretvalue(kick.alphaFrom[1]), "a new target already casting, in combat: shown")
+    wow.combat = false
+    wow.attackable.target = false
+    check(not cast("UNIT_SPELLCAST_START", {}), "a friendly caster: nothing")
+    wow.attackable.target = nil
+    wow.units.target.dead = true
+    check(not cast("UNIT_SPELLCAST_START", {}), "a dead target: nothing")
+    wow.units.target.dead = nil
+    wow.usable[RIPOSTE], wow.known[RIPOSTE] = true, true
+    wow.fire("SPELLS_CHANGED")
+    local riposte = cue()
+    local rl = wow.rect(riposte)
+    local kl, _, kw = wow.rect(kick)
+    check(riposte.shown and kick.shown and kl + kw + 8 == rl, "the Kick cue left of the Riposte cue, 8 pixels apart")
+    ns.platform.SetOption("resources", "riposte", false)
+    check(kick._points[1][4] == -4, "the Riposte cue off: the Kick cue takes its place by the bar")
+    ns.platform.SetOption("resources", "riposte", true)
+    ns.platform.SetOption("resources", "energy", "hidden")
+    check(cast("UNIT_SPELLCAST_START", {}) and kick.parent == w.health, "energy hidden: beside the health")
+    ns.platform.SetOption("resources", "health", "hidden")
+    check(not cast("UNIT_SPELLCAST_START", {}), "no bar: no cue")
+    ns.platform.SetOption("resources", "health", "screen")
+    ns.platform.SetOption("resources", "kick", false)
+    check(not cast("UNIT_SPELLCAST_START", {}), "off: no cue")
+    ns.platform.SetOption("resources", "kick", true)
+    check(kick.shown, "on again: shown")
+    ns.platform.SetEnabled("resources", false)
+    check(not kick.shown and not cast("UNIT_SPELLCAST_START", {}), "the feature off: hidden, casts unheard")
+    noErrors("Kick cue")
 end)
 
 -- The swing timer: off by default; on, a thin row under the bars that fills from each main-hand swing to the next and

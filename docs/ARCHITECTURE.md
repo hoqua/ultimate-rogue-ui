@@ -88,7 +88,7 @@ shared/
 			Bags.lua         рядом с сумкой
 			Trade.lua        рядом с TradeRecipientItem7
 features/
-	resources/           здоровье, энергия с метками и светом, комбо-точки, иконка Riposte и свинг
+	resources/           здоровье, энергия с метками и светом, комбо-точки, иконки Riposte и Kick и свинг
 	trackers/            SnD, Garrote, Rupture, Expose Armor, Death Mark, Adrenaline Rush, Blade Flurry, Ghostly Strike в списке таймеров
 	sap/                 Sap на двух целях: таймер от каста с диминишингом, слоты по GUID или имени игрока, точное время цели и фокуса от клиента, конец по флагу боя и по урону цели, промах без слота
 	combat-indicator/    Sap Helper: перечёркнутый Sap, пока враг в бою, и череп на существе, которое Sap не берёт

@@ -182,6 +182,12 @@ local function checks()
         { "C_Item.ReplaceEnchant", present(C_Item.ReplaceEnchant) },
         { "C_CurveUtil.CreateColorCurve", present(C_CurveUtil and C_CurveUtil.CreateColorCurve) },
         { "Enum.DurationTextBindingProperty", present(Enum.DurationTextBindingProperty) },
+        -- The Kick cue: the target's cast as Lua sees it, and Kick's cooldown as a duration object for the swipe. A
+        -- cast the target starts after the probe also lands in RogueUIDB.probe.events.
+        { "target UnitCastingInfo", tryAll(function() return UnitCastingInfo("target") end) },
+        { "target UnitChannelInfo", tryAll(function() return UnitChannelInfo("target") end) },
+        { "C_Spell.GetSpellCooldownDuration", present(C_Spell.GetSpellCooldownDuration) },
+        { "Kick GetSpellCooldownDuration", try(function() return C_Spell.GetSpellCooldownDuration(1766, true) end) },
     }
 end
 
@@ -483,6 +489,16 @@ local function say(text)
     print("|cffffd100RogueUI probe|r " .. text)
 end
 
+-- Every value described: "secret", numbers as "n", the rest as tostring gives it.
+local function shape(...)
+    local parts = {}
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        parts[#parts + 1] = isSecret(v) and "secret" or type(v) == "number" and "n" or tostring(v)
+    end
+    return table.concat(parts, ", ")
+end
+
 -- Events in a fight: whether UNIT_COMBAT's word (MISS, DODGE, IMMUNE, WOUND) and PLAYER_SWING's payload reach Lua
 -- readable. Each distinct shape is kept once in RogueUIDB.probe.events, numbers as "n", up to 40 lines.
 local heard = CreateFrame("Frame")
@@ -499,12 +515,15 @@ heard:SetScript("OnEvent", function(_, event, ...)
     end
     local seen = RogueUIDB.probe and RogueUIDB.probe.events
     if not seen or #seen >= 40 then return end
-    local parts = {}
-    for i = 1, select("#", ...) do
-        local v = select(i, ...)
-        parts[#parts + 1] = isSecret(v) and "secret" or type(v) == "number" and "n" or tostring(v)
+    local line = event .. "(" .. shape(...) .. ")"
+    -- A target's cast: what UnitCastingInfo or UnitChannelInfo give Lua now. The Kick cue needs isTradeskill (6th)
+    -- plain and notInterruptible (8th of a cast, 7th of a channel) plain or secret.
+    if event == "UNIT_SPELLCAST_START" then
+        line = line .. " info(" .. shape(pcall(UnitCastingInfo, "target")) .. ")"
+    elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
+        line = line .. " info(" .. shape(pcall(UnitChannelInfo, "target")) .. ")"
     end
-    local line = event .. "(" .. table.concat(parts, ", ") .. ")" .. (InCombatLockdown() and " in combat" or "")
+    line = line .. (InCombatLockdown() and " in combat" or "")
     for _, known in ipairs(seen) do
         if known == line then return end
     end
@@ -515,6 +534,9 @@ local function listen()
     RogueUIDB.probe.events = {}
     heard:RegisterUnitEvent("UNIT_COMBAT", "target", "player")
     heard:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    heard:RegisterUnitEvent("UNIT_SPELLCAST_START", "target")
+    heard:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "target")
+    heard:RegisterUnitEvent("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "target")
     local ok = pcall(heard.RegisterEvent, heard, "PLAYER_SWING")
     if not ok then RogueUIDB.probe.events[1] = "PLAYER_SWING: no such event" end
 end

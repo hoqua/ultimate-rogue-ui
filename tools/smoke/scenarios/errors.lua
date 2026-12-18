@@ -72,6 +72,11 @@ scenario("probe_records_fight_events", function()
     check(#events == 2, "one line per shape: " .. #events)
     check(events[1] == "UNIT_COMBAT(target, DODGE, , secret, n)", "the word and a secret amount: " .. tostring(events[1]))
     check(events[2] == "UNIT_COMBAT(target, WOUND, , n, n)", "a readable amount as n: " .. tostring(events[2]))
+    -- The Kick cue's reads: a target's cast as Lua sees it, with the event that started it.
+    wow.casts.target = { locked = "secret" }
+    wow.fire("UNIT_SPELLCAST_START", "target", wow.secret("castGUID"), wow.secret("spellID"))
+    check(events[3] == "UNIT_SPELLCAST_START(target, secret, secret) info(true, secret, secret, n, secret, secret, "
+        .. "false, secret, secret, secret)", "a cast: the payload and the info: " .. tostring(events[3]))
     SlashCmdList.ROGUEUI("probe clear")
     wow.fire("UNIT_COMBAT", "target", "MISS", "", 0, 1)
     check(RogueUIDB.probe == nil, "cleared: nothing heard after")
