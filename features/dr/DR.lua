@@ -1,7 +1,8 @@
 -- Diminishing returns of your own control on the current target: what your next Cheap Shot, Kidney Shot, Gouge, Sap
 -- or Blind will do. Counted from your casts alone by a tracker of the shared model, platform.Diminish: the client's
 -- own DR data is off in the open world (C_SpellDiminish.IsSystemSupported() is false) and the combat log is gone.
--- Only battlegrounds, and only player targets.
+-- A cast the target's words say missed, dodged or met immunity counts nothing (platform.Strikes). Only battlegrounds,
+-- and only player targets.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret, Diminish = platform.Secret, platform.Diminish
@@ -36,7 +37,7 @@ local DR = platform.Feature("dr", {
     },
 })
 
-local settings, tracker, row, cells, events, plates, ticker
+local settings, tracker, row, cells, events, strikes, plates, ticker
 
 local function live()
     local _, kind = IsInInstance()
@@ -86,7 +87,12 @@ local function onCast(_, _, spellID)
     if not live() or Secret.Is(spellID) or not Diminish.Category(spellID) then return end
     local key = Diminish.Key("target")
     if not key then return end
-    tracker:Apply(key, spellID, GetTime())
+    local now = GetTime()
+    tracker:Apply(key, spellID, now)
+    strikes.Cast(function()
+        tracker:Revert(key, Diminish.Category(spellID), now)
+        render()
+    end)
     ticker = ticker or C_Timer.NewTicker(TICK, tick)
     render()
 end
@@ -119,6 +125,7 @@ function DR:OnEnable(db)
         PLAYER_ENTERING_WORLD = refresh,
         ZONE_CHANGED_NEW_AREA = refresh,
     }, "player")
+    strikes = platform.Strikes.Watch()
     plates = ui.anchors.Nameplates.Watch({ added = refresh, removed = refresh })
 end
 
@@ -130,6 +137,7 @@ end
 
 function DR:OnDisable()
     if events then events.Stop() end
+    if strikes then strikes.Stop() end
     if plates then plates.Stop() end
     if ticker then
         ticker:Cancel()
