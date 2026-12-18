@@ -18,6 +18,11 @@ local spells = {
     -- Talents, so not in the trainer catalogue: GlowingBars' rogue spell table.
     adrenalineRush = { 13750 },
     bladeFlurry = { 13877 },
+    -- A talent of one rank, 14278 (SwedgeTimer/classes/rogue.lua, from wowsims/forever: spelldata.Ranked(14278)). The
+    -- buffs it leaves on the player: 14278 itself, 7 s (SwedgeTimer/aura_icons.lua, "Ghostly Strike (Forever: 7 s)"),
+    -- and 1329326, "Next Ambush or Garrote does not require Stealth" (ForeverRogueBiS/Helper.lua, from Forever's DB2;
+    -- SwedgeTimer/aura_icons.lua, "Ghostly Strike triggered"). Which of the two the client shows is not seen in game.
+    ghostlyStrike = { 14278, 1329326 },
     exposeArmor = { 8647, 8649, 8650, 11197, 11198 },
     -- The druid's Faerie Fire from the druid catalogue, then Faerie Fire (Feral):
     -- 16857, 17390, 17391 and 17392 are Classic IDs that no Forever source lists (unverified).

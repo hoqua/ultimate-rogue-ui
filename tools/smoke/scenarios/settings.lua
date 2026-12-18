@@ -719,10 +719,10 @@ scenario("settings_cc_picture", function()
 end)
 
 -- The stage puts the frames where they stand on the screen by default: the timer list centred under you, Death Mark
--- left of its top, the weapon buttons right of the column's top and the Stealth frame under them, and combo points on
--- their own left of the energy. The Stealth frame goes through its three moments, one at a time.
+-- one of its rows in the debuff hue, the weapon buttons right of the column's top and the Stealth frame under them,
+-- and combo points on their own left of the energy. The Stealth frame goes through its three moments, one at a time.
 scenario("settings_preview_shows_the_default_layout", function()
-    boot(nil)
+    local ns = boot(nil)
     open()
     local function box(obj)
         local l, b, w, hgt = wow.rect(obj)
@@ -730,9 +730,29 @@ scenario("settings_preview_shows_the_default_layout", function()
     end
     local page = choose("Resources")
     local scene = sceneOf(page)
-    local you, rows, mark = box(scene.you), box(scene.rows), box(scene.mark)
+    local you, rows = box(scene.you), box(scene.rows)
     check(math.abs(rows.x - you.x) < 0.01 and rows.top < you.bottom, "the timers centred under you")
-    check(mark.right < rows.left and mark.top <= rows.top and mark.bottom > rows.bottom, "Death Mark left of their top")
+    local mark, exposeArmor = scene.timers.deathMark, scene.timers.exposeArmor
+    local markBox = box(mark)
+    check(mark.shown and math.abs(markBox.left - rows.left) < 0.01 and math.abs(markBox.right - rows.right) < 0.01
+        and markBox.top < box(exposeArmor).bottom + 0.01, "Death Mark a row of the list, under Expose Armor")
+    local function hue(row)
+        for i = #row.bar.calls, 1, -1 do
+            local call = row.bar.calls[i]
+            if call[1] == "SetStatusBarColor" then return table.concat({ call[2], call[3], call[4] }, ",") end
+        end
+    end
+    check(hue(mark) and hue(mark) == hue(scene.timers.rupture) and hue(mark) ~= hue(scene.timers.sliceAndDice),
+        "in the debuff hue, as Rupture")
+    check(scene.mark == nil and scene.markCaption == nil, "no icon beside the list")
+    local before = scene.rows:GetHeight()
+    ns.platform.SetOption("trackers", "deathMark", false)
+    check(not mark.shown and math.abs(before - scene.rows:GetHeight() - 24) < 0.01, "off: one row less")
+    ns.platform.SetOption("trackers", "deathMark", true)
+    check(mark.shown, "on again")
+    local ghostly = box(scene.timers.ghostlyStrike)
+    check(scene.timers.ghostlyStrike.shown and math.abs(ghostly.bottom - box(scene.rows).bottom) < 0.01
+        and hue(scene.timers.ghostlyStrike) == hue(scene.timers.sliceAndDice), "Ghostly Strike the last row, a buff")
     local weapons, stealth, bar = box(scene.weapons), box(scene.stealth), box(scene.bar)
     check(weapons.left > bar.right and weapons.top <= you.bottom and stealth.top < weapons.bottom
         and math.abs(stealth.left - weapons.left) < 0.01, "the weapons right of the column's top, Stealth under them")
@@ -1340,9 +1360,9 @@ scenario("settings_stage_lights_the_section", function()
     -- A label shows next to its part while its section is lit.
     local page = choose("Timers")
     openSection(page, "Timers")
-    check(scene.markCaption.shown and scene.markCaption.text == "Death Mark", "Death Mark named while Timers are lit")
+    check(scene.labels.trackers == nil, "Timers lit: no caption, every row names itself")
     openSection(page, "Sap")
-    check(scene.exact.shown and scene.exact.text == "exact on target" and not scene.markCaption.shown, "Sap's label")
+    check(scene.exact.shown and scene.exact.text == "exact on target", "Sap's label")
     ns.platform.SetOption("sap", "exactTarget", false)
     check(scene.exact.text == "from your cast", "and it follows the option")
     noErrors("lighting the stage")
@@ -1365,8 +1385,9 @@ scenario("settings_preview_wears_the_theme", function()
     check(overview.motion.text:find("^Animation on"), "animation on")
     checkboxIn(general, "Animation"):Click()
     check(overview.motion.text:find("^Animation off"), "the picture says the animation is off")
-    sliderIn(rowIn(general, "Scale")):SetValue(1.5)
-    check(overview.column.scale > 1.2, "the column takes the scale: " .. overview.column.scale)
+    -- Every timer on fills the stage, so the picture shows the screen's scale where it is smaller than its own.
+    sliderIn(rowIn(general, "Scale")):SetValue(0.5)
+    check(math.abs(overview.column.scale - 0.5) < 1e-6, "the column takes the scale: " .. overview.column.scale)
     check(overview.lock.text == "Frames locked", "locked")
     checkboxIn(general, "Lock frames"):Click()
     check(overview.lock.text:find("unlocked"), "the picture says the frames are unlocked")

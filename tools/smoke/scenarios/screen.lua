@@ -95,8 +95,8 @@ scenario("screen_defaults_do_not_overlap", function()
     for _, theme in ipairs(THEMES) do
         ns.ui.Theme.Set(theme)
         local n = checkApart(theme .. " defaults", ns)
-        -- Resources, Poisons & Buffs, Stealth Blockers, Diminishing Returns, Timers (Sap among them) and Death Mark.
-        check(n >= 6, theme .. ": every default screen frame counted, got " .. n)
+        -- Resources, Poisons & Buffs, Stealth Blockers, Diminishing Returns and Timers (Sap and Death Mark among them).
+        check(n >= 5, theme .. ": every default screen frame counted, got " .. n)
         checkCentred(theme .. ": Timers", timers)
         checkCentred(theme .. ": Column", h.column())
         local low, high = Column.Widths()
