@@ -1,6 +1,7 @@
 -- A stub of the WoW Forever client: enough API to load all of RogueUI from its TOC and drive every feature.
 -- tools/smoke/smoke.lua loads it once per scenario process. It enforces the client rules the addon must respect:
---   * secret values throw on arithmetic, comparison, concatenation, length, indexing and tostring;
+--   * secret values throw on arithmetic, comparison (with nil too, see wow.load), concatenation, length, indexing and
+--     tostring;
 --   * protected frames (secure templates) refuse layout, attributes and visibility changes in combat;
 --   * auras are secret in combat, and out of combat with wow.restricted (an encounter, a key, a PvP match);
 --   * aura buttons and their regions deny access whenever auras are secret (DenyTaintedAccessWhenAurasAreSecret),
@@ -1109,8 +1110,9 @@ Enum.ItemEnchantType = { None = 0, Permanent = 1, Temporary = 2, Imbue = 3 }
 -- lines after the name), wow.trade[slot] (the other side's items).
 wow.itemNames, wow.itemSpells, wow.known, wow.lines, wow.trade = {}, {}, {}, {}, {}
 -- wow.enchants[16 or 17] = { ms = number, source = "item" or "paperdoll" }, or with rows = { { kind, id, icon, ms,
--- charges }, ... } for several coats. wow.enchantSecret: "combat" makes every value secret in combat, true always, false
--- never; a set of fields, such as { timeLeft = true, charges = true }, makes just those secret always.
+-- charges }, ... } for several coats; fails = true makes GetWeaponEnchantInfo throw for that weapon, while PaperDoll
+-- still answers with one coat, the imbue first. wow.enchantSecret: "combat" makes every value secret in combat, true
+-- always, false never; a set of fields, such as { timeLeft = true, charges = true }, makes just those secret always.
 wow.enchants, wow.enchantSecret = {}, "combat"
 -- How often the addon said yes to the game's "Replace?".
 wow.replaced = 0
@@ -1149,6 +1151,7 @@ C_Item = {
     GetWeaponEnchantInfo = function(weaponSlot)
         assert(weaponSlot == 0 or weaponSlot == 1 or weaponSlot == 2, "GetWeaponEnchantInfo: weaponSlot")
         local e = wow.enchants[16 + weaponSlot]
+        if e and e.fails then error("GetWeaponEnchantInfo failed") end
         if not e or e.source ~= "item" then return {} end
         local list = {}
         for _, row in ipairs(e.rows or { e }) do
@@ -1183,6 +1186,16 @@ C_PaperDollInfo = {
     GetTemporaryEnchantmentInfo = function(slot)
         assert(slot == 16 or slot == 17 or slot == 18, "GetTemporaryEnchantmentInfo: slot")
         local e = wow.enchants[slot]
+        if e and e.fails then
+            local rows = e.rows or { e }
+            local row = rows[1]
+            for _, r in ipairs(rows) do
+                if (r.kind or 3) == Enum.ItemEnchantType.Imbue then row = r; break end
+            end
+            if not row then return nil end
+            return { enchantID = row.id or 627, remainingTimeMs = enchantValue(row.ms, "timeLeft"),
+                chargesRemaining = enchantValue(row.charges or 0, "charges"), hasExpirationTime = true }
+        end
         if e and e.source == "paperdoll" then
             return { enchantID = e.id or 625, remainingTimeMs = enchantValue(e.ms, "timeLeft"),
                 chargesRemaining = enchantValue(e.charges or 0, "charges"), hasExpirationTime = true }
@@ -1285,10 +1298,17 @@ function wow.resolve(button, mouse)
     return get("type"), { item = get("item"), spell = get("spell"), macrotext = get("macrotext"),
         targetBag = get("target-bag"), targetSlot = get("target-slot") }
 end
--- A mouse click: PostClick runs on down and on up, as RegisterForClicks("AnyUp", "AnyDown") makes it.
-function wow.click(button, mouse)
-    local post = button.scripts.PostClick
-    if post then post(button, mouse, true); post(button, mouse, false) end
+-- A click: PreClick, the template's OnClick and PostClick run on down and on up, as RegisterForClicks("AnyUp",
+-- "AnyDown") makes it. The template acts on one of the two (SecureActionButton_OnClick): on up, or on down with
+-- wow.keyDown (a key bound with ActionButtonUseKeyDown). action, if given, is what the game does inside that
+-- OnClick, such as firing the synchronous REPLACE_ENCHANT.
+function wow.click(button, mouse, action)
+    for _, down in ipairs({ true, false }) do
+        local pre, post = button.scripts.PreClick, button.scripts.PostClick
+        if pre then pre(button, mouse, down) end
+        if action and down == (wow.keyDown == true) then action() end
+        if post then post(button, mouse, down) end
+    end
 end
 
 -- Plates are laid out as their sources lay them out with default options, so wow.rect places what hangs on them. A
@@ -1718,6 +1738,18 @@ function wow.login()
     wow.fire("PLAYER_ENTERING_WORLD", false, true)
 end
 
+-- The client throws when Lua compares a secret with nil. Lua never calls a metamethod for that, so wow.load rewrites
+-- each `name ~= nil` and `name == nil`, name a plain chain such as slot.left, into `wow_secretNil(name) ~= nil`. A
+-- call is a primary expression, as the chain is, so precedence stays; the line numbers stay too.
+function wow_secretNil(v)
+    if isSecret(v) then error("attempt to compare a secret value with nil", 2) end
+    return v
+end
+local function guardNilComparisons(text)
+    local rewritten = ("\n" .. text):gsub("([^%w_%.:%)%]])([%a_][%w_%.]*)(%s*[~=]=%s*nil)%f[^%w_]", "%1wow_secretNil(%2)%3")
+    return rewritten:sub(2)
+end
+
 -- Loads every file in RogueUI.toc order. edit(file, text), if given, returns the text to load in place of each file's
 -- own; file is its path in RogueUI.toc with forward slashes, such as "shared/ui/themes/Minimal.lua".
 function wow.load(repo, edit)
@@ -1728,14 +1760,11 @@ function wow.load(repo, edit)
         if not line:match("^#") and line:match("%S") then
             local file = line:gsub("\\", "/")
             local path = repo .. "/" .. file
-            if edit then
-                local handle = assert(io.open(path))
-                local text = edit(file, handle:read("a"))
-                handle:close()
-                assert(load(text, "@" .. path))("RogueUI", ns)
-            else
-                assert(loadfile(path))("RogueUI", ns)
-            end
+            local handle = assert(io.open(path))
+            local text = handle:read("a")
+            handle:close()
+            if edit then text = edit(file, text) end
+            assert(load(guardNilComparisons(text), "@" .. path))("RogueUI", ns)
         end
     end
     return ns

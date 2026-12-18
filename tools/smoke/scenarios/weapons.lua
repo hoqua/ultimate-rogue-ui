@@ -508,31 +508,131 @@ scenario("weapons_coat_known_by_enchant", function()
     noErrors("known by enchant")
 end)
 
--- The game's "Replace?" gets a yes only right after RogueUI's own poison click, and only poison over poison.
+-- The game's "Replace?" gets a yes only inside RogueUI's own poison click, once, for the poison it chose, and only
+-- poison over poison. REPLACE_ENCHANT is synchronous: it fires inside the click that targets the weapon.
 scenario("weapons_replace_prompt", function()
     wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
     weaponsWorld(nil)
     local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    local function prompt(existing, replacement)
+        return function() wow.fire("REPLACE_ENCHANT", existing, replacement) end
+    end
     wow.click(mh, "RightButton"); lastMenu().root.elements[2].args[2]()
-    wow.fire("REPLACE_ENCHANT", "Instant Poison VI", "Deadly Poison IV")
+    prompt("Instant Poison VI", "Deadly Poison IV")()
     check(wow.replaced == 0, "no click of ours: the player answers")
+    wow.click(mh, "LeftButton", prompt("Instant Poison VI", "Deadly Poison IV"))
+    check(wow.replaced == 1, "inside our click: yes")
     wow.click(mh, "LeftButton")
-    wow.fire("REPLACE_ENCHANT", "Instant Poison VI", "Deadly Poison IV")
-    check(wow.replaced == 1, "our click a moment ago: yes")
-    wow.click(mh, "LeftButton")
-    wow.fire("REPLACE_ENCHANT", "Sharpened (+8 Damage)", "Deadly Poison IV")
-    check(wow.replaced == 1, "never over a stone")
-    wow.click(mh, "LeftButton")
-    wow.fire("REPLACE_ENCHANT", wow.secret("existing"), "Deadly Poison IV")
-    check(wow.replaced == 1, "never over a coat it cannot read")
-    wow.click(mh, "LeftButton")
-    wow.now = wow.now + 2
-    wow.fire("REPLACE_ENCHANT", "Instant Poison VI", "Deadly Poison IV")
-    check(wow.replaced == 1, "too long after the click")
-    wow.click(buff, "LeftButton")
-    wow.fire("REPLACE_ENCHANT", "Sharpened (+6 Damage)", "Sharpened (+8 Damage)")
-    check(wow.replaced == 1, "a stone click: the player answers")
+    prompt("Instant Poison VI", "Deadly Poison IV")()
+    check(wow.replaced == 1, "a click that failed or was cancelled: a prompt after it is not ours")
+    wow.click(mh, "LeftButton", function()
+        prompt("Instant Poison VI", "Deadly Poison IV")()
+        prompt("Instant Poison VI", "Deadly Poison IV")()
+    end)
+    check(wow.replaced == 2, "one yes per click")
+    wow.click(mh, "LeftButton", prompt("Instant Poison VI", "Crippling Poison II"))
+    check(wow.replaced == 2, "never for a poison other than the chosen one")
+    wow.click(mh, "LeftButton", prompt("Sharpened (+8 Damage)", "Deadly Poison IV"))
+    check(wow.replaced == 2, "never over a stone")
+    wow.click(mh, "LeftButton", prompt(wow.secret("existing"), "Deadly Poison IV"))
+    wow.click(mh, "LeftButton", prompt("Instant Poison VI", wow.secret("replacement")))
+    check(wow.replaced == 2, "never over or with a coat it cannot read")
+    wow.keyDown = true
+    wow.click(mh, "LeftButton", prompt("Instant Poison VI", "Deadly Poison IV"))
+    check(wow.replaced == 3, "a key that acts on press: yes too")
+    wow.click(buff, "LeftButton", prompt("Sharpened (+6 Damage)", "Sharpened (+8 Damage)"))
+    check(wow.replaced == 3, "a stone click: the player answers")
     noErrors("replace")
+end)
+
+-- A coat first seen with its time secret: the client's bar shows it, and Lua never compares that time, not when it
+-- draws it and not when the coat goes.
+scenario("weapons_secret_time_never_compared", function()
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
+    wow.enchantSecret = { timeLeft = true }
+    weaponsWorld(nil)
+    local mh = hands()
+    wow.enchants[16] = { source = "item", rows = { { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 40,
+        ms = 60000 } } }
+    wow.tick("weapons")
+    check(barOf(mh).shown and timeOf(mh) == nil and mh.count.text == 40, "the client's bar, plain charges")
+    local printed = #wow.printed
+    wow.enchants[16].rows = {}
+    wow.tick("weapons")
+    check(not barOf(mh).shown and mh.count.text == nil, "gone: the bar goes")
+    wow.now = wow.now + 2
+    wow.tick("weapons")
+    check(#wow.printed == printed + 1 and wow.printed[#wow.printed]:find("has worn off"), "and the coat is announced gone")
+    noErrors("secret time")
+end)
+
+-- A warning is once per coat. A measurement that turns secret keeps it; only a plain recovery or a new coat rearms it.
+scenario("weapons_warning_survives_a_secret_read", function()
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
+    weaponsWorld(nil)
+    wow.enchantSecret = false
+    local poison = { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 40, ms = 90000 }
+    wow.enchants[16] = { source = "item", rows = { poison } }
+    local printed = #wow.printed
+    wow.tick("weapons")
+    check(#wow.printed == printed + 1 and wow.printed[#wow.printed]:find("wears off in 2 min"), "low time warns")
+    wow.enchantSecret = { timeLeft = true }
+    wow.tick("weapons")
+    wow.enchantSecret = false
+    poison.ms = 85000
+    wow.tick("weapons")
+    check(#wow.printed == printed + 1, "time secret for a moment, charges plain: no second warning")
+    wow.enchants[16].rows = { { kind = Enum.ItemEnchantType.Imbue, id = 625, charges = 9, ms = 1200000 } }
+    wow.tick("weapons")
+    check(#wow.printed == printed + 2 and wow.printed[#wow.printed]:find("has 9 charges left"), "a new coat warns")
+    wow.enchantSecret = { charges = true }
+    wow.tick("weapons")
+    wow.enchantSecret = false
+    wow.enchants[16].rows[1].charges = 8
+    wow.tick("weapons")
+    check(#wow.printed == printed + 2, "charges secret for a moment, time plain: no second warning")
+    wow.enchants[16].rows[1].charges = 60
+    wow.tick("weapons")
+    wow.enchants[16].rows[1].charges = 7
+    wow.tick("weapons")
+    check(#wow.printed == printed + 3, "recovered in plain numbers, then low again: warns again")
+    noErrors("warning once")
+end)
+
+-- A failed GetWeaponEnchantInfo falls back to PaperDoll, which names one coat, the poison first. The stone behind it
+-- is unknown then, not gone.
+scenario("weapons_failed_read_keeps_the_stone", function()
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
+    weaponsWorld(nil)
+    local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    wow.enchantSecret = false
+    local poison = { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 100, ms = 1200000 }
+    local stone = { kind = Enum.ItemEnchantType.Temporary, id = 1643, ms = 1200000 }
+    wow.enchants[16] = { source = "item", rows = { poison, stone } }
+    wow.tick("weapons")
+    local printed = #wow.printed
+    wow.enchants[16].fails = true
+    for _ = 1, 3 do wow.now = wow.now + 1; wow.tick("weapons") end
+    check(#wow.printed == printed, "no wear-off from a read that could not see the stone")
+    check(buff.icon.texture == 1000000 + STONE and timeOf(buff) == "20m" and timeOf(mh) == "20m",
+        "both coats stay on their buttons")
+    wow.enchants[16].rows = { poison }
+    for _ = 1, 3 do wow.now = wow.now + 1; wow.tick("weapons") end
+    check(#wow.printed == printed, "the stone really gone, still unseen: quiet")
+    wow.enchants[16].fails = nil
+    wow.tick("weapons")
+    wow.now = wow.now + 2
+    wow.tick("weapons")
+    check(#wow.printed == printed + 1
+        and wow.printed[#wow.printed] == "RogueUI: Dense Sharpening Stone on your main hand has worn off.",
+        "a full read again: the stone is gone")
+    wow.enchants[16].rows, wow.enchants[16].fails = { stone }, true
+    wow.tick("weapons")
+    wow.now = wow.now + 2
+    wow.tick("weapons")
+    check(#wow.printed == printed + 2 and wow.printed[#wow.printed]:find("Deadly Poison IV on your main hand has worn off"),
+        "PaperDoll names the stone: no poison is in front of it")
+    noErrors("failed read")
 end)
 
 -- features/lockpick --------------------------------------------------------------------------------------

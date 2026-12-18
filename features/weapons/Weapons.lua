@@ -36,8 +36,6 @@ local SIZE, SMALL, TIME = 36, 27, 14
 local GONE, QUIET = 2, 5
 -- A poison or stone lasts 30 minutes: the bar that draws a secret time left spans that many ms.
 local FULL = 1800000
--- RogueUI answers the game's "Replace?" only this many seconds after its own click.
-local REPLACE = 1.5
 
 local hands = {
     { id = 16, key = "MainHand", slotName = "MAINHANDSLOT", name = "main hand" },
@@ -57,7 +55,7 @@ for _, stone in ipairs(data.stones) do
 end
 for _, oil in ipairs(data.oils) do buffs[#buffs + 1] = oil end
 
-local db, frame, bags, events, ticker, pending, loading, quietUntil
+local db, frame, bags, events, ticker, pending, confirming, loading, quietUntil
 local function weaponKind(id)
     local weapon = GetInventoryItemID("player", id)
     if Secret.Is(weapon) or not weapon then return end
@@ -121,36 +119,38 @@ local function itemIcon(item)
     if item then return C_Item.GetItemIconByID(item) end
 end
 
--- Read both rows, even in combat when available. A read fails as a whole when it cannot tell the rows apart.
+-- Read both rows, even in combat when available: whether the poison row read, the poison, whether the buff row
+-- read, the buff. A row that did not read keeps what RogueUI knew; one that read and found nothing is gone.
 local function readHand(hand)
     local ok, list = pcall(C_Item.GetWeaponEnchantInfo, Enum.WeaponSlot[hand.key])
-    if ok and Secret.Is(list) then return false end
-    if not ok or type(list) ~= "table" then list = {} end
+    local listed = ok and not Secret.Is(list) and type(list) == "table"
+    if ok and not listed then return false, nil, false, nil end
     local poison, buff
-    for _, e in ipairs(list) do
-        if Secret.Is(e) or Secret.Is(e.hasEnchant) or Secret.Is(e.enchantType) then return false end
+    for _, e in ipairs(listed and list or {}) do
+        if Secret.Is(e) or Secret.Is(e.hasEnchant) or Secret.Is(e.enchantType) then return false, nil, false, nil end
         if e.hasEnchant then
             if e.enchantType == Enum.ItemEnchantType.Imbue then poison = e end
             if e.enchantType == Enum.ItemEnchantType.Temporary then buff = e end
         end
     end
-    -- PaperDoll returns only one effect, imbue first. A known poison ID can fill a missing imbue
-    -- even alongside a stone. Never count the same effect twice.
-    if not poison then
-        local found, info = pcall(C_PaperDollInfo.GetTemporaryEnchantmentInfo, hand.id)
-        if not found and not ok then return false end
-        if found and not Secret.Is(info) and info and not Secret.Is(info.enchantID) then
-            local e = { enchantID = info.enchantID, timeLeft = info.remainingTimeMs, charges = info.chargesRemaining }
-            if poisonByEnchant[e.enchantID] then poison = e
-            elseif not buff then buff = e end
-        end
+    if poison then return true, poison, true, buff end
+    -- GetWeaponEnchantInfo sometimes leaves a poison out. PaperDoll returns one effect, imbue first: a known poison ID
+    -- fills the missing imbue even alongside a stone, and anything else there means no imbue. With no list it is all
+    -- RogueUI has, and a poison it names hides whether a stone is behind it.
+    local found, info = pcall(C_PaperDollInfo.GetTemporaryEnchantmentInfo, hand.id)
+    local paper = found and not Secret.Is(info) and not (info and Secret.Is(info.enchantID))
+    if paper and info then
+        local e = { enchantID = info.enchantID, timeLeft = info.remainingTimeMs, charges = info.chargesRemaining }
+        if poisonByEnchant[e.enchantID] then poison = e
+        elseif not buff then buff = e end
     end
-    return true, poison, buff
+    return listed or paper, poison, listed or paper and not poison, buff
 end
 
 -- Everything RogueUI knows about the coat on a slot, so a new coat or weapon starts clean.
+-- left is the time left when it reads secret: Lua only hands it to the bar, and hasSecretTime says whether it is there.
 local function forget(slot)
-    slot.enchant, slot.active, slot.icon, slot.ends, slot.left = nil, nil, nil, nil, nil
+    slot.enchant, slot.active, slot.icon, slot.ends, slot.left, slot.hasSecretTime = nil, nil, nil, nil, nil, false
     slot.count, slot.charged, slot.plain, slot.warned, slot.lostAt = nil, false, false, false, nil
 end
 
@@ -165,9 +165,10 @@ local function remember(slot, e)
     local spent = slot.charged and not Secret.Is(charges) and charges == 0
     if not e or plain and time <= 0 or spent then
         -- The enchant and whether it read charges stay, so a spent coat still on the blade stays spent.
-        if slot.ends or slot.left then
+        if slot.ends or slot.hasSecretTime then
             slot.lostAt, slot.lostName = GetTime(), slot.active and C_Item.GetItemNameByID(slot.active)
-            slot.active, slot.icon, slot.ends, slot.left, slot.count, slot.warned = nil, nil, nil, nil, nil, false
+            slot.active, slot.icon, slot.ends, slot.count, slot.warned = nil, nil, nil, nil, false
+            slot.left, slot.hasSecretTime = nil, false
         end
         return
     end
@@ -182,7 +183,11 @@ local function remember(slot, e)
     end
     slot.active = item
     slot.icon = itemIcon(item) or (icon and icon > 0 and icon)
-    if plain then slot.ends, slot.left = GetTime() + time / 1000, nil else slot.left = time end
+    if plain then
+        slot.ends, slot.left, slot.hasSecretTime = GetTime() + time / 1000, nil, false
+    else
+        slot.left, slot.hasSecretTime = time, true
+    end
     if Secret.Is(charges) then
         slot.count = charges
     else
@@ -199,7 +204,8 @@ local function say(slot, name, line, ...)
 end
 
 -- After a read that succeeded: once per coat when it runs low by time or charges, and once when it is gone. Charges
--- and time warn only from plain reads. Loading screens and the moments after them stay silent.
+-- and time warn only from plain reads. A warned coat warns again only once every measurement reads plain and none is
+-- low: one that turns secret keeps the warning. Loading screens and the moments after them stay silent.
 local function warn(slot, seconds)
     local minutes, charges = db.warnMinutes, db.warnCharges
     if loading or GetTime() < quietUntil or minutes == 0 and charges == 0 then
@@ -213,24 +219,29 @@ local function warn(slot, seconds)
         end
         return
     end
-    local count = not Secret.Is(slot.count) and slot.count
-    -- Nothing plain to judge by: the coat keeps whether it was warned.
-    if not slot.plain and not count then return end
-    local name = slot.active and C_Item.GetItemNameByID(slot.active)
-    local lowCharges = charges > 0 and count and count <= charges
-    local lowTime = minutes > 0 and slot.plain and seconds > 0 and seconds < minutes * 60
-    if (lowCharges or lowTime) and not slot.warned then
-        if lowCharges then say(slot, name, "has %d charges left.", count)
-        else say(slot, name, "wears off in %d min.", math.ceil(seconds / 60)) end
+    -- Each is true when low, false when not, nil when it reads secret.
+    local lowTime, lowCharges = false, false
+    if minutes > 0 then
+        if slot.plain then lowTime = seconds > 0 and seconds < minutes * 60 else lowTime = nil end
     end
-    slot.warned = lowCharges or lowTime
+    if charges > 0 then
+        if Secret.Is(slot.count) then lowCharges = nil else lowCharges = slot.count ~= nil and slot.count <= charges end
+    end
+    if (lowTime or lowCharges) and not slot.warned then
+        local name = slot.active and C_Item.GetItemNameByID(slot.active)
+        if lowCharges then say(slot, name, "has %d charges left.", slot.count)
+        else say(slot, name, "wears off in %d min.", math.ceil(seconds / 60)) end
+        slot.warned = true
+    elseif lowTime == false and lowCharges == false then
+        slot.warned = false
+    end
 end
 
 local function update(slot, readable, e)
     local hand, button = slot.hand, slot.button
     if readable then remember(slot, e) end
     local seconds = slot.ends and math.ceil(slot.ends - GetTime()) or 0
-    local active = seconds > 0 or slot.left ~= nil
+    local active = seconds > 0 or slot.hasSecretTime
     local icon = active and slot.icon
     if not icon then
         if slot.poison then icon = GetInventoryItemTexture("player", hand.id)
@@ -247,7 +258,7 @@ local function update(slot, readable, e)
     button.icon:SetAlpha((active or slot.poison) and 1 or (slot.item and 0.6 or 0.25))
     slot.time:SetText(seconds > 0 and (seconds > 60 and math.ceil(seconds / 60) .. "m" or seconds .. "s") or nil)
     -- The client draws a secret time left that no countdown of RogueUI's covers.
-    local drawn = seconds <= 0 and slot.left ~= nil
+    local drawn = seconds <= 0 and slot.hasSecretTime
     if drawn then slot.bar:SetValue(slot.left) end
     slot.bar:SetShown(drawn)
     if readable then warn(slot, seconds) end
@@ -262,9 +273,9 @@ local function refresh()
             forget(hand.poison)
             forget(hand.buff)
         end
-        local readable, poison, buff = readHand(hand)
-        update(hand.poison, readable, poison)
-        update(hand.buff, readable, buff)
+        local readPoison, poison, readBuff, buff = readHand(hand)
+        update(hand.poison, readPoison, poison)
+        update(hand.buff, readBuff, buff)
     end
 end
 
@@ -346,13 +357,20 @@ local function onCast(_, _, spellID)
     end
 end
 
--- Recoating a poisoned weapon makes the game ask "Replace?" (GameDialogDefs.lua:2163-2168). RogueUI says yes with the
--- game's own call, only a moment after its own poison click and only when the coat it replaces is a poison, never a
--- stone or an oil. The click makes the replacement a poison. The game hides its dialog once the cast starts
--- (Blizzard_Game/Classic/EventImplementation.lua:41-45).
-local function onReplace(existing)
-    if not pending or not pending.slot.poison or GetTime() - pending.at > REPLACE or Secret.Is(existing) then return end
-    if type(existing) == "string" and existing:find("Poison", 1, true) then C_Item.ReplaceEnchant() end
+-- Recoating a poisoned weapon makes the game ask "Replace?" (GameDialogDefs.lua:2163-2168). REPLACE_ENCHANT is a
+-- synchronous event (ItemDocumentation.lua): it fires inside the click whose UseInventoryItem targets the weapon
+-- (SecureTemplates.lua, OnActionButtonClick). So RogueUI says yes with the game's own call only while its own poison
+-- click runs, once, when the incoming coat is the chosen poison's family and the coat it replaces is a poison, never
+-- a stone or an oil. The game hides its dialog once the cast starts (Blizzard_Game/Classic/EventImplementation.lua:41-45).
+local function onReplace(existing, replacement)
+    local slot = confirming
+    confirming = nil
+    if not slot or Secret.Is(existing) or Secret.Is(replacement) then return end
+    local family = (C_Item.GetItemNameByID(slot.item) or ""):gsub(" [IVX]+$", "")
+    if family ~= "" and type(existing) == "string" and existing:find("Poison", 1, true)
+        and type(replacement) == "string" and replacement:sub(1, #family) == family then
+        C_Item.ReplaceEnchant()
+    end
 end
 
 local function newSlot(hand, poison)
@@ -369,10 +387,15 @@ local function newSlot(hand, poison)
     slot.bar:SetHeight(4)
     slot.bar:SetRange(0, FULL)
     slot.bar:Hide()
+    -- The template acts on press or on release, inside the OnClick between these two.
+    button:SetScript("PreClick", function(_, mouse)
+        confirming = slot.poison and mouse == "LeftButton" and slot.item and slot or nil
+    end)
     button:SetScript("PostClick", function(_, mouse, down)
+        confirming = nil
         if down then return end
         if mouse == "RightButton" and not InCombatLockdown() then openMenu(slot)
-        elseif mouse == "LeftButton" and slot.item then pending = { slot = slot, item = slot.item, at = GetTime() } end
+        elseif mouse == "LeftButton" and slot.item then pending = { slot = slot, item = slot.item } end
     end)
     return slot
 end
@@ -418,5 +441,5 @@ function Weapons:OnDisable()
     if events then events.Stop() end
     if ticker then ticker:Cancel() end
     if frame then frame:Hide() end
-    pending = nil
+    pending, confirming = nil, nil
 end
