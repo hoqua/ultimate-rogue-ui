@@ -41,7 +41,7 @@ for _, box in ipairs(boxes) do
     keyByID[box[1]] = key
     defaults[key] = false
     local icon = C_Item.GetItemIconByID(box[1]) or "Interface\\Icons\\INV_Box_01"
-    options[#options + 1] = { key = key, kind = "toggle", itemID = box[1], shown = queueing,
+    options[#options + 1] = { key = key, kind = "toggle", itemID = box[1], shown = queueing, half = true,
         label = "|T" .. icon .. ":16:16|t " .. box[2] .. " (" .. box[3] .. ")" }
 end
 

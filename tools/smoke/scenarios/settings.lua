@@ -573,10 +573,13 @@ scenario("settings_window_fits_1366x768", function()
             inside(section.head, what .. ": its head")
             inside(section.reset, what .. ": its reset")
             most = most + section.head.height + 10
+            -- Two half rows, such as the box types of Lockpicking, share a row.
+            local halves = 0
             for _, row in ipairs(rowsOf(section)) do
-                most = most + row.height
+                if row.width < cw then halves = halves + 1 else most = most + row.height end
                 if row:IsVisible() then inside(row, what .. ": a row") end
             end
+            most = most + math.ceil(halves / 2) * 30
         end
         check(most <= ph, ("%s: every row shown fits: %d of %d"):format(title, most, ph))
     end
@@ -2248,9 +2251,15 @@ scenario("settings_lockpick_box_rows", function()
     check(not scene.queue:IsVisible(), "no grid until queueing is on")
     checkboxIn(page, "Queue new boxes for deletion"):Click()
     check(scene.queue:IsVisible(), "queueing: the grid")
-    for _, option in ipairs(types) do
+    for i, option in ipairs(types) do
         local box = checkboxIn(section.body, option.label)
         check(box:IsVisible() and not box:GetChecked(), option.label .. ": a row, unticked")
+        -- Two to a row: the even ones beside the one before them.
+        local l, b = wow.rect(box)
+        if i % 2 == 0 then
+            local pl, pb = wow.rect(checkboxIn(section.body, types[i - 1].label))
+            check(math.abs(b - pb) < 1e-6 and l > pl + 150, option.label .. ": beside " .. types[i - 1].label)
+        end
         local prefix = "|T" .. C_Item.GetItemIconByID(option.itemID) .. ":16:16|t "
         check(option.label:sub(1, #prefix) == prefix and option.label:find("[Bb]ox %(%d+%)$"),
             option.label .. ": its icon, name and skill")

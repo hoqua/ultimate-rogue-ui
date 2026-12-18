@@ -426,17 +426,19 @@ end
 
 -- Adds a row to the section's body and returns it. fill(row) draws it and returns its refresher and, if taller than
 -- ROW, its height. The row shows while shown(feature.db) holds, always without shown; layout places it.
-local function addRow(section, fill, feature, shown)
+local function addRow(section, fill, feature, shown, half)
     local row = CreateFrame("Frame", nil, section.body)
-    row:SetSize(OPTIONS_WIDTH, ROW)
+    row:SetSize(half and OPTIONS_WIDTH / 2 or OPTIONS_WIDTH, ROW)
     local refresh, height = fill(row)
     row:SetHeight(height or ROW)
-    section.parts[#section.parts + 1] = { frame = row, height = height or ROW, feature = feature, shown = shown }
+    section.parts[#section.parts + 1] = { frame = row, height = height or ROW, feature = feature, shown = shown,
+        half = half }
     section.refreshers[#section.refreshers + 1] = refresh
     return row
 end
 
--- Stacks the page's sections from the top: each head, then its rows shown, with no gap for a hidden row.
+-- Stacks the page's sections from the top: each head, then its rows shown, with no gap for a hidden row. Two half rows
+-- shown one after the other share a row, the second on the right.
 local function layout(page)
     local y = 0
     for _, section in ipairs(page.sections) do
@@ -444,15 +446,21 @@ local function layout(page)
         section.head:ClearAllPoints()
         section.head:SetPoint("TOPLEFT", 0, y)
         y = y - HEAD
-        local rows = 0
+        local rows, left = 0, nil
         for _, part in ipairs(section.parts) do
             local shown = part.shown == nil or part.shown(part.feature.db) and true or false
             part.frame:SetShown(shown)
             -- A part with no height stands in the head, beside a toggle there.
             if shown and part.height then
                 part.frame:ClearAllPoints()
-                part.frame:SetPoint("TOPLEFT", 0, rows)
-                rows = rows - part.height
+                if part.half and left then
+                    part.frame:SetPoint("TOPLEFT", OPTIONS_WIDTH / 2, left)
+                    left = nil
+                else
+                    part.frame:SetPoint("TOPLEFT", 0, rows)
+                    left = part.half and rows or nil
+                    rows = rows - part.height
+                end
             end
         end
         section.body:ClearAllPoints()
@@ -608,7 +616,7 @@ local function newSection(tab, what)
             section.parts[#section.parts + 1] = { frame = control, feature = feature, shown = option.shown }
         elseif not option.onPicture then
             rowOf[option.key] = addRow(section, function(row) return builder(row, feature, option) end, feature,
-                option.shown)
+                option.shown, option.half)
         end
     end
     return section

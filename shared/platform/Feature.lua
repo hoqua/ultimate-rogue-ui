@@ -44,7 +44,8 @@ end
 -- timerSound; "enabled" is the feature's own checkbox in the head of its section. shown, a function of the
 -- feature's saved settings, shows the option's control only while it returns true: a row that would do nothing in the
 -- current setup goes, and the rows under it move up. A toggle's row hides with what stands beside it. onPicture, true,
--- gives the option no row: the tab's picture draws its control.
+-- gives the option no row: the tab's picture draws its control. half, true, gives a toggle half a row: two halves in a
+-- row, side by side, as the box types of Lockpicking stand.
 local function checkOption(id, defaults, option)
     local where = "feature " .. id .. " option " .. tostring(option.key)
     assert(type(option.key) == "string", where .. ": key must be a string")
@@ -53,6 +54,8 @@ local function checkOption(id, defaults, option)
     assert(option.shown == nil or type(option.shown) == "function", where .. ": shown must be a function of db")
     assert(option.onPicture == nil or option.onPicture == true and option.beside == nil,
         where .. ": onPicture is true or nil, and an option on the picture stands beside nothing")
+    assert(option.half == nil or option.half == true and option.kind == "toggle" and option.beside == nil,
+        where .. ": half is true or nil, and only a toggle in a row of its own takes half a row")
     assert(defaults[option.key] ~= nil or DEFERS[option.kind], where .. ": defaults has no value for it")
     if option.kind == "range" then
         assert(type(option.min) == "number" and type(option.max) == "number" and type(option.step) == "number",
