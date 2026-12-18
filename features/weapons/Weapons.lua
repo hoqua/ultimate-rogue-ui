@@ -134,17 +134,19 @@ local function readHand(hand)
         end
     end
     if poison then return true, poison, true, buff end
-    -- GetWeaponEnchantInfo sometimes leaves a poison out. PaperDoll returns one effect, imbue first: a known poison ID
-    -- fills the missing imbue even alongside a stone, and anything else there means no imbue. With no list it is all
-    -- RogueUI has, and a poison it names hides whether a stone is behind it.
+    -- The list sometimes omits a poison. Only an empty PaperDoll or a known stone rules it out.
+    -- PaperDoll shows the imbue first, so a poison there tells us nothing about a stone behind it.
     local found, info = pcall(C_PaperDollInfo.GetTemporaryEnchantmentInfo, hand.id)
-    local paper = found and not Secret.Is(info) and not (info and Secret.Is(info.enchantID))
-    if paper and info then
-        local e = { enchantID = info.enchantID, timeLeft = info.remainingTimeMs, charges = info.chargesRemaining }
-        if poisonByEnchant[e.enchantID] then poison = e
-        elseif not buff then buff = e end
+    if found and not Secret.Is(info) then
+        if not info then return true, nil, true, buff end
+        if not Secret.Is(info.enchantID) then
+            local e = { enchantID = info.enchantID, timeLeft = info.remainingTimeMs, charges = info.chargesRemaining }
+            if poisonByEnchant[e.enchantID] then return true, e, listed, buff end
+            if buffByEnchant[e.enchantID] then return true, nil, true, buff or e end
+        end
     end
-    return listed or paper, poison, listed or paper and not poison, buff
+    -- An unknown ID could belong to either row. Trust only the list's buff row.
+    return false, nil, listed, buff
 end
 
 -- Everything RogueUI knows about the coat on a slot, so a new coat or weapon starts clean.
@@ -158,8 +160,11 @@ end
 -- countdown then goes on, and a coat with no countdown keeps the secret time for the bar. A poison that read charges
 -- before is spent at 0 charges; one that never did may read 0 its whole life.
 local function remember(slot, e)
-    local enchant = e and not Secret.Is(e.enchantID) and e.enchantID
-    if e and enchant ~= slot.enchant then forget(slot) end
+    local enchant = slot.enchant
+    if e and not Secret.Is(e.enchantID) and e.enchantID then
+        enchant = e.enchantID
+        if slot.enchant and enchant ~= slot.enchant then forget(slot) end
+    end
     local time, charges = e and e.timeLeft, e and e.charges
     local plain = e and not Secret.Is(time)
     local spent = slot.charged and not Secret.Is(charges) and charges == 0
@@ -287,6 +292,13 @@ local function refreshItems()
     refresh()
 end
 
+local function poisonFamily(name)
+    if Secret.Is(name) or type(name) ~= "string" or name == "" then return end
+    local family, rank = name:match("^(.+) ([IVX]+)$")
+    if rank and (rank:match("^X*V?I?I?I?$") or rank:match("^X*I[VX]$")) then return family end
+    return name
+end
+
 -- Each poison family you carry: its best rank, and when you carry more than one rank, each rank on its own.
 local function poisonMenu(selected, items, choose)
     local menu, ranks, order = {}, {}, {}
@@ -299,7 +311,7 @@ local function poisonMenu(selected, items, choose)
     for _, kind in ipairs(order) do
         local list, total = ranks[kind], 0
         for _, id in ipairs(list) do total = total + C_Item.GetItemCount(id) end
-        local family = (C_Item.GetItemNameByID(list[1]) or "Poison"):gsub(" [IVX]+$", "")
+        local family = poisonFamily(C_Item.GetItemNameByID(list[1])) or "Poison"
         menu[#menu + 1] = { text = family .. ", best rank (" .. total .. ")", icon = itemIcon(list[1]),
             checked = selected == kind, onClick = function() choose(kind) end }
         for i = 1, #list > 1 and #list or 0 do
@@ -365,11 +377,14 @@ end
 local function onReplace(existing, replacement)
     local slot = confirming
     confirming = nil
-    if not slot or Secret.Is(existing) or Secret.Is(replacement) then return end
-    local family = (C_Item.GetItemNameByID(slot.item) or ""):gsub(" [IVX]+$", "")
-    if family ~= "" and type(existing) == "string" and existing:find("Poison", 1, true)
-        and type(replacement) == "string" and replacement:sub(1, #family) == family then
-        C_Item.ReplaceEnchant()
+    if not slot or not poisonSpell[slot.item] then return end
+    local old, chosen = poisonFamily(existing), poisonFamily(C_Item.GetItemNameByID(slot.item))
+    if not old or not chosen or poisonFamily(replacement) ~= chosen then return end
+    for _, poison in ipairs(data.poisons) do
+        if poisonFamily(C_Item.GetItemNameByID(poison.itemID)) == old then
+            C_Item.ReplaceEnchant()
+            return
+        end
     end
 end
 

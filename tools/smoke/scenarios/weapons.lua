@@ -545,6 +545,26 @@ scenario("weapons_replace_prompt", function()
     noErrors("replace")
 end)
 
+scenario("weapons_replace_whole_families", function()
+    weaponsWorld(nil)
+    local mh = hands()
+    wow.click(mh, "RightButton"); lastMenu().root.elements[2].args[2]()
+    local function replace(existing, replacement)
+        wow.click(mh, "LeftButton", function() wow.fire("REPLACE_ENCHANT", existing, replacement) end)
+    end
+    replace("Instant Poison", "Deadly Poison IX")
+    replace("Instant Poison VI", "Deadly Poison")
+    check(wow.replaced == 2, "both families with or without a rank")
+    replace("Instant Poison VI", "Deadly Poisonous Oil")
+    replace("Instant Poison VI", "Deadly Poison Oil")
+    replace("Instant Poison VI", "Deadly Poison IVX")
+    check(wow.replaced == 2, "a matching prefix is not the selected family")
+    replace("NonPoison", "Deadly Poison IV")
+    replace("Unknown Poison", "Deadly Poison IV")
+    check(wow.replaced == 2, "only over a known family")
+    noErrors("replace families")
+end)
+
 -- A coat first seen with its time secret: the client's bar shows it, and Lua never compares that time, not when it
 -- draws it and not when the coat goes.
 scenario("weapons_secret_time_never_compared", function()
@@ -597,6 +617,58 @@ scenario("weapons_warning_survives_a_secret_read", function()
     wow.tick("weapons")
     check(#wow.printed == printed + 3, "recovered in plain numbers, then low again: warns again")
     noErrors("warning once")
+end)
+
+scenario("weapons_warning_survives_secret_identity", function()
+    weaponsWorld(nil)
+    local mh = hands()
+    local poison = { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 40, ms = 90000 }
+    wow.enchants[16] = { source = "item", rows = { poison } }
+    wow.tick("weapons")
+    check(#wow.sounds == 1, "low time warns")
+    wow.enchantSecret = { enchantID = true }
+    wow.tick("weapons")
+    local icon = mh.icon.texture
+    wow.enchantSecret = false
+    wow.tick("weapons")
+    check(#wow.sounds == 1 and icon == 1000000 + DEADLY, "same coat throughout: one warning and the same icon")
+    poison.id = 625
+    wow.tick("weapons")
+    check(#wow.sounds == 2 and mh.icon.texture == 1000000 + INSTANT, "a confirmed change warns again")
+    noErrors("secret identity")
+end)
+
+scenario("weapons_missing_poison_needs_paperdoll", function()
+    weaponsWorld(nil)
+    local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    wow.enchants[16] = { source = "item", ms = 1200000, id = 627, charges = 40 }
+    wow.tick("weapons")
+    local paper = C_PaperDollInfo.GetTemporaryEnchantmentInfo
+    C_PaperDollInfo.GetTemporaryEnchantmentInfo = function() error("unavailable") end
+    wow.enchants[16].rows = { { kind = Enum.ItemEnchantType.Temporary, id = 1643, ms = 600000 } }
+    for _ = 1, 3 do wow.now = wow.now + 1; wow.tick("weapons") end
+    check(#wow.sounds == 0 and mh.count.text == 40 and timeOf(buff) == "10m", "keep poison and read the stone")
+    C_PaperDollInfo.GetTemporaryEnchantmentInfo = paper
+    wow.tick("weapons")
+    check(#wow.sounds == 0 and timeOf(mh) == nil, "only now does the grace period start")
+    wow.now = wow.now + 2
+    wow.tick("weapons")
+    check(#wow.sounds == 1 and wow.printed[#wow.printed]:find("has worn off"), "confirmed absence warns")
+    noErrors("missing poison")
+end)
+
+scenario("weapons_unknown_paperdoll_keeps_both_coats", function()
+    weaponsWorld(nil)
+    local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    local poison = { kind = Enum.ItemEnchantType.Imbue, id = 999999, ms = 1200000, charges = 40 }
+    wow.enchants[16] = { source = "item", rows = { poison,
+        { kind = Enum.ItemEnchantType.Temporary, id = 1643, ms = 600000 } } }
+    wow.tick("weapons")
+    wow.enchants[16].fails = true
+    for _ = 1, 3 do wow.now = wow.now + 1; wow.tick("weapons") end
+    check(#wow.sounds == 0 and mh.count.text == 40, "unmapped imbue still present")
+    check(buff.icon.texture == 1000000 + STONE and timeOf(buff) == "10m", "the imbue never becomes a stone")
+    noErrors("unknown PaperDoll coat")
 end)
 
 -- A failed GetWeaponEnchantInfo falls back to PaperDoll, which names one coat, the poison first. The stone behind it
