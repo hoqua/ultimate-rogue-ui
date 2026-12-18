@@ -88,7 +88,6 @@ AnchorUtil = {
     FlowLayoutAxis = { Horizontal = 0, Vertical = 1 },
     FlowDirection = { Left = -1, Right = 1, Up = 1, Down = -1 },
 }
-AuraContainerItemEnchantmentSlot = { MainHand = 0, OffHand = 1, Ranged = 2 }
 for _, name in ipairs({ "GameFontHighlightSmall", "GameFontHighlight", "GameFontNormal", "GameFontNormalSmall",
     "NumberFontNormal", "NumberFontNormalSmall", "NumberFontNormalLarge", "GameFontHighlightOutline",
     "TextStatusBarText" }) do
@@ -621,17 +620,8 @@ function Container:SetFlowLayoutGrowthDirection(h, v)
     assert(v == 1 or v == -1, "verticalDirection must be valid")
     self.growth = { h, v }
 end
-function Container:AddItemEnchantment(slot, options)
-    assert(slot == 0 or slot == 1 or slot == 2, "itemEnchantmentSlot must be valid")
-    assert(not self.enchantments[slot], "item enchantment already exists with this slot")
-    options = options or {}
-    assert(options.hidePermanent == nil or type(options.hidePermanent) == "boolean")
-    local b = makeButton(self, options)
-    self.enchantments[slot] = b
-    return b
-end
 function wow.setupContainer(c)
-    c.slots, c.groups, c.enchantments, c.buttons = {}, {}, {}, {}
+    c.slots, c.groups, c.buttons = {}, {}, {}
     c.auraRestricted = false
     for k, v in pairs(Container) do rawset(c, k, v) end
 end

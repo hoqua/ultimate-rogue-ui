@@ -257,8 +257,6 @@ local function buildAll(ns)
     w.big = ui.AuraIcon(UIParent, { unit = "target", filter = "HARMFUL|PLAYER", spellIDs = data.spells.deathMark, size = "big" })
     w.row = ui.AuraIcon(UIParent, { unit = "player", filter = "HARMFUL", candidate = { maxDuration = 600 }, max = 6, grow = "LEFT" })
     w.cc = ui.AuraIcon(UIParent, { unit = "target", filter = "HARMFUL|CROWD_CONTROL", size = "big" })
-    w.mainHand = ui.EnchantIcon(UIParent, { slot = "MainHand" })
-    w.offHand = ui.EnchantIcon(UIParent, { slot = "OffHand", size = "big" })
     w.indicator = ui.Indicator(UIParent, { icon = 132147, size = 14 })
     w.indicator:SetActive(wow.secret("inCombat"))
     w.button = ui.ActionButton(UIParent, { name = "RogueUISmokeButton" })
@@ -283,7 +281,6 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         check(#wow.errors == 0, "no errors building in " .. theme .. ": " .. table.concat(wow.errors, "; "))
         checkAuraButtons(w.slot, 1)
         checkAuraButtons(w.row, 10)
-        checkAuraButtons(w.mainHand, 1)
         local container = w.slot.container
         check(container.slots.RogueUI.candidate.includeSpellIDs[6774], "SnD ranks become includeSpellIDs")
         check(container.unit == "player" and container.slots.RogueUI.filter == "HELPFUL|PLAYER", "unit and filter")
@@ -291,7 +288,6 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         check(w.row.container.anchorPoint == "TOPRIGHT" and w.row.container.growth[1] == -1, "LEFT grows from the right")
         check(w.row.width == 6 * 32 + 5 * 2 and w.row.height == 32, "row sized for max icons")
         check(w.big.width == 56, "big size")
-        check(w.mainHand.container.enchantments[0] and w.offHand.container.enchantments[1], "enchantment slots")
         check(w.indicator.alphaFrom[2] == 1 and w.indicator.alphaFrom[3] == 0, "indicator alpha from boolean")
         check(issecretvalue(w.indicator.alphaFrom[1]), "the secret boolean reaches the client untouched")
         check(issecretvalue(w.bar.status.value) and issecretvalue(w.bar.text.text), "secret energy in bar and text")
@@ -507,7 +503,7 @@ local function crop(button)
     local call = lastCall(button.icon, "SetTexCoord")
     return call and call[2]
 end
--- Every AuraContainer the addon built: one per AuraIcon or EnchantIcon, one per unit in the timer list.
+-- Every AuraContainer the addon built: one per AuraIcon, one per unit in the timer list.
 local function auraWidgets()
     local list = {}
     for _, f in ipairs(wow.all()) do
@@ -712,7 +708,7 @@ scenario("theme_switch_while_auras_secret", function()
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
     noErrors("after the match")
-    for _, name in ipairs({ "slot", "big", "row", "cc", "mainHand", "offHand" }) do
+    for _, name in ipairs({ "slot", "big", "row", "cc" }) do
         for _, b in ipairs(w[name].buttons) do check(crop(b) == 0.1, name .. " button in the tech look") end
     end
     local coords = 0
@@ -725,7 +721,7 @@ scenario("aura_widgets_built_while_auras_secret", function()
     wow.restrict("Encounter", true)
     local w = buildAll(ns)
     noErrors("building aura widgets in an encounter")
-    check(#w.slot.buttons == 0 and #w.row.buttons == 0 and #w.mainHand.buttons == 0, "no aura buttons yet")
+    check(#w.slot.buttons == 0 and #w.row.buttons == 0, "no aura buttons yet")
     check(w.slot.width == 32 and w.row.width == 6 * 32 + 5 * 2 and w.big.width == 56, "the widgets have their size already")
     w.slot:SetUnit("focus")
     w.cc:SetCandidate({ isFromPlayerOrPlayerPet = true })
@@ -736,7 +732,6 @@ scenario("aura_widgets_built_while_auras_secret", function()
     noErrors("after the encounter")
     checkAuraButtons(w.slot, 1)
     checkAuraButtons(w.row, 10)
-    checkAuraButtons(w.mainHand, 1)
     check(w.slot.container.unit == "focus" and w.slot.container.slots.RogueUI.candidate.includeSpellIDs[6774],
         "built for the unit wished last, with its spellIDs")
     check(w.cc.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet == true, "and with the candidate wished last")

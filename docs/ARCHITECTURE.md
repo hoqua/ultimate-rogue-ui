@@ -75,7 +75,7 @@ shared/
 		widgets/
 			Bar.lua          StatusBar с секретным SetValue, плавной заливкой, бликом и рисками
 			Pips.lua         точки комбо: круглые или квадратные, в каждой вертикальный StatusBar с SetMinMaxValues(i-1, i), эффекты на выбор и свечение полного ряда
-			AuraIcon.lua     AuraIcon и EnchantIcon: ауры и зачарование оружия через AuraContainer
+			AuraIcon.lua     AuraIcon: ауры через AuraContainer
 			TimerList.lua    общий список таймеров по имени: строки аур и строки Lua в одном порядке, в колонке, образец строки для картинок
 			Indicator.lua    значок по секретному bool через SetAlphaFromBoolean, по желанию перечёркнутый
 			ActionButton.lua защищённая кнопка; атрибуты через Gate, и только пока фича включена
@@ -161,7 +161,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 - `OnEnable` применяет весь `db`. Настройка, изменённая у выключенной фичи, доходит до неё только так. Обычно `OnEnable` вызывает `self:OnSettings(db)`.
 - После `OnDisable` снова может прийти `OnEnable`. Виджеты создаются один раз, `bar = bar or ui.Bar(...)`, а подписки каждый раз новые.
 - `OnDisable` убирает только то, что успело появиться: перед `Stop()` и `Hide()` он проверяет поле на `nil`. Рамка из нескольких виджетов собирается в локальных переменных и попадает в поля фичи целиком. Иначе упавший `OnEnable` оставит половину рамки, а следующий соберёт вторую.
-- `AuraIcon`, `EnchantIcon`, `ActionButton` и строки `TimerList` создаются только в `OnEnable` и `OnSettings`: эти вызовы идут вне боя. Исключение: одиночный `AuraIcon` с `liveSlot` для впервые появившейся плашки врага (см. ниже). `AuraIcon`, `EnchantIcon` и строку ауры в `TimerList` можно создать и тогда, когда ауры секретные: рамка с размером и местом появляется сразу, а кнопки аур виджет добавит сам, когда шлюз разрешит `auraFrames`.
+- `AuraIcon`, `ActionButton` и строки `TimerList` создаются только в `OnEnable` и `OnSettings`: эти вызовы идут вне боя. Исключение: одиночный `AuraIcon` с `liveSlot` для впервые появившейся плашки врага (см. ниже). `AuraIcon` и строку ауры в `TimerList` можно создать и тогда, когда ауры секретные: рамка с размером и местом появляется сразу, а кнопки аур виджет добавит сам, когда шлюз разрешит `auraFrames`.
 - `ActionButton` принадлежит фиче, в чьём `OnEnable` или `OnSettings` она создана, и действует, только пока эта фича включена. Пока фича выключена или её `OnEnable` упал, на кнопке нет ни одного атрибута, и `/click` по ней ничего не делает. Спрятать кнопку мало: `/click` нажимает и спрятанную (`Blizzard_ChatFrameBase/Shared/SlashCommands.lua:726-742`). Реестр снимает атрибуты перед `OnDisable` и возвращает их, когда `OnEnable` дошёл до конца. Фича об этом не думает: `SetAttributes` она вызывает когда угодно, а кнопка помнит атрибуты до включения фичи.
 - Lua читает ауры, например `C_UnitAuras.GetAuraDataByIndex`, только когда `Gate.Allows("auraRead")`. Иначе чтение бросает ошибку и портит аддон. Фича, которая показывает прочитанное, перечитывает ауры в `Gate.OnChange`.
 - Рамка на экране ставится через `ui.anchors.Screen(frame, db.layout, self.title)`. `db.layout` это `{ point = { точка, "UIParent", точка, x, y } }`, и меняет его только якорь. Точка в `defaults` фичи это место по умолчанию: правый клик по рамке перемещения возвращает рамку туда. Место, которое `Store` не заполнял из `defaults`, например место общего списка таймеров, передаёт своё место по умолчанию четвёртым аргументом: `Screen(frame, layout, title, { point })`. Сдвиг из настройки `offset` идёт пятым аргументом: `Screen(frame, db.layout, self.title, nil, db.offset)`. Другие якоря снимают рамку с экрана сами. Рамка под персонажем встаёт не на экран, а в колонку: `ui.anchors.Column.Dock(frame, slot)`, без своего места и своей плашки.
@@ -256,7 +256,6 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
   - У контроля на плашке `liveSlot` позволяет собрать одиночный слот даже в бою: в `initializeFrame` кнопка ещё открыта (`Blizzard_AuraContainerFrameProviders.lua`, `CreateFrame`). Там ставятся иконка, крутилка и время. После возврата из функции доступ закрыт, полная тема ждёт `auraFrames`. Двигается только внешняя рамка.
   - `playerSpells` (множество ID) и `showCaster` добавляют к одиночному слоту имя от клиента и текстовый слот «You» для своих заклинаний. `icon:SetCasterShown(on)` меняет видимость подписи через `auraFrames`.
   - `icon:SetUnit(unit)`, `icon:SetCandidate(candidate)`: применяются сейчас или после боя, а до появления кнопок их получат сами кнопки. `spellIDs` остаются прежними.
-- `EnchantIcon(parent, { slot, size })`: временное зачарование оружия, например яд, в слоте `MainHand` или `OffHand`. Показывает иконку, время и заряды, в бою тоже. Кнопка появляется, когда шлюз разрешает `auraFrames`.
 - `Indicator(parent, { icon, size, crossed })`: значок, по умолчанию 16 пикселей. Создаётся скрытым. `crossed = true` перечёркивает его красной косой чертой из угла в угол, знак «нельзя».
   - `indicator:SetActive(active)`: показывает или прячет значок. Значение может быть секретным.
   - `indicator:SetIcon(texture)`: другая картинка, путь или FileDataID. `indicator:SetCrossed(crossed)`: есть ли черта, значение обычное.
@@ -340,7 +339,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 `Theme.lua` записывает для каждого виджета, в какой теме он сейчас. Запись ставится, только когда пересборка дошла до конца без ошибки. Пока сборка падает или ждёт шлюз, записи нет. Сведение устроено как у реестра фич:
 
 - `Theme.Set(name)` сохраняет тему, потом пересобирает каждый виджет, чья запись не равна новой теме. Каждый виджет пересобирается отдельно, через обработчик ошибок. Ошибка в одном виджете не останавливает остальные и не откатывает тему. Этот виджет остаётся без записи.
-- Если шлюз не разрешает потребность виджета (`protected` у `ActionButton`, `auraFrames` у `AuraIcon`, `EnchantIcon` и строк аур `TimerList`), виджет остаётся без записи и ничего не трогает. Строки Lua в `TimerList` меняют вид сразу, в бою тоже.
+- Если шлюз не разрешает потребность виджета (`protected` у `ActionButton`, `auraFrames` у `AuraIcon` и строк аур `TimerList`), виджет остаётся без записи и ничего не трогает. Строки Lua в `TimerList` меняют вид сразу, в бою тоже.
 - После каждого события шлюза тема сводит всё снова: пересобирает виджеты без записи текущей темы. Так кнопки аур догоняют тему после боя или матча, а упавший виджет пробует снова, пока не получится. Сколько бы раз игрок ни сменил тему за бой, виджет после боя пересобирается один раз, в той теме, что выбрана на тот момент. Виджеты, которые уже в теме, событие шлюза не трогает.
 
 ## Ограничения клиента
@@ -419,7 +418,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 | cc-portrait | `AuraIcon`, якорь `Nameplates` (`Attach` с `CENTER`, `Watch`) | `Events`, `Secret` |
 | stealth-guard | `AuraIcon`, `AuraList`, `SpellChip`, `IconEdge`, якорь `Column` | `Events`, `Sound`, `Gate`, `Secret` |
 | dr | `Indicator`, `Label`, якоря `Screen` и `Nameplates` | `Events`, `Secret`, `Diminish` |
-| weapons | `ActionButton`, `EnchantIcon`, `Menu`, якорь `Column` | `Bags`, `Sound` |
+| weapons | `ActionButton`, `Menu`, якорь `Column` | `Bags`, `Sound`, `Events`, `Secret` |
 | lockpick | `ActionButton`, якоря `Bags` и `Trade`, кнопка удаления | `Bags`, `Gate`, `Sound` |
 | settings | `Theme` (`Set`, `SetAnimated`, `Reset`), якоря `IsLocked`, `SetLocked`, `ResetLock` и `Reset`, `TimerList` (высота строк, звук, `SoundOf` и `Reset`), `Theme.Color`, для картинок `Bar`, `Pips`, `Indicator`, `Label`, `TimerRowSample`. `/rui` открывает окно событием `RogueUI.OpenSettings` в `EventRegistry`, а `Window.lua` просит `Preview.lua` нарисовать картинку событием `RogueUI.SettingsPreview` | `Features`, `SetEnabled`, `SetOption`, `Reset`, `WatchSettings`, `Sound.Play`, `Gate`, `Events` |
 
