@@ -558,6 +558,7 @@ scenario("weapons_replace_whole_families", function()
     replace("Instant Poison VI", "Deadly Poisonous Oil")
     replace("Instant Poison VI", "Deadly Poison Oil")
     replace("Instant Poison VI", "Deadly Poison IVX")
+    replace("Instant Poison XXXX", "Deadly Poison XXXXXXXXXXXXX")
     check(wow.replaced == 2, "a matching prefix is not the selected family")
     replace("NonPoison", "Deadly Poison IV")
     replace("Unknown Poison", "Deadly Poison IV")
@@ -994,4 +995,45 @@ scenario("lockpick_delete_combat_and_refusal", function()
     button:Click()
     check(#c.requests == 2 and #wow.sounds == 1 and not button.shown, "fresh click retries")
     noErrors("combat and refusal")
+end)
+
+-- Reads that never settle keep a coat, but out of combat not past the time it must have ended by: a coat first seen
+-- with a secret time lasts 30 minutes at most.
+scenario("weapons_unsettled_reads_end_with_the_coat", function()
+    wow.enchantSecret = { timeLeft = true }
+    weaponsWorld(nil)
+    local mh = hands()
+    wow.enchants[16] = { source = "item", rows = { { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 40,
+        ms = 600000 } } }
+    wow.tick("weapons")
+    check(barOf(mh).shown and mh.count.text == 40, "a coat with a secret time")
+    C_PaperDollInfo.GetTemporaryEnchantmentInfo = function() error("unavailable") end
+    wow.enchants[16].rows = {}
+    wow.now = wow.now + 100
+    wow.tick("weapons")
+    check(barOf(mh).shown and mh.count.text == 40 and #wow.sounds == 0, "an unsettled read keeps it")
+    wow.now = wow.now + 1800
+    wow.tick("weapons")
+    check(not barOf(mh).shown and mh.count.text == nil, "past 30 minutes it is gone")
+    wow.now = wow.now + 2
+    wow.tick("weapons")
+    check(#wow.sounds == 1 and wow.printed[#wow.printed]:find("has worn off"), "and announced gone")
+    noErrors("unsettled reads")
+end)
+
+-- Zero charges under a secret enchant ID may be a new coat, not the old one spent.
+scenario("weapons_secret_id_zero_charges_not_spent", function()
+    weaponsWorld(nil)
+    local mh = hands()
+    local poison = { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 40, ms = 1200000 }
+    wow.enchants[16] = { source = "item", rows = { poison } }
+    wow.tick("weapons")
+    wow.enchantSecret = { enchantID = true }
+    poison.id, poison.charges = 22, 0
+    wow.tick("weapons")
+    wow.now = wow.now + 2
+    wow.tick("weapons")
+    check(timeOf(mh) == "20m", "the coat stays on its button")
+    check(#wow.sounds == 0, "no wear-off for a coat that is there")
+    noErrors("secret ID with zero charges")
 end)

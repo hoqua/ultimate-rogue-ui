@@ -17,6 +17,8 @@ ns.platform.Strikes = Strikes
 
 local AVOIDED = { MISS = true, DODGE = true, PARRY = true, IMMUNE = true, EVADE = true, DEFLECT = true, RESIST = true }
 local WINDOW = 0.15
+-- GetTime() is a float: a word that comes at the deadline must not miss it by rounding.
+local SLACK = 0.001
 
 -- A watch on the target's words for one feature. onWound(id, at), or nil, runs for every plain WOUND on the target
 -- once no cast is provisional: id says who took the damage (Diminish.Key, mobs counted), at is when, in GetTime()
@@ -28,7 +30,7 @@ function Strikes.Watch(onWound)
     local pending, avoidedAt, wounds, timer = {}, nil, {}, nil
     local function live(now)
         for i = #pending, 1, -1 do
-            if now > pending[i].deadline then table.remove(pending, i) end
+            if now > pending[i].deadline + SLACK then table.remove(pending, i) end
         end
     end
     local function settle()
@@ -38,7 +40,7 @@ function Strikes.Watch(onWound)
         live(now)
         if #pending > 0 then
             -- A miss still counts at the deadline. A zero delay checks again next frame.
-            timer = C_Timer.NewTimer(pending[#pending].deadline - now, settle)
+            timer = C_Timer.NewTimer(math.max(0, pending[#pending].deadline + SLACK - now), settle)
             return
         end
         local held = wounds

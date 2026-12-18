@@ -151,8 +151,10 @@ end
 
 -- Everything RogueUI knows about the coat on a slot, so a new coat or weapon starts clean.
 -- left is the time left when it reads secret: Lua only hands it to the bar, and hasSecretTime says whether it is there.
+-- latest is the latest a coat first seen with a secret time can last, so reads that never settle cannot keep it.
 local function forget(slot)
     slot.enchant, slot.active, slot.icon, slot.ends, slot.left, slot.hasSecretTime = nil, nil, nil, nil, nil, false
+    slot.latest = nil
     slot.count, slot.charged, slot.plain, slot.warned, slot.lostAt = nil, false, false, false, nil
 end
 
@@ -161,19 +163,21 @@ end
 -- before is spent at 0 charges; one that never did may read 0 its whole life.
 local function remember(slot, e)
     local enchant = slot.enchant
-    if e and not Secret.Is(e.enchantID) and e.enchantID then
+    local named = e and not Secret.Is(e.enchantID) and e.enchantID ~= nil
+    if named then
         enchant = e.enchantID
         if slot.enchant and enchant ~= slot.enchant then forget(slot) end
     end
     local time, charges = e and e.timeLeft, e and e.charges
     local plain = e and not Secret.Is(time)
-    local spent = slot.charged and not Secret.Is(charges) and charges == 0
+    -- Zero charges say spent only of the coat RogueUI knows: under a secret ID it may be a new one.
+    local spent = named and slot.charged and not Secret.Is(charges) and charges == 0
     if not e or plain and time <= 0 or spent then
         -- The enchant and whether it read charges stay, so a spent coat still on the blade stays spent.
         if slot.ends or slot.hasSecretTime then
             slot.lostAt, slot.lostName = GetTime(), slot.active and C_Item.GetItemNameByID(slot.active)
             slot.active, slot.icon, slot.ends, slot.count, slot.warned = nil, nil, nil, nil, false
-            slot.left, slot.hasSecretTime = nil, false
+            slot.left, slot.hasSecretTime, slot.latest = nil, false, nil
         end
         return
     end
@@ -189,9 +193,10 @@ local function remember(slot, e)
     slot.active = item
     slot.icon = itemIcon(item) or (icon and icon > 0 and icon)
     if plain then
-        slot.ends, slot.left, slot.hasSecretTime = GetTime() + time / 1000, nil, false
+        slot.ends, slot.left, slot.hasSecretTime, slot.latest = GetTime() + time / 1000, nil, false, nil
     else
         slot.left, slot.hasSecretTime = time, true
+        slot.latest = slot.latest or GetTime() + FULL / 1000
     end
     if Secret.Is(charges) then
         slot.count = charges
@@ -244,6 +249,12 @@ end
 
 local function update(slot, readable, e)
     local hand, button = slot.hand, slot.button
+    -- A read that cannot tell keeps the coat. Out of combat, where reads are plain, only until the coat must have
+    -- ended, or once its loss was seen.
+    local bound = slot.ends or slot.latest
+    if not readable and not InCombatLockdown() and (slot.lostAt or bound and GetTime() > bound) then
+        readable, e = true, nil
+    end
     if readable then remember(slot, e) end
     local seconds = slot.ends and math.ceil(slot.ends - GetTime()) or 0
     local active = seconds > 0 or slot.hasSecretTime
@@ -292,10 +303,14 @@ local function refreshItems()
     refresh()
 end
 
+local RANKS = {}
+for _, rank in ipairs({ "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII" }) do
+    RANKS[rank] = true
+end
 local function poisonFamily(name)
     if Secret.Is(name) or type(name) ~= "string" or name == "" then return end
     local family, rank = name:match("^(.+) ([IVX]+)$")
-    if rank and (rank:match("^X*V?I?I?I?$") or rank:match("^X*I[VX]$")) then return family end
+    if rank and RANKS[rank] then return family end
     return name
 end
 
