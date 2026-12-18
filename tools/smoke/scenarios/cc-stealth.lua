@@ -196,6 +196,7 @@ scenario("cc_every_plate", function()
     end
     p.SetOption("cc-portrait", "onlyMine", true)
     check(other.container.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL|PLAYER", "filter follows the setting")
+    filter = "HARMFUL|CROWD_CONTROL|PLAYER"
     wow.target = "nameplate2"
     wow.fire("PLAYER_TARGET_CHANGED")
     check(not other.shown and auraWidget("nameplate1", filter).shown, "target swap hands off both icons")

@@ -17,14 +17,22 @@ if [ $# -eq 0 ]; then
     names=$(lua "$here/smoke.lua" "$repo") || { echo "smoke: the scenario list does not load" >&2; exit 1; }
     set -- $names
 fi
+# Scenarios run SMOKE_JOBS at a time, by default one per CPU; each writes its output to a file of its own, and the
+# failures print in the order of the list, as before.
+jobs=${SMOKE_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)}
+results=$(mktemp -d)
+trap 'rm -rf "$results"' EXIT
+printf '%s\n' "$@" | xargs -P "$jobs" -I{} sh -c '
+    lua "$1/smoke.lua" "$2" "$3" >"$4/$3.out" 2>&1 || touch "$4/$3.failed"
+' sh "$here" "$repo" {} "$results"
 count=0
 failed=0
 for name in "$@"; do
     count=$((count + 1))
-    if ! out=$(lua "$here/smoke.lua" "$repo" "$name" 2>&1); then
+    if [ -e "$results/$name.failed" ]; then
         failed=$((failed + 1))
         echo "FAIL $name"
-        printf '%s\n' "$out" | sed 's/^/    /'
+        sed 's/^/    /' "$results/$name.out"
     fi
 done
 echo "smoke: $count scenarios, $failed failed"
