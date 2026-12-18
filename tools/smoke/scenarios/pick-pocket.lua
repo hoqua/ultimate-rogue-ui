@@ -161,11 +161,12 @@ for _, make in ipairs({ wow.platerPlate, wow.blizzardPlate }) do
         plate("nameplate2", "Creature-2", make)
         target("nameplate2")
         p.SetOption("resources", "energy", "plate")
-        p.SetOption("resources", "combo", "plate-bottom")
+        p.SetOption("resources", "combo", "hidden")
+        p.SetOption("resources", "comboPlate", "below")
         local holder, pips
         for _, f in ipairs(wow.all()) do
             if rawget(f, "kind") == "energy" then holder = f.parent end
-            if rawget(f, "pips") and rawget(f, "spacing") then pips = f end
+            if rawget(f, "pips") and rawget(f, "spacing") and f.shown then pips = f end
         end
         local before = { box(pips), box(holder) }
         cast(PICK_POCKET)
@@ -190,7 +191,7 @@ for _, make in ipairs({ wow.platerPlate, wow.blizzardPlate }) do
             end
         end
         p.SetOption("resources", "energy", "screen")
-        p.SetOption("resources", "combo", "with-energy")
+        p.SetOption("resources", "comboPlate", "none")
         check(mark._points[1][2] ~= holder and marked("nameplate2"), kind .. ": the resources gone, the mark moves up")
         noErrors("beside the other marks")
     end)
