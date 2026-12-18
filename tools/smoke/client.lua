@@ -449,11 +449,16 @@ function Object:SetBackdrop(info)
     self.backdrop = info
 end
 function Object:GetEffectiveScale() return effectiveScale(self) end
+-- Hiding a shown frame runs its OnHide, as in the client; only the frame's own, not its children's.
 function Object:Show() self.shown = true end
-function Object:Hide() self.shown = false end
+function Object:Hide()
+    local was = self.shown
+    self.shown = false
+    if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+end
 function Object:SetShown(v)
     assert(not isSecret(v), "SetShown does not accept secret values from addons")
-    self.shown = not not v
+    if v then self:Show() else self:Hide() end
 end
 function Object:IsShown() return self.shown end
 function Object:IsVisible()

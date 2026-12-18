@@ -263,6 +263,17 @@ scenario("weapons_auto_and_oil", function()
     noErrors("stone selection")
 end)
 
+-- A stone left in the old combined field gives way to one picked later in the stone field.
+scenario("weapons_old_stone_choice_keeps_a_newer_one", function()
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Sword1H
+    weaponsWorld({ version = 12, features = { weapons = { choice = { [16] = 2862 }, buffChoice = { [16] = STONE },
+        applied = { [16] = 2862 }, buffApplied = { [16] = STONE } } } })
+    local saved = RogueUIDB.features.weapons
+    check(saved.buffChoice[16] == STONE and saved.choice[16] == nil, "the newer stone stays, the old one goes")
+    check(saved.buffApplied[16] == STONE and saved.applied[16] == nil, "the same for the stone last applied")
+    noErrors("a newer stone")
+end)
+
 scenario("weapons_old_stone_choice", function()
     wow.weapons[16] = Enum.ItemWeaponSubclass.Sword1H
     weaponsWorld({ version = 5, features = { weapons = { choice = { [16] = STONE, [17] = DEADLY } } } })

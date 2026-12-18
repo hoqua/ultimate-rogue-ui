@@ -2234,10 +2234,13 @@ scenario("settings_shots_every_section", function()
         sections[section] = nil
     end
     check(next(sections) == nil, "every section once")
+    wow.printed = {}
     SlashCmdList.ROGUEUI("shots")
     wow.advance(0.5)
     RogueUISettingsFrame:Hide()
+    check(table.concat(wow.printed, "\n"):find("0 taken, the window closed", 1, true), "closed before a shot: none taken")
+    SlashCmdList.ROGUEUI("")
     for _ = 1, 10 do wow.advance(0.5) end
-    check(#seen == total, "closing the window ends the tour")
+    check(#seen == total, "closing the window ends the tour, reopening does not bring it back")
     noErrors("the tour")
 end)

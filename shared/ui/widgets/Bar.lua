@@ -45,7 +45,8 @@ end
 -- value may be secret. A flowing bar eases to it while the theme animates; the client draws the easing.
 function Bar:SetValue(value)
     local eased = self.flow and Theme.Animated()
-    self.last = value
+    -- last may be secret: Lua never compares it, hasValue says whether there is one.
+    self.last, self.hasValue = value, true
     self.status:SetValue(value, eased and Interpolation.ExponentialEaseOut or Interpolation.Immediate)
     if self.ready then self.ready.meter:SetValue(value) end
     if self.share then
@@ -103,7 +104,8 @@ function Bar:SetReady(at)
         meter:SetAllPoints(self.status)
         meter:SetStatusBarTexture(FLAT)
         meter:GetStatusBarTexture():SetBlendMode("ADD")
-        if self.last ~= nil then meter:SetValue(self.last) end
+        meter:SetMinMaxValues(at - 1, at)
+        if self.hasValue then meter:SetValue(self.last) end
         self.ready = { clip = clip, meter = meter }
         Theme.Refresh(self)
     end

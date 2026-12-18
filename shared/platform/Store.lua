@@ -150,8 +150,11 @@ local MIGRATIONS = {
             if type(poisons) == "table" then
                 for hand, item in pairs(poisons) do
                     if stone[item] then
-                        weapons[fields[2]] = type(weapons[fields[2]]) == "table" and weapons[fields[2]] or {}
-                        weapons[fields[2]][hand], poisons[hand] = item, nil
+                        -- A stone picked later in the stone field is newer than the one left here: it stays.
+                        local stones = type(weapons[fields[2]]) == "table" and weapons[fields[2]] or {}
+                        weapons[fields[2]] = stones
+                        if stones[hand] == nil then stones[hand] = item end
+                        poisons[hand] = nil
                     elseif fields[1] == "choice" and family[item] then
                         poisons[hand] = family[item]
                     end

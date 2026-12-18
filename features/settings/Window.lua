@@ -847,7 +847,9 @@ EventRegistry:RegisterCallback("RogueUI.OpenSettings", open)
 -- looked over from the client's Screenshots folder. Each shot waits SHOT_WAIT seconds for the stage and its 3D models to
 -- draw. Screenshot() carries no restriction in ClientDocumentation.lua. Closing the window ends the tour.
 local SHOT_WAIT, SHOT_GAP = 1.5, 0.5
-local touring = false
+-- The running tour, or nil. Closing the window ends it: a tour's callbacks run on only while it is the one running.
+local touring
+local function say(text) print("|cffffd100RogueUI|r shots: " .. text) end
 local function tour()
     if touring then return end
     open()
@@ -856,16 +858,24 @@ local function tour()
         choose(tab.id)
         for _, section in ipairs(tab.page.sections) do shots[#shots + 1] = { tab = tab, section = section } end
     end
-    touring = true
-    print(("|cffffd100RogueUI|r shots: %d screenshots, one every %g s, into the Screenshots folder"):format(#shots,
-        SHOT_WAIT + SHOT_GAP))
+    local this = { taken = 0 }
+    touring = this
+    if not window.toursEnd then
+        window.toursEnd = true
+        window:HookScript("OnHide", function()
+            if touring then say(touring.taken .. " taken, the window closed") end
+            touring = nil
+        end)
+    end
+    say(("%d screenshots, one every %g s, into the Screenshots folder"):format(#shots, SHOT_WAIT + SHOT_GAP))
     local i = 0
     local function step()
+        if touring ~= this then return end
         i = i + 1
         local shot = shots[i]
-        if not shot or not window:IsShown() then
-            touring = false
-            print(("|cffffd100RogueUI|r shots: %d taken"):format(i - 1))
+        if not shot then
+            touring = nil
+            say(this.taken .. " taken")
             return
         end
         choose(shot.tab.id)
@@ -874,7 +884,9 @@ local function tour()
         layout(page)
         picture(shot.tab)
         C_Timer.After(SHOT_WAIT, function()
-            if window:IsShown() then Screenshot() end
+            if touring ~= this then return end
+            Screenshot()
+            this.taken = this.taken + 1
             C_Timer.After(SHOT_GAP, step)
         end)
     end
