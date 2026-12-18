@@ -100,7 +100,7 @@ features/
 	lockpick/            кнопки у сумки (взломать, потом открыть) и в окне обмена, очередь новых коробок на удаление
 	settings/            окно настроек: Window.lua (вкладка General и вкладки по месту на экране, раздел на фичу, сброс), Preview.lua (одна сцена для картинок всех вкладок), Entries.lua (страница AddOns и компартмент)
 dev/
-	Probe.lua            /rui probe, слушает RogueUI.Probe в EventRegistry
+	Probe.lua            /rui probe, слушает RogueUI.Probe в EventRegistry; на поле боя сам пишет плашки вражеских игроков
 	Errors.lua           ошибки RogueUI в RogueUIDB.errors, /rui errors, слушает RogueUI.Errors
 ```
 

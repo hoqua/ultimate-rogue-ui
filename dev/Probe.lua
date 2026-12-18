@@ -682,3 +682,147 @@ EventRegistry:RegisterCallback("RogueUI.Probe", function(_, arg)
     for _, sound in ipairs(auraSounds()) do say(sound[1] .. ": " .. sound[2]) end
     say("now start a fight with any mob: the probe runs by itself 2 s into combat")
 end)
+
+-- Battleground, with no command: from the first enemy player plates of a match, up to 30 lines in
+-- RogueUIDB.probe.battleground. They say why Sap Helper's combat mark follows the fight or not: whether the combat flag
+-- and attackability read (a value, "secret" or "error: ..."), which addon drew the plate and whether its health bar is
+-- found, whether Nameplates.Attach puts a frame on it, and whether UNIT_FLAGS comes when the combat flag turns. The
+-- flag is read again every 0.25 s, so a turn no UNIT_FLAGS reported shows as such. Entering a match from outside
+-- starts the lines again; a /reload or a login inside one adds to them.
+local BG_LINES, BG_PLATES, BG_READ = 30, 5, 0.25
+local Nameplates = ns.ui.anchors.Nameplates
+-- tracked[token] = { combat = the flag as try describes it, flags = UNIT_FLAGS heard, turns = flag changes, at = time }
+local bg = { tracked = {}, plates = 0, start = 0 }
+local bgEvents = CreateFrame("Frame")
+local attachTest
+
+local function note(text)
+    local lines = RogueUIDB.probe and RogueUIDB.probe.battleground
+    if not lines or #lines >= BG_LINES then return end
+    lines[#lines + 1] = string.format("%.1f s ", GetTime() - bg.start) .. text
+end
+
+local function sapHelper()
+    for _, feature in ipairs(ns.platform.Features()) do
+        if feature.id == "combat-indicator" then return feature.db end
+    end
+end
+
+local function combatOf(unit) return try(function() return UnitAffectingCombat(unit) end) end
+
+-- Which addon drew the plate, and which health bar the anchor finds on it.
+local function plateOf(unit)
+    return try(function()
+        local plate = C_NamePlate.GetNamePlateForUnit(unit)
+        if not plate then return "no plate" end
+        local plater, kind = plate.unitFrame, "Blizzard plate"
+        if plater and plater.healthBar then
+            kind = "Plater plate, its frame " .. (plater:IsShown() and "shown" or "hidden")
+        elseif not plate.UnitFrame then
+            kind = "plate of unknown make"
+        end
+        local bar, found = Nameplates.HealthBar(unit), "Blizzard's health bar"
+        if bar == plate then
+            found = "no health bar found, the plate itself"
+        elseif plater and bar == plater.healthBar then
+            found = "Plater's health bar"
+        end
+        return kind .. ", " .. found
+    end)
+end
+
+-- Whether Nameplates.Attach puts a frame on the plate, on Sap Helper's side, as it does the combat mark. The test
+-- frame stays hidden.
+local function attaches(unit)
+    return try(function()
+        attachTest = attachTest or CreateFrame("Frame")
+        attachTest:SetSize(16, 16)
+        local db = sapHelper()
+        local ok = Nameplates.Attach(attachTest, unit, db and db.side or "LEFT", 2)
+        attachTest:Hide()
+        return ok and "ok" or "refused"
+    end)
+end
+
+local function reread()
+    for unit, plate in pairs(bg.tracked) do
+        local combat = combatOf(unit)
+        if combat ~= plate.combat then
+            note(unit .. " combat " .. plate.combat .. " -> " .. combat .. " with no UNIT_FLAGS (" .. plate.flags
+                .. " heard on this plate)")
+            plate.combat, plate.turns = combat, plate.turns + 1
+        end
+    end
+end
+
+local function added(unit)
+    if bg.plates >= BG_PLATES then return end
+    local okPlayer, player = pcall(UnitIsPlayer, unit)
+    if not okPlayer or isSecret(player) or not player then return end
+    local attack = try(function() return UnitCanAttack("player", unit) end)
+    if attack == "false" then return end
+    bg.plates = bg.plates + 1
+    local combat = combatOf(unit)
+    bg.tracked[unit] = { combat = combat, flags = 0, turns = 0, at = GetTime() }
+    local db = sapHelper()
+    note(unit .. " enemy player: combat " .. combat .. ", can attack " .. attack .. ", " .. plateOf(unit)
+        .. ", attach " .. attaches(unit) .. ", Sap Helper " .. (db and db.enabled and "on" or "off"))
+    bg.ticker = bg.ticker or C_Timer.NewTicker(BG_READ, reread)
+end
+
+local function removed(unit)
+    local plate = bg.tracked[unit]
+    if not plate then return end
+    bg.tracked[unit] = nil
+    note(string.format("%s gone after %.1f s: UNIT_FLAGS heard %d times, combat turned %d times", unit,
+        GetTime() - plate.at, plate.flags, plate.turns))
+    if not next(bg.tracked) and bg.ticker then
+        bg.ticker:Cancel()
+        bg.ticker = nil
+    end
+end
+
+local function flagged(unit)
+    local plate = bg.tracked[unit]
+    if not plate then return end
+    plate.flags = plate.flags + 1
+    local combat = combatOf(unit)
+    if combat ~= plate.combat then
+        note(unit .. " combat " .. plate.combat .. " -> " .. combat .. " with UNIT_FLAGS")
+        plate.combat, plate.turns = combat, plate.turns + 1
+    end
+end
+
+local BG_HANDLERS = { NAME_PLATE_UNIT_ADDED = added, NAME_PLATE_UNIT_REMOVED = removed, UNIT_FLAGS = flagged }
+bgEvents:SetScript("OnEvent", function(_, event, ...) BG_HANDLERS[event](...) end)
+
+local function leaveBattleground()
+    bgEvents:UnregisterAllEvents()
+    if bg.ticker then bg.ticker:Cancel() end
+    bg = { tracked = {}, plates = 0, start = 0 }
+end
+
+local zones = CreateFrame("Frame")
+zones:RegisterEvent("PLAYER_ENTERING_WORLD")
+zones:SetScript("OnEvent", function(_, _, isInitialLogin, isReloadingUi)
+    leaveBattleground()
+    local _, kind = IsInInstance()
+    if kind ~= "pvp" then return end
+    RogueUIDB.probe = RogueUIDB.probe or {}
+    local fresh = not isInitialLogin and not isReloadingUi
+    if fresh or not RogueUIDB.probe.battleground then RogueUIDB.probe.battleground = {} end
+    bg.start = GetTime()
+    local db = sapHelper() or {}
+    note((fresh and "entered " or "after a login or /reload in ") .. try(function() return (GetInstanceInfo()) end)
+        .. ": restriction PvPMatch " .. try(function()
+            return C_RestrictedActions.GetAddOnRestrictionState(Enum.AddOnRestrictionType.PvPMatch)
+        end) .. ", Sap Helper " .. (db.enabled and "on" or "off") .. ", only attackable " .. tostring(db.attackableOnly)
+        .. ", side " .. tostring(db.side))
+    for event in pairs(BG_HANDLERS) do bgEvents:RegisterEvent(event) end
+    -- Plates already on screen came before this frame listened.
+    for i = 1, 40 do
+        local unit = "nameplate" .. i
+        local ok, exists = pcall(UnitExists, unit)
+        if ok and not isSecret(exists) and exists then added(unit) end
+    end
+end)
