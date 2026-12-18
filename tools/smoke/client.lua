@@ -10,7 +10,9 @@
 --     to anything inside them, only if it forbids them too (DisableUntrustedLayoutScriptsTemplate, or a parent that does);
 --   * AuraContainer and AuraButton calls validate their arguments the way Blizzard_CustomAuraContainer.lua does;
 --   * C_UnitAuras.AddAuraSound refuses calls in combat and checks the UnitAuraSoundInfo shape;
---   * aura reads from Lua throw while auras are secret.
+--   * aura reads from Lua throw while auras are secret;
+--   * secure snippets (SecureHandlerWrapScript) run without addon globals, and an OnClick pre-body that returns false
+--     stops wow.resolve.
 -- Stub state lives in fields the scenarios read: shown, text, value, width, height, _points, attributes, calls.
 local wow = { everything = {}, combat = false, restricted = false, loggedIn = false, errors = {}, printed = {},
     sounds = {}, auraSounds = {}, menus = {}, plates = {}, bags = {} }
@@ -540,7 +542,9 @@ end
 CreateFrame = function(kind, name, parent, template)
     local frame = new(kind, parent, name)
     frame.template = template
-    if template and template:find("SecureActionButtonTemplate", 1, true) then frame.protected = true end
+    if template and (template:find("SecureActionButtonTemplate", 1, true) or template:find("SecureHandler", 1, true)) then
+        frame.protected = true
+    end
     if template and template:find("DisableUntrustedLayoutScriptsTemplate", 1, true) then frame.layoutForbidden = true end
     if kind == "AuraContainer" then
         assert(template == "CustomAuraContainerTemplate", "AuraContainer needs CustomAuraContainerTemplate")
@@ -1268,9 +1272,48 @@ C_TooltipInfo = {
         end
     end,
 }
--- What a secure button does on a click: SecureButton_GetModifiedAttribute with no modifier, then the template's
--- target-slot or target-bag step. Returns the action type and the resolved attributes it would use.
+-- Macro conditionals (SecureCmdOptionParse): "[cond,cond] value; [cond] value; value", the first clause whose
+-- conditions all hold. The stub knows combat and nocombat (UnitAffectingCombat, wow.combat here) and refuses others.
+local CONDITIONS = { combat = function() return wow.combat end, nocombat = function() return not wow.combat end }
+function SecureCmdOptionParse(options)
+    for clause in (options .. ";"):gmatch("([^;]*);") do
+        local holds = true
+        for conds in clause:gmatch("%[([^%]]*)%]") do
+            for cond in conds:gmatch("[^,%s]+") do
+                local test = assert(CONDITIONS[cond], "stub: SecureCmdOptionParse knows no condition " .. cond)
+                holds = holds and test()
+            end
+        end
+        local rest = clause:gsub("%[[^%]]*%]", ""):match("^%s*(.-)%s*$")
+        if holds then return rest ~= "" and rest or nil end
+    end
+end
+-- SecureHandlers.lua: SecureHandlerWrapScript runs preBody, a snippet, before the frame's own script. The header must
+-- be explicitly protected (a SecureHandler template). A snippet runs in the restricted environment: no addon
+-- globals, only the client's (SecureCmdOptionParse here), and self is a handle to the frame. For OnClick a pre-body
+-- that returns false stops the click (Wrapped_Click).
+function SecureHandlerWrapScript(frame, script, header, preBody, postBody)
+    assert(frame and frame.objType, "Invalid frame")
+    assert(type(script) == "string", "Invalid script id")
+    assert(header and rawget(header, "protected"), "Header frame must be explicitly protected")
+    assert(type(preBody) == "string", "Invalid pre-handler body")
+    assert(postBody == nil or type(postBody) == "string", "Invalid post-handler body")
+    if wow.combat then error("ADDON_ACTION_BLOCKED: SecureHandlerWrapScript in combat", 2) end
+    frame.wraps = frame.wraps or {}
+    frame.wraps[script] = frame.wraps[script] or {}
+    table.insert(frame.wraps[script], 1, assert(load("local self, button, down = ...\n" .. preBody, "=snippet", "t",
+        { SecureCmdOptionParse = SecureCmdOptionParse })))
+end
+local function handle(frame)
+    return { GetAttribute = function(_, k) return frame.attributes[k] end }
+end
+-- What a secure button does on a click: its OnClick wraps first, then SecureButton_GetModifiedAttribute with no
+-- modifier, then the template's target-slot or target-bag step. Returns the action type and the resolved attributes
+-- it would use, or nothing when a wrap stops the click.
 function wow.resolve(button, mouse)
+    for _, wrap in ipairs(rawget(button, "wraps") and button.wraps.OnClick or {}) do
+        if wrap(handle(button), mouse, false) == false then return end
+    end
     local suffix = ({ LeftButton = "1", RightButton = "2", MiddleButton = "3" })[mouse] or ""
     local function get(name)
         local a = button.attributes
