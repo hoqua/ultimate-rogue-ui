@@ -30,6 +30,13 @@ local RULES = {
     { "breaks", "%d+ .-damage over" }, { "breaks", "every %d+ sec.-damage" },
 }
 local faerieFire, huntersMark = data.Set(data.spells.faerieFire), data.Set(data.spells.huntersMark)
+-- How long a player no NPC holds stays in combat after the last blow given or taken. Neither the client's UI source
+-- nor an installed addon states it: warcraft.wiki.gg "In combat" says six seconds, TrinityCore's PVP_COMBAT_TIMEOUT
+-- five. The longer one, so the count does not run out while the rule still keeps the player in combat. Assumed until
+-- /rui probe measures it (RogueUIDB.probe.combatDrop).
+local LINGER = 6
+-- UNIT_COMBAT words on the player that are no attack (CombatFeedback.lua:68, 76).
+local PEACEFUL = { HEAL = true, ENERGIZE = true }
 
 local function classify(aura)
     local tooltip = C_TooltipInfo.GetUnitDebuffByAuraInstanceID("player", aura.auraInstanceID, FILTER)
@@ -112,12 +119,55 @@ local function assess(stealth, vanish, combat, auras, hidden)
     return view
 end
 
-local settings, events, gate, ticker
-local frame, row, list
+local settings, events, gate, ticker, clock, swings
+local frame, row, list, count
 local chips, slots = {}, {}
 local fighting, problems, alarmed, marked
+-- GetTime() of the player's last blow given or taken in this fight; nil out of combat.
+local lastAt
 
 local CHIP_GAP = 8
+
+-- Whether an NPC holds the player now. Without a mob UnitThreatSituation gives the highest status on any threat list,
+-- nil on none (warcraft.wiki.gg; UnitFrame.lua:1016 reads it so for the aggro glow). Only a status above 0 counts:
+-- 0 is on a list behind someone else, and a client that answers 0 on no list would otherwise never count. A secret
+-- status says nothing.
+local function held()
+    local status = UnitThreatSituation("player")
+    return not platform.Secret.Is(status) and status ~= nil and status > 0
+end
+
+-- Whole seconds until the player should leave combat, or nil: no count, an NPC holds them, or the time ran out and
+-- something still does.
+local function secondsLeft()
+    if not lastAt or held() then return nil end
+    local left = lastAt + LINGER - GetTime()
+    if left <= 0 then return nil end
+    return math.ceil(left)
+end
+
+-- The count on the swords; the swords alone say the fight holds the player with no end in sight.
+local function showCount()
+    local left = chips.combat:IsShown() and secondsLeft()
+    count:SetText(left and tostring(left) or "")
+    count:SetShown(left and true or false)
+end
+
+local function blow()
+    if not fighting then return end
+    lastAt = GetTime()
+    showCount()
+end
+
+local function onCast(_, _, spellID)
+    if platform.Secret.Is(spellID) then return end
+    local harmful = C_Spell.IsSpellHarmful(spellID)
+    if not platform.Secret.Is(harmful) and harmful then blow() end
+end
+
+local function onHit(_, word)
+    if not platform.Secret.Is(word) and not PEACEFUL[word] then blow() end
+end
 
 local function draw(view)
     for _, chip in pairs(chips) do chip:Hide() end
@@ -133,6 +183,7 @@ local function draw(view)
         chip:Show()
         x = x + side + CHIP_GAP
     end
+    showCount()
     row:SetShown(view.native)
     for _, slot in ipairs(slots) do slot:SetShown(view.native) end
     list:SetShown(not view.native)
@@ -151,6 +202,11 @@ end
 local function stopTicker()
     if ticker then ticker:Cancel() end
     ticker = nil
+end
+
+local function stopClock()
+    if clock then clock:Cancel() end
+    clock = nil
 end
 
 -- A long Vanish cooldown should not reset both swipes and every aura timer four times a second.
@@ -182,6 +238,7 @@ local function update()
             if finished(waitingStealth) or finished(waitingVanish) then update() end
         end)
     else stopTicker() end
+    if fighting then clock = clock or C_Timer.NewTicker(0.1, showCount) else stopClock() end
 end
 
 local function refresh()
@@ -222,6 +279,9 @@ local function build()
     chips.combat = ui.SpellChip(box, SWORDS, 44)
     chips.stealth = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.stealth[1]), 44)
     chips.vanish = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.vanish[1]), 36)
+    count = ui.Label(chips.combat.edge, { size = "big" })
+    count:SetPoint("CENTER", chips.combat)
+    count:Hide()
     row = nativeRow(box)
     list = ui.AuraList(box, { max = ICONS })
     for _, button in ipairs(list.buttons) do button.edge = ui.IconEdge(button) end
@@ -234,15 +294,25 @@ function StealthGuard:OnEnable(db)
     ui.anchors.Column.Dock(frame, "stealth")
     frame:Show()
     fighting = InCombatLockdown() or UnitAffectingCombat("player")
+    -- A fight already on when RogueUI loads counts from now.
+    lastAt = fighting and GetTime() or nil
     alarmed, marked = false, nil
     events = platform.Events.Listen({
         UNIT_AURA = refresh,
-        PLAYER_REGEN_DISABLED = function() fighting = true refresh() end,
-        PLAYER_REGEN_ENABLED = function() fighting = false refresh() end,
+        -- Whatever started the fight was a blow.
+        PLAYER_REGEN_DISABLED = function() fighting, lastAt = true, GetTime() refresh() end,
+        PLAYER_REGEN_ENABLED = function() fighting, lastAt = false, nil refresh() end,
+        UNIT_SPELLCAST_SUCCEEDED = onCast,
+        UNIT_COMBAT = onHit,
+        UNIT_THREAT_SITUATION_UPDATE = showCount,
         UPDATE_STEALTH = update,
         SPELL_UPDATE_COOLDOWN = update,
         SPELLS_CHANGED = update,
     }, "player")
+    -- A client without PLAYER_SWING refuses it, as Resources' swing timer finds: then casts and hits alone count.
+    swings = swings or CreateFrame("Frame")
+    swings:SetScript("OnEvent", blow)
+    pcall(swings.RegisterEvent, swings, "PLAYER_SWING")
     gate = platform.Gate.OnChange(refresh)
     self:OnSettings(db)
 end
@@ -255,7 +325,9 @@ end
 function StealthGuard:OnDisable()
     if events then events.Stop() end
     if gate then gate.Stop() end
+    if swings then swings:UnregisterAllEvents() end
     stopTicker()
-    settings, problems = nil, nil
+    stopClock()
+    settings, problems, lastAt = nil, nil, nil
     if frame then frame:Hide() end
 end

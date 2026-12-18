@@ -899,6 +899,12 @@ UnitAffectingCombat = function(unit)
     if v == nil then return false end
     return v
 end
+-- wow.threat is what UnitThreatSituation answers without a mob: nil on no threat list, a status 0 to 3, or a
+-- wow.secret, as SecretWhenUnitThreatStateRestricted makes it.
+UnitThreatSituation = function(unit, mob)
+    assert(type(unit) == "string" and (mob == nil or type(mob) == "string"), "UnitThreatSituation: units")
+    if mob == nil then return wow.threat end
+end
 -- Two tokens name one unit when they point at the same wow.units table; wow.unitComparisonSecret makes the answer
 -- secret, as SecretWhenUnitComparisonRestricted does on restricted maps.
 UnitIsUnit = function(a, b)
@@ -1317,6 +1323,13 @@ C_Spell.IsSpellInRange = function(id, unit)
     assert(type(id) == "number" and (unit == nil or type(unit) == "string"), "IsSpellInRange: a spell ID and a unit")
     if wow.inRange == "secret" then return wow.secret("inRange") end
     return wow.inRange
+end
+-- wow.harmful[spellID]: true for a spell that can be cast on hostile targets, or "secret".
+wow.harmful = {}
+C_Spell.IsSpellHarmful = function(id)
+    assert(id ~= nil, "IsSpellHarmful: a spell")
+    if wow.harmful[id] == "secret" then return wow.secret("harmful") end
+    return wow.harmful[id] == true
 end
 -- The client's duration object for a spell's cooldown, opaque to Lua: the stub records which spell it describes.
 C_Spell.GetSpellCooldownDuration = function(id, ignoreGCD)

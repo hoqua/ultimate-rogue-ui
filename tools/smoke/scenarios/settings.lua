@@ -867,6 +867,8 @@ scenario("settings_preview_shows_the_default_layout", function()
     local fight, blocked, marked = first, second, third
     check(fight.combat.edge.tone == "bad" and fight.vanish.edge.tone == "good" and box(fight.combat).right
         < box(fight.vanish).left, "in combat: one combat mark, Vanish open beside it")
+    local counted = findIn(fight.combat, function(o) return o.objType == "FontString" and o.text == "4" end)
+    check(counted ~= nil, "in combat: the swords count the seconds to leaving combat")
     check(blocked.fire.edge.tone == "bad" and blocked.bleed.edge.tone == "warn" and not blocked.vanish,
         "blocked: the block bad, the bleed warn, no Vanish")
     check(marked.mark.edge.tone == "bad" and box(marked.mark).right - box(marked.mark).left

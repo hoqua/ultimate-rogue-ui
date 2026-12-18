@@ -578,6 +578,14 @@ local function swipe(chip)
     if call and call[1] == "SetCooldownFromDurationObject" then return call[2].spell end
 end
 local function changed() wow.fire("UNIT_AURA", "player") end
+-- The count on the swords as it shows, or nil.
+local function countOn(g)
+    for _, o in ipairs(wow.all()) do
+        if o.objType == "FontString" and within(o, g.chips.combat) and visible(o) and (o.text or "") ~= "" then
+            return o.text
+        end
+    end
+end
 
 -- Sample English tooltips of debuffs a rogue meets, and how each should be sorted.
 local SAMPLES = {
@@ -707,11 +715,11 @@ scenario("stealth_guard_combat", function()
     fight(true)
     check(chipRow(g) == "combat vanish", "one combat mark, then Vanish, got " .. chipRow(g))
     check(drawn(g, "Texture", SWORDS) == 1, "the swords show once, got " .. drawn(g, "Texture", SWORDS))
-    check(drawn(g, "FontString") == 0, "no text")
+    check(drawn(g, "FontString") == 1 and countOn(g) == "6", "no text but the count on the swords")
     check(toneOf(g.chips.combat.edge, label) == "bad" and toneOf(g.chips.vanish.edge, label) == "good"
         and not swipe(g.chips.vanish), "combat is bad, a ready Vanish good")
     check(g.row.shown and not g.list.shown, "in combat: the client's row, no list")
-    check(wow.liveTickers("stealth-guard") == 0, "no ticker in combat")
+    check(wow.liveTickers("stealth-guard") == 1, "in combat only the count's ticker")
     local reads = wow.auraReads
     changed()
     wow.advance(1)
@@ -731,6 +739,75 @@ scenario("stealth_guard_combat", function()
     changed()
     check(nothing(g) and #wow.sounds == 2, "poison over: rings")
     noErrors("combat")
+end)
+
+-- In combat the swords count down the seconds to leaving combat, from the player's last blow given or taken. A blow is
+-- a swing, a harmful spell cast or an attack word on the player; heals, energize and secret words are not. When an NPC
+-- holds the player, or the count ran out and combat goes on, the swords stand alone: no number that would lie.
+scenario("stealth_guard_counts_down_to_leaving_combat", function()
+    start()
+    local g = guard()
+    local HARMFUL, HELPFUL = 1752, 2983
+    wow.harmful[HARMFUL] = true
+    fight(true)
+    check(countOn(g) == "6", "the fight starts the count at 6, got " .. tostring(countOn(g)))
+    wow.advance(2.5)
+    check(countOn(g) == "4", "2.5 s on: 4, got " .. tostring(countOn(g)))
+    wow.fire("PLAYER_SWING", 2.6, 0)
+    check(countOn(g) == "6", "a swing restarts it")
+    wow.advance(3)
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", HELPFUL)
+    check(countOn(g) == "3", "a spell that is not harmful leaves it, got " .. tostring(countOn(g)))
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", wow.secret("spellID"))
+    check(countOn(g) == "3", "a secret spell says nothing")
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-3", HARMFUL)
+    check(countOn(g) == "6", "a harmful cast restarts it")
+    wow.advance(2)
+    wow.fire("UNIT_COMBAT", "player", "HEAL", "", wow.secret("amount"), 2)
+    wow.fire("UNIT_COMBAT", "player", "ENERGIZE", "", wow.secret("amount"), 1)
+    wow.fire("UNIT_COMBAT", "player", wow.secret("word"), "", wow.secret("amount"), 1)
+    check(countOn(g) == "4", "heals, energize and a secret word are no blow, got " .. tostring(countOn(g)))
+    wow.fire("UNIT_COMBAT", "player", "DODGE", "", wow.secret("amount"), 1)
+    check(countOn(g) == "6", "an attack on the player restarts it, even one he dodged")
+    wow.threat = 3
+    wow.fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+    check(countOn(g) == nil and g.chips.combat.shown, "an NPC holds the player: the swords alone at once")
+    wow.threat = wow.secret("threat")
+    wow.advance(0.2)
+    check(countOn(g) == "6", "a secret threat says nothing: the count again")
+    wow.threat = 0
+    wow.advance(0.2)
+    check(countOn(g) == "6", "on a list behind someone else: the count")
+    wow.threat = nil
+    wow.advance(6)
+    check(countOn(g) == nil and chipRow(g) == "combat vanish", "the count ran out, combat goes on: the swords alone")
+    wow.fire("PLAYER_SWING", 2.6, 0)
+    check(countOn(g) == "6", "a blow after it counts again")
+    wow.stealthed = true
+    wow.fire("UPDATE_STEALTH")
+    check(countOn(g) == nil and chipRow(g) == "", "in stealth no swords, no count")
+    wow.stealthed = false
+    wow.fire("UPDATE_STEALTH")
+    check(countOn(g) == "6", "out of stealth the count is back")
+    fight(false)
+    check(nothing(g) and wow.liveTickers("stealth-guard") == 0, "out of combat: nothing drawn, no ticker")
+    wow.fire("PLAYER_SWING", 2.6, 0)
+    check(nothing(g), "a swing out of combat counts nothing")
+    noErrors("count")
+end)
+
+-- A client without PLAYER_SWING still counts: from the fight's start and each harmful cast.
+scenario("stealth_guard_counts_without_swings", function()
+    wow.missingEvents.PLAYER_SWING = true
+    start()
+    local g = guard()
+    wow.harmful[1752] = true
+    fight(true)
+    wow.advance(2)
+    check(countOn(g) == "4", "counted from the fight's start, got " .. tostring(countOn(g)))
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 1752)
+    check(countOn(g) == "6", "a harmful cast restarts it")
+    noErrors("no swings")
 end)
 
 -- Vanish shows only while it is the way out: in combat, ready or with its swipe; out of combat only while ready

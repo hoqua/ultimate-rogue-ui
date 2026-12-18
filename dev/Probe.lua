@@ -193,6 +193,10 @@ local function checks()
         { "SPELL_FAILED_TARGET_NO_POCKETS", try(function() return SPELL_FAILED_TARGET_NO_POCKETS end) },
         { "GetGameMessageInfo", present(GetGameMessageInfo) },
         { "GetLootSourceInfo", present(GetLootSourceInfo) },
+        -- Stealth Blockers' count to leaving combat: whether an NPC holds the player, and what counts as a harmful cast.
+        { "player UnitThreatSituation", tryAll(function() return UnitThreatSituation("player") end) },
+        { "player threat secret", try(function() return C_Secrets.ShouldUnitThreatStateBeSecret("player") end) },
+        { "IsSpellHarmful Sinister Strike", try(function() return C_Spell.IsSpellHarmful("Sinister Strike") end) },
     }
 end
 
@@ -559,7 +563,61 @@ heard:SetScript("OnEvent", function(_, event, ...)
     seen[#seen + 1] = line
 end)
 
+-- Leaving combat: after each fight, how long after the player's last blow, given or taken, and after the last NPC let
+-- go of the player the client ended combat. Stealth Blockers counts 6 s from the last blow while no NPC holds the
+-- player; these lines settle that. Up to 20 lines in RogueUIDB.probe.combatDrop.
+local fight = {}
+local function threat()
+    local ok, status = pcall(UnitThreatSituation, "player")
+    if not ok then return "error" end
+    if isSecret(status) then return "secret" end
+    return status
+end
+local function since(at, now)
+    return at and string.format("%.2f s", now - at) or "never"
+end
+local fights = CreateFrame("Frame")
+fights:SetScript("OnEvent", function(_, event, ...)
+    local now = GetTime()
+    if event == "PLAYER_REGEN_DISABLED" then
+        fight = { start = now }
+        return
+    end
+    if not fight.start then return end
+    if event == "PLAYER_SWING" then
+        fight.blow, fight.kind = now, "swing"
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        local id = select(3, ...)
+        local harmful = not isSecret(id) and C_Spell.IsSpellHarmful(id)
+        if not isSecret(harmful) and harmful then fight.blow, fight.kind = now, "cast " .. id end
+    elseif event == "UNIT_COMBAT" then
+        local word = select(2, ...)
+        if not isSecret(word) and word ~= "HEAL" and word ~= "ENERGIZE" then
+            fight.blow, fight.kind = now, "hit " .. tostring(word)
+        end
+    elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
+        local status = threat()
+        if status == nil then fight.freed = fight.freed or now
+        elseif type(status) == "number" then fight.freed = nil end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        local lines = RogueUIDB.probe and RogueUIDB.probe.combatDrop
+        if lines and #lines < 20 then
+            lines[#lines + 1] = string.format("fight of %.1f s: out %s after the last blow (%s), %s after the last NPC "
+                .. "let go; threat at the end %s", now - fight.start, since(fight.blow, now), fight.kind or "none",
+                since(fight.freed, now), tostring(threat()))
+        end
+        fight = {}
+    end
+end)
+
 local function listen()
+    RogueUIDB.probe.combatDrop = RogueUIDB.probe.combatDrop or {}
+    fights:RegisterEvent("PLAYER_REGEN_DISABLED")
+    fights:RegisterEvent("PLAYER_REGEN_ENABLED")
+    fights:RegisterUnitEvent("UNIT_COMBAT", "player")
+    fights:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    fights:RegisterUnitEvent("UNIT_THREAT_SITUATION_UPDATE", "player")
+    pcall(fights.RegisterEvent, fights, "PLAYER_SWING")
     RogueUIDB.probe.events = {}
     RogueUIDB.probe.pickPocket = {}
     heard:RegisterEvent("UI_ERROR_MESSAGE")
@@ -592,6 +650,7 @@ EventRegistry:RegisterCallback("RogueUI.Probe", function(_, arg)
         RogueUIDB.probe = nil
         armed:UnregisterEvent("PLAYER_REGEN_DISABLED")
         heard:UnregisterAllEvents()
+        fights:UnregisterAllEvents()
         say("probe results cleared")
         return
     end

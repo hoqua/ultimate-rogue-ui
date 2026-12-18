@@ -83,6 +83,35 @@ scenario("probe_records_fight_events", function()
     noErrors("probe events")
 end)
 
+-- /rui probe logs each fight's end: how long after the player's last blow, given or taken, and after the last NPC let go
+-- the client ended combat, so the count Stealth Blockers assumes (6 s) can be checked against the game.
+scenario("probe_records_combat_drop", function()
+    boot(nil)
+    SlashCmdList.ROGUEUI("probe")
+    wow.harmful[1752] = true
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.threat = 3
+    wow.fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+    wow.advance(1)
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 1752)
+    wow.advance(1)
+    wow.fire("UNIT_COMBAT", "player", "WOUND", "", wow.secret("amount"), 1)
+    wow.fire("UNIT_COMBAT", "player", "HEAL", "", wow.secret("amount"), 2)
+    wow.advance(0.5)
+    wow.threat = nil
+    wow.fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+    wow.advance(5)
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    local lines = RogueUIDB.probe.combatDrop
+    check(#lines == 1 and lines[1] == "fight of 7.5 s: out 5.50 s after the last blow (hit WOUND), 5.00 s after the last "
+        .. "NPC let go; threat at the end nil", "one line for the fight: " .. tostring(lines[1]))
+    check(table.concat(RogueUIDB.probe.rest, "\n"):find("player UnitThreatSituation: nil", 1, true),
+        "the snapshot reads the player's threat")
+    noErrors("combat drop")
+end)
+
 -- /rui probe says which of Ghostly Strike's two buffs is on the player, its dodge 14278 or the permit 1329326, when it
 -- runs and a moment after each Ghostly Strike cast out of combat once it ran.
 scenario("probe_records_ghostly_strike_buffs", function()

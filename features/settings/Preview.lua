@@ -328,8 +328,9 @@ local function buildWeapons(scene)
     scene.warn:SetPoint("TOPLEFT", group, "BOTTOMLEFT", 0, -19)
 end
 
--- Stealth: the frame at three moments, one at a time, in the theme's tones, with frozen example timers. With nothing in
--- the way the frame shows nothing, so that moment has no example.
+-- Stealth: the frame at three moments, one at a time, in the theme's tones, with frozen example timers: in combat the
+-- seconds left to leaving it on the swords. With nothing in the way the frame shows nothing, so that moment has no
+-- example.
 local function chip(group, texture, tone, size, timer)
     local sample = ui.SpellChip(group, texture, size)
     sample:Display(tone)
@@ -361,7 +362,7 @@ local function buildStealth(scene)
         scene.moments[#scene.moments + 1] = group
         return group
     end
-    moment("In combat", { { SWORDS, "bad", 36, nil, "combat", "fight" }, { spellIcon(spells.vanish), "good", 30, nil,
+    moment("In combat", { { SWORDS, "bad", 36, "4", "combat", "fight" }, { spellIcon(spells.vanish), "good", 30, nil,
         "vanish", "way out" } })
     moment("Blocked", { { spellIcon(spells.faerieFire), "bad", 30, "35", "fire", "blocks" },
         { spellIcon(spells.rupture), "warn", 30, "9", "bleed", "breaks" } })
