@@ -269,6 +269,7 @@ local function buildResources(scene)
     scene.bar = scene:Own("resources", ui.Bar(column, { kind = "energy", text = true, flow = true }))
     scene.bar:SetRange(0, 100)
     scene.pips = scene:Own("resources", ui.Pips(column, { count = 5 }))
+    scene.platePips = scene:Own("resources", ui.Pips(column, { count = 5 }))
     -- A swing two thirds through, the Riposte cue as after a parry and the Kick cue as while the target casts.
     scene.swing = scene:Own("resources", ui.Bar(column, { kind = "duration" }))
     scene.swing:SetRange(0, 3)
@@ -466,6 +467,7 @@ local function newScene(panel, features)
     -- goes from one moment to the next every three.
     local points, since, moment = 3, 0, 0
     scene.pips:SetValue(points, true)
+    scene.platePips:SetValue(points, true)
     scene.bar:SetValue(60)
     scene:SetScript("OnUpdate", function(_, elapsed)
         since, moment = since + elapsed, moment + elapsed
@@ -473,6 +475,7 @@ local function newScene(panel, features)
             since = 0
             points = points % 5 + 1
             scene.pips:SetValue(points)
+            scene.platePips:SetValue(points)
             scene.bar:SetValue(points * 20)
         end
         if moment >= 3 then
@@ -502,10 +505,8 @@ end
 
 local HEALTH = { screen = true, hidden = false }
 local ENERGY = { screen = "screen", plate = "plate", hidden = "hidden" }
-local COMBO = {
-    ["with-energy"] = "above", ["below-energy"] = "below", separate = "apart",
-    ["plate-top"] = "top", ["plate-bottom"] = "bottom", hidden = "hidden",
-}
+local COMBO = { ["with-energy"] = "above", ["below-energy"] = "below", separate = "apart", hidden = "hidden" }
+local PLATE_COMBO = { none = "none", above = "top", below = "bottom" }
 local COST_MARKS = { 25, 35, 40, 60 }
 -- The cost the energy lights at: the stage's sample costs, not the player's; any other ability lights at READY_ANY.
 local READY = { sinisterStrike = 40, backstab = 60, eviscerate = 35, sliceAndDice = 25 }
@@ -524,8 +525,10 @@ local function placeResources(scene, read)
     local hp = scene:Pick("health", HEALTH, read("resources", "health"))
     local energy = scene:Pick("energy", ENERGY, read("resources", "energy"))
     local combo = scene:Pick("combo", COMBO, read("resources", "combo"))
+    local onPlate = scene:Pick("comboPlate", PLATE_COMBO, read("resources", "comboPlate"))
     local width = read("resources", "width") or WIDTH
     local bar, health, pips, swing, cue, kick = scene.bar, scene.health, scene.pips, scene.swing, scene.cue, scene.kick
+    local platePips = scene.platePips
     health:SetSize(width, math.max(read("resources", "healthHeight") or 16, read("resources", "healthText") and 14 or 0))
     health:SetTextShown(read("resources", "healthText") == true)
     health:SetShown(on and hp == true)
@@ -556,10 +559,13 @@ local function placeResources(scene, read)
         cue:SetPoint("RIGHT", host, "LEFT", -CUE_GAP, 0)
         kick:SetPoint("RIGHT", host, "LEFT", cue:IsShown() and -CUE_GAP - side - CUE_APART or -CUE_GAP, 0)
     end
-    pips:SetPipSize(read("resources", "comboSize") or 14, width)
-    pips:SetEffect(read("resources", "comboEffect") or "theme")
-    pips:SetFullGlow(read("resources", "comboFullGlow") == true)
+    for _, row in ipairs({ pips, platePips }) do
+        row:SetPipSize(read("resources", "comboSize") or 14, width)
+        row:SetEffect(read("resources", "comboEffect") or "theme")
+        row:SetFullGlow(read("resources", "comboFullGlow") == true)
+    end
     pips:SetShown(on and combo ~= nil and combo ~= "hidden")
+    platePips:SetShown(on and onPlate ~= nil and onPlate ~= "none")
 
     local e = energy ~= "hidden" and read("resources", "energyOffset") or STILL
     local c = read("resources", "comboOffset") or STILL
@@ -573,20 +579,24 @@ local function placeResources(scene, read)
     local group = energy == "plate" and plate or screen
     moved[health] = energy == "screen" and e or STILL
     moved[bar] = e
-    moved[pips] = { x = e.x + c.x, y = e.y + c.y }
-    if combo == "bottom" then
-        plate[1], moved[pips] = pips, c
+    -- The points' offset moves only their row on the plate; the points the energy holds go with the energy.
+    moved[platePips] = c
+    if onPlate == "bottom" then
+        plate[1] = platePips
         if energy == "plate" then moved[bar] = { x = e.x, y = e.y + c.y } end
-    elseif combo == "above" then
-        group[1] = pips
+    elseif onPlate == "top" then
+        platePips:ClearAllPoints()
+        platePips:SetPoint("BOTTOM", scene.plate, "TOP", c.x, c.y + 24 / plateScale)
+    end
+    moved[pips] = moved[bar]
+    if combo == "above" then
+        -- Under the plate's own row of points, which stands first under the cast bar.
+        group[#group + 1] = pips
     elseif combo == "apart" then
         -- Beside the energy, which stands under the health.
         local drop = hp and energy == "screen" and health:GetHeight() + GAP or 0
         pips:ClearAllPoints()
-        pips:SetPoint("TOPRIGHT", scene.column, "TOP", c.x - width / 2 - APART, c.y - drop)
-    elseif combo == "top" then
-        pips:ClearAllPoints()
-        pips:SetPoint("BOTTOM", scene.plate, "TOP", c.x, c.y + 24 / plateScale)
+        pips:SetPoint("TOPRIGHT", scene.column, "TOP", -width / 2 - APART, -drop)
     end
     if energy == "screen" or energy == "plate" then group[#group + 1] = bar end
     if combo == "below" then group[#group + 1] = pips end
@@ -595,7 +605,7 @@ local function placeResources(scene, read)
     screen[#screen + 1] = swing
     for _, item in ipairs({ health, bar, pips, swing }) do item:SetScale(1) end
     for _, item in ipairs(plate) do item:SetScale(plateScale / scene.columnScale) end
-    if combo == "top" then pips:SetScale(plateScale / scene.columnScale) end
+    platePips:SetScale(plateScale / scene.columnScale)
     -- The cues take their bar's scale, on the plate too, so they keep to the bar's band.
     if host then
         cue:SetScale(host:GetScale())

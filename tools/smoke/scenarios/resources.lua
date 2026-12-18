@@ -35,10 +35,11 @@ local function resourcesWidgets()
     for _, child in ipairs(holder and holder.children or {}) do
         if rawget(child, "kind") == "energy" then bar = child end
     end
+    -- Two rows of points: the one under the character first, then the one on the target's plate.
     local pipsList = findAll(function(f) return rawget(f, "pips") and rawget(f, "spacing") end)
-    check(bar and bar.kind == "energy" and #pipsList == 1,
-        "the energy's frame with its bar, and one pips row, got " .. #pipsList .. " rows")
-    return holder, bar, pipsList[1]
+    check(bar and bar.kind == "energy" and #pipsList == 2,
+        "the energy's frame with its bar, and two pips rows, got " .. #pipsList .. " rows")
+    return holder, bar, pipsList[1], pipsList[2]
 end
 local function healthBar(token) return wow.plates[token].UnitFrame.HealthBarsContainer.healthBar end
 local function castArea(token) return wow.plates[token].UnitFrame.CastBarsContainer end
@@ -180,8 +181,25 @@ scenario("resources_migrate_custom", function()
         and RogueUIDB.features.trackers.width == 235 and RogueUIDB.columnWidth == nil,
         "health stays at the top of the column, the old width the resources' and the timers'")
     check(old.height == 22 and old.comboSize == 20 and not old.text and old.comboOffset.y == -7
-        and old.energy == "plate" and old.combo == "plate-bottom", "custom values survive")
+        and old.energy == "plate" and old.combo == "hidden" and old.comboPlate == "below",
+        "custom values survive, the points below the plate as the plate's row (migration 17)")
 end)
+
+-- Migration 17: points saved above or below the target's plate keep that place as the plate's row and leave the
+-- character's; every other place stays, with no row on the plate.
+for _, case in ipairs({
+    { "plate-top", "hidden", "above" }, { "plate-bottom", "hidden", "below" },
+    { "with-energy", "with-energy", "none" }, { "separate", "separate", "none" }, { "hidden", "hidden", "none" },
+}) do
+    scenario("resources_migrate_combo_" .. case[1], function()
+        boot({ version = 16, features = { resources = { combo = case[1], comboOffset = { x = 3, y = -4 } } } })
+        local saved = RogueUIDB.features.resources
+        check(RogueUIDB.version == 17 and saved.combo == case[2] and saved.comboPlate == case[3]
+            and saved.comboOffset.x == 3 and saved.comboOffset.y == -4,
+            case[1] .. ": " .. tostring(saved.combo) .. " and " .. tostring(saved.comboPlate))
+        noErrors("migrating " .. case[1])
+    end)
+end
 
 -- The stray ticks were cost marks on a fixed 100 while the bar ran to the real cap, drawn through the text; the text
 -- sat on a 1px frame, half a pixel off. Now: no marks unless asked, notches on the bar's own range at the top edge,
@@ -481,11 +499,11 @@ end)
 scenario("resources_combo_animation_on_secret_plate", function()
     local ns = boot(nil)
     local p = ns.platform
-    local _, _, pips = resourcesWidgets()
+    local _, _, _, pips = resourcesWidgets()
     wow.plates.nameplate1 = wow.blizzardPlate({ secret = true })
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     wow.target = "nameplate1"
-    p.SetOption("resources", "combo", "plate-top")
+    p.SetOption("resources", "comboPlate", "above")
     wow.fire("PLAYER_TARGET_CHANGED")
     check(pips.parent == wow.plates.nameplate1 and issecretvalue(pips.pips[1]:GetWidth()), "the pips read secret sizes")
     for _, theme in ipairs(THEMES) do
@@ -537,25 +555,26 @@ scenario("resources_energy_stays_secret", function()
 end)
 
 -- Every energy x combo placement: where the energy's frame goes, and where the pips go: the top or bottom of the
--- energy's frame, a frame of their own on the screen, above the target's plate, or under its cast bar. Under the
--- plate the pips come first and the energy under them.
+-- energy's frame, a frame of their own on the screen, and the plate's own row above the target's plate or under its
+-- cast bar. Under the plate the pips come first and the energy under them. Each row: energy, combo, comboPlate, the
+-- energy's place, the place of the row checked.
 local EXPECT = {
-    { "screen", "with-energy", "screen", "top" },
-    { "screen", "below-energy", "screen", "bottom" },
-    { "screen", "separate", "screen", "screen" },
-    { "screen", "plate-top", "screen", "TOP" },
-    { "screen", "plate-bottom", "screen", "BOTTOM" },
-    { "plate", "with-energy", "plate", "top" },
-    { "plate", "below-energy", "plate", "bottom" },
-    { "plate", "separate", "plate", "screen" },
-    { "plate", "plate-top", "plate", "TOP" },
-    { "plate", "plate-bottom", "plate", "BOTTOM" },
+    { "screen", "with-energy", "none", "screen", "top" },
+    { "screen", "below-energy", "none", "screen", "bottom" },
+    { "screen", "separate", "none", "screen", "screen" },
+    { "screen", "hidden", "above", "screen", "TOP" },
+    { "screen", "hidden", "below", "screen", "BOTTOM" },
+    { "plate", "with-energy", "none", "plate", "top" },
+    { "plate", "below-energy", "none", "plate", "bottom" },
+    { "plate", "separate", "none", "plate", "screen" },
+    { "plate", "hidden", "above", "plate", "TOP" },
+    { "plate", "hidden", "below", "plate", "BOTTOM" },
 }
 
 scenario("resources_placements", function()
     local ns = boot(nil)
     local p = ns.platform
-    local holder, bar, pips = resourcesWidgets()
+    local holder, bar, screenPips, platePips = resourcesWidgets()
     local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
@@ -565,10 +584,13 @@ scenario("resources_placements", function()
     local plate, hb, cast = wow.plates.nameplate1, healthBar("nameplate1"), castArea("nameplate1")
     for _, theme in ipairs(THEMES) do
         ns.ui.Theme.Set(theme)
-        for _, e in ipairs(EXPECT) do
-            local name = theme .. " " .. e[1] .. "/" .. e[2]
-            p.SetOption("resources", "energy", e[1])
-            p.SetOption("resources", "combo", e[2])
+        for _, row in ipairs(EXPECT) do
+            local name = theme .. " " .. row[1] .. "/" .. row[2] .. "/" .. row[3]
+            p.SetOption("resources", "energy", row[1])
+            p.SetOption("resources", "combo", row[2])
+            p.SetOption("resources", "comboPlate", row[3])
+            local e = { row[1], row[2], row[4], row[5] }
+            local pips = row[3] == "none" and screenPips or platePips
             holder = bar.parent
             local hp = holder._points[1]
             if e[3] == "plate" then
@@ -600,18 +622,31 @@ scenario("resources_placements", function()
             elseif e[4] == "TOP" then
                 check(pips.parent == plate and #pips._points == 1 and pp[1] == "BOTTOM" and pp[2] == hb and pp[3] == "TOP"
                     and pp[5] == 2, name .. ": pips above the plate")
-                check(not overlayOf(pips).shown, name .. ": no pips overlay")
+                check(not overlayOf(pips), name .. ": the plate's row never takes a mover")
             else
                 check(pips.parent == plate and #pips._points == 1 and pp[1] == "TOP" and pp[2] == cast and pp[3] == "BOTTOM"
                     and pp[5] == -2, name .. ": pips under the cast bar")
-                check(not overlayOf(pips).shown, name .. ": no pips overlay")
+                check(not overlayOf(pips), name .. ": the plate's row never takes a mover")
             end
         end
     end
 
+    -- Both rows at once: the points over the bars on the screen and the plate's row under its cast bar.
+    p.SetOption("resources", "energy", "screen")
+    p.SetOption("resources", "combo", "with-energy")
+    p.SetOption("resources", "comboPlate", "below")
+    holder = bar.parent
+    check(screenPips.shown and screenPips.parent == holder and platePips.shown and platePips.parent == plate
+        and platePips._points[1][2] == cast, "both rows at once: over the bars and under the cast bar")
+    check(platePips.pipSize == screenPips.pipSize and platePips.effect == screenPips.effect
+        and platePips.fullGlow == screenPips.fullGlow, "the same size and look")
+    setCombo(4)
+    check(screenPips.pips[4].bar.value == 4 and platePips.pips[4].bar.value == 4, "both count the same points")
     -- Energy and pips both on the plate follow the target, and hide without one.
+    local pips = platePips
     p.SetOption("resources", "energy", "plate")
-    p.SetOption("resources", "combo", "plate-top")
+    p.SetOption("resources", "combo", "hidden")
+    p.SetOption("resources", "comboPlate", "above")
     holder = bar.parent
     wow.target = nil
     wow.fire("PLAYER_TARGET_CHANGED")
@@ -636,8 +671,10 @@ scenario("resources_placements", function()
     wow.fire("PLAYER_TARGET_CHANGED")
     check(not holder.shown and not pips.shown, "unreadable plate: hidden")
     -- Back to the screen: shown again even with no target.
+    pips = screenPips
     p.SetOption("resources", "energy", "screen")
     p.SetOption("resources", "combo", "with-energy")
+    p.SetOption("resources", "comboPlate", "none")
     holder = bar.parent
     check(holder.shown and pips.shown and holder.parent == h.column() and pips.parent == holder, "back on the screen")
     noErrors("placements")
@@ -705,7 +742,7 @@ end)
 scenario("resources_lifecycle", function()
     local ns = boot(nil)
     local p = ns.platform
-    local holder, bar, pips = resourcesWidgets()
+    local holder, bar, pips, platePips = resourcesWidgets()
     p.SetEnabled("resources", false)
     check(not holder.shown and not pips.shown, "disabled: hidden")
     setCombo(4)
@@ -715,12 +752,16 @@ scenario("resources_lifecycle", function()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     wow.fire("PLAYER_TARGET_CHANGED")
     check(not holder.shown and not pips.shown, "disabled: plate events ignored")
-    p.SetOption("resources", "combo", "plate-bottom")
+    p.SetOption("resources", "comboPlate", "below")
     p.SetOption("resources", "text", false)
     p.SetEnabled("resources", true)
     p.SetEnabled("resources", true)
     resourcesWidgets()
-    check(pips.shown and pips.parent == wow.plates.nameplate1 and pips._points[1][1] == "TOP", "re-enabled: option from while off applied")
+    check(platePips.shown and platePips.parent == wow.plates.nameplate1 and platePips._points[1][1] == "TOP",
+        "re-enabled: option from while off applied")
+    p.SetEnabled("resources", false)
+    check(not platePips.shown, "disabled: the plate's row hidden too")
+    p.SetEnabled("resources", true)
     check(pips.pips[1].bar.value == 4 and not bar.text.shown, "re-enabled: values and text refreshed")
     p.SetEnabled("resources", false)
     p.SetEnabled("resources", true)
@@ -733,15 +774,16 @@ end)
 scenario("resources_in_combat", function()
     local ns = boot(nil)
     local p = ns.platform
-    local holder, bar, pips = resourcesWidgets()
+    local holder, bar, pips, platePips = resourcesWidgets()
     wow.plates.nameplate1 = wow.blizzardPlate()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     p.SetOption("resources", "energy", "plate")
     holder = bar.parent
     wow.combat = true
     wow.combo = wow.secret("cp")
-    p.SetOption("resources", "combo", "plate-top")
-    check(pips.parent == holder, "option waits for combat to end")
+    p.SetOption("resources", "combo", "hidden")
+    p.SetOption("resources", "comboPlate", "above")
+    check(pips.parent == holder and pips.shown and not platePips.shown, "options wait for combat to end")
     wow.target = "nameplate1"
     wow.fire("PLAYER_TARGET_CHANGED")
     check(holder.shown and holder.parent == wow.plates.nameplate1, "target change in combat moves the energy to the plate")
@@ -753,7 +795,8 @@ scenario("resources_in_combat", function()
     wow.fire("PLAYER_REGEN_ENABLED")
     wow.target = "nameplate1"
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(pips.parent == wow.plates.nameplate1 and pips._points[1][1] == "BOTTOM", "after combat: pips over the plate")
+    check(not pips.shown and platePips.parent == wow.plates.nameplate1 and platePips._points[1][1] == "BOTTOM",
+        "after combat: the points over the plate alone")
     noErrors("in combat")
 end)
 

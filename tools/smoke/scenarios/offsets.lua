@@ -32,21 +32,27 @@ local function bootSaved(saved, register)
     return ns, result
 end
 
--- The energy's frame, the energy bar in it, and the one pips row in the addon.
+-- The energy's frame, the energy bar in it, the plate's row of points and the row under the character, the second
+-- made first.
 local function widgets()
-    local bar, pips
+    local bar
+    local rows = {}
     for _, f in ipairs(wow.all()) do
         if rawget(f, "status") and rawget(f, "kind") == "energy" then
             check(not bar, "one energy bar")
             bar = f
         end
-        if rawget(f, "pips") and rawget(f, "spacing") then
-            check(not pips, "one pips row")
-            pips = f
-        end
+        if rawget(f, "pips") and rawget(f, "spacing") then rows[#rows + 1] = f end
     end
-    check(bar and pips, "the energy bar and the pips")
-    return bar.parent, bar, pips
+    check(bar and #rows == 2, "the energy bar and two pips rows")
+    return bar.parent, bar, rows[2], rows[1]
+end
+-- The points in one place, as "Combo points" offered before they took two: on the plate, above or below it, puts the
+-- plate's row there and hides the character's; any other place is the character's row's alone.
+local ON_PLATE = { ["plate-top"] = "above", ["plate-bottom"] = "below" }
+local function place(p, combo)
+    p.SetOption("resources", "comboPlate", ON_PLATE[combo] or "none")
+    p.SetOption("resources", "combo", ON_PLATE[combo] and "hidden" or combo)
 end
 local function target(token, plate)
     wow.plates[token] = plate
@@ -148,10 +154,10 @@ end)
 scenario("offsets_only_on_the_plate", function()
     local ns = boot(nil)
     local p = ns.platform
-    local holder, bar, pips = widgets()
+    local holder, bar, pips, screenPips = widgets()
     local docked = ns.ui.anchors.Column.Parts()
     local function places()
-        local out = { bar = box(bar), pips = box(pips) }
+        local out = { bar = box(bar), pips = box(screenPips) }
         for slot, part in pairs(docked) do out[slot] = box(part) end
         return out
     end
@@ -163,7 +169,7 @@ scenario("offsets_only_on_the_plate", function()
     for _, combo in ipairs({ "with-energy", "below-energy", "separate" }) do
         p.SetOption("resources", "energyOffset", offset(0, 0))
         p.SetOption("resources", "comboOffset", offset(0, 0))
-        p.SetOption("resources", "combo", combo)
+        place(p, combo)
         local was = places()
         p.SetOption("resources", "energyOffset", offset(5, -7))
         p.SetOption("resources", "comboOffset", offset(0, -16))
@@ -176,14 +182,14 @@ scenario("offsets_only_on_the_plate", function()
     target("nameplate1", plate)
     p.SetOption("resources", "energy", "plate")
     holder = widgets()
-    p.SetOption("resources", "combo", "plate-bottom")
+    place(p, "plate-bottom")
     local cast = box(plate.UnitFrame.CastBarsContainer)
     check(near(box(pips)[4], cast[2] - GAP - 16), "on the plate: the pips' offset")
     check(near(box(holder)[4], box(pips)[2] - GAP - 7) and near(centre(box(holder)), centre(cast) + 5),
         "on the plate: the energy's offset")
     -- Back on the screen, the offsets move nothing again.
     p.SetOption("resources", "energy", "screen")
-    p.SetOption("resources", "combo", "with-energy")
+    place(p, "with-energy")
     local was = places()
     p.SetOption("resources", "energyOffset", offset(0, 0))
     p.SetOption("resources", "comboOffset", offset(0, 0))
@@ -200,7 +206,7 @@ for _, kind in ipairs(KINDS) do
         local _, _, pips = widgets()
         local plate = kind.make()
         target("nameplate1", plate)
-        ns.platform.SetOption("resources", "combo", "plate-top")
+        place(ns.platform, "plate-top")
         local at = box(pips)
         ns.platform.SetOption("resources", "comboOffset", offset(-6, 9))
         local pp = pips._points[1]
@@ -223,7 +229,7 @@ for _, kind in ipairs(KINDS) do
         target("nameplate1", plate)
         p.SetOption("resources", "energy", "plate")
         holder = widgets()
-        p.SetOption("resources", "combo", "plate-bottom")
+        place(p, "plate-bottom")
         local cast = kind.cast(plate)
         local pips0, energy0 = box(pips), box(holder)
         check(near(pips0[4], box(cast)[2] - GAP) and near(energy0[4], pips0[2] - GAP), "at 0, 0: the stack as it was")
@@ -252,25 +258,28 @@ for _, kind in ipairs(KINDS) do
         check(near(box(holder)[4], box(pips)[2] - GAP - 2) and near(centre(box(holder)), centre(box(cast2)) - 3),
             "the next target: the energy's offset")
 
-        -- The energy alone under the cast bar, with the pips in its frame: the pips move, the bar stays.
+        -- The energy alone under the cast bar, with the pips in its frame: the points' offset moves only the plate's
+        -- row, so the pips the energy holds stay with the bar; the energy's offset moves both.
         wow.target = "nameplate1"
         wow.fire("PLAYER_TARGET_CHANGED")
         p.SetOption("resources", "energyOffset", offset(0, 0))
         p.SetOption("resources", "comboOffset", offset(0, 0))
+        local held = select(4, widgets())
         for _, combo in ipairs({ "with-energy", "below-energy" }) do
-            p.SetOption("resources", "combo", combo)
+            place(p, combo)
             p.SetOption("resources", "comboOffset", offset(0, 0))
-            local bar0, pipsIn = box(bar), box(pips)
+            local bar0, pipsIn = box(bar), box(held)
             check(holder._points[1][2] == cast and near(box(holder)[4], box(cast)[2] - GAP), combo .. ": under the cast bar")
             for _, o in ipairs({ offset(2, 3), offset(-8, -12), offset(0, 20) }) do
                 p.SetOption("resources", "comboOffset", o)
-                local what = combo .. ", pips at " .. o.x .. ", " .. o.y
-                check(moved(box(bar), bar0, 0, 0), what .. ": the bar stays at " .. show(box(bar)))
-                check(moved(box(pips), pipsIn, o.x, o.y), what .. ": the pips move by the offset")
-                check(within(box(bar), box(holder)) and within(box(pips), box(holder)), what .. ": the frame holds both")
+                local what = combo .. ", points' offset " .. o.x .. ", " .. o.y
+                check(moved(box(bar), bar0, 0, 0) and moved(box(held), pipsIn, 0, 0),
+                    what .. ": the bar and the pips it holds stay")
+                check(within(box(bar), box(holder)) and within(box(held), box(holder)), what .. ": the frame holds both")
             end
             p.SetOption("resources", "energyOffset", offset(4, -4))
-            check(moved(box(bar), bar0, 4, -4), combo .. ": the energy's offset moves the bar")
+            check(moved(box(bar), bar0, 4, -4) and moved(box(held), pipsIn, 4, -4),
+                combo .. ": the energy's offset moves the bar and its pips")
             p.SetOption("resources", "energyOffset", offset(0, 0))
         end
         noErrors("offsets under the " .. kind.name .. " cast bar")
@@ -285,7 +294,7 @@ for _, kind in ipairs(KINDS) do
         target("nameplate1", plate)
         p.SetOption("resources", "energy", "plate")
         holder = widgets()
-        p.SetOption("resources", "combo", "plate-bottom")
+        place(p, "plate-bottom")
         p.SetOption("resources", "comboOffset", offset(1, -5))
         p.SetOption("resources", "energyOffset", offset(0, -1))
         local hb = box(kind.bar(plate))
@@ -301,7 +310,7 @@ scenario("offsets_wait_for_combat", function()
     local p = ns.platform
     local holder, bar, pips = widgets()
     target("nameplate1", wow.blizzardPlate())
-    p.SetOption("resources", "combo", "plate-bottom")
+    place(p, "plate-bottom")
     local at = box(pips)
     wow.combat = true
     p.SetOption("resources", "comboOffset", offset(0, -7))
@@ -358,7 +367,7 @@ scenario("offsets_settings_arrows", function()
     local ns = boot(nil)
     local _, _, pips = widgets()
     target("nameplate1", wow.platerPlate())
-    ns.platform.SetOption("resources", "combo", "plate-bottom")
+    place(ns.platform, "plate-bottom")
     openResources()
     local arrows, zero, value = offsetRow("Combo points offset")
     local left, right, up, down = arrows[1], arrows[2], arrows[3], arrows[4]

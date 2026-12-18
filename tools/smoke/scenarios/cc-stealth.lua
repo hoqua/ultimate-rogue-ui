@@ -296,7 +296,7 @@ for _, kind in ipairs(PLATE_KINDS) do
         p.SetOption("cc-portrait", "offset", { x = 0, y = 0 })
         -- With the combo points and the energy stacked under the plate the icon stays clear of them.
         p.SetOption("resources", "energy", "plate")
-        p.SetOption("resources", "combo", "plate-bottom")
+        p.SetOption("resources", "comboPlate", "below")
         local l, b, w, hgt = wow.rect(icon)
         for _, f in ipairs(wow.all()) do
             if f.parent == plate and f ~= icon and f.shown and (rawget(f, "pips") or h.overlayOf(f)) then

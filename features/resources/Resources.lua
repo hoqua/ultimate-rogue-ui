@@ -36,15 +36,14 @@ local CUE_APART = 2 * CUE_FRAME + 2
 -- looked at every RANGE_TICK seconds while there is a target.
 local DIM, RANGE_TICK = 0.4, 0.2
 
--- Where the pips sit, by combo placement: in the energy's frame above or below the bar, on the screen in a frame of
--- their own, above the target's plate, or in the stack under its cast bar.
+-- The combo points stand in two places at once, each with its own row of the same size and look. Where the first row
+-- sits, by "Combo points": in the energy's frame above or below the bar, or on the screen in a frame of its own.
+-- "Combo points on target nameplate" puts the second row above the target's plate or in the stack under its cast bar.
 local PIPS = {
     ["with-energy"] = { "energy", "TOP" },
     ["below-energy"] = { "energy", "BOTTOM" },
     hidden = { "hidden" },
     separate = { "screen" },
-    ["plate-top"] = { "plate", "TOP" },
-    ["plate-bottom"] = { "below" },
 }
 -- Under the target's plate the pips come first, then the energy: health bar, cast bar, combo points, energy bar.
 local PIPS_ORDER, ENERGY_ORDER = 1, 2
@@ -56,12 +55,13 @@ local function healthShown(db) return db.health ~= "hidden" end
 local function energyShown(db) return db.energy ~= "hidden" end
 local function barShown(db) return healthShown(db) or energyShown(db) end
 local function energyOnPlate(db) return db.energy == "plate" end
-local function comboShown(db) return db.combo ~= "hidden" end
--- Whether a part stands on the screen, where the range dims it.
-local function partOnScreen(db) return db.health == "screen" or db.energy == "screen" or db.combo == "separate" end
-local function comboOnPlate(db)
-    local where = PIPS[db.combo][1]
-    return where == "plate" or where == "below" or where == "energy" and db.energy == "plate"
+local function comboOnPlate(db) return db.comboPlate ~= "none" end
+local function comboShown(db) return db.combo ~= "hidden" or comboOnPlate(db) end
+-- Whether a part stands on the screen, where the range dims it: the points the energy holds stand there unless the
+-- energy is on the plate.
+local function partOnScreen(db)
+    return db.health == "screen" or db.energy == "screen" or db.combo == "separate"
+        or db.combo ~= "hidden" and db.energy ~= "plate"
 end
 
 -- costs: an ability's name in ABILITIES -> the energy its highest known rank costs, the last plain answer.
@@ -129,6 +129,7 @@ local Resources = platform.Feature("resources", {
         healthText = true,
         energy = "screen",
         combo = "with-energy",
+        comboPlate = "none",
         energyOffset = { x = 0, y = 0 },
         comboOffset = { x = 0, y = 0 },
         costMarks = false,
@@ -176,9 +177,12 @@ local Resources = platform.Feature("resources", {
             { value = "with-energy", label = "Above the bars" },
             { value = "below-energy", label = "Below the bars" },
             { value = "separate", label = "Separate on screen" },
-            { value = "plate-top", label = "Above target nameplate" },
-            { value = "plate-bottom", label = "Below target nameplate" },
             { value = "hidden", label = "Hidden" },
+        } },
+        { key = "comboPlate", kind = "select", label = "Combo points on target nameplate", values = {
+            { value = "none", label = "None" },
+            { value = "above", label = "Above" },
+            { value = "below", label = "Below" },
         } },
         { key = "comboFullGlow", kind = "toggle", label = "Glow at full combo points", shown = comboShown },
         { key = "comboSize", kind = "range", label = "Combo point size", min = 8, max = 32, step = 1, beside = "comboFullGlow", shortLabel = "Size" },
@@ -197,9 +201,10 @@ local Resources = platform.Feature("resources", {
 })
 
 -- Only the screen stack owns the saved mover. The plate gets its own holder so health never follows the target.
-local screen, plate, health, bar, pips, swing, cue, kick, kickSwipe
+local screen, plate, health, bar, pips, platePips, swing, cue, kick, kickSwipe
 local hpHeight, barHeight
-local events, plates, where, side, onPlate, plateOffset, comboOffset
+-- platePlace: where the second row of points stands on the target's plate, "none", "above" or "below".
+local events, plates, where, side, platePlace, onPlate, plateOffset, comboOffset
 -- marksOn and readyAt: the marks and the ready light as last applied.
 local marksOn, readyAt = false, "off"
 -- The swing timer's own listener, a frame that registers PLAYER_SWING when the swing timer is on, and whether the
@@ -229,7 +234,9 @@ end
 
 -- instant for a count that changed without a point gained or spent, such as on a new target.
 local function updateCombo(instant)
-    pips:SetValue(GetComboPoints("player", "target"), instant)
+    local points = GetComboPoints("player", "target")
+    pips:SetValue(points, instant)
+    platePips:SetValue(points, instant)
 end
 
 -- Reads what each ability's highest known rank costs. An ability the player does not know has no cost; one whose cost
@@ -413,48 +420,38 @@ local function hide(frame)
 end
 
 -- Stack from the top down: the points when they stand over the bars, health, the energy, the points when they stand
--- under them, the swing timer. span pixels wide. Measure from the unshifted top so moving the points expands the holder
--- without moving the bars. Returns how far the holder's top moves off its place. Sizes come from options, never from a
--- secret plate. The swing timer goes last, so its row, unseen between swings, leaves no
--- gap between the bars.
-local function arrange(holder, span, offset, hasHealth, hasEnergy, held, hasSwing)
-    local width, height = span, 0
-    local top, bottom
-    local pipShift = comboOffset
-    if held and not hasHealth and not hasEnergy then
-        offset, pipShift = comboOffset, NO_OFFSET
-    end
-    local rows = {}
-    local function add(frame, size, by)
+-- under them, the swing timer. span pixels wide. Sizes come from options, never from a secret plate. The swing timer
+-- goes last, so its row, unseen between swings, leaves no gap between the bars. False, and the holder hidden, when
+-- nothing stands in it.
+local function arrange(holder, span, hasHealth, hasEnergy, held, hasSwing)
+    local rows, height = {}, 0
+    local function add(frame, size)
         if height > 0 then height = height + GAP end
-        local y = by.y - height
-        rows[#rows + 1] = { frame = frame, x = by.x, y = y }
-        width = math.max(width, span + 2 * math.abs(by.x))
-        top, bottom = math.max(top or y, y), math.min(bottom or y, y - size)
+        rows[#rows + 1] = { frame = frame, y = -height }
         height = height + size
     end
-    if held and side == "TOP" then add(pips, pips.side, pipShift) end
-    if hasHealth then add(health, hpHeight, NO_OFFSET) end
-    if hasEnergy then add(bar, barHeight, NO_OFFSET) end
-    if held and side == "BOTTOM" then add(pips, pips.side, pipShift) end
-    if hasSwing then add(swing, SWING_HEIGHT, NO_OFFSET) end
-    if height == 0 then hide(holder); return end
-    holder:SetSize(width, top - bottom)
+    if held and side == "TOP" then add(pips, pips.side) end
+    if hasHealth then add(health, hpHeight) end
+    if hasEnergy then add(bar, barHeight) end
+    if held and side == "BOTTOM" then add(pips, pips.side) end
+    if hasSwing then add(swing, SWING_HEIGHT) end
+    if height == 0 then hide(holder); return false end
+    holder:SetSize(span, height)
     for _, row in ipairs(rows) do
         local frame = row.frame
         frame:SetParent(holder)
         frame:ClearAllPoints()
-        frame:SetPoint("TOP", holder, "TOP", row.x, row.y - top)
+        frame:SetPoint("TOP", holder, "TOP", 0, row.y)
         frame:Show()
     end
-    return { x = offset.x, y = offset.y + top }
+    return true
 end
 
 -- Use only the last applied placements. Saved options can change during combat before the layout is rebuilt.
 local function follow()
     if onPlate then Nameplates.Below(plate, "target", ENERGY_ORDER, GAP, plateOffset) end
-    if where == "below" then Nameplates.Below(pips, "target", PIPS_ORDER, GAP, comboOffset) end
-    if where == "plate" then Nameplates.Attach(pips, "target", side, GAP, comboOffset) end
+    if platePlace == "below" then Nameplates.Below(platePips, "target", PIPS_ORDER, GAP, comboOffset) end
+    if platePlace == "above" then Nameplates.Attach(platePips, "target", "TOP", GAP, comboOffset) end
 end
 
 function Resources:OnEnable(db)
@@ -465,6 +462,7 @@ function Resources:OnEnable(db)
         health:SetShare(healthShare)
         bar = ui.Bar(screen, { kind = "energy", text = true, flow = true })
         pips = ui.Pips(screen, { count = 5 })
+        platePips = ui.Pips(UIParent, { count = 5 })
         swing = ui.Bar(screen, { kind = "duration" })
         cue = ui.Icon(screen, { icon = C_Spell.GetSpellTexture(RIPOSTE) })
         cue:Hide()
@@ -522,10 +520,12 @@ function Resources:OnEnable(db)
 end
 
 -- An offset moves its part only while the part stands on the target's plate, where its row shows; on the screen the
--- player drags the frame, and the saved offset waits for the part to go back to the plate.
+-- player drags the frame, and the saved offset waits for the part to go back to the plate. The energy's offset moves
+-- the points it holds along; the points' offset moves only their row on the plate.
 function Resources:OnSettings(db)
     local span = db.width
     where, side = unpack(PIPS[db.combo])
+    platePlace = db.comboPlate
     onPlate = energyOnPlate(db)
     comboOffset = comboOnPlate(db) and db.comboOffset or NO_OFFSET
     -- Leave room for the value font even on the thinnest bars.
@@ -540,25 +540,24 @@ function Resources:OnSettings(db)
     bar:SetTextShown(db.text)
     bar:SetSize(span, barHeight)
     bar:SetShown(db.energy ~= "hidden")
-    pips:SetPipSize(db.comboSize, span)
-    pips:SetEffect(db.comboEffect)
-    pips:SetFullGlow(db.comboFullGlow)
+    for _, row in ipairs({ pips, platePips }) do
+        row:SetPipSize(db.comboSize, span)
+        row:SetEffect(db.comboEffect)
+        row:SetFullGlow(db.comboFullGlow)
+    end
     listenSwing(db.swing)
     swing:SetSize(span, SWING_HEIGHT)
     swing:SetShown(swingHeard == true)
     local held = where == "energy"
     if held then ui.anchors.Unpin(pips) end
     if where == "hidden" then hide(pips) end
-    if arrange(screen, span, NO_OFFSET, db.health == "screen", db.energy == "screen", held and not onPlate,
-        swingHeard) then
+    if platePlace == "none" then hide(platePips) end
+    if arrange(screen, span, db.health == "screen", db.energy == "screen", held and not onPlate, swingHeard) then
         Column.Dock(screen, "resources")
         screen:Show()
     end
-    if onPlate then
-        plateOffset = arrange(plate, span, db.energyOffset, false, true, held)
-    else
-        hide(plate)
-    end
+    plateOffset = db.energyOffset
+    if onPlate then arrange(plate, span, false, true, held) else hide(plate) end
     if where == "screen" then
         ui.anchors.Screen(pips, db.comboLayout, "Combo Points")
         pips:Show()
@@ -601,5 +600,6 @@ function Resources:OnDisable()
         hide(screen)
         hide(plate)
         hide(pips)
+        hide(platePips)
     end
 end

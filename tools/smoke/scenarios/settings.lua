@@ -601,7 +601,7 @@ scenario("settings_preview_follows_options", function()
         local gap = bottom(above) - top(item)
         check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
     end
-    check(#rowsOf(section) == 16 and textIn(page, "Height") and textIn(page, "Size"), "sixteen rows with labelled sliders")
+    check(#rowsOf(section) == 17 and textIn(page, "Height") and textIn(page, "Size"), "seventeen rows with labelled sliders")
     check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
     check(scene.enemy.objType == "PlayerModel" and lastCall(scene.enemy, "SetDisplayInfo")[2] == 2029
         and not lastCall(scene.enemy, "SetCreature") and not rawget(scene.enemy, "unit"), "Edwin VanCleef by his display ID")
@@ -609,18 +609,23 @@ scenario("settings_preview_follows_options", function()
     under(scene.health, scene.pips, "by default the health under the points")
     under(scene.bar, scene.health, "and the energy under it")
     local combo = controlIn(rowIn(page, "Combo points"), "DropdownButton")
+    local onPlate = controlIn(rowIn(page, "Combo points on target nameplate"), "DropdownButton")
     local energy = controlIn(rowIn(page, "Energy bar"), "DropdownButton")
-    combo:Pick("Below target nameplate")
-    under(scene.pips, scene.plate.cast, "combo below the plate: right under the cast bar")
+    check(not scene.platePips.shown, "no points on the plate by default")
+    onPlate:Pick("Below")
+    under(scene.platePips, scene.plate.cast, "points below the plate: right under the cast bar")
+    under(scene.pips, scene.you, "and the points under you stay")
     under(scene.bar, scene.health, "the energy stays under you, under the health")
+    combo:Pick("Hidden")
     energy:Pick("Below target nameplate")
-    under(scene.pips, scene.plate.cast, "both on the plate: the points under the cast bar")
-    under(scene.bar, scene.pips, "the energy under the points")
+    under(scene.platePips, scene.plate.cast, "both on the plate: the points under the cast bar")
+    under(scene.bar, scene.platePips, "the energy under the points")
+    onPlate:Pick("None")
     combo:Pick("Below the bars")
     under(scene.bar, scene.plate.cast, "points below the energy: the energy under the cast bar")
     under(scene.pips, scene.bar, "the points under the energy")
-    combo:Pick("Above target nameplate")
-    check(bottom(scene.pips) > top(scene.plate), "points above the plate")
+    onPlate:Pick("Above")
+    check(bottom(scene.platePips) > top(scene.plate), "points above the plate")
     combo:Pick("Separate on screen")
     check(top(scene.pips) < bottom(scene.you), "separate: the points on the screen")
     sliderIn(rowIn(page, "Width")):SetValue(300)
@@ -695,24 +700,24 @@ scenario("settings_preview_follows_offsets", function()
     local combo, energy = arrows("Combo points offset"), arrows("Energy bar offset")
     local LEFT, RIGHT, UP, DOWN = 1, 2, 3, 4
     check(not combo[1]:IsVisible() and not energy[1]:IsVisible(), "on the screen: no arrows")
-    -- On the screen, the points over the energy: the energy moves both, the points' offset only the points.
+    -- On the screen, the points over the energy: the energy moves both; the points' offset moves only the plate's row.
     local pips, bar = at(scene.pips), at(scene.bar)
     ns.platform.SetOption("resources", "energyOffset", { x = 20, y = 0 })
     moved(scene.bar, bar, 20, 0, "energy right: the bar")
     moved(scene.pips, pips, 20, 0, "energy right: the points it holds")
     ns.platform.SetOption("resources", "comboOffset", { x = 0, y = 10 })
     moved(scene.bar, bar, 20, 0, "points up: the bar stays")
-    moved(scene.pips, pips, 20, 10, "points up: the points")
+    moved(scene.pips, pips, 20, 0, "points up: the points the energy holds stay")
     -- Both under the plate, the points first: the points' move down takes the energy along, sideways it does not.
-    controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Below target nameplate")
+    controlIn(rowIn(page, "Combo points on target nameplate"), "DropdownButton"):Pick("Below")
     controlIn(rowIn(page, "Energy bar"), "DropdownButton"):Pick("Below target nameplate")
     check(combo[1]:IsVisible() and energy[1]:IsVisible(), "on the plate: both offsets' arrows")
     click(combo[DOWN], 1)
     click(energy[LEFT], 2)
-    pips, bar = at(scene.pips), at(scene.bar)
+    pips, bar = at(scene.platePips), at(scene.bar)
     click(combo[DOWN], 1)
     click(combo[LEFT], 1)
-    moved(scene.pips, pips, -10, -10, "on the plate: the points")
+    moved(scene.platePips, pips, -10, -10, "on the plate: the points")
     moved(scene.bar, bar, 0, -10, "on the plate: the energy goes down with them, not sideways")
     noErrors("moving the offsets")
 end)
@@ -1399,19 +1404,25 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     local combo = controlIn(rowIn(page, "Combo points"), "DropdownButton")
     local effect = controlIn(rowIn(page, "Combo animation"), "DropdownButton")
     local health = controlIn(rowIn(page, "Health bar"), "DropdownButton")
-    local function everyPlace(how)
+    local onPlate = controlIn(rowIn(page, "Combo points on target nameplate"), "DropdownButton")
+    -- Every place of every part, with the plate's row of points in each place of plates, or where it stands.
+    local function everyPlace(how, plates)
         for _, e in ipairs(energy:Choices()) do
             energy:Pick(e)
             for _, c in ipairs(combo:Choices()) do
                 combo:Pick(c)
-                for _, hp in ipairs(health:Choices()) do
-                    health:Pick(hp)
-                    fits(scene, ("resources %s, health %s, energy %s, combo %s"):format(how, hp, e, c))
+                for _, cp in ipairs(plates or { false }) do
+                    if cp then onPlate:Pick(cp) end
+                    for _, hp in ipairs(health:Choices()) do
+                        health:Pick(hp)
+                        fits(scene, ("resources %s, health %s, energy %s, combo %s, on the plate %s"):format(how, hp,
+                            e, c, cp or "as it stands"))
+                    end
                 end
             end
         end
     end
-    everyPlace("at the defaults")
+    everyPlace("at the defaults", onPlate:Choices())
     choose("Resources")
     sliderIn(rowIn(page, "Width")):SetValue(400)
     sliderIn(checkboxIn(page, "Show energy value").parent):SetValue(40)
@@ -1425,6 +1436,8 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     controlIn(rowIn(page, "Light the energy at the cost of"), "DropdownButton"):Pick("Sinister Strike (40)")
     energy:Pick("On screen")
     health:Pick("On screen")
+    -- Both rows of points at once: the plate's under its cast bar, the other wherever the walk puts it.
+    onPlate:Pick("Below")
     check(scene.swing.shown and scene.cue.shown and scene.kick.shown, "the swing and the cues in the walk")
     for _, choice in ipairs(effect:Choices()) do
         effect:Pick(choice)
@@ -2156,28 +2169,30 @@ scenario("settings_rows_follow_their_conditions", function()
     end
     check(not shows("Combo points offset") and not energyOffset(), "defaults: no offset on the screen")
     local full = #shownRows(section)
-    check(full == 15, "fifteen rows by default: " .. full)
+    check(full == 16, "sixteen rows by default: " .. full)
     pick("Health bar", "Hidden")
     check(not shows("Show health percent") and not shows("Pulse below this health % (0: never)")
         and #shownRows(section) == full - 2, "health hidden: its rows go")
     check(shows("Dim the bars when the target is out of melee range"), "the energy on the screen: the range dims it")
     pick("Energy bar", "Below target nameplate")
-    check(energyOffset() and shows("Combo points offset") and #shownRows(section) == full - 2
+    check(energyOffset() and not shows("Combo points offset") and #shownRows(section) == full - 3
         and not shows("Dim the bars when the target is out of melee range"),
-        "energy on the plate: its offset, and the offset of the points it holds; nothing on the screen to dim")
+        "energy on the plate: its offset, which moves the points it holds too; nothing on the screen to dim")
     pick("Energy bar", "Hidden")
     check(not shows("Show energy value") and not shows("Energy cost marks") and not shows("Combo points offset")
         and not shows("Light the energy at the cost of") and not shows("Riposte cue after a parry")
         and not shows("Kick cue when the target casts"),
         "energy hidden: its rows, the offsets and the cue that stands beside a bar go")
-    pick("Combo points", "Above target nameplate")
+    pick("Combo points on target nameplate", "Above")
     check(shows("Combo points offset") and shows("Glow at full combo points"), "points on the plate: their offset")
     pick("Combo points", "Hidden")
+    check(shows("Combo points offset") and shows("Glow at full combo points"), "the plate's row alone keeps its rows")
+    pick("Combo points on target nameplate", "None")
     check(not shows("Glow at full combo points") and not shows("Combo animation") and not shows("Combo points offset"),
         "points hidden: their rows go")
-    check(#shownRows(section) == 4 and shows("Swing timer under the bars"), "all three hidden: the places and the swing")
-    ns.platform.SetOption("resources", "combo", "plate-bottom")
-    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(section) == 8,
+    check(#shownRows(section) == 5 and shows("Swing timer under the bars"), "all three hidden: the places and the swing")
+    ns.platform.SetOption("resources", "comboPlate", "below")
+    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(section) == 9,
         "a change from elsewhere: the rows follow")
     section.reset:Click()
     check(#shownRows(section) == full and shows("Show health percent") and not shows("Combo points offset"),

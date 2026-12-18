@@ -314,8 +314,13 @@ scenario("resources_range_dims_the_bars", function()
     check(look(false) == 0.4, "learned again: dimmed")
     ns.platform.SetOption("resources", "combo", "separate")
     check(pips.alpha == 0.4, "the points on their own dim too")
-    ns.platform.SetOption("resources", "combo", "plate-top")
-    check(pips.alpha == 1, "the points on the plate keep the plate's look")
+    ns.platform.SetOption("resources", "comboPlate", "above")
+    local platePips
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "pipSize") and f ~= pips then platePips = f end
+    end
+    check(pips.alpha == 0.4 and platePips.parent ~= holder and platePips.alpha == 1,
+        "the points on the plate keep the plate's look")
     ns.platform.SetOption("resources", "energy", "plate")
     check(bar.parent ~= holder and bar.parent.alpha == 1, "the energy on the plate keeps the plate's look")
     wow.units.target = nil

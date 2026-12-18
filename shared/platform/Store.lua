@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 16
+local LATEST = 17
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -191,6 +191,15 @@ local MIGRATIONS = {
             and point[4] == 0 and point[5] == -56 then
             point[5] = -104
         end
+    end,
+    -- 17: the combo points stand in two places at once: "Combo points" keeps the places under the character, and
+    -- "Combo points on target nameplate" (comboPlate, "none" by default) the places on the plate. Points saved above or
+    -- below the plate keep that place on the plate and leave the character's.
+    [17] = function(db)
+        local resources = featureIn(db, "resources")
+        local place = resources and ({ ["plate-top"] = "above", ["plate-bottom"] = "below" })[resources.combo]
+        if not place then return end
+        resources.combo, resources.comboPlate = "hidden", place
     end,
 }
 

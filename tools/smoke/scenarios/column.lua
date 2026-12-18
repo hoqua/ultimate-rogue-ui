@@ -148,15 +148,16 @@ scenario("column_scale_applies_to_the_screen", function()
     noErrors("scaling the screen")
 end)
 
--- The energy bar and the one pips row in the addon.
+-- The energy bar, the row of points under the character and the one on the target's plate, made in that order.
 local function energyAndPips()
-    local bar, pips
+    local bar
+    local rows = {}
     for _, f in ipairs(wow.all()) do
         if rawget(f, "status") and rawget(f, "kind") == "energy" then bar = f end
-        if rawget(f, "pips") and rawget(f, "spacing") then pips = f end
+        if rawget(f, "pips") and rawget(f, "spacing") then rows[#rows + 1] = f end
     end
-    check(bar and pips, "the energy bar and the pips")
-    return bar, pips
+    check(bar and #rows == 2, "the energy bar and two pips rows")
+    return bar, rows[1], rows[2]
 end
 
 -- The timer list keeps room for one row, not for every row it may show: the column's frame, which the client keeps on
@@ -226,7 +227,7 @@ scenario("column_scale_carried_once", function()
     wow.instanceType = "pvp"
     local ns = boot(nil)
     local anchors, p = ns.ui.anchors, ns.platform
-    local _, pips = energyAndPips()
+    local _, pips, plateRow = energyAndPips()
     anchors.SetScale(1.5)
     p.SetOption("resources", "combo", "separate")
     check(pips.scale == 1.5 and pips:GetEffectiveScale() == 1.5, "separate: the screen's scale")
@@ -240,9 +241,11 @@ scenario("column_scale_carried_once", function()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     wow.target = "nameplate1"
     wow.fire("PLAYER_TARGET_CHANGED")
-    p.SetOption("resources", "combo", "plate-top")
-    check(pips.scale == 1, "in a match, on the plate: no screen scale, got " .. pips.scale)
+    p.SetOption("resources", "comboPlate", "above")
+    check(plateRow.parent == wow.plates.nameplate1 and plateRow:GetEffectiveScale() == 1 and pips.scale == 1.5,
+        "in a match, the plate's row: no screen scale; the separate row keeps its own")
     anchors.SetScale(0.7)
+    p.SetOption("resources", "combo", "with-energy")
     p.SetOption("resources", "combo", "separate")
     check(pips.scale == 1.5 and h.column().scale == 1.5, "a new scale in a match: back on the screen with the column's 1.5")
     wow.restrict("PvPMatch", false)
