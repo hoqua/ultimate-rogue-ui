@@ -58,7 +58,9 @@ scenario("cant_sap_each_reason", function()
     check(lit("nameplate2", SKULL) and not lit("nameplate2"), "a Beast: Sap works on Humanoids alone")
     check(lit("nameplate3"), "in combat")
     -- Immunity from your own Saps and Gouges is the Diminishing Returns tab's to show: Sap, Gouge, Sap on one player
-    -- adds no mark here, and the player keeps its one combat mark, unlit.
+    -- adds no mark here, and the player keeps its one combat mark, unlit. The only timer is the one that reads the
+    -- combat flags of the plates on screen again.
+    check(wow.liveTimers("combat-indicator") == 1, "one timer for every plate")
     castOn("nameplate4", SAP)
     wow.advance(1)
     castOn("nameplate4", GOUGE)
@@ -66,7 +68,7 @@ scenario("cant_sap_each_reason", function()
     castOn("nameplate4", SAP)
     check(clear("nameplate4") and #marksOn("nameplate4") == 1, "three of the category: still no mark")
     check(clear("nameplate5") and #marksOn("nameplate5") == 1, "the other player: no mark")
-    check(wow.liveTimers("combat-indicator") == 0, "nothing ticks")
+    check(wow.liveTimers("combat-indicator") == 1, "the casts start no timer")
     noErrors("each reason")
 end)
 
@@ -207,6 +209,71 @@ scenario("cant_sap_probe_records_player_forms", function()
         and lines:find("form auras 2645;", 1, true), "the target's type, attackability and form")
     check(lines:find("nameplates player forms: nameplate1: creature type Humanoid, 7;", 1, true), "each player plate")
     noErrors("the probe")
+end)
+
+-- In a battleground the probe records, with no command, what the next match must tell about the combat mark: for the
+-- first enemy player plates, whether the combat flag and attackability read, which addon drew the plate and which bar
+-- the anchor finds, whether a frame attaches, and whether UNIT_FLAGS comes when the flag turns.
+scenario("cant_sap_battleground_probe_records_enemy_plates", function()
+    boot(nil)
+    plate("nameplate1", { guid = "Creature-1", name = "Bandit", player = false, creature = HUMANOID })
+    check(not (RogueUIDB.probe and RogueUIDB.probe.battleground), "open world: nothing recorded")
+    wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    wow.instanceType, wow.zone = "pvp", "Warsong Gulch"
+    wow.restrict("PvPMatch", true)
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    local lines = RogueUIDB.probe.battleground
+    check(lines[1]:find("entered Warsong Gulch: restriction PvPMatch 2, Sap Helper on, only attackable true, side LEFT",
+        1, true), "the match and Sap Helper's settings: " .. lines[1])
+    wow.units.nameplate1 = { guid = wow.secret("guid"), name = "Warrior", player = true, creature = HUMANOID }
+    wow.plates.nameplate1 = wow.platerPlate()
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    plate("nameplate2", { guid = "Creature-2", name = "Guard", creature = HUMANOID })
+    wow.attackable.nameplate3 = false
+    plate("nameplate3", { guid = "Player-3", name = "Ally", player = true, creature = HUMANOID })
+    wow.inCombat.nameplate4, wow.attackable.nameplate4 = wow.secret("combat"), "throw"
+    plate("nameplate4", { guid = "Player-4", name = "Mage", player = true, creature = HUMANOID })
+    check(#lines == 3, "enemy players alone: " .. table.concat(lines, " | "))
+    check(lines[2]:find("nameplate1 enemy player: combat false, can attack true, Plater plate, its frame shown, "
+        .. "Plater's health bar, attach ok, Sap Helper on", 1, true), lines[2])
+    check(lines[3]:find("nameplate4 enemy player: combat secret, can attack error: ", 1, true)
+        and lines[3]:find("Blizzard plate, Blizzard's health bar, attach ok", 1, true), lines[3])
+    wow.inCombat.nameplate1 = true
+    wow.advance(0.3)
+    check(lines[4]:find("nameplate1 combat false -> true with no UNIT_FLAGS (0 heard on this plate)", 1, true),
+        "a turn no UNIT_FLAGS reported: " .. tostring(lines[4]))
+    wow.inCombat.nameplate1 = false
+    wow.fire("UNIT_FLAGS", "nameplate1")
+    check(lines[5]:find("nameplate1 combat true -> false with UNIT_FLAGS", 1, true), tostring(lines[5]))
+    wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    check(lines[6]:find("nameplate1 gone after 0.3 s: UNIT_FLAGS heard 1 times, combat turned 2 times", 1, true),
+        tostring(lines[6]))
+    wow.fire("PLAYER_ENTERING_WORLD", false, true)
+    check(lines[7]:find("after a login or /reload in Warsong Gulch", 1, true), "a /reload adds to the lines")
+    -- Plates past the first five and lines past thirty are not recorded.
+    for i = 5, 12 do plate("nameplate" .. i, { guid = "Player-" .. i, name = "P" .. i, player = true }) end
+    local enemies = 0
+    for _, line in ipairs(lines) do
+        if line:find("enemy player:", 1, true) then enemies = enemies + 1 end
+    end
+    check(enemies == 2 + 5, "five plates after the /reload: " .. enemies)
+    for _ = 1, 20 do
+        for i = 5, 9 do wow.inCombat["nameplate" .. i] = not wow.inCombat["nameplate" .. i] end
+        wow.advance(0.3)
+    end
+    check(#lines == 30, "thirty lines at most: " .. #lines)
+    for i = 1, 12 do
+        wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate" .. i)
+        wow.units["nameplate" .. i], wow.plates["nameplate" .. i] = nil, nil
+    end
+    wow.instanceType = "none"
+    wow.restrict("PvPMatch", false)
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    wow.instanceType = "pvp"
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    check(RogueUIDB.probe.battleground ~= lines and #RogueUIDB.probe.battleground == 1, "the next match starts again: "
+        .. table.concat(RogueUIDB.probe.battleground, " | "))
+    noErrors("the battleground probe")
 end)
 
 scenario("cant_sap_slash_in_every_theme", function()

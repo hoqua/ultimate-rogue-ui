@@ -9,6 +9,12 @@ local Nameplates = ui.anchors.Nameplates
 local GAP = 2
 -- INV_Misc_Bone_Skull_02 (Forever's AzerothGPS_WGIcons/IconNames.lua).
 local SKULL = 237274
+-- How often the combat flag of every shown mark is read again while plates are on screen. A guard, not a proven fix:
+-- neither the client's source nor its API documentation says UNIT_FLAGS comes when another unit's combat flag turns.
+-- The mark used to change only on it, on a new plate or on the rogue's own combat, so in a battleground, where the
+-- rogue waits out of combat while enemies fight his allies, it could keep the flag read when the plate appeared.
+-- Plater reads the flag on its own tick as well (Plater.lua, the plate's tick).
+local REREAD = 0.25
 
 local CombatIndicator = platform.Feature("combat-indicator", {
     title = "Sap Helper",
@@ -35,7 +41,7 @@ local CombatIndicator = platform.Feature("combat-indicator", {
 -- By token: { combat, skull, form }, the skull made the first time a unit on that token needs it; form is whether the
 -- player on it was last read in an animal form.
 local marks, onScreen = {}, {}
-local settings, events, plates, gate
+local settings, events, plates, gate, ticker
 
 -- Whether Sap takes unit's creature type: by its ID, or by its name where the client gives a name alone. nil for a
 -- secret, refused or empty answer, which says nothing.
@@ -94,6 +100,25 @@ local function newPair()
     return { combat = ui.Indicator(UIParent, { icon = C_Spell.GetSpellTexture(data.spells.sap[1]), crossed = true }) }
 end
 
+-- The client applies the flag, so a secret one needs no test; a refused read clears the mark.
+local function readCombat(unit, combat)
+    local ok, flag = pcall(UnitAffectingCombat, unit)
+    combat:SetActive(ok and flag)
+end
+
+-- A combat mark that is shown sits on its plate; a hidden one waits for show.
+local function reread()
+    for unit in pairs(onScreen) do
+        local combat = marks[unit].combat
+        if combat:IsShown() then readCombat(unit, combat) end
+    end
+end
+
+local function stopReading()
+    if ticker then ticker:Cancel() end
+    ticker = nil
+end
+
 -- The skull sits next to the bar and the combat mark beyond it. Only the client knows whether the combat mark shows.
 local function show(unit)
     local pair = marks[unit] or newPair()
@@ -112,10 +137,7 @@ local function show(unit)
     elseif pair.skull then
         pair.skull:Hide()
     end
-    if Nameplates.Attach(combat, unit, side, offset) then
-        local ok, flag = pcall(UnitAffectingCombat, unit)
-        combat:SetActive(ok and flag)
-    end
+    if Nameplates.Attach(combat, unit, side, offset) then readCombat(unit, combat) end
 end
 
 local function changed(unit)
@@ -128,11 +150,13 @@ function CombatIndicator:OnEnable(db)
         added = function(unit)
             onScreen[unit] = true
             show(unit)
+            ticker = ticker or C_Timer.NewTicker(REREAD, reread)
         end,
         removed = function(unit)
             onScreen[unit] = nil
             hide(marks[unit])
             marks[unit].form = nil
+            if not next(onScreen) then stopReading() end
         end,
     })
     -- A shapeshift changes the model; a form's aura reads again once the player's own combat ends.
@@ -149,6 +173,7 @@ function CombatIndicator:OnDisable()
     if plates then plates.Stop() end
     if events then events.Stop() end
     if gate then gate.Stop() end
+    stopReading()
     for _, pair in pairs(marks) do hide(pair) end
     onScreen = {}
 end
