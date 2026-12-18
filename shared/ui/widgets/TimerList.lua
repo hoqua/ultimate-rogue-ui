@@ -40,8 +40,9 @@ local HEIGHT, GAP = 22, 2
 local ROW = HEIGHT + GAP
 local LAYOUT = "DisableUntrustedLayoutScriptsTemplate"
 
--- The countdown: tenths under 5 s, whole seconds under a minute, then m:ss. Aura rows get it as the client's numeric
--- rule formatter, which Plater builds the same way on this client; Lua rows format their own time alike.
+-- The countdown: tenths under 5 s, whole seconds under a minute, then m:ss, in the theme's countdown colors (warn,
+-- then bad, in the last seconds). Aura rows get it as the client's numeric rule formatter, which Plater builds the
+-- same way on this client, and the theme's countdown curve; Lua rows format and color their own time alike.
 local formatter
 local function durationText()
     if formatter == nil then
@@ -204,7 +205,7 @@ local function build(row)
             button:SetPoint("TOPLEFT", row.foot, "TOPLEFT")
             button:SetIcon(button.icon)
             button:SetSpellName(button.name)
-            button:SetDurationText(button.time, durationText())
+            ns.ui.SetCountdownText(button, button.time, durationText())
             button:SetDurationBar(button.bar, { direction = Enum.StatusBarTimerDirection.RemainingTime })
             row.frame = button
         end,
@@ -260,6 +261,8 @@ end
 -- Lua rows --------------------------------------------------------------------------------------------------------
 local LuaRow = {}
 
+-- The time's text and color change only when they differ from what the row shows; a theme's skin sets the color
+-- anew, so each restyle forgets the shown one.
 local function tick(row)
     local left = math.max(row.expires - GetTime(), 0)
     row.bar:SetValue(left)
@@ -267,6 +270,12 @@ local function tick(row)
     if text ~= row.shownTime then
         row.time:SetText(text)
         row.shownTime = text
+    end
+    local r, g, b = Theme.CountdownColor(left)
+    local shown = row.shownColor
+    if not shown or shown[1] ~= r or shown[2] ~= g or shown[3] ~= b then
+        row.time:SetTextColor(r, g, b)
+        row.shownColor = { r, g, b }
     end
 end
 
@@ -342,7 +351,7 @@ function List:Row(key, opts)
     self.lua[row] = true
     row:SetPoint("TOPLEFT", row.foot, "TOPLEFT")
     relink(self)
-    Theme.Track(row, "TimerBar")
+    Theme.Track(row, "TimerBar", nil, function() row.shownColor = nil end)
     return row
 end
 

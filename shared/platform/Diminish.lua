@@ -40,8 +40,9 @@ end
 local Tracker = {}
 Tracker.__index = Tracker
 
--- A tracker with no control counted yet. Its states: key -> category -> { count, appliedAt, endsAt }, how many
--- controls of the category landed in the open window, when the last one landed and when it ends, in GetTime() seconds.
+-- A tracker with no control counted yet. Its states: key -> category -> { count, appliedAt, endsAt, before }, how many
+-- controls of the category landed in the open window, when the last one landed and when it ends, in GetTime() seconds,
+-- and the state before it landed, nil for the first: Revert goes back to it.
 function Diminish.Tracker()
     return setmetatable({ states = {} }, Tracker)
 end
@@ -77,12 +78,21 @@ function Tracker:Apply(key, spellID, now)
     if share == 0 then return 0, 0 end
     local seconds = data.controlDurations[spellID] * share
     local target = self.states[key] or {}
-    local state = target[category] or { count = 0 }
-    state.count = state.count + 1
-    state.appliedAt, state.endsAt = now, now + seconds
-    target[category] = state
+    local before = target[category]
+    target[category] = { count = (before and before.count or 0) + 1, appliedAt = now, endsAt = now + seconds,
+        before = before }
     self.states[key] = target
     return share, seconds
+end
+
+-- The control of category that landed on key at appliedAt did not land after all: a word of the target's said it missed.
+-- The window goes back to what it was before it. A later control keeps its own.
+function Tracker:Revert(key, category, appliedAt)
+    local target = self.states[key]
+    local state = target and target[category]
+    if not state or state.appliedAt ~= appliedAt then return end
+    target[category] = state.before
+    if next(target) == nil then self.states[key] = nil end
 end
 
 -- The control of category that landed on key at appliedAt ends at endsAt instead: it broke early, or its aura told

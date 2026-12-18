@@ -6,9 +6,11 @@
 -- For the current target and the focus the client's own aura rows stand in for the slot's row: the exact time in combat
 -- and in a match too, where Lua reads no aura. The slot's row hides while one of them does, so one Sap never shows
 -- twice; with the focus on the target only the target's row stays.
--- Where Lua reads no aura, as in a battleground, damage breaks a Sap unseen. But Sap lands only on a target out of
--- combat, and the damage that breaks it puts the target in combat: while a unit of the slot's target is in sight and
--- its combat flag reads, the flag turning on after it read off ends the slot as a break.
+-- Where Lua reads no aura, as in a battleground, damage breaks a Sap unseen. But the target's UNIT_COMBAT says WOUND
+-- when it takes damage, and that ends the slot of the target at once as a break (platform.Strikes). Off the target,
+-- Sap lands only on a unit out of combat, and the damage that breaks it puts the unit in combat: while a unit of the
+-- slot's target is in sight and its combat flag reads, the flag turning on after it read off ends the slot as a break.
+-- A Sap the target's words say missed takes no slot and counts no DR, and a Gouge that missed counts none either.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret, Diminish = platform.Secret, platform.Diminish
@@ -54,7 +56,7 @@ local slots = {}
 -- Units that can show a sapped target: the target, the focus and every nameplate on screen.
 local function newUnits() return { target = true, focus = true } end
 local units = newUnits()
-local settings, rows, targetRow, focusRow, tracker, events, plates, gate, ticker
+local settings, rows, targetRow, focusRow, tracker, events, strikes, plates, gate, ticker
 -- Whether the focus's row is suppressed now because the focus is the target.
 local focusMuted = false
 
@@ -63,7 +65,8 @@ local function idOf(unit)
     return Diminish.Key(unit, true)
 end
 
--- A new Sap on a sapped target refreshes its slot; on a third target it takes the oldest slot.
+-- A new Sap on a sapped target refreshes its slot; on a third target it takes the oldest slot. Returns the slot it
+-- took the place of, or nil.
 local function place(slot)
     local at = #slots + 1
     for i, other in ipairs(slots) do
@@ -75,7 +78,19 @@ local function place(slot)
             if other.startedAt < slots[at].startedAt then at = i end
         end
     end
+    local replaced = slots[at]
     slots[at] = slot
+    return replaced
+end
+
+-- A Sap that did not land: its slot goes, and the slot it took the place of, replaced, comes back.
+local function unplace(slot, replaced)
+    for i, other in ipairs(slots) do
+        if other == slot then
+            if replaced then slots[i] = replaced else table.remove(slots, i) end
+            return
+        end
+    end
 end
 
 local function unitWith(id)
@@ -161,6 +176,13 @@ local function correct(slot, aura)
     if slot.key then tracker:Ended(slot.key, CATEGORY, slot.startedAt, slot.expires) end
 end
 
+-- Ends slot i with its sound. With broke, its Sap broke at now, and the DR window closes drReset after now.
+local function finish(i, broke, now)
+    local slot = table.remove(slots, i)
+    if broke and slot.key then tracker:Ended(slot.key, CATEGORY, slot.startedAt, now) end
+    platform.Sound.Play(ui.TimerList("timers"):SoundOf(settings.sound))
+end
+
 -- An aura that reads decides; where none does, the combat flag of a unit of the slot's target may tell a break.
 local function tick()
     local now = GetTime()
@@ -172,11 +194,7 @@ local function tick()
         if verify and now - slot.startedAt >= SETTLE then seen = look(slot, unit) end
         if seen then correct(slot, seen) end
         local broke = seen == false or (seen == nil and brokeIntoCombat(slot, unit, now))
-        if broke or now >= slot.expires then
-            if broke and slot.key then tracker:Ended(slot.key, CATEGORY, slot.startedAt, now) end
-            table.remove(slots, i)
-            platform.Sound.Play(ui.TimerList("timers"):SoundOf(settings.sound))
-        end
+        if broke or now >= slot.expires then finish(i, broke, now) end
     end
     render()
     if #slots == 0 then
@@ -185,14 +203,20 @@ local function tick()
     end
 end
 
--- Every Sap and Gouge on the target counts towards DR; a Sap also takes a slot for as long as DR leaves it. A secret
--- spell ID cannot be told from any other cast, so it passes silently: a message would follow every cast.
-local function onCast(_, _, spellID)
-    if Secret.Is(spellID) or Diminish.Category(spellID) ~= CATEGORY then return end
+-- The target took damage: the Sap on it, if it is the slot's, broke now.
+local function onWound()
+    local id = idOf("target")
+    if not id then return end
     local now = GetTime()
-    local key = Diminish.Key("target", false)
-    local share = 1
-    if key then share = tracker:Apply(key, spellID, now) end
+    for i = #slots, 1, -1 do
+        if slots[i].id == id then finish(i, true, now) end
+    end
+    render()
+end
+
+-- A slot for the Sap spellID just cast on the target, with its DR key and share, and the slot it took the place of; nil
+-- when the Sap takes none.
+local function start(spellID, key, share, now)
     if not data.sapDurations[spellID] then return end
     local id = idOf("target")
     if not id then
@@ -209,10 +233,31 @@ local function onCast(_, _, spellID)
     -- Sap lands only on a target out of combat: one whose flag reads in combat now never ends by the flag.
     local calm
     if inCombat("target") == true then calm = false end
-    place({ id = id, key = key, name = name, spellID = spellID, startedAt = now, expires = now + duration,
-        duration = duration, calm = calm })
+    local slot = { id = id, key = key, name = name, spellID = spellID, startedAt = now, expires = now + duration,
+        duration = duration, calm = calm }
+    local replaced = place(slot)
     ticker = ticker or C_Timer.NewTicker(TICK, tick)
     render()
+    return slot, replaced
+end
+
+-- Every Sap and Gouge on the target counts towards DR; a Sap also takes a slot for as long as DR leaves it. A cast the
+-- target's words say missed undoes both. A secret spell ID cannot be told from any other cast, so it passes silently:
+-- a message would follow every cast.
+local function onCast(_, _, spellID)
+    if Secret.Is(spellID) or Diminish.Category(spellID) ~= CATEGORY then return end
+    local now = GetTime()
+    local key = Diminish.Key("target", false)
+    local share = 1
+    if key then share = tracker:Apply(key, spellID, now) end
+    local slot, replaced = start(spellID, key, share, now)
+    strikes.Cast(function()
+        if key then tracker:Revert(key, CATEGORY, now) end
+        if slot then
+            unplace(slot, replaced)
+            render()
+        end
+    end)
 end
 
 -- Two rows of the timer list, one per slot, with Sap's icon; the name on a row is its target's.
@@ -245,6 +290,7 @@ function Sap:OnEnable(db)
         PLAYER_TARGET_CHANGED = unitsChanged,
         PLAYER_FOCUS_CHANGED = unitsChanged,
     }, "player")
+    strikes = platform.Strikes.Watch(onWound)
     plates = ui.anchors.Nameplates.Watch({
         added = function(unit) units[unit] = true end,
         removed = function(unit) units[unit] = nil end,
@@ -264,6 +310,7 @@ end
 
 function Sap:OnDisable()
     if events then events.Stop() end
+    if strikes then strikes.Stop() end
     if plates then plates.Stop() end
     if gate then gate.Stop() end
     if ticker then
