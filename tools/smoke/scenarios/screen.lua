@@ -70,8 +70,8 @@ end
 
 -- Defaults ------------------------------------------------------------------------------------------------------
 -- Each feature declares the default point of every frame it puts on the screen. In every theme, by default and with
--- any one select option changed, the frames on the screen and their titles keep apart. In a battleground, where
--- every frame shows: Diminishing Returns shows nowhere else. The column, and the timer list in it, stand centred
+-- any one select option changed, the frames on the screen and their titles keep apart. With Diminishing Returns on
+-- the screen, which by default stands under the enemies' plates. The column, and the timer list in it, stand centred
 -- across the screen at any width of the resources and the timers, and the frames keep apart at any scale.
 local function checkCentred(where, frame)
     local r = box(frame)
@@ -79,9 +79,9 @@ local function checkCentred(where, frame)
 end
 
 scenario("screen_defaults_do_not_overlap", function()
-    wow.instanceType = "pvp"
     local ns = boot(nil)
     local p = ns.platform
+    p.SetOption("dr", "anchor", "screen")
     ns.ui.anchors.SetLocked(false)
     local Column, anchors = ns.ui.anchors.Column, ns.ui.anchors
     local timers = Column.Parts().timers
@@ -234,11 +234,11 @@ scenario("screen_mover_snaps_to_grid", function()
     noErrors("snapping")
 end)
 
--- A right click puts any screen frame back at its feature's default point; a left click does nothing. In a
--- battleground, so the Diminishing Returns frame shows and drags too.
+-- A right click puts any screen frame back at its feature's default point; a left click does nothing. With Diminishing
+-- Returns on the screen, so its frame shows and drags too.
 scenario("screen_mover_right_click_resets", function()
-    wow.instanceType = "pvp"
     local ns = boot(nil)
+    ns.platform.SetOption("dr", "anchor", "screen")
     ns.ui.anchors.SetLocked(false)
     local frames = pinned()
     local titles = {}

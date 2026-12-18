@@ -1083,8 +1083,24 @@ scenario("settings_dr_used_categories", function()
         if rawget(child, "tone") then tones[#tones + 1] = child.text.text .. "=" .. child.tone end
     end
     check(table.concat(tones, ",") == "50%=normal,25%=warn,immune=bad", "the theme's tones: " .. table.concat(tones, ","))
-    controlIn(rowIn(page, "Position"), "DropdownButton"):Pick("On target nameplate")
-    check(scene.cells._points[1][2] == scene.plate, "cells move to the plate")
+    -- The immune cell is crossed out, and every cell carries its seconds to the reset.
+    local crossed, times = {}, {}
+    for _, child in ipairs(scene.cells.children) do
+        if child.icon then
+            crossed[#crossed + 1] = tostring(child.cross.shown)
+            for _, part in ipairs(child.children) do
+                if rawget(part, "tone") and part.text then times[#times + 1] = part.text.text end
+            end
+        end
+    end
+    check(table.concat(crossed, ",") == "false,false,true", "only immune crossed: " .. table.concat(crossed, ","))
+    check(table.concat(times, ",") == "12,7,15", "seconds on the icons: " .. table.concat(times, ","))
+    local position = controlIn(rowIn(page, "Position"), "DropdownButton")
+    check(scene.cells._points[1][2] == scene.picked, "under every plate by default: in the stack under the target's plate")
+    position:Pick("On screen")
+    check(scene.cells._points[1][2] == scene.world, "on the screen")
+    position:Pick("On target nameplate")
+    check(scene.cells._points[1][2] == scene.picked, "cells move back under the plate")
     noErrors("DR preview")
 end)
 

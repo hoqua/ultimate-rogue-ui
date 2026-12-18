@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 17
+local LATEST = 18
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -200,6 +200,12 @@ local MIGRATIONS = {
         local place = resources and ({ ["plate-top"] = "above", ["plate-bottom"] = "below" })[resources.combo]
         if not place then return end
         resources.combo, resources.comboPlate = "hidden", place
+    end,
+    -- 18: Diminishing Returns shows on every enemy's nameplate by default, where Drpulse shows it too. The old default,
+    -- the target's row on the screen, moves there; a row kept on the target's plate stays.
+    [18] = function(db)
+        local dr = featureIn(db, "dr")
+        if dr and dr.anchor == "screen" then dr.anchor = "plates" end
     end,
 }
 

@@ -31,6 +31,22 @@ local function tryAll(fn)
     return n > 1 and table.concat(parts, ", ") or "nothing"
 end
 
+-- Diminishing Returns keys every enemy player's plate as Diminish.Key does: by GUID, by name where the GUID is secret,
+-- as in a battleground, or not at all. One count of each over the player plates on screen.
+local function drPlates()
+    local counts = { GUID = 0, name = 0, none = 0 }
+    for i = 1, 40 do
+        local unit = "nameplate" .. i
+        local ok, player = pcall(UnitIsPlayer, unit)
+        if ok and not isSecret(player) and player then
+            local okKey, key = pcall(ns.platform.Diminish.Key, unit)
+            local kind = not okKey and "none" or not key and "none" or key:find("^name:") and "name" or "GUID"
+            counts[kind] = counts[kind] + 1
+        end
+    end
+    return ("GUID %d, name %d, none %d"):format(counts.GUID, counts.name, counts.none)
+end
+
 local function firstNameplate()
     for i = 1, 40 do
         local unit = "nameplate" .. i
@@ -160,6 +176,7 @@ local function checks()
         { "C_SpellDiminish.IsSystemSupported", try(function() return C_SpellDiminish.IsSystemSupported() end) },
         { "CVar spellDiminishPVPEnemiesEnabled", try(function() return C_CVar.GetCVar("spellDiminishPVPEnemiesEnabled") end) },
         { "CVar spellDiminishPVPOnlyTriggerableByMe", try(function() return C_CVar.GetCVar("spellDiminishPVPOnlyTriggerableByMe") end) },
+        { "DR knows player plates by", drPlates() },
         { "Stealth tooltip", spellTooltip(ns.data.spells.stealth) },
         { "Vanish tooltip", spellTooltip(ns.data.spells.vanish) },
         { "Hunter's Mark tooltip", spellTooltip(ns.data.spells.huntersMark) },
@@ -563,6 +580,36 @@ heard:SetScript("OnEvent", function(_, event, ...)
     seen[#seen + 1] = line
 end)
 
+-- Diminishing Returns leans on the player's casts alone. Two other sources would add a teammate's control: the client's
+-- DR event, which needs C_SpellDiminish.IsSystemSupported() (false in the open world), and a party or raid member's
+-- cast, whose spell ID the docs make secret (SecretWhenUnitSpellCastRestricted). Each shape of either that reaches Lua
+-- is kept once in RogueUIDB.probe.events, so a battleground tells whether they ever could.
+local teamCC = CreateFrame("Frame")
+teamCC:SetScript("OnEvent", function(_, event, unit, second, third)
+    local seen = RogueUIDB.probe and RogueUIDB.probe.events
+    if not seen or #seen >= 40 or isSecret(unit) or type(unit) ~= "string" then return end
+    local kind = unit:gsub("%d+$", "")
+    local line
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if kind ~= "party" and kind ~= "raid" then return end
+        line = "group cast " .. kind .. " spellID " .. (isSecret(third) and "secret" or "readable")
+    else
+        local fields = "info secret"
+        if not isSecret(second) and type(second) == "table" then
+            local ok, read = pcall(function()
+                return shape(second.category, second.startTime, second.duration, second.showCountdown, second.isImmune)
+            end)
+            fields = ok and read or "info refused"
+        end
+        line = event .. "(" .. kind .. ", " .. fields .. ")"
+    end
+    line = line .. (InCombatLockdown() and " in combat" or "")
+    for _, known in ipairs(seen) do
+        if known == line then return end
+    end
+    seen[#seen + 1] = line
+end)
+
 -- Leaving combat: after each fight, how long after the player's last blow, given or taken, and after the last NPC let
 -- go of the player the client ended combat. Stealth Blockers counts 6 s from the last blow while no NPC holds the
 -- player; these lines settle that. Up to 20 lines in RogueUIDB.probe.combatDrop.
@@ -618,6 +665,8 @@ local function listen()
     fights:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     fights:RegisterUnitEvent("UNIT_THREAT_SITUATION_UPDATE", "player")
     pcall(fights.RegisterEvent, fights, "PLAYER_SWING")
+    pcall(teamCC.RegisterEvent, teamCC, "UNIT_SPELL_DIMINISH_CATEGORY_STATE_UPDATED")
+    teamCC:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
     RogueUIDB.probe.events = {}
     RogueUIDB.probe.pickPocket = {}
     heard:RegisterEvent("UI_ERROR_MESSAGE")
@@ -651,6 +700,7 @@ EventRegistry:RegisterCallback("RogueUI.Probe", function(_, arg)
         armed:UnregisterEvent("PLAYER_REGEN_DISABLED")
         heard:UnregisterAllEvents()
         fights:UnregisterAllEvents()
+        teamCC:UnregisterAllEvents()
         say("probe results cleared")
         return
     end
