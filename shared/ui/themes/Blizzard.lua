@@ -1,11 +1,12 @@
--- Blizzard theme: the client's bar texture, power colors, tooltip borders, cooldown swipes and number fonts; the
+-- Blizzard theme: the client's bar texture, power colors, wood borders, cooldown swipes and number fonts; the
 -- player frame's energy fill and the client's own rogue combo point art.
 local _, ns = ...
 
 local Theme = ns.ui.Theme
 
 local BAR = "Interface\\TargetingFrame\\UI-StatusBar"
-local BORDER = "Interface\\Tooltips\\UI-Tooltip-Border"
+-- The wood edge of the client's achievement frame (BACKDROP_ACHIEVEMENTS_0_64), shrunk to the widget.
+local BORDER = "Interface\\AchievementFrame\\UI-Achievement-WoodBorder"
 -- The player frame's energy fill, by the name Blizzard_UnitFrame builds from PowerBarColor.ENERGY.
 local ENERGY_FILL = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Energy"
 local ENERGY, COMBO = PowerBarColor.ENERGY, PowerBarColor.COMBO_POINTS
@@ -39,14 +40,14 @@ local TIMERS = {
 }
 for kind, color in pairs(TIMERS) do COLORS[kind] = color end
 
--- The tooltip border's grey, tinted bronze like the wood and leather of the game's own frames.
-local EDGE = { 0.66, 0.5, 0.3, 1 }
+-- The wood keeps its own color.
+local EDGE = { 1, 1, 1, 1 }
 
-local function tooltipBorder(frame, outset, edgeSize)
+local function woodBorder(frame, outset, edgeSize)
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", -outset, outset)
     frame:SetPoint("BOTTOMRIGHT", outset, -outset)
-    Theme.Backdrop(frame, { edgeFile = BORDER, edgeSize = edgeSize })
+    Theme.Backdrop(frame, { edgeFile = BORDER, edgeSize = edgeSize, tileEdge = true })
     frame:SetBackdropBorderColor(unpack(EDGE))
 end
 
@@ -81,7 +82,7 @@ local function iconButton(button, big)
     button.cooldown:SetDrawSwipe(true)
     button.cooldown:SetDrawEdge(true)
     button.cooldown:SetHideCountdownNumbers(true)
-    tooltipBorder(button.border, 3, 12)
+    woodBorder(button.border, 3, 12)
     font(button.count, big and "NumberFontNormalLarge" or "NumberFontNormal")
     button.count:ClearAllPoints()
     button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
@@ -248,7 +249,7 @@ ns.ui.Theme.Register("blizzard", {
             bar.status:SetStatusBarColor(unpack(COLORS[bar.kind]))
         end
         bar.background:SetColorTexture(0, 0, 0, 0.55)
-        tooltipBorder(bar.border, 0, 12)
+        woodBorder(bar.border, 0, 12)
         if bar.text then font(bar.text, "TextStatusBarText") end
         for _, mark in ipairs(bar.marks) do
             mark:SetColorTexture(1, 1, 1, 0.9)
@@ -300,7 +301,7 @@ ns.ui.Theme.Register("blizzard", {
     Indicator = function(indicator)
         inset(indicator.icon, indicator, 0)
         indicator.icon:SetTexCoord(0, 1, 0, 1)
-        tooltipBorder(indicator.border, 3, 12)
+        woodBorder(indicator.border, 3, 12)
         slash(indicator, 1, 0.14, { 0.95, 0.08, 0.05, 1 }, { 0, 0, 0, 0.85 })
     end,
 

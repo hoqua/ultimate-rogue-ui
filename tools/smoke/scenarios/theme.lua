@@ -479,7 +479,7 @@ scenario("theme_backdrop_waits_for_a_readable_size", function()
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
     noErrors("after the match")
-    check(button.border.backdrop and button.border.backdrop.edgeFile == "Interface\\Tooltips\\UI-Tooltip-Border",
+    check(button.border.backdrop and button.border.backdrop.edgeFile == "Interface\\AchievementFrame\\UI-Achievement-WoodBorder",
         "match over: the border's backdrop")
     for _, icon in ipairs(icons) do check(Theme.Applied(icon) == "blizzard", "every icon in the theme") end
 end)
