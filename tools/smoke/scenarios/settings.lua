@@ -2054,8 +2054,14 @@ scenario("settings_lockpick_box_grid", function()
     battered.scripts.OnClick(battered, "LeftButton")
     check(db.delete16882 == true and not grey(battered) and battered.check.shown, "a click queues Battered Junkbox")
     check(grey(heavy) and db.delete16885 == false, "the others stay")
+    GameTooltip.calls = {}
     battered.scripts.OnEnter(battered)
     check(GameTooltip.shown and GameTooltip.text == "Battered Junkbox", "the tooltip names it")
+    local needs
+    for _, call in ipairs(GameTooltip.calls) do
+        if call[1] == "AddLine" then needs = needs or call[2] end
+    end
+    check(needs == "Requires Lockpicking (1)", "and the skill it needs: " .. tostring(needs))
     battered.scripts.OnLeave(battered)
     battered.scripts.OnClick(battered, "LeftButton")
     check(db.delete16882 == false and grey(battered), "a second click stops it")

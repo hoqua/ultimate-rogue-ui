@@ -1038,6 +1038,8 @@ C_Item = {
     GetItemCount = function(id) assert(type(id) == "number", "GetItemCount: id"); return itemCount(id) end,
     GetItemNameByID = function(id) return wow.itemNames[id] end,
     GetItemIconByID = function(id) return 1000000 + id end,
+    -- One instance per slot; a scenario that moves items gives them their own GUIDs.
+    GetItemGUID = function(loc) return "guid:" .. loc.bag .. ":" .. loc.slot end,
     GetItemSpell = function(id)
         assert(type(id) == "number", "GetItemSpell: id")
         if wow.itemSpells[id] then return "Spell " .. id, wow.itemSpells[id] end
@@ -1055,6 +1057,18 @@ C_Item = {
         return list
     end,
 }
+ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+-- wow.skills[skillLineID] = { rank, maxRank }, plain or secret; wow.level and wow.maxLevel are the player's level and
+-- the highest one.
+wow.skills, wow.level, wow.maxLevel = {}, 60, 60
+C_SkillInfo = {
+    GetSkillLineInfoByID = function(id)
+        local s = wow.skills[id]
+        if s then return { skillID = id, name = "Skill " .. id, rank = s[1], maxRank = s[2], modifier = 0, tempPoints = 0 } end
+    end,
+}
+UnitLevel = function(unit) assert(unit == "player", "UnitLevel: the stub knows the player only"); return wow.level end
+GetMaxPlayerLevel = function() return wow.maxLevel end
 -- The character window's slots: inventory slot and the empty-slot picture.
 GetInventorySlotInfo = function(name)
     local slots = { MAINHANDSLOT = { 16, 136518 }, SECONDARYHANDSLOT = { 17, 136524 } }

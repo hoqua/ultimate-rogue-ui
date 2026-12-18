@@ -357,8 +357,8 @@ end
 -- Lockpicking: a pick over the backpack, one beside the trade slot for items that are not traded, and, while new boxes
 -- queue, the Delete button and the box types. The box types are their items' icons, BOX_COLUMNS to a row, each row
 -- centred: a click queues new boxes of that type for deletion or stops it, and a box dropped from the bags queues its
--- type. A queued type shows in colour with a check mark, the others grey. grid.cells holds each type's cell by its
--- option's key.
+-- type. A queued type shows in colour with a check mark, the others grey. A cell's tooltip names the box and the
+-- Lockpicking skill it needs, its option's skill. grid.cells holds each type's cell by its option's key.
 local BOX, BOX_STEP, BOX_COLUMNS = 22, 26, 7
 
 local function boxGrid(scene, feature, parent)
@@ -386,6 +386,7 @@ local function boxGrid(scene, feature, parent)
     local function tip(cell)
         GameTooltip:SetOwner(cell, "ANCHOR_RIGHT")
         GameTooltip:SetText(cell.option.label, 1, 1, 1)
+        GameTooltip:AddLine("Requires Lockpicking (" .. cell.option.skill .. ")", 1, 1, 1)
         GameTooltip:AddLine(feature.db[cell.option.key] and "Queued for deletion. Click to keep."
             or "Click to queue for deletion.")
         GameTooltip:Show()
