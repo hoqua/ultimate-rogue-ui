@@ -126,6 +126,60 @@ scenario("cant_sap_form_and_combat_change_independently", function()
     noErrors("changing forms")
 end)
 
+-- A player in an animal form is no Humanoid, whatever the client answers for him: a Beast's ID, a type by name alone,
+-- or Humanoid still with the form's aura on him. Ghost Wolf (2645) and Cat Form (768) are such forms. In your combat
+-- auras do not read, and the form last read stays; a plate first seen then waits for the end of combat.
+scenario("cant_sap_player_in_animal_form", function()
+    local GHOST_WOLF, CAT_FORM = 2645, 768
+    boot(nil)
+    plate("nameplate1", { guid = "Player-1", name = "Cati Miny", player = true, creature = HUMANOID,
+        auras = { [GHOST_WOLF] = true } })
+    plate("nameplate2", { guid = "Player-2", name = "Druid", player = true, creature = BEAST })
+    plate("nameplate3", { guid = "Player-3", name = "Bear", player = true, creature = 0, creatureName = "Beast" })
+    plate("nameplate4", { guid = "Player-4", name = "Mage", player = true, creature = HUMANOID })
+    plate("nameplate5", { guid = "Player-5", name = "Blank", player = true, creature = 0, creatureName = "" })
+    plate("nameplate6", { guid = "Player-6", name = "Rogue", player = true, creature = 0, creatureName = "Humanoid" })
+    check(lit("nameplate1", SKULL) and not lit("nameplate1"), "named Humanoid, in Ghost Wolf: never Sap")
+    check(lit("nameplate2", SKULL), "named a Beast: never Sap")
+    check(lit("nameplate3", SKULL), "a Beast by name alone: never Sap")
+    check(clear("nameplate4"), "a Humanoid in no form: Sap works")
+    check(clear("nameplate5"), "an empty answer says nothing")
+    check(clear("nameplate6"), "Humanoid by name alone: Sap works")
+    wow.combat = true
+    wow.inCombat.nameplate1 = true
+    wow.fire("UNIT_FLAGS", "nameplate1")
+    check(lit("nameplate1", SKULL) and lit("nameplate1"), "your combat: the form last read stays, the enemy fights")
+    plate("nameplate7", { guid = "Player-7", name = "Cat", player = true, creature = HUMANOID,
+        auras = { [CAT_FORM] = true } })
+    check(clear("nameplate7"), "a form first seen in your combat is not known yet")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(lit("nameplate7", SKULL), "out of combat the form reads")
+    wow.units.nameplate1.auras = {}
+    wow.fire("UNIT_MODEL_CHANGED", "nameplate1")
+    check(not lit("nameplate1", SKULL), "out of the form: Sap works again")
+    wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate7")
+    wow.combat = true
+    plate("nameplate7", { guid = "Player-8", name = "Warrior", player = true, creature = HUMANOID })
+    check(not lit("nameplate7", SKULL), "a new unit on the token inherits no form")
+    wow.combat = false
+    noErrors("animal forms")
+end)
+
+-- /rui probe records what the client says of a player, so a form the code does not know shows in the saved results.
+scenario("cant_sap_probe_records_player_forms", function()
+    boot(nil)
+    plate("nameplate1", { guid = "Player-1", name = "Cati Miny", player = true, creature = HUMANOID,
+        auras = { [2645] = true } })
+    wow.units.target = wow.units.nameplate1
+    SlashCmdList.ROGUEUI("probe")
+    local lines = table.concat(RogueUIDB.probe.rest, "\n")
+    check(lines:find("target player form: creature type Humanoid, 7; can attack true;", 1, true)
+        and lines:find("form auras 2645;", 1, true), "the target's type, attackability and form")
+    check(lines:find("nameplates player forms: nameplate1: creature type Humanoid, 7;", 1, true), "each player plate")
+    noErrors("the probe")
+end)
+
 scenario("cant_sap_slash_in_every_theme", function()
     local ns = boot(nil)
     local p = ns.platform

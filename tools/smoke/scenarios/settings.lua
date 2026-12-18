@@ -1379,7 +1379,7 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     local lockpick = sectionTitled(bags, "Lockpicking")
     checkboxIn(lockpick.body, "Queue new boxes for deletion"):Click()
     for key, cell in pairs(sceneOf(bags).boxes.cells) do
-        cell.scripts.OnClick(cell, "LeftButton")
+        checkboxIn(lockpick.body, cell.option.label):Click()
         fits(sceneOf(bags), "lockpick, queued up to " .. key)
     end
     lockpick.reset:Click()
@@ -2224,11 +2224,10 @@ scenario("feature_option_conditions_declared", function()
     end)
 end)
 
--- Lockpicking: the box types are their items' icons on the picture, shown while boxes queue. A click queues a type or
--- stops it, through the saved key a checkbox had; a queued type shows in colour with a check mark, the others grey; the
--- tooltip names the box. A box dropped from the bags, or clicked in with it on the cursor, queues its type; anything
--- else stays on the cursor.
-scenario("settings_lockpick_box_grid", function()
+-- Lockpicking: while boxes queue, a row per box type in the section, a checkbox with the box's icon, name and the
+-- Lockpicking skill it needs, saved under the key the grid had. The picture shows the chosen types in colour with a
+-- check mark and the others grey, and takes no click.
+scenario("settings_lockpick_box_rows", function()
     local ns = boot(nil)
     open()
     local page = choose("Bags & Weapons")
@@ -2237,71 +2236,41 @@ scenario("settings_lockpick_box_grid", function()
     local db = RogueUIDB.features.lockpick
     local feature
     for _, f in ipairs(ns.platform.Features()) do if f.id == "lockpick" then feature = f end end
+    local types = {}
+    for _, option in ipairs(feature.options) do
+        if option.itemID then types[#types + 1] = option end
+    end
+    check(#types == 13, "thirteen box types")
+    for _, option in ipairs(types) do
+        local box = checkboxIn(section.body, option.label)
+        check(box and not box:IsVisible(), option.label .. ": no row until queueing is on")
+    end
     check(not scene.queue:IsVisible(), "no grid until queueing is on")
     checkboxIn(page, "Queue new boxes for deletion"):Click()
     check(scene.queue:IsVisible(), "queueing: the grid")
-    local cells, byID = {}, {}
-    for _, option in ipairs(feature.options) do
-        if option.itemID then
-            local cell = pictureControl(page, option)
-            check(cell and cell.icon.texture == C_Item.GetItemIconByID(option.itemID), option.label .. ": its item's icon")
-            check(not checkboxIn(page, option.label), option.label .. ": no checkbox")
-            cells[#cells + 1] = cell
-            byID[option.itemID] = cell
-        end
+    for _, option in ipairs(types) do
+        local box = checkboxIn(section.body, option.label)
+        check(box:IsVisible() and not box:GetChecked(), option.label .. ": a row, unticked")
+        local prefix = "|T" .. C_Item.GetItemIconByID(option.itemID) .. ":16:16|t "
+        check(option.label:sub(1, #prefix) == prefix and option.label:find("[Bb]ox %(%d+%)$"),
+            option.label .. ": its icon, name and skill")
+        local cell = scene.boxes.cells[option.key]
+        check(cell.icon.texture == C_Item.GetItemIconByID(option.itemID) and cell.objType == "Frame",
+            option.label .. ": its icon on the picture, no control")
     end
-    check(#cells == 13, "thirteen box types")
     local function grey(cell) return lastCall(cell.icon, "SetDesaturated")[2] == true and not cell.check.shown end
-    for _, cell in ipairs(cells) do check(grey(cell), cell.option.label .. ": grey at first") end
-    -- Two rows, seven and six, the second centred under the first, the cells apart.
-    local tops = {}
-    for _, cell in ipairs(cells) do
-        local l, b, w, hgt = wow.rect(cell)
-        tops[b + hgt] = (tops[b + hgt] or 0) + 1
-        for _, other in ipairs(cells) do
-            if other ~= cell then
-                check(not meet(boxOf(l, b, w, hgt), boxOf(wow.rect(other))), cell.option.label .. " apart from " .. other.option.label)
-            end
-        end
-    end
-    local counts = {}
-    for _, n in pairs(tops) do counts[#counts + 1] = n end
-    table.sort(counts)
-    check(#counts == 2 and counts[1] == 6 and counts[2] == 7, "rows of seven and six")
-    local battered, heavy = byID[16882], byID[16885]
-    check(wow.rect(cells[8]) - wow.rect(cells[1]) == 13, "the second row centred")
-    battered.scripts.OnClick(battered, "LeftButton")
-    check(db.delete16882 == true and not grey(battered) and battered.check.shown, "a click queues Battered Junkbox")
-    check(grey(heavy) and db.delete16885 == false, "the others stay")
-    GameTooltip.calls = {}
-    battered.scripts.OnEnter(battered)
-    check(GameTooltip.shown and GameTooltip.text == "Battered Junkbox", "the tooltip names it")
-    local needs
-    for _, call in ipairs(GameTooltip.calls) do
-        if call[1] == "AddLine" then needs = needs or call[2] end
-    end
-    check(needs == "Requires Lockpicking (1)", "and the skill it needs: " .. tostring(needs))
-    battered.scripts.OnLeave(battered)
-    battered.scripts.OnClick(battered, "LeftButton")
-    check(db.delete16882 == false and grey(battered), "a second click stops it")
-    local cursor = 2589
-    GetCursorInfo = function() if cursor then return "item", cursor end end
-    ClearCursor = function() cursor = nil end
-    heavy.scripts.OnReceiveDrag(heavy)
-    check(cursor == 2589 and not db.delete2589 and db.delete16885 == false, "an unlisted item stays on the cursor")
-    heavy.scripts.OnClick(heavy, "LeftButton")
-    check(cursor == 2589 and db.delete16885 == false, "and a click with it toggles nothing")
-    cursor = 16883
-    heavy.scripts.OnReceiveDrag(heavy)
-    check(not cursor and db.delete16883 == true and db.delete16885 == false and not grey(byID[16883]),
-        "a dropped box queues its own type and leaves the cursor")
-    cursor = 16884
-    battered.scripts.OnClick(battered, "LeftButton")
-    check(not cursor and db.delete16884 == true and db.delete16882 == false, "a click with a box on the cursor drops it")
+    local battered = types[4]
+    check(battered.label:find("Battered Junkbox (1)", 1, true), "Battered Junkbox fourth, needing skill 1")
+    checkboxIn(section.body, battered.label):Click()
+    check(db.delete16882 == true and not grey(scene.boxes.cells.delete16882), "a tick queues Battered Junkbox")
+    check(db.delete16885 == false and grey(scene.boxes.cells.delete16885), "the others stay")
+    checkboxIn(section.body, battered.label):Click()
+    check(db.delete16882 == false and grey(scene.boxes.cells.delete16882), "a second click stops it")
+    checkboxIn(section.body, battered.label):Click()
     section.reset:Click()
-    check(not scene.queue:IsVisible() and not db.delete16883 and not db.delete16884 and not db.autoDelete,
-        "reset clears queueing and the types")
-    noErrors("lockpick grid")
+    check(not scene.queue:IsVisible() and not db.delete16882 and not db.autoDelete
+        and not checkboxIn(section.body, battered.label):IsVisible(), "reset clears queueing and the types")
+    noErrors("lockpick rows")
 end)
 
 -- A section's head follows its conditions too: Sap's color and sound sit in its head, so turning Sap off from
@@ -2318,34 +2287,6 @@ scenario("settings_section_head_follows_conditions", function()
     ns.platform.SetEnabled("sap", true)
     check(swatch:IsVisible(), "Sap on again: back")
     noErrors("a section's head")
-end)
-
--- The box grid is a control only while Lockpicking is lit: with the mouse on the picture of its tab. Seen dimmed from
--- another tab, or while another section is lit, a click on a box changes nothing.
-scenario("settings_box_grid_only_on_its_section", function()
-    local ns = boot(nil)
-    ns.platform.SetOption("lockpick", "autoDelete", true)
-    open()
-    local feature
-    for _, f in ipairs(ns.platform.Features()) do if f.id == "lockpick" then feature = f end end
-    local option
-    for _, o in ipairs(feature.options) do if o.itemID and not option then option = o end end
-    local db = RogueUIDB.features.lockpick
-    local function clickOn(page)
-        local cell = pictureControl(page, option)
-        cell.scripts.OnClick(cell, "LeftButton")
-    end
-    local stealth = choose("Stealth")
-    clickOn(stealth)
-    check(db[option.key] ~= true, "a click from the Stealth tab changes nothing")
-    local bags = choose("Bags & Weapons")
-    hover(sectionOf(bags, "Poisons & Buffs").head)
-    clickOn(bags)
-    check(db[option.key] ~= true, "a click while Poisons & Buffs is lit changes nothing")
-    hover(bags.picture)
-    clickOn(bags)
-    check(db[option.key] == true, "with the mouse on the picture, the whole tab lit, a click queues the type")
-    noErrors("the box grid elsewhere")
 end)
 
 -- The CC icons stand over the 3D bodies, as a nameplate's icon stands over the world, and the caster's name under

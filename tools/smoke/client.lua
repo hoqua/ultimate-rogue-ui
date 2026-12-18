@@ -869,7 +869,9 @@ UnitName = function(unit) local u = wow.units[unit]; if u then return u.name, u.
 UnitIsPlayer = function(unit) local u = wow.units[unit]; if u then return u.player or false end return false end
 UnitExists = function(unit) return wow.units[unit] ~= nil end
 -- wow.units[token].creature is the creature type's ID, 7 for Humanoid, plain or secret, or "throw" to make
--- UnitCreatureType refuse; a unit without one returns nothing.
+-- UnitCreatureType refuse; a unit without one returns nothing. wow.units[token].creatureName, when set, is the name
+-- returned with it, for a client that names a type with no ID.
+local function creatureTypeName(id) return id == 7 and "Humanoid" or id == 1 and "Beast" or "Creature " .. id end
 UnitCreatureType = function(unit)
     assert(type(unit) == "string", "UnitCreatureType: unit")
     local u = wow.units[unit]
@@ -877,8 +879,10 @@ UnitCreatureType = function(unit)
     if id == "throw" then error("UnitCreatureType: restricted", 2) end
     if id == nil then return nil end
     if issecretvalue(id) then return wow.secret("creature name"), id end
-    return id == 7 and "Humanoid" or "Creature " .. id, id
+    if u.creatureName ~= nil then return u.creatureName, id end
+    return creatureTypeName(id), id
 end
+C_CreatureInfo = { GetCreatureTypeInfo = function(id) return { name = creatureTypeName(id) } end }
 GetComboPoints = function(unit, target)
     assert(unit == "player" and target == "target", "GetComboPoints(player, target)")
     return wow.combo

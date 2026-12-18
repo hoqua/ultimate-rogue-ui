@@ -349,6 +349,40 @@ local function sapRow(key)
     return "built: turns on once the gate allows protected"
 end
 
+-- The forms of data.animalForms that read on unit, by spell ID, or why none can be told.
+local function formAuras(unit)
+    if not Gate.Allows("auraRead") then return SKIPPED end
+    local found = {}
+    for _, spellID in ipairs(ns.data.animalForms) do
+        local ok, aura = pcall(C_UnitAuras.GetUnitAuraBySpellID, unit, spellID)
+        if not ok then return "error: " .. tostring(aura) end
+        if isSecret(aura) then return "secret" end
+        if aura then found[#found + 1] = spellID end
+    end
+    return #found > 0 and table.concat(found, " ") or "none"
+end
+
+-- What Sap Helper reads of a player, to learn what the client says of one in an animal form: its creature type,
+-- whether you can attack it and whether it is an enemy, the form auras on it, and Sap's range check on it.
+local function playerForm(unit)
+    return "creature type " .. tryAll(function() return UnitCreatureType(unit) end)
+        .. "; can attack " .. try(function() return UnitCanAttack("player", unit) end)
+        .. "; enemy " .. try(function() return UnitIsEnemy("player", unit) end)
+        .. "; form auras " .. formAuras(unit)
+        .. "; Sap in range " .. try(function() return C_Spell.IsSpellInRange(ns.data.spells.sap[1], unit) end)
+end
+
+-- playerForm of every player's nameplate on screen, one entry each.
+local function platePlayers()
+    local parts = {}
+    for i = 1, 40 do
+        local unit = "nameplate" .. i
+        local ok, player = pcall(UnitIsPlayer, unit)
+        if ok and not isSecret(player) and player then parts[#parts + 1] = unit .. ": " .. playerForm(unit) end
+    end
+    return #parts > 0 and table.concat(parts, " | ") or "no player plate"
+end
+
 local function sapChecks()
     return {
         { "Sap focus aura row could be built now", tostring(Gate.Allows("auraFrames")) .. " (gate auraFrames)" },
@@ -379,6 +413,9 @@ local function sapChecks()
         { "target creature type", try(function() return (UnitCreatureType("target")) end) },
         { "target creature type ID", try(function() return select(2, UnitCreatureType("target")) end) },
         { "nameplates creature type ID", onPlates(function(unit) return select(2, UnitCreatureType(unit)) end) },
+        { "target player form", try(function() return UnitIsPlayer("target") end) == "true" and playerForm("target")
+            or "no player targeted" },
+        { "nameplates player forms", platePlayers() },
     }
 end
 

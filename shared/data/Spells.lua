@@ -65,6 +65,12 @@ data.sapDurations = { [6770] = 25, [2070] = 35, [11297] = 45 }
 -- is 7 (ForeverDungeonJournal/Systems/RunLog.lua, CREATURE_TYPE_IDS).
 data.sapCreatureTypes = { [7] = true }
 
+-- The forms that turn a player into an animal, by the aura each puts on its player. A player in one is no Humanoid while
+-- it lasts; the client may still name him one (inferred, not seen in game). Cat Form 768, Bear Form 5487, Dire Bear Form
+-- 9634, Travel Form 783 and Aquatic Form 1066: SwedgeTimer/stance_icon.lua:182-187; Moonkin Form 24858:
+-- SwedgeTimer/forever_guide.lua:227; Ghost Wolf 2645: SwedgeTimer/main.lua:2724, all on this client.
+data.animalForms = { 768, 5487, 9634, 783, 1066, 24858, 2645 }
+
 local function concat(...)
     local out = {}
     for i = 1, select("#", ...) do

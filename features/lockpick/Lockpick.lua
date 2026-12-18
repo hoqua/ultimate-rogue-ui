@@ -32,14 +32,17 @@ local options = {
     { key = "autoDelete", kind = "toggle", label = "Queue new boxes for deletion" },
     { key = "deleteSound", kind = "sound", label = "Sound after deletion", shown = queueing },
 }
--- A toggle per box type, its item's icon on the tab's picture while queueing is on.
+-- A row per box type while queueing is on: a toggle with the box's icon, name and the skill it needs. The client marks deletion restricted
+-- (HasRestrictions on C_Item.DeleteItem and DeleteCursorItem in its API documentation), and every call in its own
+-- code and in the addons on this client comes from a click or a typed command: a box is deleted only on a press.
 local keyByID = {}
 for _, box in ipairs(boxes) do
     local key = "delete" .. box[1]
     keyByID[box[1]] = key
     defaults[key] = false
-    options[#options + 1] = { key = key, kind = "toggle", label = box[2], itemID = box[1], skill = box[3],
-        onPicture = true }
+    local icon = C_Item.GetItemIconByID(box[1]) or "Interface\\Icons\\INV_Box_01"
+    options[#options + 1] = { key = key, kind = "toggle", itemID = box[1], shown = queueing,
+        label = "|T" .. icon .. ":16:16|t " .. box[2] .. " (" .. box[3] .. ")" }
 end
 
 local Lockpick = platform.Feature("lockpick", {
