@@ -134,9 +134,9 @@ local function moved(box)
     schedule()
 end
 
-
 -- Hangs every foot, part and box, out of combat, and sizes the column's frame to its widest middle part and its
 -- middle stack. The column's frame hangs by its top edge's centre, so its centre stays put whatever width it takes.
+-- It draws nothing and stays shown, so its feet always have a place to read.
 local function relink()
     waiting = false
     local loose = type(Store.Get("column").free) == "table" or not Store.Get("locked")
@@ -170,7 +170,7 @@ local function relink()
         end
     end
     root:SetSize(width, math.max(height, 1))
-    root:SetShown(next(parts) ~= nil)
+    root:Show()
     local free = freeLayout()
     for name, slot in pairs(SLOTS) do
         spots[name] = spots[name] or { point = { hangOf(name), feet[name], hangOf(name), shiftOf(name) } }
