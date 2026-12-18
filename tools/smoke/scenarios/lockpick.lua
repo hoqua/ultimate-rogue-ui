@@ -80,6 +80,38 @@ scenario("lockpick_open_survives_a_move", function()
     noErrors("move")
 end)
 
+-- The button cannot change its attributes in combat, so the slot it opens may hold something else by then. The
+-- review's case: the picked box is moved in combat and Thistle Tea takes its slot; the key binding must use nothing.
+scenario("lockpick_does_nothing_in_combat", function()
+    local ns = world()
+    local b = RogueUILockpick
+    local guids = { ["0:2"] = "box" }
+    C_Item.GetItemGUID = function(loc) return guids[loc.bag .. ":" .. loc.slot] or ("other:" .. loc.bag .. loc.slot) end
+    wow.fire("BAG_UPDATE_DELAYED")
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    check(wow.resolve(b, "LeftButton") == nil, "Pick Lock in combat: nothing")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    wow.lines[BOX] = OPENS
+    wow.fire("ITEM_LOCK_CHANGED", 0, 2)
+    check(wow.resolve(b, "LeftButton") == "item", "picked out of combat: Open")
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.bags[0][2] = ns.data.items.thistleTea
+    wow.bags[1] = { BOX }
+    guids = { ["1:1"] = "box" }
+    wow.fire("BAG_UPDATE_DELAYED")
+    local kind, a = wow.resolve(b, "LeftButton")
+    check(kind == nil, "the box moved in combat, Thistle Tea in its slot: the binding uses nothing, not "
+        .. tostring(kind) .. " " .. tostring(a and a.item))
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    kind, a = wow.resolve(b, "LeftButton")
+    check(kind == "item" and a.item == "1 1", "after combat: opens the box where it went: " .. tostring(a.item))
+    noErrors("combat")
+end)
+
 scenario("lockpick_refresh_on_release", function()
     world()
     local b = RogueUILockpick
@@ -93,7 +125,7 @@ scenario("lockpick_refresh_on_release", function()
     wow.lines[BOX] = OPENS
     wow.combat = true
     wow.fire("ITEM_LOCK_CHANGED", 0, 2)
-    check(wow.reads == reads and wow.resolve(b, "LeftButton") == "spell", "in combat: nothing read, nothing changed")
+    check(wow.reads == reads and b.attributes.type == "spell", "in combat: nothing read, nothing changed")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(wow.resolve(b, "LeftButton") == "item", "after combat: opens the picked box")

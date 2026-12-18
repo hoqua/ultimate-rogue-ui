@@ -51,6 +51,14 @@ local function weaponsLive()
     return mhKind == "item" and mh.item == "item:" .. DEADLY and mh.targetSlot == 16
         and ohKind == "item" and oh.item == "item:" .. INSTANT and oh.targetSlot == 17
 end
+-- What fn finds out of combat: in combat the bag button refuses every click, whatever it carries.
+local function outOfCombat(fn)
+    local was = wow.combat
+    wow.combat = false
+    local result = fn()
+    wow.combat = was
+    return result
+end
 local function lockpickDead() return dead(RogueUILockpick) and dead(RogueUILockpickTrade) end
 local function weaponsDead() return dead(RogueUIWeaponsMainHand) and dead(RogueUIWeaponsOffHand)
     and dead(RogueUIWeaponsMainHandBuff) and dead(RogueUIWeaponsOffHandBuff) end
@@ -85,7 +93,8 @@ scenario("buttons_disabled_in_combat", function()
     wow.combat = true
     p.SetEnabled("lockpick", false)
     p.SetEnabled("weapons", false)
-    check(lockpickLive() and weaponsLive(), "in combat the client keeps the attributes as they are")
+    check(outOfCombat(lockpickLive) and weaponsLive(), "in combat the client keeps the attributes as they are")
+    check(wow.resolve(RogueUILockpick, "LeftButton") == nil, "and the bag button does nothing in combat")
     noErrors("disabling in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")

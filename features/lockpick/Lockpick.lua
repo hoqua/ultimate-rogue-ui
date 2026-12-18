@@ -276,6 +276,11 @@ local function build()
     bagButton:SetScript("OnEnter", tip)
     bagButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ui.anchors.Bags(bagButton)
+    -- The attributes wait for the end of combat, so the slot they name may hold another item by then. In combat the
+    -- client checks the click before the button acts, and the button does nothing; Pick Lock is out of combat anyway.
+    -- Nightlock/Coat.lua on this client wraps its button the same way.
+    local guard = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+    SecureHandlerWrapScript(bagButton, "OnClick", guard, [[if SecureCmdOptionParse("[combat] 1") then return false end]])
     deleteButton = CreateFrame("Button", "RogueUILockpickDelete", MainMenuBarBackpackButton, "UIPanelButtonTemplate")
     deleteButton:SetSize(122, 24)
     deleteButton:SetPoint("BOTTOMRIGHT", MainMenuBarBackpackButton, "TOPRIGHT", 0, 50)
