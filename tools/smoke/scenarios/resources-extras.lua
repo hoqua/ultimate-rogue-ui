@@ -275,6 +275,63 @@ scenario("resources_kick_cue", function()
     noErrors("Kick cue")
 end)
 
+-- Out of melee range, by Sinister Strike's reach, the parts on the screen dim while the target is attackable and alive;
+-- a secret answer reaches the client untouched. A ticker looks again while there is a target, and only then.
+scenario("resources_range_dims_the_bars", function()
+    local ns = boot(nil)
+    local w = widgets()
+    local holder, bar, pips = w.holder, w.energy, nil
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "pipSize") and f.parent == holder then pips = f end
+    end
+    local function look(answer)
+        wow.inRange = answer
+        wow.tick("resources")
+        return holder.alpha
+    end
+    wow.known[1752], wow.inRange = true, false
+    wow.units.target = { guid = "Creature-1", name = "Defias Pillager" }
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(holder.alpha == 0.4 and wow.liveTickers("resources") == 1, "a target out of reach: dimmed, a ticker looks")
+    check(look(true) == 1, "in reach: in full")
+    check(look(false) == 0.4, "out again: dimmed")
+    check(look(nil) == 1, "no answer: in full")
+    wow.combat = true
+    look("secret")
+    check(issecretvalue(holder.alphaFrom[1]) and holder.alphaFrom[2] == 1 and holder.alphaFrom[3] == 0.4,
+        "a secret answer reaches the client untouched")
+    wow.combat = false
+    check(pips.parent == holder and pips.alpha == 1, "the points the bars hold dim with them, not twice")
+    wow.attackable.target = false
+    check(look(false) == 1, "a friendly target: in full")
+    wow.attackable.target = nil
+    wow.units.target.dead = true
+    check(look(false) == 1, "a dead target: in full")
+    wow.units.target.dead = nil
+    wow.known[1752] = nil
+    check(look(false) == 1, "Sinister Strike unknown: in full")
+    wow.known[1752] = true
+    check(look(false) == 0.4, "learned again: dimmed")
+    ns.platform.SetOption("resources", "combo", "separate")
+    check(pips.alpha == 0.4, "the points on their own dim too")
+    ns.platform.SetOption("resources", "combo", "plate-top")
+    check(pips.alpha == 1, "the points on the plate keep the plate's look")
+    ns.platform.SetOption("resources", "energy", "plate")
+    check(bar.parent ~= holder and bar.parent.alpha == 1, "the energy on the plate keeps the plate's look")
+    wow.units.target = nil
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(holder.alpha == 1 and wow.liveTickers("resources") == 0, "no target: in full, no ticker")
+    wow.units.target = { guid = "Creature-2", name = "Defias Mystic" }
+    wow.fire("PLAYER_TARGET_CHANGED")
+    ns.platform.SetOption("resources", "rangeDim", false)
+    check(holder.alpha == 1 and wow.liveTickers("resources") == 0, "off: in full, no ticker")
+    ns.platform.SetOption("resources", "rangeDim", true)
+    check(holder.alpha == 0.4 and wow.liveTickers("resources") == 1, "on again: dimmed")
+    ns.platform.SetEnabled("resources", false)
+    check(holder.alpha == 1 and wow.liveTickers("resources") == 0, "the feature off: in full, no ticker")
+    noErrors("range")
+end)
+
 -- The swing timer: off by default; on, a thin row under the bars that fills from each main-hand swing to the next and
 -- is unseen between swings.
 scenario("resources_swing_timer", function()

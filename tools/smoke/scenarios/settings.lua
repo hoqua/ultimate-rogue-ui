@@ -601,7 +601,7 @@ scenario("settings_preview_follows_options", function()
         local gap = bottom(above) - top(item)
         check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
     end
-    check(#rowsOf(section) == 15 and textIn(page, "Height") and textIn(page, "Size"), "fifteen rows with labelled sliders")
+    check(#rowsOf(section) == 16 and textIn(page, "Height") and textIn(page, "Size"), "sixteen rows with labelled sliders")
     check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
     check(scene.enemy.objType == "PlayerModel" and lastCall(scene.enemy, "SetDisplayInfo")[2] == 2029
         and not lastCall(scene.enemy, "SetCreature") and not rawget(scene.enemy, "unit"), "Edwin VanCleef by his display ID")
@@ -2149,19 +2149,22 @@ scenario("settings_rows_follow_their_conditions", function()
     local function pick(label, choice) controlIn(rowIn(page, label), "DropdownButton"):Pick(choice) end
     for _, label in ipairs({ "Show health percent", "Pulse below this health % (0: never)", "Show energy value",
         "Energy cost marks", "Light the energy at the cost of", "Riposte cue after a parry",
-        "Kick cue when the target casts", "Swing timer under the bars",
+        "Kick cue when the target casts", "Dim the bars when the target is out of melee range",
+        "Swing timer under the bars",
         "Glow at full combo points", "Combo animation" }) do
         check(shows(label), "defaults: " .. label)
     end
     check(not shows("Combo points offset") and not energyOffset(), "defaults: no offset on the screen")
     local full = #shownRows(section)
-    check(full == 14, "fourteen rows by default: " .. full)
+    check(full == 15, "fifteen rows by default: " .. full)
     pick("Health bar", "Hidden")
     check(not shows("Show health percent") and not shows("Pulse below this health % (0: never)")
         and #shownRows(section) == full - 2, "health hidden: its rows go")
+    check(shows("Dim the bars when the target is out of melee range"), "the energy on the screen: the range dims it")
     pick("Energy bar", "Below target nameplate")
-    check(energyOffset() and shows("Combo points offset") and #shownRows(section) == full - 1,
-        "energy on the plate: its offset, and the offset of the points it holds")
+    check(energyOffset() and shows("Combo points offset") and #shownRows(section) == full - 2
+        and not shows("Dim the bars when the target is out of melee range"),
+        "energy on the plate: its offset, and the offset of the points it holds; nothing on the screen to dim")
     pick("Energy bar", "Hidden")
     check(not shows("Show energy value") and not shows("Energy cost marks") and not shows("Combo points offset")
         and not shows("Light the energy at the cost of") and not shows("Riposte cue after a parry")

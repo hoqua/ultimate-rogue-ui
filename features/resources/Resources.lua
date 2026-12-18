@@ -1,7 +1,7 @@
 -- Resources: health, energy and combo points, on the screen or on the target's nameplate; with them, as the player
 -- chooses, the real costs of the main abilities on the energy bar, a light once energy covers one of them, health
--- colored by its share with a pulse when low, a Riposte cue after a parry, a Kick cue while the target casts and a
--- swing timer.
+-- colored by its share with a pulse when low, a Riposte cue after a parry, a Kick cue while the target casts, a
+-- swing timer, and a dimmer look while the target stands out of melee range.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
@@ -32,6 +32,9 @@ local RIPOSTE, RIPOSTE_WINDOW = data.spells.riposte[1], 5.2
 -- buttons' (anchors.Column).
 local CUE_GAP, CUE_FRAME = 4, 3
 local CUE_APART = 2 * CUE_FRAME + 2
+-- Out of melee range the parts on the screen show at DIM alpha. The range is Sinister Strike's, a rogue's from level 1,
+-- looked at every RANGE_TICK seconds while there is a target.
+local DIM, RANGE_TICK = 0.4, 0.2
 
 -- Where the pips sit, by combo placement: in the energy's frame above or below the bar, on the screen in a frame of
 -- their own, above the target's plate, or in the stack under its cast bar.
@@ -54,6 +57,8 @@ local function energyShown(db) return db.energy ~= "hidden" end
 local function barShown(db) return healthShown(db) or energyShown(db) end
 local function energyOnPlate(db) return db.energy == "plate" end
 local function comboShown(db) return db.combo ~= "hidden" end
+-- Whether a part stands on the screen, where the range dims it.
+local function partOnScreen(db) return db.health == "screen" or db.energy == "screen" or db.combo == "separate" end
 local function comboOnPlate(db)
     local where = PIPS[db.combo][1]
     return where == "plate" or where == "below" or where == "energy" and db.energy == "plate"
@@ -131,6 +136,7 @@ local Resources = platform.Feature("resources", {
         lowHealth = 0,
         riposte = true,
         kick = true,
+        rangeDim = true,
         swing = false,
         text = true,
         height = 16,
@@ -163,6 +169,8 @@ local Resources = platform.Feature("resources", {
             values = readyChoices },
         { key = "riposte", kind = "toggle", label = "Riposte cue after a parry", shown = barShown },
         { key = "kick", kind = "toggle", label = "Kick cue when the target casts", shown = barShown },
+        { key = "rangeDim", kind = "toggle", label = "Dim the bars when the target is out of melee range",
+            shown = partOnScreen },
         { key = "swing", kind = "toggle", label = "Swing timer under the bars" },
         { key = "combo", kind = "select", label = "Combo points", values = {
             { value = "with-energy", label = "Above the bars" },
@@ -201,6 +209,8 @@ local swingEvents, swingHeard, swingLength, swingEnd
 local cueHost, recheck
 -- The bar the Kick cue stands beside, nil while the cue is off; the target's cast events.
 local kickHost, castEvents
+-- Whether the range dims the parts on the screen, as last applied; the look at the range while there is a target.
+local rangeOn, ranging
 
 -- The client's value of curve at the player's share of health, secret in combat: the health bar colors itself and
 -- writes its percent from it.
@@ -302,6 +312,34 @@ local function updateKick(ended)
     if Secret.Is(locked) then kick:SetAlphaFromBoolean(locked, 0, 1) else kick:SetAlpha(locked and 0 or 1) end
     local duration = C_Spell.GetSpellCooldownDuration(id, true)
     if duration then kickSwipe:SetCooldownFromDurationObject(duration) else kickSwipe:Clear() end
+end
+
+-- The parts on the screen, the stack under the character and the combo points on their own, dim while an attackable,
+-- living target stands out of Sinister Strike's reach. IsSpellInRange is not secret by the API docs; a secret answer
+-- goes to the alpha through the client, so Lua never reads it. No answer (nil), no dimming. Parts on the target's plate
+-- keep the plate's own look: the nameplate addon fades the plate with range itself.
+local function updateRange()
+    local reach = rangeOn and knownRank("sinisterStrike")
+    local inRange = true
+    if reach and enemyTarget() then
+        local answer = C_Spell.IsSpellInRange(reach, "target")
+        if Secret.Is(answer) or answer == false then inRange = answer end
+    end
+    for _, frame in ipairs({ screen, pips }) do
+        local dims = frame == screen or where == "screen"
+        if dims and Secret.Is(inRange) then
+            frame:SetAlphaFromBoolean(inRange, 1, DIM)
+        else
+            frame:SetAlpha(dims and inRange == false and DIM or 1)
+        end
+    end
+end
+
+-- Looks at the range now, and every RANGE_TICK seconds while there is a target and the range dims.
+local function watchRange()
+    if ranging then ranging:Cancel() end
+    ranging = rangeOn and UnitExists("target") and C_Timer.NewTicker(RANGE_TICK, updateRange) or nil
+    updateRange()
 end
 
 -- Costs change without SPELLS_CHANGED: on Forever Sinister Strike costs 30 out of combat and 40 in it (/rui probe).
@@ -453,6 +491,7 @@ function Resources:OnEnable(db)
             follow()
             updateCombo(true)
             updateKick()
+            watchRange()
         end,
         SPELLS_CHANGED = function()
             spellsChanged()
@@ -541,6 +580,8 @@ function Resources:OnSettings(db)
     end
     updateRiposte()
     updateKick()
+    rangeOn = db.rangeDim
+    watchRange()
     follow()
 end
 
@@ -549,8 +590,11 @@ function Resources:OnDisable()
     if castEvents then castEvents.Stop() end
     if plates then plates.Stop() end
     if recheck then recheck:Cancel() end
-    recheck, cueHost, kickHost = nil, nil, nil
+    if ranging then ranging:Cancel() end
+    recheck, cueHost, kickHost, ranging = nil, nil, nil, nil
     if screen then
+        screen:SetAlpha(1)
+        pips:SetAlpha(1)
         listenSwing(false)
         cue:Hide()
         kick:Hide()

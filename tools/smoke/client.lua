@@ -1294,6 +1294,12 @@ C_Spell.GetSpellCooldown = function(id)
     return { startTime = start, duration = duration, isEnabled = not (cd and cd.onHold), isActive = active,
         modRate = 1, isOnGCD = active and cd.gcd == true }
 end
+-- wow.inRange: whether the target stands in range of any spell, true, false, nil (no answer) or "secret".
+C_Spell.IsSpellInRange = function(id, unit)
+    assert(type(id) == "number" and (unit == nil or type(unit) == "string"), "IsSpellInRange: a spell ID and a unit")
+    if wow.inRange == "secret" then return wow.secret("inRange") end
+    return wow.inRange
+end
 -- The client's duration object for a spell's cooldown, opaque to Lua: the stub records which spell it describes.
 C_Spell.GetSpellCooldownDuration = function(id, ignoreGCD)
     assert(type(id) == "number", "GetSpellCooldownDuration: a spell ID")
