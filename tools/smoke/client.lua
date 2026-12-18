@@ -917,6 +917,9 @@ end
 -- "party", "raid" or "scenario". WoW Forever has no arena.
 wow.instanceType = "none"
 IsInInstance = function() return wow.instanceType ~= "none", wow.instanceType end
+-- wow.zone is the zone's name, the first of GetInstanceInfo's answers, then the kind as IsInInstance names it.
+wow.zone = "Elwynn Forest"
+GetInstanceInfo = function() return wow.zone, wow.instanceType end
 -- wow.shift: whether Shift is held, as for a Shift-click.
 wow.shift = false
 IsShiftKeyDown = function() return wow.shift end
