@@ -69,12 +69,12 @@ scenario("weapons_menu_choose", function()
     wow.click(mh, "RightButton")
     check(#wow.menus == 1, "right click opens one menu, on release only")
     local root = lastMenu().root
-    check(#root.elements == 2, "only what is in the bags: " .. #root.elements)
-    check(root.elements[1].text == "Instant Poison VI (2)" and root.elements[2].text == "Deadly Poison IV (1)",
-        "poisons first with counts: " .. root.elements[1].text)
+    check(#root.elements == 2, "a family per poison in the bags, one rank each: " .. #root.elements)
+    check(root.elements[1].text == "Instant Poison, best rank (2)" and root.elements[2].text == "Deadly Poison, best rank (1)",
+        "families with counts: " .. root.elements[1].text)
     check(root.elements[1].kind == "radio" and root.elements[1].args[1]() == false, "nothing chosen yet")
     root.elements[2].args[2]()
-    check(RogueUIDB.features.weapons.choice[16] == DEADLY, "choice saved by slot")
+    check(RogueUIDB.features.weapons.choice[16] == "deadly", "the family saved by slot")
     check(mh.attributes.type1 == "item" and mh.attributes.item1 == "item:" .. DEADLY and mh.attributes["target-slot1"] == 16,
         "left click applies the choice to slot 16")
     local leftType, left = wow.resolve(mh, "LeftButton")
@@ -168,12 +168,12 @@ scenario("weapons_warning", function()
     wow.enchants[16] = { ms = 60000, source = "item" }
     wow.combat = true
     wow.tick("weapons")
-    check(#wow.printed == n, "nothing in combat")
+    check(#wow.printed == n, "nothing while the whole read is secret in combat")
     wow.combat = false
     wow.enchantSecret = true
     wow.tick("weapons")
     check(#wow.printed == n, "secret values are skipped")
-    wow.enchantSecret = false
+    wow.enchantSecret = "combat"
     wow.enchants[17] = nil
     ns.platform.SetOption("weapons", "warnMinutes", 0)
     wow.tick("weapons")
@@ -232,39 +232,47 @@ scenario("weapons_auto_and_oil", function()
     wow.itemNames[oil] = "Frost Oil"
     weaponsWorld(nil)
     local main, off = RogueUIWeaponsMainHandBuff, RogueUIWeaponsOffHandBuff
-    check(main.attributes.item1 == "item:18262" and off.attributes.item1 == "item:12643", "best ordinary stone by weapon")
+    check(main.attributes.item1 == "Dense Sharpening Stone" and off.attributes.item1 == "item:12643",
+        "the strongest stone that fits, by name when the client knows it, over Elemental")
     wow.click(main, "RightButton")
     local menu = lastMenu().root.elements
     check(menu[1].args[1]() and #menu == 6, "auto, four sharp stones and oil, no weightstones")
+    check(menu[4].text:find("18262") and menu[5].text:find("23122"), "Elemental and Consecrated fit a dagger")
     check(menu[6].text == "Frost Oil (1)", "available oil")
     menu[6].args[2]()
     local kind, action = wow.resolve(main, "LeftButton")
-    check(kind == "item" and action.item == "item:3829" and action.targetSlot == 16, "oil targets main hand")
+    check(kind == "item" and action.item == "Frost Oil" and action.targetSlot == 16, "oil targets main hand")
     wow.bags[2] = { 2862, oil }
     wow.fire("BAG_UPDATE_DELAYED")
-    check(main.attributes.item1 == "item:3829" and not wow.resolve(off, "LeftButton"), "oil persists, missing stone disarmed")
+    check(main.attributes.item1 == "Frost Oil" and not wow.resolve(off, "LeftButton"), "oil persists, missing stone disarmed")
     wow.click(main, "RightButton")
     lastMenu().root.elements[1].args[2]()
-    check(main.attributes.item1 == "item:12404", "back to auto uses Dense")
+    check(main.attributes.item1 == "Dense Sharpening Stone", "back to auto uses Dense")
     wow.combat = true
-    wow.bags[2] = { elemental, weight }
+    wow.bags[1], wow.bags[2] = nil, { elemental, weight }
     wow.fire("BAG_UPDATE_DELAYED")
-    check(main.attributes.item1 == "item:12404", "binding frozen through combat")
+    check(main.attributes.item1 == "Dense Sharpening Stone", "binding frozen through combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
-    check(main.attributes.item1 == "item:18262", "best stone restored after combat")
+    check(main.attributes.item1 == "item:18262", "Elemental when no damage stone fits")
+    wow.click(off, "RightButton")
+    check(lastMenu().root.elements[3].text:find("18262"), "Elemental fits a mace too")
     wow.weapons[16] = Enum.ItemWeaponSubclass.Mace1H
     wow.fire("PLAYER_EQUIPMENT_CHANGED", 16)
-    check(main.attributes.item1 == "item:12643", "switch to blunt weapon")
+    check(main.attributes.item1 == "item:12643", "switch to blunt weapon: the weightstone over Elemental")
     noErrors("stone selection")
 end)
 
 scenario("weapons_old_stone_choice", function()
     wow.weapons[16] = Enum.ItemWeaponSubclass.Sword1H
     weaponsWorld({ version = 5, features = { weapons = { choice = { [16] = STONE, [17] = DEADLY } } } })
-    check(not wow.resolve(RogueUIWeaponsMainHand, "LeftButton") and RogueUIWeaponsMainHandBuff.attributes.item1 == "item:12404",
-        "old stone moves to the smaller button")
-    check(RogueUIWeaponsOffHand.attributes.item1 == "item:8985", "poison stays on the large button")
+    check(not wow.resolve(RogueUIWeaponsMainHand, "LeftButton")
+        and RogueUIWeaponsMainHandBuff.attributes.item1 == "Dense Sharpening Stone", "old stone moves to the smaller button")
+    local saved = RogueUIDB.features.weapons
+    check(saved.buffChoice[16] == STONE and saved.choice[16] == nil and saved.choice[17] == "deadly",
+        "the saved stone moved, the saved poison became its family")
+    check(RogueUIWeaponsOffHand.attributes.item1 == "item:8985" and RogueUIDB.version == 13,
+        "the family's best rank stays on the large button")
     noErrors("legacy choices")
 end)
 
@@ -316,6 +324,204 @@ scenario("weapons_attributes_in_combat", function()
     check(oh and oh.attributes.item1 == "item:" .. DEADLY and oh.attributes["target-slot1"] == 17, "attributes after combat")
     ns.ui.Theme.Set("minimal")
     noErrors("combat")
+end)
+
+-- A family's button uses the best rank you carry; a rank the player picks stays.
+scenario("weapons_poison_family", function()
+    local DEADLY3, INSTANT1 = 8984, 6947
+    wow.itemNames[DEADLY3], wow.itemNames[INSTANT1] = "Deadly Poison III", "Instant Poison"
+    wow.bags[2] = { DEADLY3, DEADLY3, INSTANT1 }
+    weaponsWorld(nil)
+    local mh = hands()
+    wow.click(mh, "RightButton")
+    local texts = {}
+    for _, e in ipairs(lastMenu().root.elements) do texts[#texts + 1] = e.text end
+    check(table.concat(texts, "|") == "Instant Poison, best rank (3)|Instant Poison VI (2)|Instant Poison (1)|"
+        .. "Deadly Poison, best rank (3)|Deadly Poison IV (1)|Deadly Poison III (2)",
+        "each family, then its ranks strongest first: " .. table.concat(texts, "|"))
+    lastMenu().root.elements[4].args[2]()
+    check(mh.attributes.item1 == "item:" .. DEADLY, "the family uses its best rank")
+    wow.bags[0] = { INSTANT, INSTANT }
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(mh.attributes.item1 == "item:" .. DEADLY3 and mh.count.text == 2, "the best runs out: the next rank")
+    wow.click(mh, "RightButton")
+    check(#lastMenu().root.elements == 4 and lastMenu().root.elements[4].args[1]() == true,
+        "one Deadly rank left: the family alone, still marked")
+    wow.bags[0] = { DEADLY }
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(mh.attributes.item1 == "item:" .. DEADLY, "the better rank back: the family uses it")
+    wow.click(mh, "RightButton")
+    lastMenu().root.elements[4].args[2]()
+    check(RogueUIDB.features.weapons.choice[16] == DEADLY3, "a rank picked on its own")
+    check(mh.attributes.item1 == "item:" .. DEADLY3, "a picked rank stays while a better one is carried")
+    wow.click(mh, "RightButton")
+    lastMenu().root.elements[1].args[2]()
+    wow.bags[0], wow.bags[2] = { DEADLY }, nil
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(mh.attributes.item1 == "item:8928" and mh.count.text == 0, "none of the family left: its top rank, count 0")
+    noErrors("families")
+end)
+
+-- The bar under a button that draws the time left, or nil.
+local function barOf(button)
+    for _, child in ipairs(button.children) do
+        if child.status then return child end
+    end
+end
+local function timeOf(button)
+    for _, child in ipairs(button.children) do
+        if child.objType == "FontString" then return child.text end
+    end
+end
+
+-- Reads in combat may be plain: then low charges, low time and a coat that is gone all warn in combat too.
+scenario("weapons_warn_in_combat", function()
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
+    weaponsWorld(nil)
+    local mh = hands()
+    wow.enchantSecret = false
+    local poison = { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 40, ms = 1200000 }
+    wow.enchants[16] = { source = "item", rows = { poison } }
+    wow.combat = true
+    local printed, sounds = #wow.printed, #wow.sounds
+    wow.tick("weapons")
+    check(#wow.printed == printed and mh.count.text == 40 and timeOf(mh) == "20m", "plenty: quiet, charges and time")
+    poison.charges = 9
+    wow.tick("weapons")
+    check(#wow.printed == printed + 1 and #wow.sounds == sounds + 1
+        and wow.printed[#wow.printed] == "RogueUI: Deadly Poison IV on your main hand has 9 charges left.",
+        "low charges warn in combat: " .. tostring(wow.printed[#wow.printed]))
+    poison.charges = 5
+    wow.tick("weapons")
+    check(#wow.printed == printed + 1, "once per coat")
+    poison.charges = 0
+    wow.tick("weapons")
+    check(#wow.printed == printed + 1 and mh.count.text == nil and timeOf(mh) == nil, "spent: off the button at once")
+    wow.now = wow.now + 1
+    wow.tick("weapons")
+    check(#wow.printed == printed + 1, "not announced before the debounce")
+    wow.now = wow.now + 1
+    wow.tick("weapons")
+    check(#wow.printed == printed + 2 and #wow.sounds == sounds + 2
+        and wow.printed[#wow.printed] == "RogueUI: Deadly Poison IV on your main hand has worn off.",
+        "gone after two seconds: " .. tostring(wow.printed[#wow.printed]))
+    wow.now = wow.now + 5
+    wow.tick("weapons")
+    check(#wow.printed == printed + 2, "gone once")
+    -- A coat that never read charges may read 0 its whole life: its time counts.
+    wow.enchants[16].rows = { { kind = Enum.ItemEnchantType.Imbue, id = 22, charges = 0, ms = 1200000 } }
+    wow.tick("weapons")
+    check(timeOf(mh) == "20m" and mh.count.text == nil, "0 charges from the start is no spent poison")
+    wow.enchants[16].rows = {}
+    wow.tick("weapons")
+    wow.now = wow.now + 1
+    wow.enchants[16].rows = { { kind = Enum.ItemEnchantType.Imbue, id = 22, charges = 0, ms = 1199000 } }
+    wow.tick("weapons")
+    wow.now = wow.now + 3
+    wow.tick("weapons")
+    check(#wow.printed == printed + 2 and timeOf(mh) == "20m", "a read that misses once and comes back is not gone")
+    noErrors("in combat")
+end)
+
+scenario("weapons_quiet_on_loading_and_swap", function()
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
+    weaponsWorld(nil)
+    local mh = hands()
+    wow.enchants[16] = { source = "item", rows = { { kind = Enum.ItemEnchantType.Imbue, id = 627, ms = 1200000 } } }
+    wow.tick("weapons")
+    local printed = #wow.printed
+    wow.fire("LOADING_SCREEN_ENABLED")
+    wow.enchants[16].rows = {}
+    for _ = 1, 3 do wow.now = wow.now + 1; wow.tick("weapons") end
+    wow.fire("LOADING_SCREEN_DISABLED")
+    for _ = 1, 3 do wow.now = wow.now + 1; wow.tick("weapons") end
+    check(#wow.printed == printed, "silent through a loading screen and the moments after")
+    wow.enchants[16].rows = { { kind = Enum.ItemEnchantType.Imbue, id = 627, ms = 1200000 } }
+    wow.now = wow.now + 10
+    wow.tick("weapons")
+    check(timeOf(mh) == "20m", "coated again")
+    wow.weapons[16], wow.enchants[16] = nil, nil
+    for _ = 1, 3 do wow.now = wow.now + 1; wow.tick("weapons") end
+    check(#wow.printed == printed, "taking the weapon off is no poison wearing off")
+    noErrors("quiet")
+end)
+
+-- Time and charges secret: the client draws them, nothing warns, and RogueUI's own countdown wins while it has one.
+scenario("weapons_secret_time_and_charges", function()
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
+    wow.enchantSecret = { timeLeft = true, charges = true }
+    weaponsWorld(nil)
+    local mh = hands()
+    local bar = barOf(mh)
+    check(bar and not bar.shown, "a bar per button, hidden with no coat")
+    local poison = { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 3, ms = 60000 }
+    wow.enchants[16] = { source = "item", rows = { poison } }
+    local printed = #wow.printed
+    wow.tick("weapons")
+    check(bar.shown and issecretvalue(bar.status.value) and issecretvalue(mh.count.text) and timeOf(mh) == nil,
+        "a coat first seen secret: the bar and the count from the client, no text of RogueUI's")
+    check(mh.icon.texture == 1000000 + DEADLY, "still known by its enchant")
+    check(#wow.printed == printed, "nothing warns from secret values")
+    wow.enchantSecret = false
+    wow.tick("weapons")
+    check(not bar.shown and timeOf(mh) == "60s" and mh.count.text == 3, "plain again: the text")
+    printed = #wow.printed
+    wow.enchantSecret = { timeLeft = true, charges = true }
+    wow.now = wow.now + 10
+    wow.tick("weapons")
+    check(not bar.shown and timeOf(mh) == "50s" and issecretvalue(mh.count.text), "own countdown goes on")
+    check(#wow.printed == printed, "and warns of nothing new")
+    poison.id = 626
+    wow.tick("weapons")
+    check(bar.shown and timeOf(mh) == nil, "another poison while secret: the client's bar, not the old countdown")
+    noErrors("secret")
+end)
+
+-- A coat names itself by its enchant ID, with no click of RogueUI's before it.
+scenario("weapons_coat_known_by_enchant", function()
+    local MIND = 5237
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
+    wow.itemNames[MIND] = "Mind-numbing Poison"
+    weaponsWorld(nil)
+    local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    wow.enchants[16] = { source = "item", rows = {
+        { kind = Enum.ItemEnchantType.Imbue, id = 35, ms = 100000 },
+        { kind = Enum.ItemEnchantType.Temporary, id = 1643, icon = 999, ms = 100000 },
+    } }
+    local printed = #wow.printed
+    wow.fire("WEAPON_SLOT_CHANGED")
+    check(mh.icon.texture == 1000000 + MIND, "enchant 35 is Mind-numbing Poison, rank 1")
+    check(buff.icon.texture == 1000000 + STONE, "enchant 1643 is a Dense Sharpening Stone")
+    check(#wow.printed == printed + 2 and wow.printed[printed + 1]:find("Mind%-numbing Poison on your main hand")
+        and wow.printed[printed + 2]:find("Dense Sharpening Stone on your main hand"), "the warnings name both")
+    noErrors("known by enchant")
+end)
+
+-- The game's "Replace?" gets a yes only right after RogueUI's own poison click, and only poison over poison.
+scenario("weapons_replace_prompt", function()
+    wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
+    weaponsWorld(nil)
+    local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    wow.click(mh, "RightButton"); lastMenu().root.elements[2].args[2]()
+    wow.fire("REPLACE_ENCHANT", "Instant Poison VI", "Deadly Poison IV")
+    check(wow.replaced == 0, "no click of ours: the player answers")
+    wow.click(mh, "LeftButton")
+    wow.fire("REPLACE_ENCHANT", "Instant Poison VI", "Deadly Poison IV")
+    check(wow.replaced == 1, "our click a moment ago: yes")
+    wow.click(mh, "LeftButton")
+    wow.fire("REPLACE_ENCHANT", "Sharpened (+8 Damage)", "Deadly Poison IV")
+    check(wow.replaced == 1, "never over a stone")
+    wow.click(mh, "LeftButton")
+    wow.fire("REPLACE_ENCHANT", wow.secret("existing"), "Deadly Poison IV")
+    check(wow.replaced == 1, "never over a coat it cannot read")
+    wow.click(mh, "LeftButton")
+    wow.now = wow.now + 2
+    wow.fire("REPLACE_ENCHANT", "Instant Poison VI", "Deadly Poison IV")
+    check(wow.replaced == 1, "too long after the click")
+    wow.click(buff, "LeftButton")
+    wow.fire("REPLACE_ENCHANT", "Sharpened (+6 Damage)", "Sharpened (+8 Damage)")
+    check(wow.replaced == 1, "a stone click: the player answers")
+    noErrors("replace")
 end)
 
 -- features/lockpick --------------------------------------------------------------------------------------

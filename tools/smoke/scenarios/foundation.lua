@@ -34,7 +34,10 @@ scenario("data", function()
         kinds[p.kind] = true
     end
     for _, k in ipairs({ "instant", "deadly", "crippling", "wound", "mindNumbing" }) do check(kinds[k], "poison kind " .. k) end
-    for _, s in ipairs(d.stones) do check(s.kind == "sharpening" or s.kind == "weight", "stone kind") end
+    for _, s in ipairs(d.stones) do
+        check(s.kind == "sharpening" or s.kind == "weight" or s.kind == "any", "stone kind")
+        check(s.manual or type(s.rank) == "number", "every stone the button may pick has a rank")
+    end
     check(d.items.thistleTea == 7676 and d.items.flashPowder == 5140, "items")
     check(d.sounds[1].id == "alarm3" and type(d.sounds[1].file) == "number", "sounds")
 end)

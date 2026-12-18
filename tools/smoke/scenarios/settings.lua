@@ -1974,6 +1974,8 @@ scenario("settings_rows_follow_their_conditions", function()
     page = choose("Bags & Weapons")
     section = page.sections[1]
     sliderIn(rowIn(page, "Warn minutes before it ends (0: never)")):SetValue(0)
+    check(rowIn(page, "Warning sound"):IsVisible(), "a charges warning left: the warning sound stays")
+    sliderIn(rowIn(page, "Warn at charges left (0: never)")):SetValue(0)
     check(not rowIn(page, "Warning sound"):IsVisible(), "no warning: no warning sound")
     shownRows(section)
     openSection(page, "Lockpicking")

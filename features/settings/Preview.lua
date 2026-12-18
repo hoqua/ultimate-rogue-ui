@@ -278,6 +278,7 @@ local function buildResources(scene)
 end
 
 -- Poisons & Buffs: the four buttons with a poison and a stone or oil on, the time left under each, and the charges.
+-- A time or a charge count within the warning shows in the warn tone.
 local function buildWeapons(scene)
     local group = scene:Own("weapons", CreateFrame("Frame", nil, scene.column))
     scene.weapons = group
@@ -304,7 +305,12 @@ local function buildWeapons(scene)
         part.left = ui.Label(group, {})
         part.left:SetPoint("CENTER", part, "BOTTOM", 0, -9)
         part.left:SetText(on[2] .. "m")
-        if on[3] then text(part.border, "NumberFontNormalSmall", on[3]):SetPoint("BOTTOMRIGHT", part, "BOTTOMRIGHT", -2, 2) end
+        if on[3] then
+            part.charges = tonumber(on[3])
+            part.count = ui.Label(part.border, {})
+            part.count:SetPoint("CENTER", part, "BOTTOMRIGHT", -11, 8)
+            part.count:SetText(on[3])
+        end
         group.buttons[i] = part
     end
     scene.apply = scene:Note("weapons", "click to apply", scene.column)
@@ -721,12 +727,17 @@ local function placeWeaponsAndStealth(scene, read)
     scene.weapons:ClearAllPoints()
     scene.weapons:SetPoint("TOPLEFT", scene.column, "TOP", width / 2 + SIDE_GAP, 0)
     scene.weapons:SetShown(read("weapons", "enabled") == true)
-    local minutes = read("weapons", "warnMinutes") or 0
+    local minutes, charges = read("weapons", "warnMinutes") or 0, read("weapons", "warnCharges") or 0
     for _, part in ipairs(scene.weapons.buttons) do
         part.left:SetTone(part.minutes <= minutes and "warn" or "normal")
+        if part.count then part.count:SetTone(part.charges <= charges and "warn" or "normal") end
     end
     local sound = soundLabel(read("weapons", "sound"))
-    scene.warn:SetText(minutes == 0 and "no warning" or ("warns %dm early%s"):format(minutes, sound and ", " .. sound or ""))
+    local when = {}
+    if minutes > 0 then when[#when + 1] = minutes .. "m" end
+    if charges > 0 then when[#when + 1] = charges .. " charges" end
+    scene.warn:SetText(#when == 0 and "no warning"
+        or ("warns at %s%s"):format(table.concat(when, " or "), sound and ", " .. sound or ""))
     scene.stealth:ClearAllPoints()
     scene.stealth:SetPoint("TOPLEFT", scene.weapons, "BOTTOMLEFT", 0, -36)
     scene.stealth:SetShown(read("stealth-guard", "enabled") == true)
