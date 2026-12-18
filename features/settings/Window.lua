@@ -401,12 +401,15 @@ local function paintTab(tab)
     button.icon:SetDesaturated(off)
 end
 
+-- The running /rui shots tour, or nil (see tour below).
+local touring
 -- Tells Preview.lua to draw the stage from what is saved now, lit for the section under the mouse, else the open
--- one; on General, whose section is no feature's, for every feature.
+-- one; on General, whose section is no feature's, for every feature. A tour lights the open one: the mouse resting
+-- where a section header lands must not light another section on its screenshot.
 local function picture(tab)
     local page = tab.page
     if not page then return end
-    local section = page.hovered or page.open
+    local section = not touring and page.hovered or page.open
     EventRegistry:TriggerEvent("RogueUI.SettingsPreview", page.picture, section and section.feature and section.feature.id)
 end
 
@@ -847,8 +850,7 @@ EventRegistry:RegisterCallback("RogueUI.OpenSettings", open)
 -- looked over from the client's Screenshots folder. Each shot waits SHOT_WAIT seconds for the stage and its 3D models to
 -- draw. Screenshot() carries no restriction in ClientDocumentation.lua. Closing the window ends the tour.
 local SHOT_WAIT, SHOT_GAP = 1.5, 0.5
--- The running tour, or nil. Closing the window ends it: a tour's callbacks run on only while it is the one running.
-local touring
+-- Closing the window ends the running tour: a tour's callbacks run on only while it is the one running.
 local function say(text) print("|cffffd100RogueUI|r shots: " .. text) end
 local function tour()
     if touring then return end

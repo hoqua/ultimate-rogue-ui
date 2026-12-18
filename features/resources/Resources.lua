@@ -171,9 +171,11 @@ local function energyCost(id)
 end
 
 -- Reads what each ability's highest known rank costs. An ability the player does not know has no cost; one whose cost
--- reads secret keeps the last plain one.
+-- reads secret keeps the last plain one. True when a cost changed.
 local function readCosts()
+    local changed = false
     for _, name in ipairs(ABILITIES) do
+        local before = costs[name]
         local ranks, known = data.spells[name], nil
         for i = #ranks, 1, -1 do
             if C_SpellBook.IsSpellKnown(ranks[i]) then
@@ -186,7 +188,9 @@ local function readCosts()
         else
             costs[name] = nil
         end
+        changed = changed or costs[name] ~= before
     end
+    return changed
 end
 
 -- One mark per distinct cost, the cheapest first, and the light at the chosen ability's cost while it has one.
@@ -222,6 +226,12 @@ local function updateRiposte()
     cue:SetShown(shown == true)
     if recheck then recheck:Cancel() end
     recheck = shown == true and C_Timer.NewTimer(RIPOSTE_WINDOW, updateRiposte) or nil
+end
+
+-- Costs change without SPELLS_CHANGED: on Forever Sinister Strike costs 30 out of combat and 40 in it (/rui probe).
+local function usableChanged()
+    if readCosts() then applyCosts() end
+    updateRiposte()
 end
 
 -- A plain, positive number of seconds, or nil.
@@ -367,7 +377,7 @@ function Resources:OnEnable(db)
             updateRiposte()
         end,
         CHARACTER_POINTS_CHANGED = spellsChanged,
-        SPELL_UPDATE_USABLE = updateRiposte,
+        SPELL_UPDATE_USABLE = usableChanged,
         SPELL_UPDATE_COOLDOWN = updateRiposte,
     }, "player")
     plates = Nameplates.Watch({ added = follow, removed = follow })

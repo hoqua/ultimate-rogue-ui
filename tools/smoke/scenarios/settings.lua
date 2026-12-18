@@ -2211,11 +2211,17 @@ end)
 -- to draw; closing the window ends the tour.
 scenario("settings_shots_every_section", function()
     boot(nil)
-    local seen = {}
+    local seen, lit = {}, nil
+    EventRegistry:RegisterCallback("RogueUI.SettingsPreview", function(_, _, id) lit = id end)
     Screenshot = function()
         local page = shownPage()
         seen[#seen + 1] = page.open
         check(page.open.body:IsVisible(), "the section open on its shot")
+        -- The mouse resting where another section's header landed does not light that one on the shot.
+        for _, other in ipairs(page.sections) do
+            if other ~= page.open then other.head.scripts.OnEnter(other.head) end
+        end
+        check(lit == (page.open.feature and page.open.feature.id), "the open section lit, not the one under the mouse")
     end
     SlashCmdList.ROGUEUI("shots")
     local total, sections = 0, {}

@@ -69,6 +69,19 @@ scenario("resources_costs_follow_the_spellbook", function()
     noErrors("costs")
 end)
 
+-- On Forever costs change with no SPELLS_CHANGED: Sinister Strike costs 30 out of combat and 40 in it (/rui probe).
+scenario("resources_costs_follow_combat", function()
+    local ns = boot(nil)
+    local bar = widgets().energy
+    learn({ [1752] = 30, [2098] = 25 })
+    ns.platform.SetOption("resources", "costMarks", true)
+    check(marks(bar) == "25,30", "out of combat: " .. marks(bar))
+    wow.costs[1752], wow.costs[2098] = 40, 35
+    wow.fire("SPELL_UPDATE_USABLE")
+    check(marks(bar) == "35,40", "in combat: " .. marks(bar))
+    noErrors("costs in combat")
+end)
+
 -- The light: a StatusBar over the fill with the range cost-1..cost takes the secret energy, clipped to the fill.
 scenario("resources_ready_light", function()
     local energy = wow.secret("energy")

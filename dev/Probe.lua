@@ -349,6 +349,7 @@ local function sapChecks()
         { "Sap tooltip", try(function()
             local lines = {}
             for _, line in ipairs(C_TooltipInfo.GetSpellByID(ns.data.spells.sap[1]).lines) do
+                if isSecret(line.leftText) then return "secret" end
                 lines[#lines + 1] = line.leftText
             end
             return table.concat(lines, " / ")
