@@ -107,7 +107,9 @@ end
 -- then, as Ended says. A control that lands later keeps its own end.
 function Tracker:Wounded(key, now)
     for _, state in pairs(self.states[key] or {}) do
-        if data.brokenByDamage[state.spellID] and now < state.endsAt then state.endsAt = now end
+        if data.brokenByDamage[state.spellID] and state.appliedAt <= now and now < state.endsAt then
+            state.endsAt = now
+        end
     end
 end
 
