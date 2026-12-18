@@ -100,3 +100,8 @@ function data.Set(...)
     for _, id in ipairs(concat(...)) do set[id] = true end
     return set
 end
+
+-- The controls damage ends at once. Sap's text on Forever: "Any damage taken will break the effect" (the client's
+-- hotfix cache, Cache/ADB/enUS/DBCache.bin, build 1.60.1). Gouge deals damage itself, so its own WOUND cannot tell it
+-- broke.
+data.brokenByDamage = data.Set(spells.sap)
