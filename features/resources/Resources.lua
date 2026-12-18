@@ -1,13 +1,23 @@
--- Resources: health, energy and combo points, on the screen or on the target's nameplate.
+-- Resources: health, energy and combo points, on the screen or on the target's nameplate; with them, as the player
+-- chooses, the real costs of the main abilities on the energy bar, a light once energy covers one of them, health
+-- colored by its share with a pulse when low, a Riposte cue after a parry and a swing timer.
 local _, ns = ...
-local ui, platform = ns.ui, ns.platform
+local ui, platform, data = ns.ui, ns.platform, ns.data
 
-local Nameplates, Column = ui.anchors.Nameplates, ui.anchors.Column
+local Nameplates, Column, Secret = ui.anchors.Nameplates, ui.anchors.Column, platform.Secret
 
 local ENERGY = Enum.PowerType.Energy
--- What the openers and finishers cost, in energy, for marks on the bar.
-local COSTS = { 25, 35, 40, 60 }
 local GAP = 2
+-- The abilities whose energy cost the marks show and the ready light may wait for, by their name in data.spells.
+local ABILITIES = { "sliceAndDice", "eviscerate", "sinisterStrike", "backstab" }
+-- The swing timer: a thin bar, for the main hand only (Enum.PlayerSwingType.MainHand, SwingTimerDocumentation.lua).
+local SWING_HEIGHT, MAIN_HAND = 8, 0
+-- Riposte is usable for about five seconds after a parry (RogueResources/Extras.lua counts it spent after 5 s); the
+-- cue looks again then, in case the client sends no event when the window shuts.
+local RIPOSTE, RIPOSTE_WINDOW = data.spells.riposte[1], 5.2
+-- The Riposte cue's icon stands CUE_GAP pixels left of its bar, CUE_FRAME pixels shorter at each end than the bar, so
+-- the theme's frame round the icon, up to 3 pixels, keeps to the bar's own band and off the column.
+local CUE_GAP, CUE_FRAME = 4, 3
 
 -- Where the pips sit, by combo placement: in the energy's frame above or below the bar, on the screen in a frame of
 -- their own, above the target's plate, or in the stack under its cast bar.
@@ -27,6 +37,7 @@ local NO_OFFSET = { x = 0, y = 0 }
 -- the target's nameplate. On the screen the player drags the frame instead.
 local function healthShown(db) return db.health ~= "hidden" end
 local function energyShown(db) return db.energy ~= "hidden" end
+local function barShown(db) return healthShown(db) or energyShown(db) end
 local function energyOnPlate(db) return db.energy == "plate" end
 local function comboShown(db) return db.combo ~= "hidden" end
 local function comboOnPlate(db)
@@ -52,6 +63,10 @@ local Resources = platform.Feature("resources", {
         energyOffset = { x = 0, y = 0 },
         comboOffset = { x = 0, y = 0 },
         costMarks = false,
+        readyGlow = "off",
+        lowHealth = 0,
+        riposte = true,
+        swing = false,
         text = true,
         height = 16,
         comboSize = 14,
@@ -63,8 +78,10 @@ local Resources = platform.Feature("resources", {
             { value = "screen", label = "On screen" },
             { value = "hidden", label = "Hidden" },
         } },
-        { key = "healthText", kind = "toggle", label = "Show health value", shown = healthShown },
+        { key = "healthText", kind = "toggle", label = "Show health percent", shown = healthShown },
         { key = "healthHeight", kind = "range", label = "Health bar height", min = 8, max = 40, step = 1, beside = "healthText", shortLabel = "Height" },
+        { key = "lowHealth", kind = "range", label = "Pulse below this health % (0: never)", min = 0, max = 50, step = 5,
+            shown = healthShown },
         { key = "energy", kind = "select", label = "Energy bar", values = {
             { value = "screen", label = "On screen" },
             { value = "plate", label = "Below target nameplate" },
@@ -75,6 +92,15 @@ local Resources = platform.Feature("resources", {
         { key = "costMarks", kind = "toggle", label = "Energy cost marks", shown = energyShown },
         { key = "energyOffset", kind = "offset", label = "Energy bar offset", min = -100, max = 100, beside = "costMarks",
             shown = energyOnPlate },
+        { key = "readyGlow", kind = "select", label = "Light the energy at the cost of", shown = energyShown, values = {
+            { value = "off", label = "Nothing" },
+            { value = "sinisterStrike", label = "Sinister Strike" },
+            { value = "backstab", label = "Backstab" },
+            { value = "eviscerate", label = "Eviscerate" },
+            { value = "sliceAndDice", label = "Slice and Dice" },
+        } },
+        { key = "riposte", kind = "toggle", label = "Riposte cue after a parry", shown = barShown },
+        { key = "swing", kind = "toggle", label = "Swing timer under the bars" },
         { key = "combo", kind = "select", label = "Combo points", values = {
             { value = "with-energy", label = "Above the energy bar" },
             { value = "below-energy", label = "Below the energy bar" },
@@ -100,9 +126,21 @@ local Resources = platform.Feature("resources", {
 })
 
 -- Only the screen stack owns the saved mover. The plate gets its own holder so health never follows the target.
-local screen, plate, health, bar, pips
+local screen, plate, health, bar, pips, swing, cue
 local hpHeight, barHeight
 local events, plates, columnWidth, where, side, onPlate, plateOffset, comboOffset
+-- costs: an ability's name in ABILITIES -> the energy its highest known rank costs, the last plain answer; marksOn
+-- and readyAt: the marks and the ready light as last applied.
+local costs, marksOn, readyAt = {}, false, "off"
+-- The swing timer's own listener, a frame that registers PLAYER_SWING when the swing timer is on, and whether the
+-- client took the registration; the swing under way: its length and when it lands, in GetTime seconds.
+local swingEvents, swingHeard, swingLength, swingEnd
+-- The bar the Riposte cue stands beside, nil while the cue is off; the look again at the end of Riposte's window.
+local cueHost, recheck
+
+-- The client's value of curve at the player's share of health, secret in combat: the health bar colors itself and
+-- writes its percent from it.
+local function healthShare(curve) return UnitHealthPercent("player", true, curve) end
 
 local function updateHealth()
     health:SetRange(0, UnitHealthMax("player"))
@@ -120,10 +158,128 @@ local function updateCombo(instant)
     pips:SetValue(GetComboPoints("player", "target"), instant)
 end
 
+-- The energy a spell costs, when the client tells it plainly; nil for a secret answer or no energy cost.
+local function energyCost(id)
+    local list = C_Spell.GetSpellPowerCost(id)
+    if Secret.Is(list) or type(list) ~= "table" then return nil end
+    for _, info in ipairs(list) do
+        local kind, cost = info.type, info.cost
+        if not Secret.Is(kind) and not Secret.Is(cost) and kind == ENERGY and type(cost) == "number" and cost > 0 then
+            return cost
+        end
+    end
+end
+
+-- Reads what each ability's highest known rank costs. An ability the player does not know has no cost; one whose cost
+-- reads secret keeps the last plain one.
+local function readCosts()
+    for _, name in ipairs(ABILITIES) do
+        local ranks, known = data.spells[name], nil
+        for i = #ranks, 1, -1 do
+            if C_SpellBook.IsSpellKnown(ranks[i]) then
+                known = ranks[i]
+                break
+            end
+        end
+        if known then
+            costs[name] = energyCost(known) or costs[name]
+        else
+            costs[name] = nil
+        end
+    end
+end
+
+-- One mark per distinct cost, the cheapest first, and the light at the chosen ability's cost while it has one.
+local function applyCosts()
+    local marks, seen = {}, {}
+    for _, name in ipairs(marksOn and ABILITIES or {}) do
+        local cost = costs[name]
+        if cost and not seen[cost] then
+            seen[cost] = true
+            marks[#marks + 1] = cost
+        end
+    end
+    table.sort(marks)
+    bar:SetMarks(marks)
+    bar:SetReady(costs[readyAt])
+end
+
+local function spellsChanged()
+    readCosts()
+    applyCosts()
+end
+
+-- The Riposte cue shows while Riposte is usable, or would be but for energy, and not cooling down: after a parry.
+-- IsSpellUsable is not secret by the API docs but unprobed in combat, so a secret answer hides the cue.
+local function updateRiposte()
+    local shown = false
+    if cueHost and C_SpellBook.IsSpellKnown(RIPOSTE) then
+        local usable, noPower = C_Spell.IsSpellUsable(RIPOSTE)
+        local cooldown = C_Spell.GetSpellCooldown(RIPOSTE)
+        local cooling = cooldown and cooldown.isActive and not cooldown.isOnGCD
+        if not Secret.Is(usable) and not Secret.Is(noPower) then shown = (usable or noPower) and not cooling end
+    end
+    cue:SetShown(shown == true)
+    if recheck then recheck:Cancel() end
+    recheck = shown == true and C_Timer.NewTimer(RIPOSTE_WINDOW, updateRiposte) or nil
+end
+
+-- A plain, positive number of seconds, or nil.
+local function seconds(value)
+    if Secret.Is(value) or type(value) ~= "number" or value <= 0 then return nil end
+    return value
+end
+
+-- Between swings the bar keeps its row, empty and unseen.
+local function swingIdle()
+    swingEnd = nil
+    if swingEvents then swingEvents:SetScript("OnUpdate", nil) end
+    swing:SetAlpha(0)
+end
+
+local function swingTick()
+    local left = swingEnd - GetTime()
+    if left <= 0 then
+        swingIdle()
+        return
+    end
+    swing:SetValue(swingLength - left)
+end
+
+-- A main-hand swing: the bar fills until the next one lands. A length that reads secret falls back to the weapon's
+-- speed; with no plain length the swing is not shown.
+local function onSwing(duration, kind)
+    if Secret.Is(kind) or kind ~= MAIN_HAND then return end
+    local length = seconds(duration) or seconds((UnitAttackSpeed("player")))
+    if not length then return end
+    swingLength, swingEnd = length, GetTime() + length
+    swing:SetRange(0, length)
+    swing:SetValue(0)
+    swing:SetAlpha(1)
+    swingEvents:SetScript("OnUpdate", swingTick)
+end
+
+-- Listens for swings while the swing timer is on. A client without PLAYER_SWING refuses the registration, and then
+-- the swing timer shows nothing and takes no row.
+local function listenSwing(on)
+    if not swingEvents then
+        swingEvents = CreateFrame("Frame")
+        swingEvents:SetScript("OnEvent", function(_, _, duration, kind) onSwing(duration, kind) end)
+    end
+    if on and not swingHeard then
+        swingHeard = pcall(swingEvents.RegisterEvent, swingEvents, "PLAYER_SWING")
+    elseif not on and swingHeard then
+        swingEvents:UnregisterEvent("PLAYER_SWING")
+        swingHeard = false
+    end
+    swingIdle()
+end
+
 local function updateAll()
     updateHealth()
     updateEnergy()
     updateCombo(true)
+    updateRiposte()
 end
 
 local function hide(frame)
@@ -133,8 +289,9 @@ end
 
 -- Stack from the top down, span pixels wide. Measure from the unshifted top so moving the points expands the holder
 -- without moving the bars. Returns how far the holder's top moves off its place. Sizes come from options and the
--- column's width, never from a secret plate.
-local function arrange(holder, span, offset, hasHealth, hasEnergy, held)
+-- column's width, never from a secret plate. The swing timer goes last, so its row, unseen between swings, leaves no
+-- gap between the bars.
+local function arrange(holder, span, offset, hasHealth, hasEnergy, held, hasSwing)
     local width, height = span, 0
     local top, bottom
     local pipShift = comboOffset
@@ -154,6 +311,7 @@ local function arrange(holder, span, offset, hasHealth, hasEnergy, held)
     if hasEnergy then add(bar, barHeight, NO_OFFSET) end
     if held and side == "BOTTOM" then add(pips, pips.side, pipShift) end
     if hasHealth then add(health, hpHeight, NO_OFFSET) end
+    if hasSwing then add(swing, SWING_HEIGHT, NO_OFFSET) end
     if height == 0 then hide(holder); return end
     holder:SetSize(width, top - bottom)
     for _, row in ipairs(rows) do
@@ -178,8 +336,12 @@ function Resources:OnEnable(db)
         screen = CreateFrame("Frame", nil, UIParent)
         plate = CreateFrame("Frame", nil, UIParent)
         health = ui.Bar(screen, { kind = "health", text = true, flow = true })
+        health:SetShare(healthShare)
         bar = ui.Bar(screen, { kind = "energy", text = true, flow = true })
         pips = ui.Pips(screen, { count = 5 })
+        swing = ui.Bar(screen, { kind = "duration" })
+        cue = ui.Icon(screen, { icon = C_Spell.GetSpellTexture(RIPOSTE) })
+        cue:Hide()
     end
     self:OnSettings(db)
     columnWidth = Column.OnWidthChange(function() self:OnSettings(db) end)
@@ -190,12 +352,22 @@ function Resources:OnEnable(db)
             if power == "COMBO_POINTS" then updateCombo() else updateEnergy() end
         end,
         UNIT_MAXPOWER = updateEnergy,
-        PLAYER_ENTERING_WORLD = updateAll,
+        PLAYER_ENTERING_WORLD = function()
+            updateAll()
+            swingIdle()
+        end,
         COMBO_TARGET_CHANGED = function() updateCombo(true) end,
         PLAYER_TARGET_CHANGED = function()
             follow()
             updateCombo(true)
         end,
+        SPELLS_CHANGED = function()
+            spellsChanged()
+            updateRiposte()
+        end,
+        CHARACTER_POINTS_CHANGED = spellsChanged,
+        SPELL_UPDATE_USABLE = updateRiposte,
+        SPELL_UPDATE_COOLDOWN = updateRiposte,
     }, "player")
     plates = Nameplates.Watch({ added = follow, removed = follow })
     updateAll()
@@ -214,17 +386,23 @@ function Resources:OnSettings(db)
     health:SetSize(span, hpHeight)
     health:SetTextShown(db.healthText)
     health:SetShown(db.health == "screen")
-    bar:SetMarks(db.costMarks and COSTS or {})
+    health:SetLow(db.lowHealth > 0 and db.lowHealth / 100 or nil)
+    marksOn, readyAt = db.costMarks, db.readyGlow
+    spellsChanged()
     bar:SetTextShown(db.text)
     bar:SetSize(span, barHeight)
     bar:SetShown(db.energy ~= "hidden")
     pips:SetPipSize(db.comboSize, span)
     pips:SetEffect(db.comboEffect)
     pips:SetFullGlow(db.comboFullGlow)
+    listenSwing(db.swing)
+    swing:SetSize(span, SWING_HEIGHT)
+    swing:SetShown(swingHeard == true)
     local held = where == "energy"
     if held then ui.anchors.Unpin(pips) end
     if where == "hidden" then hide(pips) end
-    if arrange(screen, span, NO_OFFSET, db.health == "screen", db.energy == "screen", held and not onPlate) then
+    if arrange(screen, span, NO_OFFSET, db.health == "screen", db.energy == "screen", held and not onPlate,
+        swingHeard) then
         Column.Dock(screen, "resources")
         screen:Show()
     end
@@ -237,6 +415,16 @@ function Resources:OnSettings(db)
         ui.anchors.Screen(pips, db.comboLayout, "Combo Points")
         pips:Show()
     end
+    -- The Riposte cue stands left of the energy bar, or of the health bar while the energy is hidden, as tall as it.
+    cueHost = db.riposte and (db.energy ~= "hidden" and bar or db.health == "screen" and health) or nil
+    if cueHost then
+        local size = math.max((cueHost == bar and barHeight or hpHeight) - 2 * CUE_FRAME, 8)
+        cue:SetParent(cueHost)
+        cue:SetSize(size, size)
+        cue:ClearAllPoints()
+        cue:SetPoint("RIGHT", cueHost, "LEFT", -CUE_GAP, 0)
+    end
+    updateRiposte()
     follow()
 end
 
@@ -244,7 +432,11 @@ function Resources:OnDisable()
     if columnWidth then columnWidth.Stop() end
     if events then events.Stop() end
     if plates then plates.Stop() end
+    if recheck then recheck:Cancel() end
+    recheck, cueHost = nil, nil
     if screen then
+        listenSwing(false)
+        cue:Hide()
         hide(screen)
         hide(plate)
         hide(pips)

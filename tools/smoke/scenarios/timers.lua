@@ -566,10 +566,8 @@ scenario("timers_countdown_without_curves", function()
 end)
 
 scenario("timers_countdown_color_refused", function()
-    -- A curve the stub's SetDurationText does not know, as a client that rejects the option.
-    C_CurveUtil.CreateColorCurve = function()
-        return { ClearPoints = function() end, AddPoint = function() end }
-    end
+    -- Curves the stub's SetDurationText does not know, as a client that rejects the option.
+    wow.curves = setmetatable({}, { __newindex = function() end })
     local ns = boot(nil)
     for _, c in ipairs(clientCountdowns(ns)) do
         check(c.options and c.options.textColor == nil, c.name .. ": refused, the plain countdown")

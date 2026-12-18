@@ -270,11 +270,15 @@ end
 local function buildResources(scene)
     local column = scene.column
     scene.health = scene:Own("resources", ui.Bar(column, { kind = "health", text = true, flow = true }))
-    scene.health:SetRange(0, 2500)
-    scene.health:SetValue(2080)
+    scene.health:SetRange(0, 1)
     scene.bar = scene:Own("resources", ui.Bar(column, { kind = "energy", text = true, flow = true }))
     scene.bar:SetRange(0, 100)
     scene.pips = scene:Own("resources", ui.Pips(column, { count = 5 }))
+    -- A swing two thirds through, and the Riposte cue as after a parry.
+    scene.swing = scene:Own("resources", ui.Bar(column, { kind = "duration" }))
+    scene.swing:SetRange(0, 3)
+    scene.swing:SetValue(2)
+    scene.cue = scene:Own("resources", ui.Icon(column, { icon = spellIcon(data.spells.riposte) }))
 end
 
 -- Poisons & Buffs: the four buttons with a poison and a stone or oil on, the time left under each, and the charges.
@@ -533,6 +537,12 @@ local COMBO = {
     ["plate-top"] = "top", ["plate-bottom"] = "bottom", hidden = "hidden",
 }
 local COST_MARKS = { 25, 35, 40, 60 }
+-- The cost the energy lights at, for each choice: the stage's sample costs, not the player's.
+local READY = { off = false, sinisterStrike = 40, backstab = 60, eviscerate = 35, sliceAndDice = 25 }
+-- Health on the stage: most of it, or with the pulse on a little under where it pulses.
+local HEALTHY, SWING_HEIGHT = 0.83, 8
+-- The Riposte cue left of its bar as in the game: its gap, and how much shorter than the bar it is at each end.
+local CUE_GAP, CUE_FRAME = 4, 3
 
 -- Health, energy and combo points under you, or under or over the target's nameplate. Returns the last part under
 -- you, for the timer list to hang under, and the height of what hangs under the target's cast bar.
@@ -542,14 +552,31 @@ local function placeResources(scene, read)
     local energy = scene:Pick("energy", ENERGY, read("resources", "energy"))
     local combo = scene:Pick("combo", COMBO, read("resources", "combo"))
     local width = Column.Width()
-    local bar, health, pips = scene.bar, scene.health, scene.pips
+    local bar, health, pips, swing, cue = scene.bar, scene.health, scene.pips, scene.swing, scene.cue
     health:SetSize(width, math.max(read("resources", "healthHeight") or 14, read("resources", "healthText") and 14 or 0))
     health:SetTextShown(read("resources", "healthText") == true)
     health:SetShown(on and hp == true)
+    local low = (read("resources", "lowHealth") or 0) / 100
+    local share = low > 0 and math.max(0.05, low - 0.1) or HEALTHY
+    health:SetShare(function(curve) return curve:Evaluate(share) end)
+    health:SetLow(low > 0 and low or nil)
+    health:SetValue(share)
     bar:SetSize(width, math.max(read("resources", "height") or 16, read("resources", "text") and 14 or 0))
     bar:SetTextShown(read("resources", "text") == true)
     bar:SetMarks(read("resources", "costMarks") and COST_MARKS or {})
+    bar:SetReady(scene:Pick("readyGlow", READY, read("resources", "readyGlow")) or nil)
     bar:SetShown(on and energy ~= nil and energy ~= "hidden")
+    swing:SetSize(width, SWING_HEIGHT)
+    swing:SetShown(on and read("resources", "swing") == true)
+    -- The Riposte cue left of the energy bar, or of the health bar while the energy is hidden, as tall as it.
+    local host = bar:IsShown() and bar or health:IsShown() and health or nil
+    cue:SetShown(host ~= nil and read("resources", "riposte") == true)
+    if cue:IsShown() then
+        local side = math.max(host:GetHeight() - 2 * CUE_FRAME, 8)
+        cue:SetSize(side, side)
+        cue:ClearAllPoints()
+        cue:SetPoint("RIGHT", host, "LEFT", -CUE_GAP, 0)
+    end
     pips:SetPipSize(read("resources", "comboSize") or 14, width)
     pips:SetEffect(read("resources", "comboEffect") or "theme")
     pips:SetFullGlow(read("resources", "comboFullGlow") == true)
@@ -559,7 +586,8 @@ local function placeResources(scene, read)
     local c = read("resources", "comboOffset") or STILL
     -- A part on the target's nameplate takes a scale of its own, as small as it must be to stay between you and the
     -- stage's edge; offsets and gaps scale with it.
-    local plateScale = math.min(scene.columnScale, PLATE_ROOM / width)
+    local cueRoom = cue:IsShown() and host == bar and energy == "plate" and 2 * (bar:GetHeight() - 2 * CUE_FRAME + CUE_GAP) or 0
+    local plateScale = math.min(scene.columnScale, PLATE_ROOM / (width + cueRoom))
     local screen, plate, moved = {}, {}, {}
     local group = energy == "plate" and plate or screen
     moved[health] = energy == "screen" and e or STILL
@@ -580,9 +608,12 @@ local function placeResources(scene, read)
     if energy == "screen" or energy == "plate" then group[#group + 1] = bar end
     if combo == "below" then group[#group + 1] = pips end
     if hp then screen[#screen + 1] = health end
-    for _, item in ipairs({ health, bar, pips }) do item:SetScale(1) end
+    screen[#screen + 1] = swing
+    for _, item in ipairs({ health, bar, pips, swing }) do item:SetScale(1) end
     for _, item in ipairs(plate) do item:SetScale(plateScale / scene.columnScale) end
     if combo == "top" then pips:SetScale(plateScale / scene.columnScale) end
+    -- The cue takes its bar's scale, on the plate too, so it keeps to the bar's band.
+    if host then cue:SetScale(host:GetScale()) end
     local shown, under = {}, 0
     for _, item in ipairs(screen) do if item:IsShown() then shown[#shown + 1] = item end end
     local last = stack(shown, scene.column, 0, moved)
@@ -655,6 +686,7 @@ local function columnScale(scene, read)
     if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 14, 14) end
     if under.energy then tall = tall + GAP + math.max(read("resources", "height") or 16, 14) end
     if under.combo and under.energy then tall = tall + GAP + side end
+    if read("resources", "swing") then tall = tall + GAP + SWING_HEIGHT end
     local room = scene.height + YOU_Y - YOU_HEIGHT - 30
     return math.min(ui.anchors.Scale(), (YOU_X - 8) / left, (scene.width - 8 - YOU_X) / right, room / tall)
 end

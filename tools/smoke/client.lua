@@ -99,6 +99,77 @@ UnitPower = function() return wow.secret("energy") end
 UnitHealth = function(unit) assert(unit == "player"); return wow.secret("health") end
 UnitHealthMax = function(unit) assert(unit == "player"); return wow.secret("maxHealth") end
 UnitPowerMax = function() return wow.secret("maxEnergy") end
+
+-- Curves the client evaluates (C_CurveUtil): a secret input gives a secret number, or a color whose parts are
+-- secret. wow.curves holds every curve made as a key, so SetDurationText can tell the client's curves from others.
+Enum.LuaCurveType = { Linear = 0, Step = 1, Cosine = 2, Cubic = 3 }
+wow.curves = {}
+local Curve = {}
+Curve.__index = Curve
+function Curve:SetType(kind) assert(type(kind) == "number", "SetType: a LuaCurveType"); self.kind = kind end
+function Curve:ClearPoints() self.points = {} end
+function Curve:AddPoint(x, y)
+    assert(type(x) == "number", "AddPoint: a plain x")
+    if self.color then
+        assert(type(y) == "table" and type(y.r) == "number" and type(y.g) == "number" and type(y.b) == "number",
+            "AddPoint: a color")
+    end
+    table.insert(self.points, { x = x, y = y })
+    table.sort(self.points, function(a, b) return a.x < b.x end)
+end
+local function mixColor(a, b, t)
+    local function mix(k) return a[k] and b[k] and a[k] + (b[k] - a[k]) * t end
+    return { r = mix("r"), g = mix("g"), b = mix("b"), a = mix("a") }
+end
+local function asColor(c)
+    return { r = c.r, g = c.g, b = c.b, a = c.a, GetRGB = function(self) return self.r, self.g, self.b end }
+end
+function Curve:Evaluate(x)
+    if isSecret(x) then
+        if self.color then return asColor({ r = wow.secret("r"), g = wow.secret("g"), b = wow.secret("b") }) end
+        return wow.secret("curve")
+    end
+    local points = self.points
+    if #points == 0 then return self.color and asColor({ r = 0, g = 0, b = 0 }) or 0 end
+    local value
+    if x <= points[1].x then
+        value = points[1].y
+    elseif x >= points[#points].x then
+        value = points[#points].y
+    else
+        for i = 2, #points do
+            local a, b = points[i - 1], points[i]
+            if x < b.x then
+                if self.kind == Enum.LuaCurveType.Step then
+                    value = a.y
+                else
+                    local t = (x - a.x) / (b.x - a.x)
+                    value = self.color and mixColor(a.y, b.y, t) or a.y + (b.y - a.y) * t
+                end
+                break
+            end
+        end
+    end
+    return self.color and asColor(value) or value
+end
+local function newCurve(color)
+    local curve = setmetatable({ color = color, kind = Enum.LuaCurveType.Linear, points = {} }, Curve)
+    wow.curves[curve] = true
+    return curve
+end
+C_CurveUtil = {
+    CreateCurve = function() return newCurve(false) end,
+    CreateColorCurve = function() return newCurve(true) end,
+}
+-- The player's share of health, 0 to 1, read plainly out of combat; nil, the default, reads secret like UnitHealth.
+wow.healthShare = nil
+UnitHealthPercent = function(unit, usePredicted, curve)
+    assert(unit == "player", "UnitHealthPercent: the player")
+    local share = wow.healthShare
+    if share == nil or wow.combat then share = wow.secret("healthShare") end
+    if curve == nil then return share end
+    return curve:Evaluate(share)
+end
 PlaySoundFile = function(file, channel)
     assert(type(file) == "number" or type(file) == "string", "PlaySoundFile: bad file")
     wow.sounds[#wow.sounds + 1] = { file = file, channel = channel }
@@ -239,7 +310,12 @@ end
 function Object:RemoveMaskTexture(mask)
     if self.masks then self.masks[mask] = nil end
 end
-function Object:RegisterEvent(e) self.events[e] = true end
+-- The client refuses an event it does not have; wow.missingEvents[name] makes the stub refuse it too.
+wow.missingEvents = {}
+function Object:RegisterEvent(e)
+    if wow.missingEvents[e] then error("Attempt to register unknown event \"" .. e .. "\"", 2) end
+    self.events[e] = true
+end
 function Object:RegisterUnitEvent(e, unit) self.events[e] = unit end
 function Object:UnregisterEvent(e) self.events[e] = nil end
 function Object:UnregisterAllEvents() self.events = {} end
@@ -399,6 +475,16 @@ function Object:SetAttribute(k, v) self.attributes[k] = v end
 function Object:GetAttribute(k) return self.attributes[k] end
 function Object:SetText(v) self.text = v end
 function Object:GetText() return self.text end
+-- The client formats the text itself, so secret arguments are taken; the text then reads secret.
+function Object:SetFormattedText(format, ...)
+    for i = 1, select("#", ...) do
+        if isSecret((select(i, ...))) then
+            self.text = wow.secret("formatted " .. format)
+            return
+        end
+    end
+    self.text = format:format(...)
+end
 -- A texture shows a file, an atlas or a solid color, whichever was set last.
 function Object:SetTexture(t) self.texture, self.color = t, nil end
 function Object:SetAtlas(name, useAtlasSize)
@@ -705,42 +791,6 @@ C_StringUtil = {
         end
         wow.formatters[formatter] = true
         return formatter
-    end,
-}
-
--- C_CurveUtil.CreateColorCurve: the curve keeps its points by x and blends linearly between them, holding the end
--- points' colors beyond them; Evaluate(x) returns a color as the client's ColorMixin does. AddPoint checks its
--- arguments as LuaColorCurveObjectAPIDocumentation.lua names them.
-wow.curves = setmetatable({}, { __mode = "k" })
-C_CurveUtil = {
-    CreateColorCurve = function()
-        local curve = { points = {} }
-        function curve:ClearPoints() self.points = {} end
-        function curve:AddPoint(x, color)
-            assert(type(x) == "number" and type(color) == "table" and type(color.r) == "number"
-                and type(color.g) == "number" and type(color.b) == "number", "AddPoint(x, color)")
-            local at = #self.points + 1
-            for i, p in ipairs(self.points) do
-                if x < p.x then at = i; break end
-            end
-            table.insert(self.points, at, { x = x, y = color })
-        end
-        function curve:Evaluate(x)
-            local points = self.points
-            if #points == 0 then return CreateColor(0, 0, 0, 0) end
-            if x <= points[1].x then return points[1].y end
-            for i = 2, #points do
-                local a, b = points[i - 1], points[i]
-                if x <= b.x then
-                    local t = (x - a.x) / (b.x - a.x)
-                    local function mix(k) return a.y[k] + (b.y[k] - a.y[k]) * t end
-                    return CreateColor(mix("r"), mix("g"), mix("b"), mix("a"))
-                end
-            end
-            return points[#points].y
-        end
-        wow.curves[curve] = true
-        return curve
     end,
 }
 
@@ -1136,6 +1186,28 @@ C_Spell = {
     GetSpellTexture = function(id) return wow.spellTextures[id] or 100000 + id end,
 }
 C_SpellBook = { IsSpellKnown = function(id) return wow.known[id] == true end }
+-- wow.costs[spellID]: the energy the spell costs, a number, or "secret" for a cost the client hides; no entry, no cost.
+wow.costs = {}
+C_Spell.GetSpellPowerCost = function(id)
+    local cost = wow.costs[id]
+    if cost == nil then return {} end
+    if cost == "secret" then cost = wow.secret("cost") end
+    return { { type = Enum.PowerType.Energy, name = "ENERGY", cost = cost, minCost = cost, costPercent = 0, costPerSec = 0 } }
+end
+-- wow.usable[spellID]: true, "noPower" (usable but for power), "secret" (both answers secret) or nil (not usable).
+wow.usable = {}
+C_Spell.IsSpellUsable = function(id)
+    local u = wow.usable[id]
+    if u == "secret" then return wow.secret("usable"), wow.secret("noPower") end
+    return u == true, u == "noPower"
+end
+-- The main hand's speed in seconds, or "secret".
+wow.attackSpeed = 2
+UnitAttackSpeed = function(unit)
+    assert(unit == "player", "UnitAttackSpeed: the player")
+    if wow.attackSpeed == "secret" then return wow.secret("speed"), nil end
+    return wow.attackSpeed, nil
+end
 -- wow.cooldowns[spellID] = { start, duration, gcd, onHold }: a cooldown that runs from start for duration seconds,
 -- the global cooldown if gcd, held and not started yet if onHold. startTime and duration read secret while cooldowns
 -- are restricted (SecretWhenCooldownsRestricted: combat, an encounter, a key, a PvP match) or with
