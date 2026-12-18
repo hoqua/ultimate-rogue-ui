@@ -2206,3 +2206,38 @@ scenario("settings_resources_health_on_top", function()
         "health over the points over the energy")
     noErrors("the stack")
 end)
+
+-- /rui shots opens every section of every tab in turn and takes one screenshot of each, after the stage has had time
+-- to draw; closing the window ends the tour.
+scenario("settings_shots_every_section", function()
+    boot(nil)
+    local seen = {}
+    Screenshot = function()
+        local page = shownPage()
+        seen[#seen + 1] = page.open
+        check(page.open.body:IsVisible(), "the section open on its shot")
+    end
+    SlashCmdList.ROGUEUI("shots")
+    local total, sections = 0, {}
+    for _, child in ipairs(RogueUISettingsFrame.Inset.children) do
+        for _, section in ipairs(child.sections or {}) do
+            total = total + 1
+            sections[section] = true
+        end
+    end
+    wow.advance(1)
+    check(total >= 10 and #seen == 0, "the first shot waits for the stage to draw")
+    for _ = 1, total * 4 do wow.advance(0.5) end
+    check(#seen == total, ("a shot per section: %d of %d"):format(#seen, total))
+    for _, section in ipairs(seen) do
+        check(sections[section], "a section of the window")
+        sections[section] = nil
+    end
+    check(next(sections) == nil, "every section once")
+    SlashCmdList.ROGUEUI("shots")
+    wow.advance(0.5)
+    RogueUISettingsFrame:Hide()
+    for _ = 1, 10 do wow.advance(0.5) end
+    check(#seen == total, "closing the window ends the tour")
+    noErrors("the tour")
+end)

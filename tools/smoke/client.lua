@@ -1421,6 +1421,9 @@ tinsert = table.insert
 UISpecialFrames = {}
 SOUNDKIT = { IG_MAINMENU_OPTION_CHECKBOX_ON = 856, IG_MAINMENU_OPTION_CHECKBOX_OFF = 857 }
 wow.uiSounds = {}
+-- Screenshot() keeps the time of each call in wow.screenshots.
+wow.screenshots = {}
+Screenshot = function() wow.screenshots[#wow.screenshots + 1] = wow.now end
 PlaySound = function(id) assert(type(id) == "number", "PlaySound: kit id"); wow.uiSounds[#wow.uiSounds + 1] = id end
 for _, name in ipairs({ "GameFontRedSmall", "GameFontHighlightHuge" }) do _G[name] = { fontObject = name } end
 

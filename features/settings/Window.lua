@@ -843,6 +843,45 @@ end
 
 EventRegistry:RegisterCallback("RogueUI.OpenSettings", open)
 
+-- /rui shots: every section of every tab open in turn, each on a screenshot of its own, so the whole window can be
+-- looked over from the client's Screenshots folder. Each shot waits SHOT_WAIT seconds for the stage and its 3D models to
+-- draw. Screenshot() carries no restriction in ClientDocumentation.lua. Closing the window ends the tour.
+local SHOT_WAIT, SHOT_GAP = 1.5, 0.5
+local touring = false
+local function tour()
+    if touring then return end
+    open()
+    local shots = {}
+    for _, tab in ipairs(tabs) do
+        choose(tab.id)
+        for _, section in ipairs(tab.page.sections) do shots[#shots + 1] = { tab = tab, section = section } end
+    end
+    touring = true
+    print(("|cffffd100RogueUI|r shots: %d screenshots, one every %g s, into the Screenshots folder"):format(#shots,
+        SHOT_WAIT + SHOT_GAP))
+    local i = 0
+    local function step()
+        i = i + 1
+        local shot = shots[i]
+        if not shot or not window:IsShown() then
+            touring = false
+            print(("|cffffd100RogueUI|r shots: %d taken"):format(i - 1))
+            return
+        end
+        choose(shot.tab.id)
+        local page = shot.tab.page
+        page.open, page.hovered = shot.section, nil
+        layout(page)
+        picture(shot.tab)
+        C_Timer.After(SHOT_WAIT, function()
+            if window:IsShown() then Screenshot() end
+            C_Timer.After(SHOT_GAP, step)
+        end)
+    end
+    step()
+end
+EventRegistry:RegisterCallback("RogueUI.Shots", tour)
+
 -- PLAYER_REGEN_DISABLED fires before InCombatLockdown turns true, so the event itself says which way combat went.
 platform.Events.Listen({
     PLAYER_REGEN_DISABLED = function() if footer then showCombat(true) end end,
