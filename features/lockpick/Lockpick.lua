@@ -177,8 +177,7 @@ local function needLine(need)
 end
 
 local function addLine(tooltip, text, tone)
-    local color = ui.Theme.ToneColor(tone)
-    tooltip:AddLine(text, color[1], color[2], color[3])
+    tooltip:AddLine(text, ui.Theme.ToneColor(tone))
 end
 
 -- Every item tooltip the client draws from its data, in the bags, a link, the loot window or a trade, runs this after

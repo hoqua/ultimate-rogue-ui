@@ -618,6 +618,14 @@ wow.cursor = { 683, 384 }
 GetCursorPosition = function() return wow.cursor[1], wow.cursor[2] end
 GameTooltip = new("Frame", UIParent, "GameTooltip")
 GameTooltip.shown = false
+-- The line in the middle of the screen where the game says "Not enough energy": wow.screen holds each one added,
+-- { text, r, g, b }.
+wow.screen = {}
+UIErrorsFrame = new("Frame", UIParent, "UIErrorsFrame")
+function UIErrorsFrame:AddMessage(text, r, g, b)
+    assert(type(text) == "string", "AddMessage: text")
+    wow.screen[#wow.screen + 1] = { text = text, r = r, g = g, b = b }
+end
 -- The cursor holds nothing; a scenario that drags an item replaces these.
 GetCursorInfo = function() end
 ClearCursor = function() end
@@ -1496,8 +1504,10 @@ function SecureHandlerWrapScript(frame, script, header, preBody, postBody)
     table.insert(frame.wraps[script], 1, assert(load("local self, button, down = ...\n" .. preBody, "=snippet", "t",
         { SecureCmdOptionParse = SecureCmdOptionParse })))
 end
+-- A snippet sets attributes of its own frame in combat too.
 local function handle(frame)
-    return { GetAttribute = function(_, k) return frame.attributes[k] end }
+    return { GetAttribute = function(_, k) return frame.attributes[k] end,
+        SetAttribute = function(_, k, v) frame.attributes[k] = v end }
 end
 -- What a secure button does on a click: its OnClick wraps first, then SecureButton_GetModifiedAttribute with no
 -- modifier, then the template's target-slot or target-bag step. Returns the action type and the resolved attributes

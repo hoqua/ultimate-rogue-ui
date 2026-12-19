@@ -17,6 +17,7 @@ local function world()
     wow.itemNames[INSTANT] = "Instant Poison VI"
     wow.bags[0] = { DEADLY, INSTANT, BOX }
     wow.trade[7] = BOX
+    wow.weapons[16], wow.weapons[17] = Enum.ItemWeaponSubclass.Dagger, Enum.ItemWeaponSubclass.Dagger
     return boot({ version = 1, theme = "blizzard", locked = true,
         features = { weapons = { choice = { [16] = DEADLY, [17] = INSTANT } } } })
 end
@@ -61,12 +62,12 @@ local function outOfCombat(fn)
 end
 local function lockpickDead() return dead(RogueUILockpick) and dead(RogueUILockpickTrade) end
 local function weaponsDead() return dead(RogueUIWeaponsMainHand) and dead(RogueUIWeaponsOffHand)
-    and dead(RogueUIWeaponsMainHandBuff) and dead(RogueUIWeaponsOffHandBuff) end
+    and dead(RogueUIWeaponsMainHandBuff) and dead(RogueUIWeaponsOffHandBuff) and dead(RogueUIWeaponsCoat) end
 
 scenario("buttons_disabled_carry_nothing", function()
     local ns = world()
     local p = ns.platform
-    check(#secureButtons() == 6, "two lockpick and four weapons buttons, got " .. #secureButtons())
+    check(#secureButtons() == 7, "two lockpick and four weapons buttons and the coat key, got " .. #secureButtons())
     check(lockpickLive() and weaponsLive(), "enabled: every button acts")
     p.SetEnabled("lockpick", false)
     check(lockpickDead(), "lockpick disabled: /click RogueUILockpick and RogueUILockpickTrade do nothing")
@@ -150,7 +151,7 @@ scenario("buttons_failed_start_disarmed", function()
     failing = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(lockpickLive() and weaponsLive(), "the retry after the gate's next event arms them")
-    check(#secureButtons() == 6, "the retry builds no second button")
+    check(#secureButtons() == 7, "the retry builds no second button")
     ns.platform.SetEnabled("weapons", false)
     check(weaponsDead(), "and they disarm again on disable")
     noErrors("after the retry")

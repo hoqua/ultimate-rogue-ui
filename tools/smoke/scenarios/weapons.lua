@@ -34,16 +34,18 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
             "no mover of its own: its box carries it")
         check(mh.width == 36 and frame.width == 2 * (36 + 27) + 20 and frame.height == 36 + 14,
             "the buttons and the time under them")
-        check(mh.icon.texture == 136518 and oh.icon.texture == 136524 and mh.count.text == nil,
+        check(mh.icon.texture == 136518 and mh.count.text == nil,
             "no choice: the hand's empty slot as in the character window, no question mark, no count")
         check(next(mh.attributes) == nil and next(oh.attributes) == nil, "no choice: no attributes")
+        check(not oh.shown and not RogueUIWeaponsOffHandBuff.shown, "no off-hand weapon: no off-hand buttons")
         local buttons = 0
         for _, child in ipairs(frame.children) do
-            if child.protected and child.objType == "Button" then buttons = buttons + 1 end
+            if child.protected and child.objType == "Button" and child.shown then buttons = buttons + 1 end
             check(not child.container, "no duplicate enchant display")
         end
-        check(buttons == 4 and RogueUIWeaponsMainHandBuff.width == 27 and RogueUIWeaponsOffHandBuff.width == 27,
-            "two large weapons and two smaller buffs")
+        check(buttons == 2 and RogueUIWeaponsMainHandBuff.width == 27 and RogueUIWeaponsOffHandBuff.width == 27
+            and RogueUIWeaponsCoat.parent == frame and not RogueUIWeaponsCoat.shown,
+            "a large weapon and a smaller buff per hand, and the hidden coat key")
         check(wow.liveTickers("weapons") == 1, "one warning ticker")
     end)
 end
@@ -183,8 +185,11 @@ scenario("weapons_warning", function()
     ns.platform.SetOption("weapons", "warnMinutes", 3)
     ns.platform.SetOption("weapons", "sound", false)
     local sounds = #wow.sounds
+    -- Past the time warnings share a sound, so only the setting keeps these quiet: the main hand runs low, and the
+    -- off hand's coat, gone since the paper doll read, is announced.
+    wow.now = wow.now + 20
     wow.tick("weapons")
-    check(#wow.printed == n + 1 and #wow.sounds == sounds, "sound off: the line only")
+    check(#wow.printed == n + 2 and #wow.sounds == sounds, "sound off: the lines only")
     noErrors("warning")
 end)
 
@@ -220,7 +225,8 @@ scenario("weapons_four_live_slots", function()
     poison.ms = 90000
     wow.fire("PLAYER_REGEN_ENABLED")
     wow.tick("weapons")
-    check(#wow.sounds == 2 and wow.printed[#wow.printed]:find("Deadly Poison IV"), "one warning per effect")
+    check(#wow.screen == 2 and wow.printed[#wow.printed]:find("Deadly Poison IV"), "one warning per effect")
+    check(#wow.sounds == 1, "warnings 5 seconds apart share one sound")
     wow.enchants[16].rows = { stone }
     wow.tick("weapons")
     check(mh.icon.texture == 2000016 and not timer(mh) and timer(small), "poison ends independently")
@@ -277,7 +283,7 @@ scenario("weapons_old_stone_choice_keeps_a_newer_one", function()
 end)
 
 scenario("weapons_old_stone_choice", function()
-    wow.weapons[16] = Enum.ItemWeaponSubclass.Sword1H
+    wow.weapons[16], wow.weapons[17] = Enum.ItemWeaponSubclass.Sword1H, Enum.ItemWeaponSubclass.Dagger
     weaponsWorld({ version = 5, features = { weapons = { choice = { [16] = STONE, [17] = DEADLY } } } })
     check(not wow.resolve(RogueUIWeaponsMainHand, "LeftButton")
         and RogueUIWeaponsMainHandBuff.attributes.item1 == "Dense Sharpening Stone", "old stone moves to the smaller button")
@@ -324,6 +330,7 @@ scenario("weapons_lifecycle", function()
 end)
 
 scenario("weapons_attributes_in_combat", function()
+    wow.weapons[17] = Enum.ItemWeaponSubclass.Dagger
     local ns = weaponsWorld({ version = 1, theme = "tech", locked = true,
         features = { weapons = { enabled = false, choice = { [17] = DEADLY } } } })
     local p = ns.platform
@@ -415,7 +422,7 @@ scenario("weapons_warn_in_combat", function()
     check(#wow.printed == printed + 1, "not announced before the debounce")
     wow.now = wow.now + 1
     wow.tick("weapons")
-    check(#wow.printed == printed + 2 and #wow.sounds == sounds + 2
+    check(#wow.printed == printed + 2 and #wow.sounds == sounds + 1
         and wow.printed[#wow.printed] == "RogueUI: Deadly Poison IV on your main hand has worn off.",
         "gone after two seconds: " .. tostring(wow.printed[#wow.printed]))
     wow.now = wow.now + 5
@@ -634,10 +641,10 @@ scenario("weapons_warning_survives_secret_identity", function()
     local icon = mh.icon.texture
     wow.enchantSecret = false
     wow.tick("weapons")
-    check(#wow.sounds == 1 and icon == 1000000 + DEADLY, "same coat throughout: one warning and the same icon")
+    check(#wow.screen == 1 and icon == 1000000 + DEADLY, "same coat throughout: one warning and the same icon")
     poison.id = 625
     wow.tick("weapons")
-    check(#wow.sounds == 2 and mh.icon.texture == 1000000 + INSTANT, "a confirmed change warns again")
+    check(#wow.screen == 2 and mh.icon.texture == 1000000 + INSTANT, "a confirmed change warns again")
     noErrors("secret identity")
 end)
 

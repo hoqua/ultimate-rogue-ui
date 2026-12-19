@@ -134,12 +134,12 @@ function Theme.Color(kind)
     return { color[1], color[2], color[3] }
 end
 
--- The current theme's color of a label tone, as a new { r, g, b }: for text the client draws, such as a line a feature
--- adds to an item's tooltip. An unknown tone errors at the caller.
+-- The current theme's color of a tone as r, g, b: for text the client draws, such as a line in UIErrorsFrame or in
+-- an item's tooltip. An unknown tone errors at the caller.
 function Theme.ToneColor(tone)
     Theme.Check("tone", tone, "Theme.ToneColor")
     local color = themes[Theme.Current()].tones[tone]
-    return { color[1], color[2], color[3] }
+    return color[1], color[2], color[3]
 end
 
 -- Countdowns: a timer's time turns to the warn tone in its last 5 seconds, where it starts showing tenths, and to the

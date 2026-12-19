@@ -188,7 +188,7 @@ scenario("lockpick_item_tooltip_names_the_skill", function()
         return added[1]
     end
     local function tone(added, name)
-        local c = ns.ui.Theme.ToneColor(name)
+        local c = { ns.ui.Theme.ToneColor(name) }
         return added[2] == c[1] and added[3] == c[2] and added[4] == c[3]
     end
     local steel = line(STEEL)

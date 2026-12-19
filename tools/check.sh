@@ -190,7 +190,14 @@ for fact in $facts; do
         # Rule: every string constant is plain ASCII, so UI text is English. Themes set fonts by file, such as
         # Fonts\ARIALN.TTF, and on an English client those have no Cyrillic glyphs: such text draws as boxes.
         text:*) fail "[ascii] $at has a string that is not plain ASCII; UI text is English, because the fonts themes set by file draw no Cyrillic on an English client" ;;
-        # Rule: no file uses an escape hatch.
+        # Rule: no file uses an escape hatch. app/Bindings.lua alone writes _G: the Key Bindings window names a binding
+        # by the global BINDING_NAME_ and its command, and a click's command holds a space and a colon.
+        use:_G)
+            case $f in
+                app/Bindings.lua) ;;
+                *) fail "[escape] $at uses $name, which reaches globals or ns around these rules" ;;
+            esac
+            ;;
         use:*) fail "[escape] $at uses $name, which reaches globals or ns around these rules" ;;
     esac
     IFS=$nl

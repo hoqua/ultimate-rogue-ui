@@ -277,11 +277,15 @@ scenario("settings_window_every_kind", function()
     noErrors("using every kind of control")
 
     -- Globals: the window's frame name and what the addon already had. Weapons and lockpick name their secure
-    -- buttons so macros can /click them; those are theirs, not the window's.
+    -- buttons so macros can /click them, and app/Bindings.lua names their keys; those are theirs, not the window's.
     local added = {}
     for k in pairs(_G) do
-        if not before[k] and k ~= "RogueUIDB" and k ~= "SLASH_ROGUEUI1" and not tostring(k):match("^RogueUISmoke")
-            and not tostring(k):match("^RogueUIWeapons") and not tostring(k):match("^RogueUILockpick") then added[#added + 1] = tostring(k) end
+        local name = tostring(k)
+        if not before[k] and k ~= "RogueUIDB" and k ~= "SLASH_ROGUEUI1" and not name:match("^RogueUISmoke")
+            and not name:match("^RogueUIWeapons") and not name:match("^RogueUILockpick")
+            and not name:match("^BINDING_NAME_CLICK RogueUI") and name ~= "BINDING_HEADER_ROGUEUI" then
+            added[#added + 1] = name
+        end
     end
     table.sort(added)
     check(table.concat(added, ",") == "RogueUISettingsFrame",
