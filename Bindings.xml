@@ -1,4 +1,4 @@
 <Bindings>
-    <Binding name="CLICK RogueUILockpick:LeftButton" category="ADDONS"/>
+    <Binding name="CLICK RogueUILockpick:LeftButton" header="ROGUEUI" category="ADDONS"/>
     <Binding name="CLICK RogueUILockpickDelete:LeftButton" category="ADDONS"/>
 </Bindings>

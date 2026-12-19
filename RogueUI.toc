@@ -52,3 +52,4 @@ dev\Probe.lua
 dev\Errors.lua
 app\Init.lua
 app\Slash.lua
+app\Bindings.lua
