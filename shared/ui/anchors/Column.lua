@@ -38,7 +38,9 @@ local FALLBACK = { WIDTH, 24 }
 -- Room for the title tab of a mover, in UIParent units: the screen anchor's tab is 16 high on a lift of up to 3, the
 -- column's gap gives at least 4 more at the lowest scale, and a title may be wider than its box. While the movers show,
 -- each box under another in its stack stands this much lower than its part would in the column, and the side stack
--- this much further right, so no title covers a box or a title.
+-- this much further right, so no title covers a box or a title. A box's tab hangs from the point its part hangs by:
+-- centred over a middle part, from the left edge of a side part, so a side title wider than its box grows away from
+-- the middle.
 local TITLE_ROOM = 16
 -- The slots, by name: the stack each stands in, in order, and the title on its mover.
 local SLOTS = {
@@ -231,7 +233,7 @@ local function relink()
         if placed[name] ~= layout then
             placed[name] = layout
             local home = free and function() return homeOf(name) end or nil
-            ns.ui.anchors.Screen(boxes[name], layout, slot.title, home, moved)
+            ns.ui.anchors.Screen(boxes[name], layout, slot.title, home, moved, hangOf(name))
         end
     end
 end

@@ -55,7 +55,8 @@ local function release(frame)
 end
 
 -- After every skin and on every change of state or title: the look for the state, the glow while lit, and a tab as
--- wide as the title, lift pixels above the box. The tab takes the mouse too, so a frame drags by its title.
+-- wide as the title, lift pixels above the box, at its top centre or top left. The tab takes the mouse too, so a frame
+-- drags by its title.
 local function paint(mover)
     local look = mover.hot and mover.lit or mover.idle
     if not look then return end
@@ -63,7 +64,8 @@ local function paint(mover)
     mover.border:SetBackdropBorderColor(unpack(look.edge or NO_EDGE))
     if mover.glow then mover.glow:SetShown(mover.hot == true) end
     mover.tab:ClearAllPoints()
-    mover.tab:SetPoint("BOTTOM", mover, "TOP", 0, mover.lift)
+    local side = mover.tabAt == "TOPLEFT" and "LEFT" or ""
+    mover.tab:SetPoint("BOTTOM" .. side, mover, "TOP" .. side, 0, mover.lift)
     mover.tab:SetSize(mover.title:GetStringWidth() + 2 * TAB_PAD, TAB_HEIGHT)
     mover:SetHitRectInsets(0, 0, -(mover.lift + TAB_HEIGHT), 0)
 end
@@ -259,15 +261,17 @@ end
 -- defaults; a layout Store did not fill from defaults, such as a shared timer list's, passes default, a { point } or a
 -- function that returns one at the time of the reset. moved, a function or nil, runs as moved(frame) after the player
 -- drops the frame somewhere new, once its layout holds the new point. The frame's size is what the mover shows, so a
--- feature sizes the frame to its content. The frame takes the scale the frames on the screen carry and keeps its place
--- at any scale.
-function ns.ui.anchors.Screen(frame, layout, title, default, moved)
+-- feature sizes the frame to its content. tabAt puts the title's tab over the box's "TOP", the default, or "TOPLEFT",
+-- for a frame that grows right from its left edge. The frame takes the scale the frames on the screen carry and keeps
+-- its place at any scale.
+function ns.ui.anchors.Screen(frame, layout, title, default, moved, tabAt)
     release(frame)
     local mover = movers[frame] or newMover(frame)
     movers[frame] = mover
     mover.layout = layout
     mover.default = default
     mover.moved = moved
+    mover.tabAt = tabAt
     mover.pinned = true
     mover.titled = title ~= nil
     mover.title:SetText(title)

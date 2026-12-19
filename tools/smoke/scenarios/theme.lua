@@ -104,11 +104,6 @@ local BUILD = {
     row = function(ui)
         return ui.AuraIcon(UIParent, { unit = "player", filter = "HARMFUL", max = 6, grow = "LEFT" })
     end,
-    list = function(ui)
-        local list = ui.AuraList(UIParent, { max = 4 })
-        list:SetAuras({ { icon = 136071, duration = 20, expirationTime = wow.now + 12, applications = 2 } })
-        return list
-    end,
     button = function(ui)
         local button = ui.ActionButton(UIParent, {})
         button:SetIcon(132273)
