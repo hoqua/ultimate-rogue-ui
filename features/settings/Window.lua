@@ -5,7 +5,7 @@
 -- stage, one picture of every frame RogueUI draws, which Preview.lua lights for the section under the mouse, else for
 -- every feature on the tab. An option with a shown condition shows only while its feature's settings meet it, and the
 -- rows close up around it. General holds what belongs to RogueUI rather than to a feature: the theme, its animation,
--- the frame lock and the scale of every frame on the screen. The timer list's default sound heads the Timers tab.
+-- moving the frames and the scale of every frame on the screen. The timer list's default sound heads the Timers tab.
 -- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment
 -- send. After every change it sends "RogueUI.SettingsPreview" with the page's picture frame and the lit features, a set
 -- of feature ids, nil on General for every one.
@@ -31,6 +31,8 @@ local PICTURE_WIDTH, PICTURE_HEIGHT = PAGE_WIDTH - PICTURE_X - MARGIN, PAGE_HEIG
 -- A section's head: the icon and the title on its first line, LINE tall, the sentence of why under them; HEAD in all.
 -- Its reset, RESET square, at the first line's right. SECTION_GAP between sections.
 local ICON, LINE, HEAD, RESET, SECTION_GAP = 24, 30, 66, 22, 10
+-- What the button in General that moves the frames says, while they are locked and while they move.
+local MOVE, LOCK = "Move frames", "Lock frames"
 -- An option row: its caption from LABEL_X, its control from CONTROL_X.
 local LABEL_X, CONTROL_X, ROW = 12, 190, 30
 
@@ -67,6 +69,10 @@ local PLACES = {
     { id = "stealth", title = "Stealth", icon = { spell = data.spells.stealth[1] } },
     { id = "bags", title = "Bags & Weapons", icon = { spell = data.poisons[1].spellID } },
 }
+
+-- The slot of the column under the character that each feature's part stands in (anchors.Column.Dock), by feature
+-- id: a feature's reset puts its part back there. The timer list belongs to Timers, whose Width it takes.
+local SLOT_OF = { resources = "resources", trackers = "timers", weapons = "weapons", ["stealth-guard"] = "stealth" }
 
 local window, list, footer, stage
 -- tabs: in list order; byId: tab id -> tab; tabOf: feature id -> the tab it stands on. A tab is { id, title, icon,
@@ -482,13 +488,15 @@ local function refreshPage(tab)
     end
 end
 
--- Back to the feature's defaults: every place it keeps on the screen, then enabled and every option. The screen
--- anchor resets the layouts among the feature's settings and leaves every other table, such as the chosen poisons.
+-- Back to the feature's defaults: every place it keeps on the screen, then enabled and every option, then its part's
+-- place in the column, from the sizes the options give now. The screen anchor resets the layouts among the feature's
+-- settings and leaves every other table, such as the chosen poisons.
 local function resetFeature(feature)
     for _, value in pairs(feature.db) do
         if type(value) == "table" then ui.anchors.Reset(value) end
     end
     platform.Reset(feature.id)
+    if SLOT_OF[feature.id] then ui.anchors.Column.ResetSlot(SLOT_OF[feature.id]) end
 end
 
 local function resetGeneral()
@@ -681,15 +689,27 @@ local function newGeneralPage(tab)
         end)
         return function() animate:SetChecked(ui.Theme.Animated()) end
     end)
+    -- Moving frames needs the screen: the window steps aside and the bar at the top of the screen takes over; its Lock,
+    -- or Escape, brings the window back. Combat refuses it, and the footer says so.
     addRow(section, function(row)
-        local lock = checkbox(row, "Lock frames", "GameFontHighlightSmall")
-        lock:SetPoint("LEFT", LABEL_X - 4, 0)
-        lock:SetScript("OnClick", function(self)
-            clickSound(self:GetChecked())
-            ui.anchors.SetLocked(self:GetChecked())
+        local move = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+        move:SetSize(150, 22)
+        move:SetPoint("LEFT", LABEL_X, 0)
+        local function refresh() move:SetText(ui.anchors.IsLocked() and MOVE or LOCK) end
+        move:SetScript("OnClick", function()
+            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+            if not ui.anchors.IsLocked() then
+                ui.anchors.SetLocked(true)
+            elseif ui.anchors.SetLocked(false, function() EventRegistry:TriggerEvent("RogueUI.OpenSettings") end) then
+                window:Hide()
+            else
+                footer:SetText("In combat: frames move only out of combat")
+            end
+            refresh()
             picture(tab)
         end)
-        return function() lock:SetChecked(ui.anchors.IsLocked()) end
+        tip(move, "Hides this window so you can drag the frames; Lock on the bar at the top brings it back.")
+        return refresh
     end)
     -- The scale belongs to the screen, not to a feature: it sizes the frames of every feature.
     local low, high, step = ui.anchors.Scales()

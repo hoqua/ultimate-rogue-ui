@@ -35,6 +35,9 @@ local CUE_APART = 2 * CUE_FRAME + 2
 -- Out of melee range the parts on the screen show at DIM alpha. The range is Sinister Strike's, a rogue's from level 1,
 -- looked at every RANGE_TICK seconds while there is a target.
 local DIM, RANGE_TICK = 0.4, 0.2
+-- What the parts on the screen show in test mode, while the player places the frames: health at a share, energy out
+-- of 100, combo points, and the swing timer half run.
+local SAMPLE_HEALTH, SAMPLE_ENERGY, SAMPLE_POINTS, SAMPLE_SWING = 0.7, 60, 3, 0.5
 
 -- The combo points stand in two places at once, each with its own row of the same size and look. Where the first row
 -- sits, by "Combo points": in the energy's frame above or below the bar, or on the screen in a frame of its own.
@@ -216,24 +219,29 @@ local cueHost, recheck
 local kickHost, castEvents
 -- Whether the range dims the parts on the screen, as last applied; the look at the range while there is a target.
 local rangeOn, ranging
+-- Whether the parts show test mode's samples, in place of the player's values; the subscription to test mode.
+local testing, tests
 
 -- The client's value of curve at the player's share of health, secret in combat: the health bar colors itself and
 -- writes its percent from it.
 local function healthShare(curve) return UnitHealthPercent("player", true, curve) end
 
 local function updateHealth()
+    if testing then return end
     health:SetRange(0, UnitHealthMax("player"))
     health:SetValue(UnitHealth("player"))
 end
 
 -- Energy, its cap and the combo points may be secret, so they go into the widgets unread.
 local function updateEnergy()
+    if testing then return end
     bar:SetRange(0, UnitPowerMax("player", ENERGY))
     bar:SetValue(UnitPower("player", ENERGY))
 end
 
 -- instant for a count that changed without a point gained or spent, such as on a new target.
 local function updateCombo(instant)
+    if testing then return end
     local points = GetComboPoints("player", "target")
     pips:SetValue(points, instant)
     platePips:SetValue(points, instant)
@@ -414,6 +422,29 @@ local function updateAll()
     updateKick()
 end
 
+local function sampleShare(curve) return curve:Evaluate(SAMPLE_HEALTH) end
+
+-- Test mode on: the bars, the points and the swing timer show the samples. Off: the player's values again, in combat
+-- too, as the widgets take secret values.
+local function showTest(on)
+    testing = on
+    if on then
+        health:SetShare(sampleShare)
+        health:SetRange(0, 1)
+        health:SetValue(SAMPLE_HEALTH)
+        bar:SetRange(0, 100)
+        bar:SetValue(SAMPLE_ENERGY)
+        pips:SetValue(SAMPLE_POINTS, true)
+        swing:SetRange(0, 1)
+        swing:SetValue(SAMPLE_SWING)
+        swing:SetAlpha(1)
+    else
+        health:SetShare(healthShare)
+        swingIdle()
+        updateAll()
+    end
+end
+
 local function hide(frame)
     ui.anchors.Unpin(frame)
     frame:Hide()
@@ -517,6 +548,7 @@ function Resources:OnEnable(db)
     }, "target")
     plates = Nameplates.Watch({ added = follow, removed = follow })
     updateAll()
+    tests = ui.anchors.OnTest(showTest)
 end
 
 -- An offset moves its part only while the part stands on the target's plate, where its row shows; on the screen the
@@ -591,6 +623,8 @@ function Resources:OnDisable()
     if recheck then recheck:Cancel() end
     if ranging then ranging:Cancel() end
     recheck, cueHost, kickHost, ranging = nil, nil, nil, nil
+    if tests then tests.Stop() end
+    if testing then showTest(false) end
     if screen then
         screen:SetAlpha(1)
         pips:SetAlpha(1)

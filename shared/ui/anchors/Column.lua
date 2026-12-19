@@ -5,7 +5,8 @@
 -- Two layouts, in RogueUIDB.column. Column, the default: the boxes stand where the column puts them. Free, once
 -- column.free holds a layout for every slot: each box stands at its own saved point. The first drop of any box turns
 -- Column into Free, every other box saved where it stands, so nothing moves but the dragged one. A right click puts a
--- box where the column would put it; the reset in General's header goes back to Column.
+-- box where the column would put it, and so does ResetSlot, a feature's reset; once every box stands where the column
+-- puts it, the layout is Column again. The reset in General's header goes back to Column.
 -- The column: the middle stack hangs from the column's top edge, each part under the one above, every part hanging
 -- from the centre line, so parts of different widths stay centred on one axis; each part in the middle has a width of
 -- its own, a feature's option. The side stack hangs right of the column's top, outside the widest middle part. The
@@ -18,7 +19,7 @@
 -- foot is where the column puts its slot. Lua links the feet only out of combat, from sizes the addon set itself;
 -- nothing hangs from the bottom of the timer list, whose rows come and go as the client shows auras, and no part hangs
 -- from an aura button. The list keeps room for one row, so the column's frame, which the client keeps on the screen,
--- never grows with the rows the list may show.
+-- never grows with the rows the list may show; only its samples in test mode, out of combat, make it taller.
 local _, ns = ...
 
 local Store, Gate = ns.platform.Store, ns.platform.Gate
@@ -117,6 +118,18 @@ local function freeLayout()
     return free
 end
 
+-- Whether every box of the Free layout stands where the column puts it while the movers show, to half a pixel.
+local function everyHome(free)
+    for name in pairs(SLOTS) do
+        local saved, home = free[name].point, homeOf(name).point
+        if saved[1] ~= home[1] or saved[2] ~= home[2] or saved[3] ~= home[3]
+            or math.abs(saved[4] - home[4]) > 0.5 or math.abs(saved[5] - home[5]) > 0.5 then
+            return false
+        end
+    end
+    return true
+end
+
 local schedule
 
 -- A box dropped somewhere new. In Column the layout turns Free with the dropped box where it landed; freeLayout saves
@@ -172,6 +185,10 @@ local function relink()
     root:SetSize(width, math.max(height, 1))
     root:Show()
     local free = freeLayout()
+    if free and everyHome(free) then
+        Store.Get("column").free = nil
+        free = nil
+    end
     for name, slot in pairs(SLOTS) do
         spots[name] = spots[name] or { point = { hangOf(name), feet[name], hangOf(name), shiftOf(name) } }
         local layout = free and free[name] or spots[name]
@@ -255,6 +272,16 @@ end
 -- features whose parts stand in the middle, which offer their width as an option.
 function Column.Widths()
     return LOW, HIGH, STEP, WIDTH
+end
+
+-- Puts one slot's box back where the column puts it, as a right click on its mover does, now or after combat; the
+-- layout turns Column again once no box stands elsewhere. For a feature's reset, whose part stands in that slot.
+function Column.ResetSlot(slot)
+    assert(SLOTS[slot], "Column.ResetSlot: unknown slot " .. tostring(slot))
+    local free = Store.Get("column").free
+    if type(free) ~= "table" then return end
+    free[slot] = nil
+    schedule()
 end
 
 -- Back to the Column layout at the column's default place. The widths are the features' options.

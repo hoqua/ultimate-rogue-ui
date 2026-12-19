@@ -8,6 +8,9 @@
 -- (texture behind the title); title and tab sit on a frame above any frame a skin adds. A skin also sets idle and
 -- lit, the looks of a mover at rest and under the mouse, each { shade = { r, g, b, a }, edge = { r, g, b, a } or nil },
 -- glow, a region shown only while lit, or nil, and lift, the pixels between the box and the tab.
+-- While unlocked, a bar at the top of the screen in the movers' look says what to do and holds Lock and Reset
+-- positions; Escape locks too. Combat refuses an unlock. Unlocked and out of combat is test mode, in which the parts
+-- that listen (OnTest) show sample content at their real size.
 local _, ns = ...
 ns.ui.anchors = ns.ui.anchors or {}
 
@@ -184,25 +187,32 @@ local function moverOf(layout)
     end
 end
 
+-- The parts every skin of a mover draws on, on frame, in the DIALOG strata; returns the frame over them, for the title
+-- and anything else that must draw above a skin's own frames.
+local function addLook(frame)
+    frame:SetFrameStrata("DIALOG")
+    frame:EnableMouse(true)
+    frame.lift = 1
+    frame.shade = frame:CreateTexture(nil, "BACKGROUND")
+    frame.shade:SetAllPoints()
+    frame.border = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    frame.border:SetAllPoints()
+    local label = CreateFrame("Frame", nil, frame)
+    label:SetAllPoints()
+    label:SetFrameLevel(frame:GetFrameLevel() + 10)
+    frame.tab = label:CreateTexture(nil, "BACKGROUND")
+    frame.title = label:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    frame.title:SetPoint("CENTER", frame.tab, "CENTER")
+    return label
+end
+
 local function newMover(frame)
     local mover = CreateFrame("Frame", nil, frame)
     mover.frame = frame
     mover:SetAllPoints()
-    mover:SetFrameStrata("DIALOG")
     mover:SetToplevel(true)
-    mover:EnableMouse(true)
     mover:RegisterForDrag("LeftButton")
-    mover.lift = 1
-    mover.shade = mover:CreateTexture(nil, "BACKGROUND")
-    mover.shade:SetAllPoints()
-    mover.border = CreateFrame("Frame", nil, mover, "BackdropTemplate")
-    mover.border:SetAllPoints()
-    local label = CreateFrame("Frame", nil, mover)
-    label:SetAllPoints()
-    label:SetFrameLevel(mover:GetFrameLevel() + 10)
-    mover.tab = label:CreateTexture(nil, "BACKGROUND")
-    mover.title = label:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    mover.title:SetPoint("CENTER", mover.tab, "CENTER")
+    addLook(mover)
     mover:SetScript("OnEnter", function(self)
         self:Raise()
         light(self, true)
@@ -337,7 +347,120 @@ function ns.ui.anchors.ResetScale()
     ns.ui.anchors.SetScale(Store.Reset("scale"))
 end
 
-function ns.ui.anchors.SetLocked(locked)
+-- Test mode: while the frames are unlocked and out of combat, every part shows sample content at its real size, so
+-- the player places it as it will look in a fight. PLAYER_REGEN_DISABLED comes before InCombatLockdown turns true, so
+-- the event says when combat starts; InCombatLockdown covers a fight the event did not announce.
+local fighting = InCombatLockdown()
+-- testers: handle -> fn(on); announced: the state they last heard, nil before the first.
+local testers, announced = {}, nil
+
+local function testingNow()
+    return Store.Get("locked") == false and not fighting and not InCombatLockdown()
+end
+
+local function retest()
+    local now = testingNow()
+    if now == announced then return end
+    announced = now
+    for _, fn in pairs(testers) do xpcall(function() fn(now) end, geterrorhandler()) end
+end
+
+-- Whether test mode is on: unlocked and out of combat.
+function ns.ui.anchors.Testing()
+    return testingNow()
+end
+
+-- fn(on) runs each time test mode turns on or off, and at once with true when it is on now, so a part that comes while
+-- the player places frames shows its sample too. On a turn off in combat fn must not touch protected frames. Returns an
+-- object with Stop().
+function ns.ui.anchors.OnTest(fn)
+    local handle = {}
+    testers[handle] = fn
+    if announced == nil then announced = testingNow() end
+    if testingNow() then fn(true) end
+    function handle.Stop() testers[handle] = nil end
+    return handle
+end
+
+-- The bar at the top of the screen while the frames are unlocked: what to do, Lock, and Reset positions, which asks
+-- first. It wears the movers' look, titled RogueUI on its tab. Escape locks too: the bar is one of the client's special
+-- frames, which Escape hides; a hide while the whole interface hides (Alt-Z) is not Escape and locks nothing.
+-- The bar is as wide as its hint and buttons with BAR_PAD around and between them, BAR_HEIGHT tall, BAR_TOP under the
+-- screen's top edge, which leaves room for its tab.
+local BAR_NAME, BAR_PAD, BAR_HEIGHT, BAR_TOP = "RogueUIUnlockedBar", 12, 36, 40
+local LOCK_WIDTH, RESET_WIDTH = 70, 120
+local BAR_HINT = "Drag a frame to move it. Right-click a frame to put it back."
+local RESET_POSITIONS = "ROGUEUI_RESET_POSITIONS"
+local bar
+-- relock: what to run once at the next lock, given by the unlock, such as reopening the settings window.
+local relock
+
+local function newBar()
+    bar = CreateFrame("Frame", BAR_NAME, UIParent)
+    bar:SetHeight(BAR_HEIGHT)
+    bar:SetPoint("TOP", UIParent, "TOP", 0, -BAR_TOP)
+    bar:SetToplevel(true)
+    bar:SetClampedToScreen(true)
+    local over = addLook(bar)
+    bar.title:SetText("RogueUI")
+    local hint = over:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    hint:SetPoint("LEFT", BAR_PAD, 0)
+    hint:SetText(BAR_HINT)
+    bar:SetWidth(hint:GetStringWidth() + LOCK_WIDTH + RESET_WIDTH + 4 * BAR_PAD)
+    local reset = CreateFrame("Button", nil, over, "UIPanelButtonTemplate")
+    reset:SetSize(RESET_WIDTH, 22)
+    reset:SetPoint("RIGHT", -BAR_PAD, 0)
+    reset:SetText("Reset positions")
+    reset:SetScript("OnClick", function() StaticPopup_Show(RESET_POSITIONS) end)
+    local lock = CreateFrame("Button", nil, over, "UIPanelButtonTemplate")
+    lock:SetSize(LOCK_WIDTH, 22)
+    lock:SetPoint("RIGHT", reset, "LEFT", -BAR_PAD, 0)
+    lock:SetText("Lock")
+    lock:SetScript("OnClick", function() ns.ui.anchors.SetLocked(true) end)
+    bar:SetScript("OnHide", function()
+        if UIParent:IsShown() and not Store.Get("locked") then ns.ui.anchors.SetLocked(true) end
+    end)
+    tinsert(UISpecialFrames, BAR_NAME)
+    StaticPopupDialogs[RESET_POSITIONS] = {
+        text = "Put every RogueUI frame back in its default place?",
+        button1 = "Reset positions",
+        button2 = "Cancel",
+        OnAccept = function() ns.ui.anchors.ResetPositions() end,
+        timeout = 0,
+        whileDead = 1,
+        hideOnEscape = 1,
+    }
+    Theme.Track(bar, "Mover", nil, paint)
+end
+
+-- The bar shows while the frames are unlocked, in combat too, so the player can always lock them.
+local function showBar()
+    local unlocked = Store.Get("locked") == false
+    if unlocked and not bar then newBar() end
+    if bar then bar:SetShown(unlocked) end
+end
+
+ns.platform.Events.Listen({
+    PLAYER_LOGIN = function()
+        showBar()
+        retest()
+    end,
+    PLAYER_REGEN_DISABLED = function()
+        fighting = true
+        retest()
+    end,
+    PLAYER_REGEN_ENABLED = function()
+        fighting = false
+        retest()
+    end,
+})
+
+-- Locks or unlocks every frame on the screen. Unlocking is refused in combat, where no frame may move: it returns false
+-- and changes nothing. back, a function or nil, runs once at the next lock, from the bar's Lock, Escape, /rui lock or a
+-- reset: the settings window comes back through it. Returns true once the lock is as asked.
+function ns.ui.anchors.SetLocked(locked, back)
+    if not locked and (fighting or InCombatLockdown()) then return false end
+    if not locked then relock = back or relock end
     Store.Set("locked", locked)
     for _, mover in pairs(movers) do
         if locked then
@@ -347,4 +470,21 @@ function ns.ui.anchors.SetLocked(locked)
         mover:SetShown(mover.pinned and mover.titled and not locked)
     end
     for _, fn in ipairs(lockWatchers) do fn() end
+    showBar()
+    retest()
+    if locked and relock then
+        local fn = relock
+        relock = nil
+        fn()
+    end
+    return true
+end
+
+-- Every frame on the screen back in its default place: the column's parts back in the column, every other frame at
+-- the point its feature declared, now or after combat. The bar's Reset positions runs it.
+function ns.ui.anchors.ResetPositions()
+    ns.ui.anchors.Column.Reset()
+    for _, mover in pairs(movers) do
+        if mover.pinned and mover.titled then ns.ui.anchors.Reset(mover.layout) end
+    end
 end

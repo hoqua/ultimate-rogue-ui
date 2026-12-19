@@ -120,6 +120,8 @@ local function assess(stealth, vanish, combat, auras, hidden)
 end
 
 local settings, events, gate, ticker, clock, swings
+-- Whether the part shows test mode's sample, while the player places the frames; the subscription to test mode.
+local testing, tests
 local frame, row, list, count
 local chips, slots = {}, {}
 local fighting, problems, alarmed, marked
@@ -218,8 +220,22 @@ local function finished(id)
     return not info or not info.isActive or info.isOnGCD
 end
 
+-- Test mode's sample: the swords and Vanish in the top row, and a mark and a block among the debuffs, so the part shows
+-- at the size it takes in a fight. Permanent auras, so nothing counts down.
+local function sampleView()
+    local function aura(ranks, kind)
+        return { icon = C_Spell.GetSpellTexture(ranks[1]), expirationTime = 0, duration = 0, applications = 1, kind = kind }
+    end
+    return { native = false, marked = true, chips = { { part = "combat", tone = "bad" }, { part = "vanish", tone = "good" } },
+        icons = { aura(data.spells.huntersMark, "reveals"), aura(data.spells.faerieFire, "blocks") } }
+end
+
 local function update()
     if not settings then return end
+    if testing then
+        draw(sampleView())
+        return
+    end
     local stealth, vanish = route(data.spells.stealth), route(data.spells.vanish)
     local view = assess(stealth, vanish, fighting, problems, IsStealthed())
     if view.alarm == "ring" and alarmed then platform.Sound.Play(settings.sound) end
@@ -315,6 +331,10 @@ function StealthGuard:OnEnable(db)
     pcall(swings.RegisterEvent, swings, "PLAYER_SWING")
     gate = platform.Gate.OnChange(refresh)
     self:OnSettings(db)
+    tests = ui.anchors.OnTest(function(on)
+        testing = on
+        refresh()
+    end)
 end
 
 function StealthGuard:OnSettings(db)
@@ -325,6 +345,8 @@ end
 function StealthGuard:OnDisable()
     if events then events.Stop() end
     if gate then gate.Stop() end
+    if tests then tests.Stop() end
+    testing = false
     if swings then swings:UnregisterAllEvents() end
     stopTicker()
     stopClock()
