@@ -242,3 +242,51 @@ scenario("weapons_off_hand_without_weapon", function()
     check(not oh.shown and wow.resolve(oh, "LeftButton") == nil, "after combat they hide and unbind")
     noErrors("off hand")
 end)
+
+-- The main hand's chosen poison ran out: the key goes on to the coats the player still carries.
+scenario("weapons_coat_key_skips_a_poison_run_out", function()
+    world({ choice = { [16] = "deadly", [17] = "instant" }, bags = { INSTANT, STONE } })
+    local item, slot = press()
+    check(item == "item:" .. INSTANT and slot == 17, "no Deadly Poison left: the off hand's poison first: "
+        .. tostring(item))
+    wow.enchants[17] = { source = "item", rows = { coat(625, 30 * 60000) } }
+    wow.tick("weapons")
+    item, slot = press()
+    check(item == "Dense Sharpening Stone" and slot == 16, "then the stone: " .. tostring(item))
+    noErrors("a poison run out")
+end)
+
+-- With both warnings off a coat that warned low and was renewed needs nothing: no edge, and the key leaves it alone.
+scenario("weapons_warnings_off_forget_a_low_coat", function()
+    local ns = world({ choice = { [16] = "deadly" }, bags = { DEADLY }, offHand = false })
+    wow.enchants[16] = { source = "item", rows = { coat(627, 150000) } }
+    wow.tick("weapons")
+    check(toneOf(RogueUIWeaponsMainHand) == "warn", "under 3 min: the warn edge")
+    ns.platform.SetOption("weapons", "warnMinutes", 0)
+    ns.platform.SetOption("weapons", "warnCharges", 0)
+    wow.enchants[16].rows[1].ms = 30 * 60000
+    wow.tick("weapons")
+    check(toneOf(RogueUIWeaponsMainHand) == nil, "renewed with the warnings off: no edge")
+    check(not press(), "and the key has nothing to put on")
+    noErrors("warnings off")
+end)
+
+-- Out of the dungeon before its reminder came: none in the open world.
+scenario("weapons_reminder_stays_in_the_instance", function()
+    world({ choice = { [16] = "deadly" }, bags = { DEADLY }, offHand = false })
+    wow.tick("weapons")
+    local warned = #wow.screen
+    local function enter(kind)
+        wow.instanceType = kind
+        wow.fire("LOADING_SCREEN_ENABLED")
+        wow.fire("LOADING_SCREEN_DISABLED")
+        wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    end
+    enter("party")
+    wow.now = wow.now + 2
+    enter("none")
+    wow.now = wow.now + 10
+    wow.tick("weapons")
+    check(#wow.screen == warned, "left the dungeon at once: no reminder outside")
+    noErrors("left early")
+end)
