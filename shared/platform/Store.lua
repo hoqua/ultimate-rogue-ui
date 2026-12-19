@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 18
+local LATEST = 19
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -206,6 +206,12 @@ local MIGRATIONS = {
     [18] = function(db)
         local dr = featureIn(db, "dr")
         if dr and dr.anchor == "screen" then dr.anchor = "plates" end
+    end,
+    -- 19: Restock is off until the player turns it on. It shipped on by default an hour before, so a saved true is the
+    -- old default filled in, not a choice: it turns off once. The counts stay.
+    [19] = function(db)
+        local restock = featureIn(db, "restock")
+        if restock then restock.enabled = false end
     end,
 }
 

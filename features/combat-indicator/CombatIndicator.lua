@@ -6,7 +6,10 @@ local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
 local Nameplates = ui.anchors.Nameplates
 
-local GAP = 2
+-- In the row of marks beside the health bar: Pick Pocket's mark (1) next to the bar, then the skull and the combat mark,
+-- whose alpha the client sets, so a mark Lua knows is out leaves the row and the combat mark, last, never leaves a gap.
+-- GAP pixels apart, as the marks' borders may touch.
+local SKULL_ORDER, COMBAT_ORDER, GAP = 2, 3, 2
 -- INV_Misc_Bone_Skull_02 (Forever's AzerothGPS_WGIcons/IconNames.lua).
 local SKULL = 237274
 -- How often the combat flag of every shown mark is read again while plates are on screen. A guard, not a proven fix:
@@ -100,9 +103,15 @@ local function wanted(unit)
     return attackable
 end
 
+-- Out of the row, so the marks past it close up.
+local function drop(mark)
+    ui.anchors.Unpin(mark)
+    mark:Hide()
+end
+
 local function hide(pair)
-    pair.combat:Hide()
-    if pair.skull then pair.skull:Hide() end
+    drop(pair.combat)
+    if pair.skull then drop(pair.skull) end
 end
 
 local function newPair()
@@ -128,7 +137,7 @@ local function stopReading()
     ticker = nil
 end
 
--- The skull sits next to the bar and the combat mark beyond it. Only the client knows whether the combat mark shows.
+-- The skull sits before the combat mark in the row. Only the client knows whether the combat mark shows.
 local function show(unit)
     local pair = marks[unit] or newPair()
     marks[unit] = pair
@@ -136,17 +145,16 @@ local function show(unit)
     combat:SetSize(size, size)
     if not wanted(unit) then return hide(pair) end
 
-    local offset = GAP
     if never(unit, pair) then
         local skull = pair.skull or ui.Indicator(UIParent, { icon = SKULL })
         pair.skull = skull
         skull:SetSize(size, size)
         skull:SetActive(true)
-        if Nameplates.Attach(skull, unit, side, GAP) then offset = size + 2 * GAP end
+        Nameplates.Beside(skull, unit, side, SKULL_ORDER, GAP)
     elseif pair.skull then
-        pair.skull:Hide()
+        drop(pair.skull)
     end
-    if Nameplates.Attach(combat, unit, side, offset) then readCombat(unit, combat) end
+    if Nameplates.Beside(combat, unit, side, COMBAT_ORDER, GAP) then readCombat(unit, combat) end
 end
 
 local function changed(unit)

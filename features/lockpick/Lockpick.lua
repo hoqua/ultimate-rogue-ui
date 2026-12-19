@@ -16,7 +16,7 @@ local defaults = { enabled = true, autoDelete = false, deleteSound = false }
 local function queueing(db) return db.autoDelete end
 local options = {
     { key = "autoDelete", kind = "toggle", label = "Queue new boxes for deletion" },
-    { key = "deleteSound", kind = "sound", label = "Sound after deletion", shown = queueing },
+    { key = "deleteSound", kind = "sound", label = "Sound after deletion", beside = "autoDelete", shown = queueing },
 }
 -- A row per lockbox and junkbox type while queueing is on: a toggle with the box's icon, name and the skill it needs.
 -- Fishing chests and one-off boxes are never offered. The client marks deletion restricted

@@ -1,5 +1,5 @@
--- Pick Pocket marks: Pick Pocket's icon, crossed out, on the nameplate of every mob already picked, so a rogue who picks
--- a camp in Stealth sees which pockets are done. A mob is known by its GUID, which is its spawn's own; a pick is
+-- Pick Pocket marks: Pick Pocket's icon, crossed out, by the health bar of every mob already picked, so a rogue who
+-- picks a camp in Stealth sees which pockets are done. A mob is known by its GUID, which is its spawn's own; a pick is
 -- forgotten after FORGET seconds, so the table stays small.
 -- A pick is known three ways: your Pick Pocket succeeds on the mob it went to, through a mouseover macro too
 -- (platform.CastTarget); the loot window it opens names the mob it came from, which corrects a mob that shares its name
@@ -10,10 +10,10 @@ local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
 local Nameplates = ui.anchors.Nameplates
 
--- In the stack under the cast bar after the resources' combo points (1) and energy (2), so a mark coming or going
--- moves nothing on the target's plate; GAP pixels under the part above, as the Blizzard theme's border reaches 3
--- pixels out of the icon.
-local ORDER, GAP = 3, 4
+-- In the row of marks beside the health bar, where Sap Helper's marks stand and on their side: first, next to the
+-- bar, as it shows only on a mob Lua knows is picked and leaves the row when it is not; GAP pixels apart, as the Sap
+-- Helper's marks stand.
+local ORDER, GAP = 1, 2
 -- Seconds a pick is remembered: longer than a round of a camp (assumed: no source says when a living mob's pockets
 -- fill again). A mark lost too early comes back with the client's error on the next try.
 local FORGET = 600
@@ -27,7 +27,8 @@ local PICK_POCKET = data.Set(data.spells.pickPocket)
 
 local PickPocket = platform.Feature("pick-pocket", {
     title = "Pick Pocket",
-    tab = "on-enemies",
+    -- Beside Lockpicking: a Stealth skill on mobs' pockets, not crowd control.
+    tab = "bags",
     icon = { spell = data.spells.pickPocket[1] },
     description = "Marks mobs whose pockets you already picked, so you do not try them again.",
     defaults = { enabled = true, size = 16 },
@@ -50,6 +51,12 @@ local function isPicked(guid)
     return guid ~= nil and (picked[guid] or 0) > GetTime()
 end
 
+-- Out of the row, so the marks past it close up.
+local function drop(mark)
+    ui.anchors.Unpin(mark)
+    mark:Hide()
+end
+
 local function show(unit)
     local mark = marks[unit]
     if isPicked(guidOf(unit)) then
@@ -59,9 +66,9 @@ local function show(unit)
             marks[unit] = mark
         end
         mark:SetSize(settings.size, settings.size)
-        Nameplates.Below(mark, unit, ORDER, GAP)
+        Nameplates.Beside(mark, unit, nil, ORDER, GAP)
     elseif mark then
-        mark:Hide()
+        drop(mark)
     end
 end
 
@@ -138,6 +145,6 @@ function PickPocket:OnDisable()
     if plates then plates.Stop() end
     if events then events.Stop() end
     if casts then casts.Stop() end
-    for _, m in pairs(marks) do m:Hide() end
+    for _, m in pairs(marks) do drop(m) end
     onScreen = {}
 end

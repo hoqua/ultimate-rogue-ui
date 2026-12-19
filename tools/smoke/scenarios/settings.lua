@@ -82,9 +82,9 @@ end
 local PLACES = {
     { id = "resources", title = "Resources", features = { "resources" } },
     { id = "timers", title = "Timers", features = { "trackers", "sap" } },
-    { id = "on-enemies", title = "CC", features = { "combat-indicator", "pick-pocket", "cc-portrait", "dr" } },
+    { id = "on-enemies", title = "CC", features = { "combat-indicator", "cc-portrait", "dr" } },
     { id = "stealth", title = "Stealth", features = { "stealth-guard" } },
-    { id = "bags", title = "Bags & Weapons", features = { "weapons", "lockpick" } },
+    { id = "bags", title = "Bags & Weapons", features = { "weapons", "lockpick", "pick-pocket" } },
 }
 -- The title of the tab a feature stands on: its place's, or its own for a feature that names none.
 local function tabTitleOf(ns, f)
@@ -1113,12 +1113,40 @@ scenario("settings_dr_used_categories", function()
     check(table.concat(crossed, ",") == "false,false,true", "only immune crossed: " .. table.concat(crossed, ","))
     check(table.concat(times, ",") == "12,7,15", "seconds on the icons: " .. table.concat(times, ","))
     local position = controlIn(rowIn(page, "Position"), "DropdownButton")
-    check(scene.cells._points[1][2] == scene.picked, "under every plate by default: in the stack under the target's plate")
+    check(scene.cells._points[1][2] == scene.plate.cast, "under every plate by default: right under the target's cast bar")
     position:Pick("On screen")
     check(scene.cells._points[1][2] == scene.world, "on the screen")
     position:Pick("On target nameplate")
-    check(scene.cells._points[1][2] == scene.picked, "cells move back under the plate")
+    check(scene.cells._points[1][2] == scene.plate.cast, "cells move back under the plate")
     noErrors("DR preview")
+end)
+
+-- On the stage Pick Pocket's mark stands beside the target's health bar where Sap Helper's marks stand, on their side:
+-- next to the bar, Sap crossed out past it; either alone takes the spot next to the bar.
+scenario("settings_pick_pocket_picture_beside_sap_helper", function()
+    local ns = boot(nil)
+    open()
+    local scene = sceneOf(choose("Bags & Weapons"))
+    local picked, fighting, plate = scene.picked, scene.fighting, scene.plate
+    local function nextTo(mark, side)
+        local p = mark._points[1]
+        local want = ({ LEFT = { "RIGHT", "LEFT" }, RIGHT = { "LEFT", "RIGHT" } })[side]
+        return mark.shown and p[1] == want[1] and p[2] == plate and p[3] == want[2]
+    end
+    local function past(side)
+        local p = fighting._points[1]
+        return fighting.shown and p[2] == picked and p[1] == (side == "LEFT" and "RIGHT" or "LEFT")
+    end
+    check(nextTo(picked, "LEFT") and past("LEFT"), "by default: Pick Pocket next to the bar, Sap Helper's mark past it")
+    ns.platform.SetOption("combat-indicator", "side", "RIGHT")
+    check(nextTo(picked, "RIGHT") and past("RIGHT"), "Sap Helper on the right: both on the right")
+    ns.platform.SetEnabled("combat-indicator", false)
+    check(nextTo(picked, "LEFT") and not fighting.shown, "Sap Helper off: Pick Pocket alone, on the left")
+    ns.platform.SetEnabled("combat-indicator", true)
+    ns.platform.SetEnabled("pick-pocket", false)
+    check(nextTo(fighting, "RIGHT") and not picked.shown, "Pick Pocket off: Sap Helper's mark next to the bar")
+    check(scene.cells._points[1][2] == plate.cast, "the DR cells right under the cast bar")
+    noErrors("Pick Pocket beside Sap Helper on the stage")
 end)
 
 -- Picture geometry. A box is { left, bottom, right, top } in UIParent units.
@@ -2275,9 +2303,12 @@ scenario("settings_rows_follow_their_conditions", function()
     check(not rowIn(page, "Warning sound"):IsVisible(), "no warning: no warning sound")
     shownRows(section)
     sectionTitled(page, "Lockpicking")
-    check(not rowIn(page, "Sound after deletion"):IsVisible(), "no queue: no deletion sound")
-    checkboxIn(page, "Queue new boxes for deletion"):Click()
-    check(rowIn(page, "Sound after deletion"):IsVisible(), "queueing: the deletion sound")
+    -- The deletion sound stands in the queue's own row, so Pick Pocket's section fits on the page under Lockpicking.
+    local queue = checkboxIn(page, "Queue new boxes for deletion")
+    local deleteSound = controlIn(queue.parent, "DropdownButton")
+    check(deleteSound and not deleteSound:IsVisible(), "no queue: no deletion sound")
+    queue:Click()
+    check(deleteSound:IsVisible(), "queueing: the deletion sound, in the queue's row")
     noErrors("rows following their conditions")
 end)
 

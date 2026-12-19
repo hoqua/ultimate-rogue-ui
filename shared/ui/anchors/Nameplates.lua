@@ -1,5 +1,6 @@
 -- Nameplates anchor: which nameplates are on screen, and the health bar and cast bar of each, so a frame can sit
--- beside the health bar or in the stack under the cast bar. Plates are tracked once here for every feature.
+-- beside the health bar, in the row of marks beside it, or in the stack under the cast bar. Plates are tracked once
+-- here for every feature.
 local _, ns = ...
 
 local Nameplates = {}
@@ -30,16 +31,50 @@ local function partsOf(plate)
     end
 end
 
--- The stack under the cast bars: frame -> { plate, order, gap, x, y } for every frame in it, x and y its nudge. rank
--- keeps frames of equal order in the order they first joined.
+-- How far up a frame beside the health bar must sit from the bar's middle so its bottom stays above the stack under
+-- the cast bar, which can be wider than the bar: nothing while the frame's half below the bar fits in the cast bar's
+-- room. Beside the bar the cast bar itself is out of the way. With any size or edge secret or unknown, as on a plate
+-- in a dungeon, the frame's bottom stays on the bar's bottom edge, which is always clear.
+local function lift(frame, plate, bar)
+    local function number(value)
+        if value == nil or ns.platform.Secret.Is(value) then return nil end
+        return value
+    end
+    local height, barHeight = number(frame:GetHeight()), number(bar:GetHeight())
+    if not height or not barHeight then return 0 end
+    local overhang = math.max(height - barHeight, 0) / 2
+    local _, cast = partsOf(plate)
+    local room = CAST_RESERVE
+    if cast then
+        local barBottom, castBottom = number(bar:GetBottom()), number(cast:GetBottom())
+        room = barBottom and castBottom and barBottom - castBottom or 0
+    end
+    return math.max(overhang - math.max(room, 0), 0)
+end
+
+-- Which edge of the health bar the frame sits on: the frame's point, the bar's point, and the offset direction. Below
+-- the bar is the cast bar, and a frame goes under that through Below. Beside the bar a frame is centred on the bar's
+-- middle, lifted only as far as lift says. CENTER is for a frame that shows on the unit itself rather than on its plate: its centre on the
+-- bar's centre, offset pixels down, on the body under the plate, over the cast bar and the stack if offset is small.
+local SIDES = {
+    TOP = { "BOTTOM", "TOP", 0, 1, row = true },
+    LEFT = { "RIGHT", "LEFT", -1, 0, beside = true, row = true },
+    RIGHT = { "LEFT", "RIGHT", 1, 0, beside = true, row = true },
+    CENTER = { "CENTER", "CENTER", 0, -1 },
+}
+
+-- The stack under the cast bars and the rows of marks beside the health bars: frame -> { plate, order, gap, x, y,
+-- beside, side } for every frame in one, x and y its nudge. beside is true for a frame in a row, side the row it named
+-- or nil for the row the plate's other marks stand in. rank keeps frames of equal order in the order they first joined.
 local stacked = {}
 local ranks = setmetatable({}, { __mode = "k" })
 local joined = 0
 
--- Lays out the stack of one plate, by order: the first frame gap pixels under the cast bar, each next gap pixels
--- under the one before, each moved by its nudge. A frame nudged up or down takes the frames under it along, so the
--- gaps stay; one nudged sideways moves alone. Only anchors are set, so nothing reads the plate's geometry, which may
--- be secret. A frame the plate refuses leaves the stack hidden, and the next takes its place.
+-- Lays out the stack and the rows of one plate, by order. In the stack the first frame stands gap pixels under the
+-- cast bar, each next gap pixels under the one before, each moved by its nudge. A frame nudged up or down takes the
+-- frames under it along, so the gaps stay; one nudged sideways moves alone. Only anchors are set, so the stack reads
+-- nothing of the plate's geometry, which may be secret; a row reads it only through lift, which takes a secret as
+-- nothing. A frame the plate refuses leaves its stack or row hidden, and the next takes its place.
 local function layout(plate)
     local list = {}
     for frame, entry in pairs(stacked) do
@@ -55,24 +90,47 @@ local function layout(plate)
     -- shift: how far sideways the frame above was nudged, which a frame under it takes back.
     local above, reserve, shift = cast, 0, 0
     if not cast then above, reserve = bar or plate, CAST_RESERVE end
+    -- The rows beside the bar: side -> { frame, raised }, the last frame in the row and how far lift raised it. A frame
+    -- that names no side joins the row of the first that names one, or the left one.
+    local rows, follow = {}, nil
+    for _, frame in ipairs(list) do
+        follow = follow or stacked[frame].side
+    end
+    follow = follow or "LEFT"
+    local edge = bar or plate
     for _, frame in ipairs(list) do
         local entry = stacked[frame]
+        local side = entry.side or follow
         local placed = readable and pcall(function()
             frame:SetParent(plate)
             frame:SetFrameLevel((bar or plate):GetFrameLevel() + 5)
             frame:ClearAllPoints()
-            frame:SetPoint("TOP", above, "BOTTOM", entry.x - shift, entry.y - reserve - entry.gap)
+            if not entry.beside then
+                frame:SetPoint("TOP", above, "BOTTOM", entry.x - shift, entry.y - reserve - entry.gap)
+                return
+            end
+            -- The first frame of a row on the bar's edge, each next one past the frame before it; beside the bar each
+            -- centred as lift says, so a big mark after a small one still clears the stack.
+            local where, last = SIDES[side], rows[side]
+            local raised = where.beside and lift(frame, plate, edge) or 0
+            local x, y = where[3] * entry.gap, where[4] * entry.gap
+            if last then
+                frame:SetPoint(where[1], last.frame, where[2], x, y + raised - last.raised)
+            else
+                frame:SetPoint(where[1], edge, where[2], x, y + raised)
+            end
+            rows[side] = { frame = frame, raised = raised }
         end)
-        if placed then
+        if placed and not entry.beside then
             above, reserve, shift = frame, 0, entry.x
-        else
+        elseif not placed then
             stacked[frame] = nil
             frame:Hide()
         end
     end
 end
 
--- Takes a frame out of the stack it is in; the frames under it move up.
+-- Takes a frame out of the stack or row it is in; the frames under it move up, those past it close up.
 local function leave(frame)
     local entry = stacked[frame]
     if not entry then return end
@@ -114,38 +172,6 @@ function Nameplates.HealthBar(unit)
     local ok, bar = pcall(partsOf, plate)
     return ok and bar or plate
 end
-
--- How far up a frame beside the health bar must sit from the bar's middle so its bottom stays above the stack under
--- the cast bar, which can be wider than the bar: nothing while the frame's half below the bar fits in the cast bar's
--- room. Beside the bar the cast bar itself is out of the way. With any size or edge secret or unknown, as on a plate
--- in a dungeon, the frame's bottom stays on the bar's bottom edge, which is always clear.
-local function lift(frame, plate, bar)
-    local function number(value)
-        if value == nil or ns.platform.Secret.Is(value) then return nil end
-        return value
-    end
-    local height, barHeight = number(frame:GetHeight()), number(bar:GetHeight())
-    if not height or not barHeight then return 0 end
-    local overhang = math.max(height - barHeight, 0) / 2
-    local _, cast = partsOf(plate)
-    local room = CAST_RESERVE
-    if cast then
-        local barBottom, castBottom = number(bar:GetBottom()), number(cast:GetBottom())
-        room = barBottom and castBottom and barBottom - castBottom or 0
-    end
-    return math.max(overhang - math.max(room, 0), 0)
-end
-
--- Which edge of the health bar the frame sits on: the frame's point, the bar's point, and the offset direction. Below
--- the bar is the cast bar, and a frame goes under that through Below. Beside the bar a frame is centred on the bar's
--- middle, lifted only as far as lift says. CENTER is for a frame that shows on the unit itself rather than on its plate: its centre on the
--- bar's centre, offset pixels down, on the body under the plate, over the cast bar and the stack if offset is small.
-local SIDES = {
-    TOP = { "BOTTOM", "TOP", 0, 1 },
-    LEFT = { "RIGHT", "LEFT", -1, 0, beside = true },
-    RIGHT = { "LEFT", "RIGHT", 1, 0, beside = true },
-    CENTER = { "CENTER", "CENTER", 0, -1 },
-}
 
 -- Puts frame on the plate of unit, offset pixels from the health bar's side: centred above it, centred beside it, or with CENTER centred under the bar's centre, on the unit's body. nudge, { x, y } in pixels or nil, moves it
 -- from there, as an offset option the player sets. The frame becomes the plate's child, so it hides and scales with
@@ -191,6 +217,32 @@ function Nameplates.Below(frame, unit, order, gap, nudge)
         end
         stacked[frame] = { plate = plate, order = order, gap = gap or 0, x = nudge and nudge.x or 0,
             y = nudge and nudge.y or 0 }
+        layout(plate)
+    end
+    local ok = stacked[frame] ~= nil
+    frame:SetShown(ok)
+    return ok
+end
+
+-- Puts frame in the row of marks beside the health bar of unit's plate, on side, LEFT, RIGHT or TOP, or with side nil
+-- in the row where the plate's other marks stand: that of the first frame by order that names a side, or the left
+-- one. Frames of one row stand by order, lowest next to the bar: each gap pixels past the one before it, the first gap
+-- pixels off the bar. Beside the bar each is centred on the bar's middle, lifted as Attach lifts a frame, so it stays
+-- above the stack under the cast bar. The frame becomes the plate's child, as with Attach. It leaves the row when
+-- another anchor places it, Unpin included, or when its plate goes away, and the frames past it close up: a feature
+-- unpins a mark it stops showing, as a hidden frame keeps its place. Returns false, with the frame hidden, when the
+-- unit has no plate or the plate refuses it.
+function Nameplates.Beside(frame, unit, side, order, gap)
+    assert(side == nil or SIDES[side] and SIDES[side].row, "side must be LEFT, RIGHT, TOP or nil")
+    assert(type(order) == "number", "order must be a number")
+    ns.ui.anchors.Unpin(frame)
+    local plate = C_NamePlate.GetNamePlateForUnit(unit)
+    if plate then
+        if not ranks[frame] then
+            joined = joined + 1
+            ranks[frame] = joined
+        end
+        stacked[frame] = { plate = plate, order = order, gap = gap or 0, x = 0, y = 0, beside = true, side = side }
         layout(plate)
     end
     local ok = stacked[frame] ~= nil

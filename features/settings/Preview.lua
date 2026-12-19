@@ -193,12 +193,14 @@ local function buildHelper(scene)
     scene.never.note = scene:Note("combat-indicator", "never Sap")
 end
 
--- Pick Pocket: Pick Pocket crossed out under your target's plate: you picked him before you opened on him.
+-- Pick Pocket: Pick Pocket crossed out beside your target's health bar: you picked him before you opened on him.
 local function buildPicked(scene)
     scene.picked = scene:Own("pick-pocket", icon(scene.world, spellIcon(data.spells.pickPocket), 16))
     scene.picked:SetCrossed(true)
-    scene.picked.note = scene:Note("pick-pocket", "picked", scene.picked)
-    scene.picked.note:SetPoint("LEFT", scene.picked, "RIGHT", 4, 0)
+    -- The label stands over the row, past the mark's own width: in a holder of its own, so it shows with the mark but
+    -- is no part of it.
+    scene.pickedLabel = CreateFrame("Frame", nil, scene.world)
+    scene.picked.note = scene:Note("pick-pocket", "picked", scene.pickedLabel)
 end
 
 -- CC on Target: the icon big on the middle of a body, its time on it and the caster under it.
@@ -730,43 +732,64 @@ local function columnScale(scene, read)
     return math.min(ui.anchors.Scale(), (YOU_X - 8) / left, (scene.width - 8 - YOU_X) / right, room / tall)
 end
 
+-- The row of marks beside a plate: the marks' point, the plate's point, the direction the row grows in, and how far the
+-- first mark stands off the plate, on top clear of the name; each next mark stands MARK_GAP past the one before it, so
+-- the borders, 3 pixels out of each icon in the Blizzard theme, stay apart.
 local SIDES = {
-    LEFT = { "RIGHT", "LEFT", -4, 0 },
-    RIGHT = { "LEFT", "RIGHT", 4, 0 },
-    TOP = { "BOTTOM", "TOP", 0, 22 },
+    LEFT = { "RIGHT", "LEFT", -1, 0, 4 },
+    RIGHT = { "LEFT", "RIGHT", 1, 0, 4 },
+    TOP = { "BOTTOM", "TOP", 0, 1, 22 },
 }
+local MARK_GAP = 6
 
-local function placeHelper(scene, read)
-    local on = read("combat-indicator", "enabled") == true
-    local side = scene:Pick("side", SIDES, read("combat-indicator", "side"))
-    local size = read("combat-indicator", "size") or 16
-    for mark, plate in pairs({ [scene.fighting] = scene.plate, [scene.never] = scene.beastPlate }) do
-        mark:SetShown(on and side ~= nil)
-        if side then
-            mark:SetSize(size, size)
+-- Puts the shown marks, in order, in the row on side beside plate, as the game does.
+local function row(plate, side, marks)
+    local before
+    for _, mark in ipairs(marks) do
+        if mark:IsShown() then
+            local gap = before and MARK_GAP or side[5]
             mark:ClearAllPoints()
-            mark:SetPoint(side[1], plate, side[2], side[3], side[4])
+            mark:SetPoint(side[1], before or plate, side[2], side[3] * gap, side[4] * gap)
+            before = mark
         end
-        -- The label over the name, or over the mark when the mark stands there.
-        mark.note:ClearAllPoints()
-        mark.note:SetPoint("BOTTOM", plate, "TOP", 0, side == SIDES.TOP and 26 + size or 18)
     end
 end
 
--- Pick Pocket's mark last in the stack under the target's cast bar, under above, the part there that moved by moved, in
--- its own scale; as in the game, it takes back the part's sideways shift and hangs PICKED_GAP under it, clear of its
--- border. Returns how far the stack now reaches, the border under the mark included, and what stands last in it and
--- how far that moved.
-local PICKED_GAP = 4
-local function placePicked(scene, read, under, above, moved)
-    local mark, size = scene.picked, read("pick-pocket", "size") or 16
-    mark:SetShown(read("pick-pocket", "enabled") == true)
-    if not mark:IsShown() then return under, above, moved end
-    local scale = above == scene.plate.cast and 1 or above:GetScale() * scene.columnScale
-    mark:SetSize(size, size)
-    mark:ClearAllPoints()
-    mark:SetPoint("TOP", above, "BOTTOM", -moved.x * scale, -PICKED_GAP)
-    return under + 2 * PICKED_GAP + size, mark, STILL
+-- Sap Helper's marks and Pick Pocket's beside the plates, on Sap Helper's side, or on the left while Sap Helper is off:
+-- Pick Pocket next to the target's bar and Sap crossed out past it, the skull by the beast's. Beside the bars Sap
+-- Helper's labels stand over the names and "picked" over the row, flush with its mark's edge by the plate so it stays
+-- off the plate; on top, where the row climbs, each label beside its mark.
+local function placeMarks(scene, read)
+    local on = read("combat-indicator", "enabled") == true
+    local side = scene:Pick("side", SIDES, read("combat-indicator", "side"))
+    local size, own = read("combat-indicator", "size") or 16, read("pick-pocket", "size") or 16
+    local picked = scene.picked
+    picked:SetShown(read("pick-pocket", "enabled") == true)
+    picked:SetSize(own, own)
+    scene.pickedLabel:SetShown(picked:IsShown())
+    for _, mark in ipairs({ scene.fighting, scene.never }) do
+        mark:SetShown(on and side ~= nil)
+        mark:SetSize(size, size)
+    end
+    local where = on and side or SIDES.LEFT
+    row(scene.plate, where, { picked, scene.fighting })
+    row(scene.beastPlate, where, { scene.never })
+    for mark, plate in pairs({ [scene.fighting] = scene.plate, [scene.never] = scene.beastPlate }) do
+        mark.note:ClearAllPoints()
+        if where == SIDES.TOP then
+            mark.note:SetPoint("LEFT", mark, "RIGHT", 4, 0)
+        else
+            mark.note:SetPoint("BOTTOM", plate, "TOP", 0, 18)
+        end
+    end
+    picked.note:ClearAllPoints()
+    if where == SIDES.TOP then
+        picked.note:SetPoint("LEFT", picked, "RIGHT", 4, 0)
+    else
+        local edge = where[1] == "RIGHT" and "RIGHT" or "LEFT"
+        local over = scene.fighting:IsShown() and math.max(size - own, 0) / 2 or 0
+        picked.note:SetPoint("BOTTOM" .. edge, picked, "TOP" .. edge, 0, 4 + over)
+    end
 end
 
 -- The target's body under its plate, lower while parts of Resources hang under the cast bar; the beast's too while
@@ -898,8 +921,8 @@ local function draw(scene, read, lit)
     scene.column:SetPoint("TOP", scene.you, "BOTTOM", 0, -4 / scene.columnScale)
     local last, under, plateLast, plateMoved = placeResources(scene, read)
     placeTimers(scene, read, last)
-    placeHelper(scene, read)
-    placeCC(scene, read, placeDR(scene, read, placePicked(scene, read, under, plateLast, plateMoved)))
+    placeMarks(scene, read)
+    placeCC(scene, read, placeDR(scene, read, under, plateLast, plateMoved))
     placeWeaponsAndStealth(scene, read)
     placeLockpick(scene, read)
     placeRestock(scene, read)

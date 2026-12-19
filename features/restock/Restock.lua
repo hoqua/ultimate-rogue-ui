@@ -71,7 +71,8 @@ local function seasonalShown(row)
     end
 end
 
-local defaults = { enabled = true, goldLimit = 5 }
+-- Off until the player turns it on: it spends his gold at every vendor.
+local defaults = { enabled = false, goldLimit = 5 }
 local options = {}
 for _, row in ipairs(rows) do
     defaults[row.key] = 0
