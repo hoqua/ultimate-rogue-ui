@@ -134,6 +134,14 @@ function Theme.Color(kind)
     return { color[1], color[2], color[3] }
 end
 
+-- The current theme's color of a tone as r, g, b: for text the client draws, such as a line in UIErrorsFrame. An
+-- unknown tone errors at the caller.
+function Theme.ToneColor(tone)
+    Theme.Check("tone", tone, "Theme.ToneColor")
+    local color = themes[Theme.Current()].tones[tone]
+    return color[1], color[2], color[3]
+end
+
 -- Countdowns: a timer's time turns to the warn tone in its last 5 seconds, where it starts showing tenths, and to the
 -- bad tone in its last 2. Each step holds below its seconds; above the last the time wears the normal tone, the color
 -- every theme's skin gives timer text.

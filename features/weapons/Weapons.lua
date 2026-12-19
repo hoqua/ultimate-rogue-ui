@@ -34,12 +34,18 @@ local Weapons = platform.Feature("weapons", {
 local SIZE, SMALL, TIME = 36, 27, 14
 -- A coat that reads missing this many seconds is gone. Warnings wait this many seconds after a loading screen.
 local GONE, QUIET = 2, 5
+-- Warnings this many seconds apart share one sound: both hands coated together run low together.
+local TOGETHER = 15
+-- A ready check, or a loading screen into a dungeon, a raid or a battleground, names every coat that is missing or has
+-- less than this many minutes left.
+local REMIND = 10
+local GROUP = { party = true, raid = true, pvp = true, arena = true }
 -- A poison or stone lasts 30 minutes: the bar that draws a secret time left spans that many ms.
 local FULL = 1800000
 
 local hands = {
     { id = 16, key = "MainHand", slotName = "MAINHANDSLOT", name = "main hand" },
-    { id = 17, key = "OffHand", slotName = "SECONDARYHANDSLOT", name = "off hand" },
+    { id = 17, key = "OffHand", slotName = "SECONDARYHANDSLOT", name = "off hand", offHand = true },
 }
 local poisonSpell, poisonByEnchant, buffByEnchant, stoneOf, topRank, buffs, sample = {}, {}, {}, {}, {}, {}, {}
 for _, poison in ipairs(data.poisons) do
@@ -55,7 +61,17 @@ for _, stone in ipairs(data.stones) do
 end
 for _, oil in ipairs(data.oils) do buffs[#buffs + 1] = oil end
 
-local db, frame, bags, events, ticker, pending, confirming, loading, quietUntil
+local db, running, frame, coat, bags, events, ticker, pending, confirming, loading, quietUntil, remindAt
+-- The time of the last warning sound.
+local heard = -math.huge
+-- The coat key's steps, in the order a press puts them on: both poisons, then both stones or oils.
+local steps = {}
+local function armed(id)
+    local weapon = GetInventoryItemID("player", id)
+    if Secret.Is(weapon) or not weapon then return false end
+    return select(6, C_Item.GetItemInfoInstant(weapon)) == Enum.ItemClass.Weapon
+end
+
 local function weaponKind(id)
     local weapon = GetInventoryItemID("player", id)
     if Secret.Is(weapon) or not weapon then return end
@@ -104,6 +120,8 @@ end
 local function selectItems(hand, items)
     local id = hand.id
     hand.kind = weaponKind(id)
+    -- An off hand with no weapon, before Dual Wield or beside a two-hander, has no buttons and binds nothing.
+    local shown = armed(id) or not hand.offHand
     local poison, buff = db.choice[id], db.buffChoice[id]
     if type(poison) == "string" then
         local family = poison
@@ -111,8 +129,16 @@ local function selectItems(hand, items)
             or (topRank[family] and topRank[family].itemID)
     end
     if buff and not fits(buff, hand.kind) then buff = nil end
-    bind(hand.poison, poison)
-    bind(hand.buff, buff or best(data.stones, items, function(stone) return fits(stone.itemID, hand.kind) end))
+    buff = buff or best(data.stones, items, function(stone) return fits(stone.itemID, hand.kind) end)
+    bind(hand.poison, shown and poison or nil)
+    bind(hand.buff, shown and buff or nil)
+    -- A bare weapon asks for a poison once the player has one, before choosing; a stone or oil only when one is bound.
+    hand.poison.wanted = hand.poison.item ~= nil or best(data.poisons, items, function() return true end) ~= nil
+    hand.buff.wanted = hand.buff.item ~= nil
+    platform.Gate.When("protected", function()
+        hand.poison.button:SetShown(shown)
+        hand.buff.button:SetShown(shown)
+    end)
 end
 
 local function itemIcon(item)
@@ -206,11 +232,20 @@ local function remember(slot, e)
     end
 end
 
+-- A warning in chat and on screen in the theme's color of tone. Warnings close together share one sound.
+local function alert(text, tone)
+    print("RogueUI: " .. text)
+    if UIErrorsFrame then UIErrorsFrame:AddMessage(text, ui.Theme.ToneColor(tone)) end
+    if GetTime() - heard >= TOGETHER then
+        heard = GetTime()
+        platform.Sound.Play(db.sound)
+    end
+end
+
 -- name is the coat's item name, or nil when RogueUI does not know it.
-local function say(slot, name, line, ...)
+local function say(slot, name, tone, line, ...)
     name = name or (slot.poison and "Poison" or "Weapon buff")
-    print(("RogueUI: %s on your %s " .. line):format(name, slot.hand.name, ...))
-    platform.Sound.Play(db.sound)
+    alert(("%s on your %s " .. line):format(name, slot.hand.name, ...), tone)
 end
 
 -- After a read that succeeded: once per coat when it runs low by time or charges, and once when it is gone. Charges
@@ -224,7 +259,7 @@ local function warn(slot, seconds)
     end
     if slot.lostAt then
         if GetTime() - slot.lostAt >= GONE then
-            say(slot, slot.lostName, "has worn off.")
+            say(slot, slot.lostName, "bad", "has worn off.")
             slot.lostAt = nil
         end
         return
@@ -239,12 +274,30 @@ local function warn(slot, seconds)
     end
     if (lowTime or lowCharges) and not slot.warned then
         local name = slot.active and C_Item.GetItemNameByID(slot.active)
-        if lowCharges then say(slot, name, "has %d charges left.", slot.count)
-        else say(slot, name, "wears off in %d min.", math.ceil(seconds / 60)) end
+        if lowCharges then say(slot, name, "warn", "has %d charges left.", slot.count)
+        else say(slot, name, "warn", "wears off in %d min.", math.ceil(seconds / 60)) end
         slot.warned = true
     elseif lowTime == false and lowCharges == false then
         slot.warned = false
     end
+end
+
+-- What a coat needs, as the tone of its button's edge: "bad" while a weapon lacks a coat the player has, "warn" once
+-- it ran low, nil while it is fine or there is nothing to put on.
+local function need(slot)
+    if not slot.hand.armed or not slot.wanted then return nil end
+    if not slot.on then return "bad" end
+    if slot.warned then return "warn" end
+end
+
+-- A bare weapon's poison button pulses while the theme animates; every other need holds a still edge.
+local function paint(slot)
+    local tone = need(slot)
+    slot.edge:SetShown(tone ~= nil)
+    if tone then slot.edge:SetTone(tone) end
+    local pulse = tone == "bad" and slot.poison and ui.Theme.Animated()
+    if pulse and not slot.pulse:IsPlaying() then slot.pulse:Play()
+    elseif not pulse and slot.pulse:IsPlaying() then slot.pulse:Stop() end
 end
 
 local function update(slot, readable, e)
@@ -258,6 +311,7 @@ local function update(slot, readable, e)
     if readable then remember(slot, e) end
     local seconds = slot.ends and math.ceil(slot.ends - GetTime()) or 0
     local active = seconds > 0 or slot.hasSecretTime
+    slot.on = active
     local icon = active and slot.icon
     if not icon then
         if slot.poison then icon = GetInventoryItemTexture("player", hand.id)
@@ -278,6 +332,42 @@ local function update(slot, readable, e)
     if drawn then slot.bar:SetValue(slot.left) end
     slot.bar:SetShown(drawn)
     if readable then warn(slot, seconds) end
+    paint(slot)
+end
+
+-- One warning naming every coat that is missing or ends within REMIND minutes. A time that reads secret says nothing.
+local function remind()
+    local lines, tone = {}, "warn"
+    for _, slot in ipairs(steps) do
+        local wanted = slot.hand.armed and slot.wanted
+        local seconds = slot.ends and math.ceil(slot.ends - GetTime()) or 0
+        if wanted and not slot.on then
+            lines[#lines + 1] = ("No %s on your %s"):format(slot.poison and "poison" or "stone or oil", slot.hand.name)
+            tone = "bad"
+        elseif wanted and seconds > 0 and seconds < REMIND * 60 then
+            local name = slot.active and C_Item.GetItemNameByID(slot.active) or (slot.poison and "Poison" or "Weapon buff")
+            lines[#lines + 1] = ("%s on your %s ends in %d min"):format(name, slot.hand.name, math.ceil(seconds / 60))
+        end
+    end
+    if #lines > 0 then alert(table.concat(lines, ". ") .. ".", tone) end
+end
+
+-- Out of combat the coat key points at the first step that needs its coat, or at none: 0. Only changes are written,
+-- and the snippet's own steps in combat read as changes after it.
+local function updateCoat()
+    local attributes, first = {}, 0
+    for i, slot in ipairs(steps) do
+        local use = slot.hand.armed and slot.use or false
+        attributes["rui-item" .. i] = use
+        if first == 0 and use and need(slot) then first = i end
+    end
+    attributes["rui-next"] = first
+    for name, value in pairs(attributes) do
+        if (coat:GetAttribute(name) or nil) ~= (value or nil) then
+            coat:SetAttributes(attributes)
+            return
+        end
+    end
 end
 
 local function refresh()
@@ -289,9 +379,15 @@ local function refresh()
             forget(hand.poison)
             forget(hand.buff)
         end
+        hand.armed = armed(hand.id)
         local readPoison, poison, readBuff, buff = readHand(hand)
         update(hand.poison, readPoison, poison)
         update(hand.buff, readBuff, buff)
+    end
+    if not InCombatLockdown() then updateCoat() end
+    if remindAt and not loading and GetTime() >= math.max(remindAt, quietUntil) then
+        remindAt = nil
+        remind()
     end
 end
 
@@ -392,6 +488,7 @@ end
 local function onReplace(existing, replacement)
     local slot = confirming
     confirming = nil
+    if slot == coat then slot = steps[coat:GetAttribute("rui-used")] end
     if not slot or not poisonSpell[slot.item] then return end
     local old, chosen = poisonFamily(existing), poisonFamily(C_Item.GetItemNameByID(slot.item))
     if not old or not chosen or poisonFamily(replacement) ~= chosen then return end
@@ -417,6 +514,15 @@ local function newSlot(hand, poison)
     slot.bar:SetHeight(4)
     slot.bar:SetRange(0, FULL)
     slot.bar:Hide()
+    -- The edge in a tone says what the coat needs; see need.
+    slot.edge = ui.IconEdge(button)
+    slot.edge:Hide()
+    slot.pulse = slot.edge:CreateAnimationGroup()
+    slot.pulse:SetLooping("BOUNCE")
+    local fade = slot.pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0.2)
+    fade:SetDuration(0.6)
     -- The template acts on press or on release, inside the OnClick between these two.
     button:SetScript("PreClick", function(_, mouse)
         confirming = slot.poison and mouse == "LeftButton" and slot.item and slot or nil
@@ -428,6 +534,51 @@ local function newSlot(hand, poison)
         elseif mouse == "LeftButton" and slot.item then pending = { slot = slot, item = slot.item } end
     end)
     return slot
+end
+
+-- The coat key: a hidden button that Bindings.xml binds. Out of combat updateCoat points it at the first coat needed.
+-- In combat, where Lua cannot touch it, this snippet steps each press to the next coat it holds an item for, from
+-- that first one or from the first poison. Every coat is its own cast, so it is one press per coat. Nightlock/Coat.lua
+-- on this client does the same.
+local COAT = [[
+    local step = self:GetAttribute("rui-next") or 0
+    local fight = SecureCmdOptionParse("[combat] 1; 0") == "1"
+    local used
+    if step > 0 or fight then
+        if step == 0 then step = 1 end
+        for k = 0, 3 do
+            local s = (step + k - 1) % 4 + 1
+            if self:GetAttribute("rui-item" .. s) then
+                used = s
+                break
+            end
+        end
+    end
+    self:SetAttribute("rui-used", used)
+    self:SetAttribute("item", used and self:GetAttribute("rui-item" .. used))
+    self:SetAttribute("target-slot", used and self:GetAttribute("rui-slot" .. used))
+    if fight and used then self:SetAttribute("rui-next", used % 4 + 1) end
+]]
+
+local function buildCoat()
+    coat = ui.ActionButton(frame, { name = "RogueUIWeaponsCoat" })
+    coat:Hide()
+    -- One click per key press, on its release: the snippet must step once. Nightlock registers its key the same way.
+    -- useOnKeyDown is set to false, not cleared: unset, the template follows ActionButtonUseKeyDown and acts on the
+    -- press it never hears. What the snippet sets is listed too, so a stopped feature's key carries nothing.
+    coat:RegisterForClicks("AnyUp")
+    local attributes = { type = "item", useOnKeyDown = false, item = false, ["target-slot"] = false, ["rui-used"] = false }
+    for i, slot in ipairs(steps) do attributes["rui-slot" .. i] = slot.hand.id end
+    coat:SetAttributes(attributes)
+    SecureHandlerWrapScript(coat, "OnClick", CreateFrame("Frame", nil, frame, "SecureHandlerBaseTemplate"), COAT)
+    coat:SetScript("PreClick", function() confirming = coat end)
+    coat:SetScript("PostClick", function()
+        confirming = nil
+        if not running then return end
+        local slot = steps[coat:GetAttribute("rui-used")]
+        if slot then pending = { slot = slot, item = slot.item }
+        elseif not InCombatLockdown() then print("RogueUI: no weapon needs a coat you carry.") end
+    end)
 end
 
 -- As tall as the buttons and the time under them, so the part below in the column clears the time.
@@ -444,10 +595,24 @@ local function build()
         hand.buff.button:SetPoint("LEFT", hand.poison.button, "RIGHT", 4, 0)
         previous = hand.buff.button
     end
+    steps = { hands[1].poison, hands[2].poison, hands[1].buff, hands[2].buff }
+    buildCoat()
+end
+
+-- A loading screen into a dungeon, a raid or a battleground reminds once the quiet after it ends.
+local function entered()
+    local inside, kind = IsInInstance()
+    if inside and GROUP[kind] then remindAt = GetTime() + QUIET end
+    refreshItems()
+end
+
+local function readyCheck()
+    refresh()
+    remind()
 end
 
 function Weapons:OnEnable(saved)
-    db = saved
+    db, running = saved, true
     if not frame then build() end
     -- Right of the column under the character, beside the energy.
     ui.anchors.Column.Dock(frame, "weapons")
@@ -456,7 +621,7 @@ function Weapons:OnEnable(saved)
     bags = platform.Bags.OnChange(refreshItems)
     events = platform.Events.Listen({ UNIT_SPELLCAST_SUCCEEDED = onCast, WEAPON_SLOT_CHANGED = refresh,
         PLAYER_EQUIPMENT_CHANGED = refreshItems, PLAYER_REGEN_ENABLED = refreshItems,
-        PLAYER_ENTERING_WORLD = refreshItems, REPLACE_ENCHANT = onReplace,
+        PLAYER_ENTERING_WORLD = entered, READY_CHECK = readyCheck, REPLACE_ENCHANT = onReplace,
         LOADING_SCREEN_ENABLED = function() loading = true end,
         LOADING_SCREEN_DISABLED = function() loading, quietUntil = false, GetTime() + QUIET end }, "player")
     ticker = C_Timer.NewTicker(1, refresh)
@@ -471,5 +636,5 @@ function Weapons:OnDisable()
     if events then events.Stop() end
     if ticker then ticker:Cancel() end
     if frame then frame:Hide() end
-    pending, confirming = nil, nil
+    pending, confirming, remindAt, running = nil, nil, nil, false
 end
