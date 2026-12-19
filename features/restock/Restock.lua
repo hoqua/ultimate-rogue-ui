@@ -112,8 +112,11 @@ end
 
 -- Buying ----------------------------------------------------------------------------------------------------------
 
--- What the vendor sells for plain money, by itemID: { index, name, price for per items, per, left (items, or -1 for
--- no limit), usable, chunk (the most one purchase takes), stack }. Mainline/MerchantFrame.lua:286-373 reads the same.
+-- What the vendor sells for plain money, by itemID: { index, name, price of a bundle of per items, per, left (bundles,
+-- or -1 for no limit), usable, chunk (the most items one purchase takes, whole bundles), stack }.
+-- Mainline/MerchantFrame.lua:286-373 reads the same. A vendor sells only whole bundles: BuyMerchantItem takes a count
+-- of items, and the game's own split frame steps it by stackCount (MerchantItemButton_BuyMultipleStacks,
+-- StackSplitFrame.lua minSplit).
 local function vendorStock()
     local stock = {}
     for index = 1, GetMerchantNumItems() do
@@ -121,9 +124,9 @@ local function vendorStock()
         if itemID and info and info.price > 0 and info.isPurchasable and not info.hasExtendedCost
             and info.currencyID == nil and info.numAvailable ~= 0 then
             local per = math.max(1, info.stackCount)
-            local chunk = math.max(1, GetMerchantItemMaxStack(index) or 1)
+            local chunk = math.max(1, math.floor((GetMerchantItemMaxStack(index) or 1) / per)) * per
             stock[itemID] = { index = index, name = info.name or C_Item.GetItemNameByID(itemID) or ("item " .. itemID),
-                price = info.price, per = per, left = info.numAvailable < 0 and -1 or info.numAvailable * per,
+                price = info.price, per = per, left = info.numAvailable < 0 and -1 or info.numAvailable,
                 usable = info.isUsable, chunk = chunk, stack = C_Item.GetItemMaxStackSizeByID(itemID) or chunk }
         end
     end
@@ -177,8 +180,8 @@ local function wanted(stock)
     return list
 end
 
--- The purchases within the gold limit, the money and the bags: a list of { itemID, n, cost, sold }, their total, and
--- "gold" or "bags" when one of them cut a purchase short.
+-- The purchases within the gold limit, the money and the bags, in whole bundles: a list of { itemID, n (items), cost,
+-- sold }, their total, and "gold" or "bags" when one of them cut a purchase short.
 local function shopping(stock)
     local limit = db.goldLimit * 10000
     local budget = math.min(GetMoney(), limit)
@@ -187,15 +190,15 @@ local function shopping(stock)
     for _, want in ipairs(wanted(stock)) do
         local sold = stock[want.itemID]
         if sold then
-            local n = want.n
-            if sold.left >= 0 then n = math.min(n, sold.left) end
-            -- ceil(n * price / per) <= budget - spent exactly when n <= (budget - spent) * per / price.
-            local afford = math.floor((budget - spent) * sold.per / sold.price)
-            if afford < n then n, short = afford, "gold" end
+            local bundles = math.ceil(want.n / sold.per)
+            if sold.left >= 0 then bundles = math.min(bundles, sold.left) end
+            local afford = math.floor((budget - spent) / sold.price)
+            if afford < bundles then bundles, short = afford, "gold" end
             local top = (sold.stack - C_Item.GetItemCount(want.itemID) % sold.stack) % sold.stack
-            if top + slots * sold.stack < n then n, short = top + slots * sold.stack, "bags" end
-            if n > 0 then
-                local cost = math.ceil(n * sold.price / sold.per)
+            local room = math.floor((top + slots * sold.stack) / sold.per)
+            if room < bundles then bundles, short = room, "bags" end
+            if bundles > 0 then
+                local n, cost = bundles * sold.per, bundles * sold.price
                 spent = spent + cost
                 slots = slots - math.ceil(math.max(0, n - top) / sold.stack)
                 buys[#buys + 1] = { itemID = want.itemID, n = n, cost = cost, sold = sold }
@@ -292,9 +295,16 @@ local function refreshBrew()
     brewButton:SetShown(job ~= nil)
 end
 
--- The window may show another profession, or Poisons after another one, without closing.
+-- The window may show another profession, or Poisons after another one, without closing. Only the player's own list,
+-- once it has loaded, says what he knows: not another rogue's linked one, a guild's or an NPC's
+-- (Professions.InLocalCraftingMode, Blizzard_Professions.lua:377-383), nor one still changing
+-- (Blizzard_ProfessionsFrame.lua waits out IsDataSourceChanging; Blizzard_Professions.lua:285 IsTradeSkillReady).
+-- The next TRADE_SKILL_LIST_UPDATE looks again.
 local function tradeSkill(open)
-    poisonsOpen = open and C_TradeSkillUI.GetBaseProfessionInfo().professionID == POISONS
+    local skill = C_TradeSkillUI
+    poisonsOpen = open and skill.GetBaseProfessionInfo().professionID == POISONS and skill.IsTradeSkillReady()
+        and not skill.IsDataSourceChanging() and not (skill.IsNPCCrafting() or skill.IsTradeSkillGuild()
+        or skill.IsTradeSkillGuildMember() or skill.IsTradeSkillLinked())
     refreshBrew()
 end
 

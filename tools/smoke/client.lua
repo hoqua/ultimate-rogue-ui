@@ -1325,9 +1325,17 @@ C_MerchantFrame = {
 
 -- Professions (TradeSkillUIDocumentation.lua). wow.profession is the skill line the open window shows, 0 for none;
 -- wow.recipes[recipeID] = { learned, craftable }; wow.crafted records each CraftRecipe as { recipe, count }.
-wow.profession, wow.recipes, wow.crafted = 0, {}, {}
+-- wow.tradeSkillLinked: the window shows another player's linked list; wow.tradeSkillReady false: its list is still
+-- loading. The undocumented calls are the ones Blizzard_Professions.lua and Blizzard_ProfessionsFrame.lua make.
+wow.profession, wow.recipes, wow.crafted, wow.tradeSkillLinked, wow.tradeSkillReady = 0, {}, {}, false, true
 C_TradeSkillUI = {
     GetBaseProfessionInfo = function() return { professionID = wow.profession, professionName = "", skillLevel = 1 } end,
+    IsTradeSkillReady = function() return wow.tradeSkillReady end,
+    IsDataSourceChanging = function() return not wow.tradeSkillReady end,
+    IsNPCCrafting = function() return false end,
+    IsTradeSkillGuild = function() return false end,
+    IsTradeSkillGuildMember = function() return false end,
+    IsTradeSkillLinked = function() return wow.tradeSkillLinked end,
     GetRecipeInfo = function(recipe)
         local r = wow.recipes[recipe]
         if r then return { recipeID = recipe, name = "Recipe " .. recipe, learned = r.learned ~= false } end

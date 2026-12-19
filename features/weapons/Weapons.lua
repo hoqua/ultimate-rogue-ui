@@ -255,6 +255,8 @@ end
 -- low: one that turns secret keeps the warning. Loading screens and the moments after them stay silent.
 local function warn(slot, seconds)
     local minutes, charges = db.warnMinutes, db.warnCharges
+    -- With both warnings off no coat is low.
+    if minutes == 0 and charges == 0 then slot.warned = false end
     if loading or GetTime() < quietUntil or minutes == 0 and charges == 0 then
         slot.lostAt = nil
         return
@@ -354,12 +356,13 @@ local function remind()
     if #lines > 0 then alert(table.concat(lines, ". ") .. ".", tone) end
 end
 
--- Out of combat the coat key points at the first step that needs its coat, or at none: 0. Only changes are written,
--- and the snippet's own steps in combat read as changes after it.
+-- Out of combat the coat key points at the first step that needs its coat, or at none: 0. It holds only items in the
+-- bags: a button keeps a chosen poison that ran out, and the key would stop on it. Only changes are written, and the
+-- snippet's own steps in combat read as changes after it.
 local function updateCoat()
     local attributes, first = {}, 0
     for i, slot in ipairs(steps) do
-        local use = slot.hand.armed and slot.use or false
+        local use = slot.hand.armed and slot.item and C_Item.GetItemCount(slot.item) > 0 and slot.use or false
         attributes["rui-item" .. i] = use
         if first == 0 and use and need(slot) then first = i end
     end
@@ -601,10 +604,11 @@ local function build()
     buildCoat()
 end
 
--- A loading screen into a dungeon, a raid or a battleground reminds once the quiet after it ends.
+-- A loading screen into a dungeon, a raid or a battleground reminds once the quiet after it ends; any other drops a
+-- reminder still waiting.
 local function entered()
     local inside, kind = IsInInstance()
-    if inside and GROUP[kind] then remindAt = GetTime() + QUIET end
+    remindAt = inside and GROUP[kind] and GetTime() + QUIET or nil
     refreshItems()
 end
 

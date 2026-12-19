@@ -148,6 +148,19 @@ scenario("dr_target_without_a_plate_on_the_screen", function()
     noErrors("with a target without a plate")
 end)
 
+-- Under every enemy's plate, a target whose plate refuses the row, as a forbidden one does, shows his DR on the screen.
+scenario("dr_target_plate_refuses_the_row", function()
+    boot(nil)
+    local row = h.screenFrame("Diminishing Returns")
+    wow.target = "nameplate1"
+    plateFor("nameplate1", enemy(1), wow.forbiddenPlate)
+    retarget(enemy(1))
+    cast(1833)
+    check(row.shown and said(row.cells.stun) == "50% 22 normal", "the plate took no row: the DR on the screen")
+    check(shownRows() == 1, "one row only")
+    noErrors("with a plate that refuses the row")
+end)
+
 -- An IMMUNE answer with two controls in the window: a control you never saw, a teammate's, made the enemy immune.
 -- With one in the window it is a shield such as Divine Shield, and the cast counts nothing, as any miss.
 scenario("dr_immune_answer", function()

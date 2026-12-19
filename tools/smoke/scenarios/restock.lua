@@ -203,3 +203,62 @@ scenario("restock_remembers_recipes_from_the_window", function()
     check(got[CRYSTAL_VIAL] == 2 and got[DUST] == 8, "reagents for two brews after the window opened once")
     noErrors("remembered")
 end)
+
+-- A vendor that sells Flash Powder five to a bundle at 60s a bundle: whole bundles only, priced as bundles. Eight
+-- short and a 1g limit afford one bundle, not eight powders at 12s each.
+scenario("restock_buys_whole_bundles", function()
+    wow.money = 10 * GOLD
+    carry({ { FLASH, 2 } }, 10)
+    wow.merchant = { { itemID = FLASH, name = "Flash Powder", price = 60 * SILVER, stackCount = 5 } }
+    local ns = boot()
+    ns.platform.SetOption("restock", "flashPowder", 10)
+    ns.platform.SetOption("restock", "goldLimit", 1)
+    local got, calls = visit()
+    for _, call in ipairs(calls) do check(call.quantity % 5 == 0, "a whole bundle a purchase: " .. call.quantity) end
+    check(got[FLASH] == 5, "one bundle: " .. tostring(got[FLASH]))
+    check(said() == "RogueUI Restock: bought 5 Flash Powder for 60s, stopped by your 1g limit.", said())
+    wow.fire("MERCHANT_CLOSED")
+    ns.platform.SetOption("restock", "goldLimit", 5)
+    carry({ { FLASH, 7 } }, 10)
+    got = visit()
+    check(got[FLASH] == 5 and said() == "RogueUI Restock: bought 5 Flash Powder for 60s.",
+        "three short: a whole bundle: " .. said())
+    noErrors("bundles")
+end)
+
+-- Another rogue's linked Poisons are not the player's recipes: no brew button and nothing learned from them. A list
+-- still loading teaches nothing until it settles.
+scenario("restock_learns_only_his_own_poisons", function()
+    wow.money = 10 * GOLD
+    wow.itemNames[INSTANT_6] = "Instant Poison VI"
+    wow.recipes[INSTANT_6_RECIPE] = { learned = true, craftable = 3 }
+    carry({ { FLASH, 5 } }, 10)
+    vendor()
+    local ns = boot()
+    ns.platform.SetOption("restock", "instant", 2)
+    local function button()
+        for _, f in ipairs(wow.all()) do
+            if f.parent == ProfessionsFrame and f.objType == "Button" and f.shown then return f end
+        end
+    end
+    wow.profession = 40
+    ProfessionsFrame.shown = true
+    wow.tradeSkillLinked = true
+    wow.fire("TRADE_SKILL_SHOW")
+    check(button() == nil, "a linked list: no brew button")
+    wow.fire("TRADE_SKILL_CLOSE")
+    local got = visit()
+    check(next(got) == nil, "his recipes are not the player's: nothing bought for them")
+    wow.fire("MERCHANT_CLOSED")
+    wow.tradeSkillLinked = false
+    wow.tradeSkillReady = false
+    wow.fire("TRADE_SKILL_SHOW")
+    check(button() == nil, "his own list still loading: no button yet")
+    wow.tradeSkillReady = true
+    wow.fire("TRADE_SKILL_LIST_UPDATE")
+    check(button() and button().text == "Brew 2 Instant Poison VI", "settled: the button")
+    wow.fire("TRADE_SKILL_CLOSE")
+    got = visit()
+    check(got[CRYSTAL_VIAL] == 2 and got[DUST] == 8, "and reagents for the recipe it taught")
+    noErrors("linked")
+end)

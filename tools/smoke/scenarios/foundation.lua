@@ -554,8 +554,9 @@ local function auraCensus(edge)
 end
 -- Every feature on by default. Containers: the timer list's 3 (player, target and focus), cc-portrait 1 (on the
 -- body), stealth-guard 1. Buttons: 10 timer rows (8 trackers, Sap on the target and on the focus), cc-portrait 1,
--- stealth-guard a row of 10.
-local ALL_WIDGETS, ALL_BUTTONS = 5, 21
+-- stealth-guard a row of 10. LIVE_BUTTONS of them are built at once even while auras are locked: cc-portrait's live
+-- slot on the target.
+local ALL_WIDGETS, ALL_BUTTONS, LIVE_BUTTONS = 5, 21, 1
 -- Whether a fresh Sap cast on a fresh target gets a row of the timer list, hanging in its chain. The slot's own row
 -- shows once the target is another: for the target the client's row stands in.
 local function sapTracks()
@@ -772,14 +773,15 @@ scenario("reload_in_combat_in_encounter", function()
     wow.combat = true
     wow.restrict("Encounter", true)
     local ns = boot(nil)
-    check(#auraWidgets() == ALL_WIDGETS and select(2, auraCensus(0)) == 0,
-        "features start in combat, their aura buttons wait")
+    check(#auraWidgets() == ALL_WIDGETS and select(2, auraCensus(0)) == LIVE_BUTTONS,
+        "features start in combat, their aura buttons wait but the live slot's")
     noErrors("in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     noErrors("when the pull ends inside the encounter")
     local widgets, buttons = auraCensus(0)
-    check(widgets == ALL_WIDGETS and buttons == 0, "features started, their aura buttons wait: " .. widgets .. "/" .. buttons)
+    check(widgets == ALL_WIDGETS and buttons == LIVE_BUTTONS,
+        "features started, their aura buttons wait but the live slot's: " .. widgets .. "/" .. buttons)
     check(playerSounds() == 5, "fall-off sounds registered out of combat")
     wow.restrict("Encounter", false)
     wow.advance(0.05)
@@ -841,8 +843,8 @@ scenario("reload_in_open_world_combat", function()
         "energy and combo points stand under the character at once")
     check(parts.timers and wow.rect(parts.timers) ~= nil, "the timer list stands in the column at once")
     check(sapTracks(), "Sap tracks a cast in combat")
-    check(#auraWidgets() == ALL_WIDGETS and select(2, auraCensus(0)) == 0,
-        "aura containers are made, their buttons wait for combat to end")
+    check(#auraWidgets() == ALL_WIDGETS and select(2, auraCensus(0)) == LIVE_BUTTONS,
+        "aura containers are made, their buttons but the live slot's wait for combat to end")
     check(parts.weapons == nil and RogueUIWeaponsMainHand == nil, "the poison buttons wait for combat to end")
     check(playerSounds() == 0, "aura sounds wait for combat to end")
     wow.combat = false
