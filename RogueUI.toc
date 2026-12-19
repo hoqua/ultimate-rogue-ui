@@ -45,6 +45,7 @@ features\dr\DR.lua
 features\stealth-guard\StealthGuard.lua
 features\weapons\Weapons.lua
 features\lockpick\Lockpick.lua
+features\restock\Restock.lua
 features\settings\Window.lua
 features\settings\Preview.lua
 features\settings\Entries.lua
