@@ -82,3 +82,75 @@ data.oils = {
 
 -- Found in the player's bags by /rui probe.
 data.items = { thistleTea = 7676, flashPowder = 5140 }
+
+-- Boxes Pick Lock opens: itemID, the Lockpicking skill each needs, its English name and kind: "lockbox" and "junkbox"
+-- for the types the deletion queue offers, "fishing" for fishing chests, "special" for one-offs. Lockpick.lua names
+-- the deletion toggles in this order. Skills: LazyLockBoxes/LazyLockBoxes.lua:83-113 (from nexus-devs/wow-classic-items)
+-- and GoldGuideRogue/Data.lua (built from the Forever 1.60.1.71091 client) agree on every one. Every itemID is an
+-- X-Item name in QuestieDB/QuestieDB_Forever.toc; the lockbox and junkbox types are in Gargul/Data/Constants.lua, and
+-- QuestieDB/support/Forever/DropTables/classicItemDrops.lua lists Heavy Junkbox on BRD mobs. Left out: Lucius's Lockbox
+-- 7869 (no Forever name), Season of Discovery's 208838 and 227937 (GoldGuideRogue marks them unconfirmed on Forever),
+-- and the TBC and Wrath boxes LazyLockBoxes lists (29569 and later).
+data.lockboxes = {
+    { itemID = 16885, skill = 250, name = "Heavy Junkbox", kind = "junkbox" },
+    { itemID = 16884, skill = 175, name = "Sturdy Junkbox", kind = "junkbox" },
+    { itemID = 16883, skill = 70, name = "Worn Junkbox", kind = "junkbox" },
+    { itemID = 16882, skill = 1, name = "Battered Junkbox", kind = "junkbox" },
+    { itemID = 5760, skill = 225, name = "Eternium Lockbox", kind = "lockbox" },
+    { itemID = 5759, skill = 225, name = "Thorium Lockbox", kind = "lockbox" },
+    { itemID = 5758, skill = 225, name = "Mithril Lockbox", kind = "lockbox" },
+    { itemID = 4638, skill = 225, name = "Reinforced Steel Lockbox", kind = "lockbox" },
+    { itemID = 4637, skill = 175, name = "Steel Lockbox", kind = "lockbox" },
+    { itemID = 4636, skill = 125, name = "Strong Iron Lockbox", kind = "lockbox" },
+    { itemID = 4634, skill = 70, name = "Iron Lockbox", kind = "lockbox" },
+    { itemID = 4633, skill = 25, name = "Heavy Bronze Lockbox", kind = "lockbox" },
+    { itemID = 4632, skill = 1, name = "Ornate Bronze Lockbox", kind = "lockbox" },
+    { itemID = 6354, skill = 1, name = "Small Locked Chest", kind = "fishing" },
+    { itemID = 6355, skill = 70, name = "Sturdy Locked Chest", kind = "fishing" },
+    { itemID = 13875, skill = 175, name = "Ironbound Locked Chest", kind = "fishing" },
+    { itemID = 13918, skill = 250, name = "Reinforced Locked Chest", kind = "fishing" },
+    { itemID = 6712, skill = 1, name = "Practice Lock", kind = "special" },
+    { itemID = 7209, skill = 1, name = "Tazan's Satchel", kind = "special" },
+    { itemID = 12033, skill = 275, name = "Thaurissan Family Jewels", kind = "special" },
+}
+
+-- Where to raise Lockpicking: footlockers and chests in the world, by the skill range each is worth picking at (from
+-- inclusive, to exclusive). mapID, x and y are a point in the area on the zone's map (uiMapID, 0 to 1). faction, when
+-- set, is the side the spot suits: its town and quest are that side's. Ranges are guide advice, not the client's skill
+-- colors. Gathered from GoldGuideRogue/Routes.lua (WoW-Professions guide and Forever object reports) and
+-- LockpickAtlas/Locations.lua (community routes, QuestieDB Forever objects 178244, 178246 and 179486-179498); where the
+-- two differ the range is GoldGuideRogue's, and the Wetlands camps are LockpickAtlas's alone.
+data.lockpickSpots = {
+    { place = "Alther's Mill", zone = "Redridge Mountains", boxes = "Practice Lockboxes", from = 1, to = 100,
+        mapID = 1433, x = 0.468, y = 0.451, faction = "Alliance" },
+    { place = "the Ratchet pirate ship", zone = "The Barrens", boxes = "Buccaneer's Strongboxes", from = 1, to = 100,
+        mapID = 1413, x = 0.651, y = 0.454, faction = "Horde" },
+    { place = "Lake Everstill", zone = "Redridge Mountains", boxes = "Waterlogged Footlockers", from = 70, to = 150,
+        mapID = 1433, x = 0.397, y = 0.588, faction = "Alliance" },
+    { place = "the west shore camps", zone = "Wetlands", boxes = "Battered Footlockers", from = 70, to = 150,
+        mapID = 1437, x = 0.143, y = 0.328, faction = "Alliance" },
+    { place = "Zoram Strand", zone = "Ashenvale", boxes = "Waterlogged Footlockers", from = 70, to = 150,
+        mapID = 1440, x = 0.146, y = 0.167, faction = "Horde" },
+    { place = "Windshear Crag", zone = "Stonetalon Mountains", boxes = "Battered Footlockers", from = 70, to = 150,
+        mapID = 1442, x = 0.645, y = 0.491, faction = "Horde" },
+    { place = "Durnholde Keep", zone = "Hillsbrad Foothills", boxes = "Battered Footlockers", from = 110, to = 175,
+        mapID = 1424, x = 0.790, y = 0.420 },
+    { place = "Angor Fortress, upstairs", zone = "Badlands", boxes = "Battered Footlockers", from = 150, to = 175,
+        mapID = 1418, x = 0.420, y = 0.280 },
+    { place = "Sar'theris Strand", zone = "Desolace", boxes = "Waterlogged and Mossy Footlockers", from = 150,
+        to = 200, mapID = 1443, x = 0.360, y = 0.210 },
+    { place = "Angor Fortress, downstairs", zone = "Badlands", boxes = "Dented Footlockers", from = 175, to = 225,
+        mapID = 1418, x = 0.420, y = 0.280 },
+    { place = "the Pool of Tears", zone = "Swamp of Sorrows", boxes = "Mossy Footlockers", from = 175, to = 225,
+        mapID = 1435, x = 0.700, y = 0.540 },
+    { place = "the Slag Pit tunnels", zone = "Searing Gorge", boxes = "Dented Footlockers", from = 200, to = 225,
+        mapID = 1427, x = 0.420, y = 0.350 },
+    { place = "the Slag Pit barracks", zone = "Searing Gorge", boxes = "Dented Footlockers", from = 225, to = 300,
+        mapID = 1427, x = 0.420, y = 0.350 },
+    { place = "Lost Rigger Cove", zone = "Tanaris", boxes = "Dented Footlockers", from = 225, to = 300,
+        mapID = 1446, x = 0.720, y = 0.460 },
+    { place = "the Bay of Storms", zone = "Azshara", boxes = "Mossy Footlockers", from = 225, to = 275,
+        mapID = 1447, x = 0.650, y = 0.480 },
+    { place = "Tyr's Hand", zone = "Eastern Plaguelands", boxes = "Scarlet Footlockers", from = 250, to = 300,
+        mapID = 1423, x = 0.728, y = 0.697 },
+}

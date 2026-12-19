@@ -2335,6 +2335,34 @@ scenario("settings_lockpick_box_rows", function()
     noErrors("lockpick rows")
 end)
 
+-- Lockpicking names where to raise the skill at the top of its section, with a button that sets the game's waypoint
+-- there. No line without Pick Lock, at the cap, or with the feature off.
+scenario("settings_lockpick_next_spot", function()
+    wow.known[1804] = true
+    wow.skills[633], wow.level, wow.faction = { 120, 300 }, 60, "Horde"
+    boot(nil)
+    open()
+    local page = choose("Bags & Weapons")
+    local section = sectionTitled(page, "Lockpicking")
+    local line = textIn(section.body, "Train at Durnholde Keep, Hillsbrad Foothills\nBattered Footlockers, skill 110-175")
+    check(line and line:IsVisible(), "the spot for 120, in the section")
+    local waypoint = buttonIn(section.body, "Waypoint")
+    check(waypoint and waypoint:IsVisible(), "a Waypoint button beside it")
+    waypoint.scripts.OnClick(waypoint)
+    check(wow.waypoint and wow.waypoint.uiMapID == 1424 and wow.superTracked == true
+        and wow.printed[#wow.printed] == "RogueUI: waypoint set at Durnholde Keep, Hillsbrad Foothills.",
+        "the waypoint on Hillsbrad's map, tracked")
+    checkboxIn(section.line, "Enabled"):Click()
+    check(not line:IsVisible(), "lockpicking off: no line")
+    checkboxIn(section.line, "Enabled"):Click()
+    check(line:IsVisible(), "on again: the line")
+    wow.skills[633] = { 300, 300 }
+    choose("Resources")
+    page = choose("Bags & Weapons")
+    check(not line:IsVisible(), "at the cap: no line")
+    noErrors("next spot")
+end)
+
 -- A section's head follows its conditions too: Sap's color and sound sit in its head, so turning Sap off from
 -- elsewhere hides them at once.
 scenario("settings_section_head_follows_conditions", function()

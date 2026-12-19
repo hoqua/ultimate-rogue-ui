@@ -738,7 +738,9 @@ scenario("lockpick_bags", function()
     check(kind == "spell" and a.spell == 1804 and a.targetBag == 1 and a.targetSlot == 2, "first box: bag 1 slot 2")
     wow.lines[BOX] = { { leftText = "Requires Lockpicking (1)", leftColor = WHITE } }
     wow.fire("BAG_UPDATE_DELAYED")
-    check(not b.shown, "picked boxes are not locked: hidden")
+    check(b.shown and wow.resolve(b, "LeftButton") == nil and b.attributes.type == false
+        and b.icon.texture == C_Item.GetItemIconByID(HARD_BOX),
+        "picked boxes are not locked: only the box the skill misses, its icon, no action")
     wow.lines[HARD_BOX][2].leftColor = WHITE
     wow.fire("SKILL_LINES_CHANGED")
     check(b.shown and b.count.text == 1, "skill up: the hard box counts now")
@@ -769,7 +771,7 @@ scenario("lockpick_bags_in_combat", function()
     check(wow.reads == reads and b.shown, "in combat: no tooltip reads, button left alone")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
-    check(not b.shown, "after combat: hidden")
+    check(b.shown and wow.resolve(b, "LeftButton") == nil, "after combat: no action, the hard box keeps it in sight")
     check(wow.reads == reads + 3, "one scan for the whole fight: " .. (wow.reads - reads))
     wow.bags[1] = { BOX }
     wow.combat = true

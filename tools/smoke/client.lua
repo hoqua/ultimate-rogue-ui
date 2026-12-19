@@ -1394,6 +1394,42 @@ C_TooltipInfo = {
         end
     end,
 }
+-- Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua: post-calls run with (tooltip, tooltipData) after the client
+-- drew a tooltip from its data. wow.itemTooltip(itemID) draws an item's tooltip on GameTooltip, as hovering a link or a
+-- bag slot does, and returns the lines added after the client's own, as { text, r, g, b }.
+Enum.TooltipDataType = { Item = 0, Spell = 1, Unit = 2 }
+local postCalls = {}
+TooltipDataProcessor = {
+    AddTooltipPostCall = function(kind, fn)
+        assert(type(fn) == "function", "AddTooltipPostCall: a function")
+        postCalls[kind] = postCalls[kind] or {}
+        table.insert(postCalls[kind], fn)
+    end,
+}
+function wow.itemTooltip(itemID, data)
+    GameTooltip.calls = {}
+    data = data or itemTooltip(itemID)
+    for _, fn in ipairs(postCalls[data.type] or {}) do fn(GameTooltip, data) end
+    local added = {}
+    for _, call in ipairs(GameTooltip.calls) do
+        if call[1] == "AddLine" then added[#added + 1] = { call[2], call[3], call[4], call[5] } end
+    end
+    return added
+end
+-- The player's side, zone map and waypoint. wow.faction, wow.mapID; wow.waypoint is the last point set, or nil.
+wow.faction, wow.mapID = "Alliance", nil
+UnitFactionGroup = function(unit) assert(unit == "player", "UnitFactionGroup: the player"); return wow.faction, wow.faction end
+UiMapPoint = { CreateFromCoordinates = function(mapID, x, y) return { uiMapID = mapID, position = { x = x, y = y } } end }
+C_Map = {
+    GetBestMapForUnit = function(unit) assert(unit == "player", "GetBestMapForUnit: the player"); return wow.mapID end,
+    CanSetUserWaypointOnMap = function(mapID) assert(type(mapID) == "number", "CanSetUserWaypointOnMap: a map"); return true end,
+    SetUserWaypoint = function(point)
+        assert(type(point) == "table" and type(point.uiMapID) == "number", "SetUserWaypoint: a UiMapPoint")
+        wow.waypoint = point
+        return true
+    end,
+}
+C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) wow.superTracked = on end }
 -- Macro conditionals (SecureCmdOptionParse): "[cond,cond] value; [cond] value; value", the first clause whose
 -- conditions all hold. The stub knows combat and nocombat (UnitAffectingCombat, wow.combat here) and refuses others.
 local CONDITIONS = { combat = function() return wow.combat end, nocombat = function() return not wow.combat end }

@@ -137,8 +137,9 @@ scenario("lockpick_tooltip_skill", function()
     local b = RogueUILockpick
     wow.skills[633], wow.level = { 240, 300 }, 60
     local lines = hover(b)
-    check(lines[1] == "Pick Lock: Ornate Bronze Lockbox" and lines[2] == "Lockpicking 240/300" and #lines == 2,
-        "names the action, the box and the skill: " .. table.concat(lines, " | "))
+    check(lines[1] == "Pick Lock: Ornate Bronze Lockbox" and lines[2] == "Lockpicking 240/300"
+        and lines[3] == "Train at the Slag Pit barracks, Searing Gorge" and lines[4] == "Dented Footlockers, skill 225-300"
+        and #lines == 4, "names the action, the box, the skill and where to raise it: " .. table.concat(lines, " | "))
     wow.skills[633], wow.level = { 240, 240 }, 48
     lines = hover(b)
     check(lines[2] == "Lockpicking 240/240" and lines[3] == "At cap: level up to raise it.", "at cap below the top level")
@@ -172,4 +173,154 @@ scenario("lockpick_bindings_name_real_buttons", function()
     for _, name in ipairs(names) do bag = bag or name == "RogueUILockpick" end
     check(bag, "the pick button has a binding")
     noErrors("bindings")
+end)
+
+-- Any item tooltip of a box (bags, links, loot, trade) gets one line: the skill it needs, and whether the player has
+-- it now, in the theme's good or bad tone. A box picked already, any other item, a secret item and a player without
+-- Pick Lock get nothing.
+scenario("lockpick_item_tooltip_names_the_skill", function()
+    local ns = world()
+    wow.skills[633] = { 175, 300 }
+    local STEEL, MITHRIL, CHEST = 4637, 5758, 13918
+    local function line(itemID, data)
+        local added = wow.itemTooltip(itemID, data)
+        check(#added <= 1, "one line at most for " .. tostring(itemID))
+        return added[1]
+    end
+    local function tone(added, name)
+        local c = ns.ui.Theme.ToneColor(name)
+        return added[2] == c[1] and added[3] == c[2] and added[4] == c[3]
+    end
+    local steel = line(STEEL)
+    check(steel and steel[1] == "Lockpicking 175: can pick" and tone(steel, "good"), "met: can pick, good tone")
+    local mithril = line(MITHRIL)
+    check(mithril and mithril[1] == "Lockpicking 225: needs 50 more" and tone(mithril, "bad"), "unmet: the gap, bad tone")
+    check(not tone(mithril, "good"), "the two tones differ")
+    local chest = line(CHEST)
+    check(chest and chest[1] == "Lockpicking 250: needs 75 more", "a fishing chest too")
+    wow.lines[BOX] = OPENS
+    check(line(BOX) == nil, "a box picked already: nothing")
+    check(line(JUNK) == nil, "not a box: nothing")
+    check(line(nil, { type = 0, id = wow.secret("id"), lines = {} }) == nil, "a secret item: nothing, no error")
+    wow.skills[633] = { wow.secret("rank"), 300 }
+    local plain = line(STEEL)
+    check(plain and plain[1] == "Lockpicking 175" and tone(plain, "normal"), "a secret skill: the requirement alone")
+    wow.known[1804] = nil
+    check(line(STEEL) == nil, "no Pick Lock: nothing")
+    wow.known[1804] = true
+    ns.platform.SetEnabled("lockpick", false)
+    check(line(STEEL) == nil, "lockpicking off: nothing")
+    noErrors("item tooltip")
+end)
+
+-- A box the skill does not reach yet keeps the button in sight, grey and with no action, and its tooltip names each
+-- such box with the skill it needs and where to raise the skill.
+scenario("lockpick_lists_boxes_it_cannot_pick", function()
+    world()
+    local HEAVY, MITHRIL = 16885, 5758
+    local RED = { r = 1, g = 0.125, b = 0.125 }
+    local function unmet(need) return { { leftText = "Locked", leftColor = WHITE }, { leftText = "Requires Lockpicking (" .. need .. ")", leftColor = RED } } end
+    wow.itemNames[HEAVY], wow.itemNames[MITHRIL] = "Heavy Junkbox", "Mithril Lockbox"
+    wow.lines[HEAVY], wow.lines[MITHRIL] = unmet(250), unmet(225)
+    wow.skills[633], wow.level = { 210, 300 }, 60
+    wow.bags[0] = { JUNK, HEAVY, MITHRIL, HEAVY }
+    wow.bags[1] = nil
+    wow.fire("BAG_UPDATE_DELAYED")
+    local b = RogueUILockpick
+    check(b.shown and wow.resolve(b, "LeftButton") == nil and b.attributes.type == false,
+        "shown, but a press does nothing")
+    local grey = nil
+    for _, call in ipairs(b.icon.calls) do if call[1] == "SetDesaturated" then grey = call[2] end end
+    check(grey == true and b.icon.texture == C_Item.GetItemIconByID(MITHRIL), "grey, the nearest box's icon")
+    local lines = hover(b)
+    check(lines[1] == "Cannot pick yet" and lines[2] == "Lockpicking 210/300"
+        and lines[3] == "Mithril Lockbox: needs 225 (15 more)" and lines[4] == "Heavy Junkbox: needs 250 (40 more)"
+        and lines[5] == "Train at the Slag Pit tunnels, Searing Gorge" and lines[6] == "Dented Footlockers, skill 200-225"
+        and #lines == 6, "each box once, nearest first, then where to train: " .. table.concat(lines, " | "))
+    -- Skill up: Mithril is in reach now and the button picks it, still naming the Heavy Junkbox.
+    wow.skills[633] = { 225, 300 }
+    wow.lines[MITHRIL] = LOCKED
+    wow.fire("SKILL_LINES_CHANGED")
+    local kind, a = wow.resolve(b, "LeftButton")
+    check(kind == "spell" and a.targetBag == 0 and a.targetSlot == 3, "the box in reach is picked")
+    grey = nil
+    for _, call in ipairs(b.icon.calls) do if call[1] == "SetDesaturated" then grey = call[2] end end
+    check(grey == false, "in colour while it acts")
+    lines = hover(b)
+    check(lines[1] == "Pick Lock: Mithril Lockbox" and lines[3] == "Heavy Junkbox: needs 250 (25 more)",
+        "the action, then the box still out of reach: " .. table.concat(lines, " | "))
+    noErrors("unmet")
+end)
+
+-- The bag scan reads the tooltip of an item that is no box once, not on every bag change; boxes are read every time.
+scenario("lockpick_reads_each_item_once", function()
+    world()
+    local SELL = { { leftText = "Sell Price: 1", leftColor = WHITE } }
+    wow.bags[0], wow.bags[1] = {}, nil
+    for i = 1, 10 do
+        wow.bags[0][i] = 3000 + i
+        wow.lines[3000 + i] = SELL
+    end
+    wow.bags[0][11] = BOX
+    local reads = wow.reads
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(wow.reads - reads == 11, "the first scan reads every item: " .. (wow.reads - reads))
+    reads = wow.reads
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(wow.reads - reads == 1, "the next reads the box only: " .. (wow.reads - reads))
+    check(wow.resolve(RogueUILockpick, "LeftButton") == "spell", "still picks the box")
+    noErrors("reads")
+end)
+
+-- Where to raise the skill: the spot whose range holds it, one in the player's zone first, then one for the player's
+-- side, then the hardest boxes. None at the cap, nor without Pick Lock.
+scenario("lockpick_next_spot", function()
+    world()
+    local b = RogueUILockpick
+    local function spot()
+        local lines = hover(b)
+        return lines[#lines - 1], lines[#lines]
+    end
+    wow.level = 60
+    wow.skills[633], wow.faction = { 1, 300 }, "Horde"
+    check(spot() == "Train at the Ratchet pirate ship, The Barrens", "Horde from 1: the Barrens ship")
+    wow.faction = "Alliance"
+    check(spot() == "Train at Alther's Mill, Redridge Mountains", "Alliance from 1: the mill")
+    wow.skills[633] = { 100, 300 }
+    check(spot() == "Train at Lake Everstill, Redridge Mountains", "Alliance at 100: Lake Everstill")
+    wow.mapID = 1442
+    check(spot() == "Train at Windshear Crag, Stonetalon Mountains", "in Stonetalon: the spot there")
+    wow.mapID = nil
+    wow.skills[633] = { 120, 300 }
+    local place, boxes = spot()
+    check(place == "Train at Durnholde Keep, Hillsbrad Foothills" and boxes == "Battered Footlockers, skill 110-175",
+        "at 120: the hardest boxes in range")
+    wow.skills[633], wow.level = { 120, 120 }, 24
+    local lines = hover(b)
+    check(lines[#lines] == "At cap: level up to raise it.", "at the cap: no spot")
+    noErrors("spot")
+end)
+
+-- The data behind the lines: every box once with a skill the client could ask; for either side, a spot for every skill
+-- from 1 to 299, each a point on a zone map.
+scenario("lockpick_data_covers_every_skill", function()
+    local ns = boot(nil)
+    local seen = {}
+    for _, box in ipairs(ns.data.lockboxes) do
+        check(not seen[box.itemID] and box.skill >= 1 and box.skill <= 300 and box.name ~= "", box.name .. ": once, 1-300")
+        seen[box.itemID] = true
+    end
+    for _, side in ipairs({ "Alliance", "Horde" }) do
+        for rank = 1, 299 do
+            local found = false
+            for _, spot in ipairs(ns.data.lockpickSpots) do
+                found = found or spot.from <= rank and rank < spot.to and (spot.faction == nil or spot.faction == side)
+            end
+            check(found, side .. ": a spot at " .. rank)
+        end
+    end
+    for _, spot in ipairs(ns.data.lockpickSpots) do
+        check(spot.x > 0 and spot.x < 1 and spot.y > 0 and spot.y < 1 and spot.mapID > 0, spot.place .. ": a map point")
+    end
+    noErrors("data")
 end)
