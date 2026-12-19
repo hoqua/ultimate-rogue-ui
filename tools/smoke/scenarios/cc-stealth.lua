@@ -130,7 +130,7 @@ scenario("cc_portrait_toggled_in_pvp_match", function()
     p.SetEnabled("cc-portrait", false)
     p.SetEnabled("cc-portrait", true)
     noErrors("toggling in a PvP match")
-    check(#ccIcons() == 0, "no slot while auras are secret")
+    check(#ccIcons() == 1, "one live slot, made while auras are secret")
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
     noErrors("after the match")
@@ -235,6 +235,28 @@ scenario("cc_recycle_in_combat", function()
     wow.fire("PLAYER_REGEN_ENABLED")
     check(icon.buttons[1].border.backdrop, "skin after combat")
     noErrors("recycling a plate")
+end)
+
+-- After a /reload in combat the target's own slot shows his control at once, as a plate's slot would: the slot on his
+-- plate stays hidden for him, so a slot that waited for combat to end would leave the selected enemy without one.
+scenario("cc_target_after_a_reload_in_combat", function()
+    wow.combat = true
+    local ns = boot(nil)
+    local plate = wow.platerPlate()
+    wow.plates.nameplate1 = plate
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    wow.target = "nameplate1"
+    wow.fire("PLAYER_TARGET_CHANGED")
+    wow.showAura("target", ns.data.spells.sap[1], "HARMFUL")
+    local icon = bodyIcon()
+    local button = icon and icon.buttons[1]
+    check(icon and icon.shown and button and button.shown, "the Sap on the target's body, in combat")
+    check(#button.icon._points == 1 and #button.text._points == 1, "usable before skinning")
+    check(not auraWidget("nameplate1", "HARMFUL|CROWD_CONTROL").shown, "and no second icon on his plate")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(button.border.backdrop, "skin after combat")
+    noErrors("reload in combat")
 end)
 
 -- Under the icon, as wide as it, the name of whoever put the control on: another rogue's Sap names that rogue, your

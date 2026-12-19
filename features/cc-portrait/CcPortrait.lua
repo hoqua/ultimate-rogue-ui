@@ -52,12 +52,12 @@ local function resize(icon)
     icon.container:SetScale(settings.size / 56)
 end
 
--- place is "body", the target's, or the token of another enemy's plate.
+-- place is "body", the target's, or the token of another enemy's plate. Every slot is live, the target's too: it may
+-- first be made in combat, after a /reload, while the slot on the target's plate stays hidden for it.
 local function iconFor(place)
     if not icons[place] then
-        local plate = place ~= "body"
-        local icon = ui.AuraIcon(UIParent, { unit = plate and place or "target", filter = filter(), size = "big",
-            liveSlot = plate, showCaster = settings.caster })
+        local icon = ui.AuraIcon(UIParent, { unit = place == "body" and "target" or place, filter = filter(),
+            size = "big", liveSlot = true, showCaster = settings.caster })
         resize(icon)
         icons[place] = icon
     end
