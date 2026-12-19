@@ -28,7 +28,6 @@ shared\ui\widgets\Indicator.lua
 shared\ui\widgets\Label.lua
 shared\ui\widgets\ActionButton.lua
 shared\ui\widgets\Menu.lua
-shared\ui\widgets\AuraList.lua
 shared\ui\widgets\TimerList.lua
 shared\ui\anchors\Screen.lua
 shared\ui\anchors\Column.lua

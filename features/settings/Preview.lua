@@ -345,52 +345,41 @@ local function buildWeapons(scene)
     scene.warn:SetPoint("TOPLEFT", group, "BOTTOMLEFT", 0, -19)
 end
 
--- Stealth: the frame at three moments, one at a time, in the theme's tones, with frozen example timers: in combat the
--- seconds left to leaving it, when Stealth works again, on Stealth. As in the game, the chips stand in the top row and
--- the debuffs in one row under it, both from the left edge; in stealth the mark takes the chips' place, larger. With
--- nothing in the way the frame shows nothing, so that moment has no example.
-local function chip(group, texture, tone, size, timer)
-    local sample = ui.SpellChip(group, texture, size)
-    sample:Display(tone)
-    if timer then text(sample.edge, "NumberFontNormal", timer):SetPoint("CENTER") end
-    return sample
-end
-
--- The top row is this high, its notes included; the debuff row stands under it.
-local STEALTH_ROW = 36 + 20
+-- Stealth: the frame at three moments, one at a time, in the theme's tones: in combat, with the seconds left to
+-- leaving it frozen on Stealth and Vanish warn for a DoT; blocked or marked, Stealth bad; bleeding, Stealth warn. As in
+-- the game, Stealth and Vanish are one size in one row from the left edge, and no debuff shows as an icon. With nothing
+-- in the way the frame shows nothing, so that moment has no example.
+local STEALTH_CHIP = 36
 
 local function buildStealth(scene)
     local spells = data.spells
     local frame = scene:Own("stealth-guard", CreateFrame("Frame", nil, scene.column))
     scene.stealth = frame
-    frame:SetSize(WEAPONS_WIDTH, STEALTH_ROW + 30)
+    -- The chips and the notes under them.
+    frame:SetSize(WEAPONS_WIDTH, STEALTH_CHIP + 20)
     scene.moments = {}
-    -- rows: the top row's samples, then the debuff row's; each sample { texture, tone, size, timer, key, note }.
-    local function moment(title, rows)
+    -- samples: { texture, tone, timer, key, note } each, left to right.
+    local function moment(samples)
         local group = CreateFrame("Frame", nil, frame)
         group:SetAllPoints()
-        for n, specs in ipairs(rows) do
-            local x, tallest = 0, 0
-            for _, spec in ipairs(specs) do tallest = math.max(tallest, spec[3]) end
-            for _, spec in ipairs(specs) do
-                local sample = chip(group, spec[1], spec[2], spec[3], spec[4])
-                sample:SetPoint("TOPLEFT", x, n == 1 and 0 or -STEALTH_ROW)
-                group[spec[5]] = sample
-                local note = scene:Note("stealth-guard", spec[6], group)
-                note:SetPoint("TOP", sample, "BOTTOM", 0, spec[3] - tallest - 6)
-                note.moment = group
-                x = x + spec[3] + 10
-            end
+        for i, spec in ipairs(samples) do
+            local sample = ui.SpellChip(group, spec[1], STEALTH_CHIP)
+            sample:Display(spec[2])
+            if spec[3] then text(sample.edge, "NumberFontNormal", spec[3]):SetPoint("CENTER") end
+            sample:SetPoint("TOPLEFT", (i - 1) * (STEALTH_CHIP + 10), 0)
+            group[spec[4]] = sample
+            local note = scene:Note("stealth-guard", spec[5], group)
+            note:SetPoint("TOP", sample, "BOTTOM", 0, -6)
+            note.moment = group
         end
-        group.title = title
         scene.moments[#scene.moments + 1] = group
         return group
     end
-    local bleed = { spellIcon(spells.rupture), "warn", 30, "9", "bleed", "breaks" }
-    scene.fight = moment("In combat", { { { spellIcon(spells.stealth), "bad", 36, "4", "stealth", "back in" },
-        { spellIcon(spells.vanish), "warn", 30, nil, "vanish", "brief" } }, { bleed } })
-    moment("Blocked", { {}, { { spellIcon(spells.faerieFire), "bad", 30, "35", "fire", "blocks" }, bleed } })
-    moment("Seen in stealth", { { { spellIcon(spells.huntersMark), "bad", 40, "2m", "mark", "reveals" } } })
+    local stealth = spellIcon(spells.stealth)
+    scene.fight = moment({ { stealth, "bad", "4", "stealth", "back in" },
+        { spellIcon(spells.vanish), "warn", nil, "vanish", "brief" } })
+    moment({ { stealth, "bad", nil, "stealth", "blocked" } })
+    moment({ { stealth, "warn", nil, "stealth", "bleed" } })
     scene.moment = 1
 end
 

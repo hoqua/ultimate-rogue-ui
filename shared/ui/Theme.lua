@@ -10,7 +10,7 @@ ns.ui.Theme = Theme
 
 -- The closed lists every theme covers. A theme that misses a name does not register, so the gap fails when its file
 -- loads; a widget asked for a name not listed fails where it was asked, in the feature.
--- SKINS: the widgets a theme skins; AuraList wears the AuraIcon skin.
+-- SKINS: the widgets a theme skins.
 local SKINS = { "Bar", "Pips", "AuraIcon", "Label", "Indicator", "ActionButton" }
 -- KINDS: the colors a theme gives, by what they show. A Bar's kind is one of them; the theme also paints combo pips
 -- in combo and aura timers in duration.

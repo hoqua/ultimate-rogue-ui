@@ -1299,8 +1299,7 @@ scenario("stealth_guard_vanish_warns_of_a_dot", function()
     wow.advance(0.1)
     debuff("Rend", 20)
     changed()
-    check(chipRow(g) == "stealth" and seenTone(g.chips.stealth, label) == "normal",
-        "the Rend read out of combat: no Vanish past it, as before")
+    check(seen(g, label) == "stealth:warn", "the Rend read out of combat: Stealth warn over its cooldown, no Vanish past it")
     noErrors("vanish warn")
 end)
 
