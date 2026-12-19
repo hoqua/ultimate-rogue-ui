@@ -1,2 +1,4 @@
 .audit/
-.claude/
+.claude/*
+!.claude/skills/
+tools/verify/registry/traces/
