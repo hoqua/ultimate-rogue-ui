@@ -43,12 +43,19 @@ end
 
 local function said() return wow.printed[#wow.printed] or "" end
 
-scenario("restock_buys_flash_powder_by_default", function()
+-- Boots a new player and turns Restock on, as he must.
+local function bootOn()
+    local ns = boot(nil)
+    ns.platform.SetEnabled("restock", true)
+    return ns
+end
+
+scenario("restock_buys_flash_powder_to_the_default_count", function()
     wow.money = 10 * GOLD
     wow.known[INSTANT_6_RECIPE] = true
     carry({ { FLASH, 2 } }, 10)
     vendor()
-    boot()
+    bootOn()
     local got = visit()
     check(got[FLASH] == 3 and got[CRYSTAL_VIAL] == nil and got[DUST] == nil,
         "up to the default five Flash Powder, and no poison reagent unasked")
@@ -70,7 +77,7 @@ scenario("restock_buys_reagents_for_a_poison_count", function()
     wow.known[INSTANT_6_RECIPE] = true
     carry({ { INSTANT_6, 5 }, { INSTANT_5, 3 }, { DUST, 10 } }, 10)
     vendor()
-    local ns = boot()
+    local ns = bootOn()
     ns.platform.SetOption("restock", "instant", 20)
     local got, calls = visit()
     check(got[CRYSTAL_VIAL] == 15 and got[DUST] == 50, "reagents for 15 brews: " .. tostring(got[CRYSTAL_VIAL])
@@ -89,7 +96,7 @@ scenario("restock_prefers_a_ready_poison", function()
     carry({ { INSTANT_6, 5 }, { FLASH, 5 } }, 10)
     vendor({ { itemID = INSTANT_5, name = "Instant Poison V", price = 50 * SILVER },
         { itemID = INSTANT_6, name = "Instant Poison VI", price = 80 * SILVER } })
-    local ns = boot()
+    local ns = bootOn()
     ns.platform.SetOption("restock", "instant", 20)
     ns.platform.SetOption("restock", "goldLimit", 20)
     local got = visit()
@@ -107,7 +114,7 @@ scenario("restock_stops_at_the_gold_limit_and_full_bags", function()
     wow.money = 10 * GOLD
     carry({}, 10)
     vendor()
-    local ns = boot()
+    local ns = bootOn()
     ns.platform.SetOption("restock", "goldLimit", 1)
     local got = visit()
     check(got[FLASH] == 4, "four at 25s fit the 1g limit: " .. tostring(got[FLASH]))
@@ -127,15 +134,39 @@ scenario("restock_stops_at_the_gold_limit_and_full_bags", function()
     noErrors("limits")
 end)
 
-scenario("restock_off_buys_nothing", function()
+-- Restock spends the player's gold, so it waits for him to turn it on: a new player's vendor visit buys nothing.
+scenario("restock_is_off_until_turned_on", function()
     wow.money = 10 * GOLD
     carry({}, 10)
     vendor()
-    local ns = boot()
-    ns.platform.SetEnabled("restock", false)
+    local ns = boot(nil)
+    check(RogueUIDB.features.restock.enabled == false, "off by default")
     local got = visit()
     check(next(got) == nil and #wow.printed == 0, "off: nothing bought or said")
+    ns.platform.SetEnabled("restock", true)
+    wow.fire("MERCHANT_CLOSED")
+    got = visit()
+    check(got[FLASH] == 5, "turned on: the next visit buys")
+    ns.platform.SetEnabled("restock", false)
+    wow.fire("MERCHANT_CLOSED")
+    carry({}, 10)
+    got = visit()
+    check(next(got) == nil, "turned off again: nothing")
     noErrors("off")
+end)
+
+-- Saved settings from the hour Restock shipped on hold enabled = true filled from the old default, not the player's
+-- choice: it turns off once. Turned on after that, it stays on.
+scenario("restock_migrates_the_old_default_off", function()
+    boot({ version = 18, theme = "blizzard", locked = true,
+        features = { restock = { enabled = true, goldLimit = 5, flashPowder = 5 } } })
+    check(RogueUIDB.features.restock.enabled == false and RogueUIDB.features.restock.flashPowder == 5,
+        "the old default turns off, the counts stay")
+    boot({ version = 18, theme = "blizzard", locked = true, features = {} })
+    check(RogueUIDB.features.restock.enabled == false, "no saved Restock: off")
+    boot({ version = 19, theme = "blizzard", locked = true, features = { restock = { enabled = true } } })
+    check(RogueUIDB.features.restock.enabled == true, "turned on after the migration: stays on")
+    noErrors("migrating")
 end)
 
 -- The Poisons window learns the recipes the spellbook does not tell; the button brews the first row short of its
@@ -144,7 +175,7 @@ scenario("restock_brews_to_the_count", function()
     wow.itemNames[INSTANT_6] = "Instant Poison VI"
     wow.recipes[INSTANT_6_RECIPE] = { learned = true, craftable = 7 }
     carry({ { INSTANT_6, 5 } }, 10)
-    local ns = boot()
+    local ns = bootOn()
     ns.platform.SetOption("restock", "instant", 20)
     local button
     local function find()
@@ -191,7 +222,7 @@ scenario("restock_remembers_recipes_from_the_window", function()
     wow.recipes[INSTANT_6_RECIPE] = { learned = true, craftable = 0 }
     carry({ { FLASH, 5 } }, 10)
     vendor()
-    local ns = boot()
+    local ns = bootOn()
     ns.platform.SetOption("restock", "instant", 2)
     local got = visit()
     check(next(got) == nil, "no known recipe: nothing to buy for it")
@@ -210,7 +241,7 @@ scenario("restock_buys_whole_bundles", function()
     wow.money = 10 * GOLD
     carry({ { FLASH, 2 } }, 10)
     wow.merchant = { { itemID = FLASH, name = "Flash Powder", price = 60 * SILVER, stackCount = 5 } }
-    local ns = boot()
+    local ns = bootOn()
     ns.platform.SetOption("restock", "flashPowder", 10)
     ns.platform.SetOption("restock", "goldLimit", 1)
     local got, calls = visit()
@@ -234,7 +265,7 @@ scenario("restock_learns_only_his_own_poisons", function()
     wow.recipes[INSTANT_6_RECIPE] = { learned = true, craftable = 3 }
     carry({ { FLASH, 5 } }, 10)
     vendor()
-    local ns = boot()
+    local ns = bootOn()
     ns.platform.SetOption("restock", "instant", 2)
     local function button()
         for _, f in ipairs(wow.all()) do
