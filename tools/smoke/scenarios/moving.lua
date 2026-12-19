@@ -128,6 +128,8 @@ scenario("moving_reset_positions_asks_first", function()
     SlashCmdList.ROGUEUI("unlock")
     drag("weapons", 96, 64)
     db.comboLayout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
+    ns.ui.anchors.Column.SetFade(40)
+    ns.ui.anchors.Column.SetHidesAway(false)
     check(type(RogueUIDB.column.free) == "table", "the parts free")
     buttonIn(RogueUIUnlockedBar, "Reset positions"):Click()
     local popup = wow.popups[#wow.popups]
@@ -138,6 +140,8 @@ scenario("moving_reset_positions_asks_first", function()
     check(db.comboLayout.point[4] == -168 and h.screenFrame("Combo Points")._points[1][4] == -168,
         "the combo points back at their default")
     check(not ns.ui.anchors.IsLocked(), "still unlocked, to go on placing")
+    check(ns.ui.anchors.Column.Fade() == 40 and ns.ui.anchors.Column.HidesAway() == false,
+        "positions only: the opacity and the hiding away stay as the player set them")
     noErrors("reset positions")
 end)
 

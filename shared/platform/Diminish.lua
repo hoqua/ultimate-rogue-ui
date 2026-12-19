@@ -30,8 +30,9 @@ end
 function Diminish.Key(unit, npcs)
     local isPlayer = UnitIsPlayer(unit)
     if Secret.Is(isPlayer) or not (isPlayer or npcs) then return nil end
-    local guid = UnitGUID(unit)
-    if not Secret.Is(guid) then return guid end
+    -- A token the client refuses in a PvP match, as arenaN, reads as a hidden GUID: the name may still answer.
+    local ok, guid = pcall(UnitGUID, unit)
+    if ok and not Secret.Is(guid) then return guid end
     if not isPlayer then return nil end
     local name, realm = UnitName(unit)
     if Secret.Is(name) or Secret.Is(realm) or not name then return nil end

@@ -387,14 +387,18 @@ function Column.SetHidesAway(hides)
     fade()
 end
 
--- Back to the Column layout at the column's default place, at full opacity out of combat and unseen when away. The
--- widths are the features' options.
+-- Back to the Column layout at the column's default place. The widths are the features' options, the opacity and the
+-- hiding away ResetVisibility's.
 function Column.Reset()
     local column = Store.Get("column")
     column.free = nil
     ns.ui.anchors.Reset(column)
+    schedule()
+end
+
+-- Back to full opacity out of combat and unseen when away: General's reset, with Reset.
+function Column.ResetVisibility()
     Store.Reset("fade")
     Store.Reset("hideAway")
     fade()
-    schedule()
 end

@@ -508,6 +508,7 @@ local function resetGeneral()
     ui.anchors.ResetLock()
     ui.anchors.ResetScale()
     ui.anchors.Column.Reset()
+    ui.anchors.Column.ResetVisibility()
 end
 
 -- Redraws every tab and the page shown, after a change that no control on the page made itself.

@@ -86,6 +86,14 @@ scenario("visibility_nothing_on_another_class", function()
     noErrors("on a mage")
 end)
 
+-- A rogue logged out with the frames unlocked; his mage logs in on the same account settings: no mover bar.
+scenario("visibility_no_mover_bar_on_another_class", function()
+    wow.class = "MAGE"
+    boot({ version = 2, theme = "blizzard", locked = false })
+    check(not (RogueUIUnlockedBar and RogueUIUnlockedBar.shown), "no Lock bar on a mage")
+    noErrors("unlocked on a mage")
+end)
+
 scenario("visibility_a_rogue_says_nothing_of_it", function()
     boot(nil)
     check(h.column() ~= nil, "a rogue gets his column")

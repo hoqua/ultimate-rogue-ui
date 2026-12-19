@@ -456,7 +456,7 @@ end
 
 -- The bar shows while the frames are unlocked, in combat too, so the player can always lock them.
 local function showBar()
-    local unlocked = Store.Get("locked") == false
+    local unlocked = Store.Get("locked") == false and ns.platform.Running()
     if unlocked and not bar then newBar() end
     if bar then bar:SetShown(unlocked) end
 end
