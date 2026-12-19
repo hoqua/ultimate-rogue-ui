@@ -93,7 +93,7 @@ features/
 	resources/           здоровье, энергия с метками и светом, комбо-точки, иконки Riposte и Kick и свинг
 	trackers/            SnD, Garrote, Rupture, Expose Armor, Death Mark, Adrenaline Rush, Blade Flurry, Ghostly Strike в списке таймеров
 	sap/                 Sap на двух целях: таймер от каста с диминишингом, слоты по GUID или имени игрока, точное время цели и фокуса от клиента, конец по флагу боя и по урону цели, промах без слота
-	combat-indicator/    Sap Helper: перечёркнутый Sap, пока враг в бою, и череп на существе, которое Sap не берёт
+	combat-indicator/    Sap Helper: Sap с зелёной рамкой у гуманоида вне боя, перечёркнутый на его месте в бою, череп на существе, которое Sap не берёт
 	pick-pocket/         перечёркнутый Pick Pocket под плашкой моба, которого ты уже обокрал
 	cc-portrait/         контроль на теле врагов под их плашками, таймер и имя применившего
 	stealth-guard/       только то, что мешает уйти в стелс: бой, перезарядка Stealth и дебаффы-помехи
@@ -285,6 +285,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 - `AuraCover(over, { unit, filter, candidate })`: рамка поверх рамки `over`, которую клиент рисует, только пока показывает юниту ауру, прошедшую `filter` и `candidate`. Lua так и не узнаёт, есть ли такая аура. У обложки свой `AuraContainer` с одной пустой кнопкой: пока аура проходит, клиент раскладывает кнопку размером с `over` и делает контейнер таким же, а без ауры контейнер становится точкой в середине (`OnLayoutComplete` в `Blizzard_CustomAuraContainer.lua`, `FlowLayoutMixin` в `AnchorUtil.lua`). Контейнер обрезает детей своим размером (`SetClipsChildren`). Что рисовать, фича кладёт на возвращённую рамку, а её `Show` и `Hide` остаются за Lua и в бою: клиент закрывает только кнопки аур, не контейнер и не его других детей. Кнопка не ловит мышь, поэтому подсказка ауры над `over` не всплывает. Помехи стелсу так красят готовый Vanish в `warn`, пока ряд клиента показывает дебафф.
 - `Indicator(parent, { icon, size, crossed })`: значок, по умолчанию 16 пикселей. Создаётся скрытым. `crossed = true` перечёркивает его красной косой чертой из угла в угол, знак «нельзя».
   - `indicator:SetActive(active)`: показывает или прячет значок. Значение может быть секретным.
+  - `indicator:SetActiveUnless(flag)`: наоборот, показывает значок, пока `flag` ложный. Так два значка на одном месте делят одно секретное значение: Sap Helper показывает перечёркнутый Sap по флагу боя, а Sap с зелёной рамкой по тому же флагу через `SetActiveUnless`.
   - `indicator:SetIcon(texture)`: другая картинка, путь или FileDataID. `indicator:SetCrossed(crossed)`: есть ли черта, значение обычное.
   - Черта это две линии клиента (`CreateLine`) в своей рамке `cross` над краем значка: `slash` и под ней `slashEdge`, на 2 пикселя толще, чтобы черта читалась на пёстрой иконке. Скин темы задаёт им цвет и точки и долю `slashWidth`: толщина черты это сторона значка на эту долю, поэтому черта одинаково читается при 10 и при 40 пикселях. Blizzard: красная черта с чёрным краем. Minimal: тоньше, ярко-красная. Tech: черта цвета тона `bad` на тёмном крае панели, отступ 2 пикселя, как у иконки.
 - `IconEdge(parent)`: рамка в 2 пикселя поверх значка, отдельно от его края в скине. `edge:SetTone(tone)` красит её цветом тона текущей темы, а смена темы перекрашивает. `SpellChip(parent, texture, size)`: значок заклинания с такой рамкой и полосой перезарядки клиента. `chip:Display(tone, duration)`: тон рамки и объект длительности для полосы, `nil` её убирает.
@@ -452,7 +453,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 | resources | `Bar`, `Pips`, `Icon`, якоря `Column`, `Screen` и `Nameplates` | `Events`, `Secret` |
 | trackers | `TimerList` (строки ауры, `SetColor`, `SoundOf`, `OnSoundChange`), `AuraIcon`, якорь `Column` | `Sound` |
 | sap | `TimerList`: строки Lua и строки ауры на цели и фокусе, `SetColor`, `SoundOf`; `Nameplates.Watch` | `Events`, `Sound`, `Secret`, `Gate`, `Diminish`, `Strikes`, `CastTarget` |
-| combat-indicator | `Indicator`, якорь `Nameplates` (`Beside`, `Watch`) | `Events`, `Secret` |
+| combat-indicator | `Indicator`, `IconEdge`, якорь `Nameplates` (`Beside`, `Watch`) | `Events`, `Secret` |
 | pick-pocket | `Indicator`, якорь `Nameplates` (`Beside`, `Watch`) | `Events`, `Secret`, `CastTarget` |
 | cc-portrait | `AuraIcon`, якорь `Nameplates` (`Attach` с `CENTER`, `Watch`) | `Events`, `Secret` |
 | stealth-guard | `AuraIcon`, `AuraList`, `SpellChip`, `IconEdge`, якорь `Column` | `Events`, `Sound`, `Gate`, `Secret` |
@@ -483,7 +484,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 - Из `Store` выше общих слоёв видна только `Init`. `Get`, `Set`, `Reset`, `Feature` и `Default` взяли реестр, тема, якоря и `TimerList` до печати, а чтение их через `ns` бросает ошибку.
 - `ns.platform.Own` выше общих слоёв тоже не видна. Её взял `ActionButton` до печати, а фиче она не нужна.
 - `rawset` обходит метатаблицу. Но `ns` и представления всегда пусты, поэтому ключ в них мог положить только `rawset`. Печать ищет такие ключи на своём `ADDON_LOADED`, когда все файлы загружены, и на `PLAYER_LOGIN`, когда фичи уже включены, и бросает `sealed: ns.sapExport was set with rawset`. `check.sh` запрещает `rawset` целиком.
-- `dev` и `app` тоже ничего не кладут в `ns`. `/rui probe` доходит до `dev/Probe.lua` событием `RogueUI.Probe` в `EventRegistry`, как окно настроек событием `RogueUI.OpenSettings`. `/rui errors` так же доходит до `dev/Errors.lua` событием `RogueUI.Errors`.
+- `dev` и `app` тоже ничего не кладут в `ns`. `/rui probe` доходит до `dev/Probe.lua` событием `RogueUI.Probe` в `EventRegistry`, как окно настроек событием `RogueUI.OpenSettings`. Обратно проба спрашивает Sap Helper событием `RogueUI.ExplainSap` с юнитом и таблицей, в которую фича пишет строку о своих решениях и значках на плашке юнита. `/rui errors` так же доходит до `dev/Errors.lua` событием `RogueUI.Errors`.
 
 Печать не видит глобальных переменных и того, что общий слой во время работы читает `ns.ui`: читать `ns` можно всем. Это ловит `check.sh`. `platform.Features()` отдаёт окну настроек живые `db` всех фич, и запись фичи в чужой `db` ловит только ревью.
 

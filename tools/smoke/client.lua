@@ -506,10 +506,20 @@ function Object:IsVisible()
     end
     return true
 end
-function Object:SetAlpha(a) self.alpha = a end
+function Object:SetAlpha(a) self.alpha, self.alphaBy = a, "number" end
 function Object:SetAlphaFromBoolean(v, ifTrue, ifFalse)
     if not isSecret(v) then assert(type(v) == "boolean", "SetAlphaFromBoolean: value must be a boolean") end
-    self.alphaFrom = { v, ifTrue, ifFalse }
+    self.alphaFrom, self.alphaBy = { v, ifTrue, ifFalse }, "boolean"
+end
+-- The alpha set last, by SetAlpha or SetAlphaFromBoolean; from a secret flag it reads secret, as the Alpha aspect
+-- makes it.
+function Object:GetAlpha()
+    if self.alphaBy == "boolean" then
+        local from = self.alphaFrom
+        if isSecret(from[1]) then return wow.secret("alpha") end
+        return from[1] and from[2] or from[3]
+    end
+    return self.alpha or 1
 end
 function Object:GetFrameLevel() return self.level end
 function Object:SetFrameLevel(l) self.level = l end

@@ -54,10 +54,13 @@ local function plate(token, unit)
     wow.fire("NAME_PLATE_UNIT_ADDED", token)
 end
 -- Sap Helper's marks shown on the token's plate.
+-- The marks that show on the token's plate: hung from it, straight or through Sap Helper's slot, with alpha above 0.
 local function marksShown(token)
     local n = 0
     for _, f in ipairs(wow.all()) do
-        if rawget(f, "slash") ~= nil and f.parent == wow.plates[token] and f.shown then n = n + 1 end
+        local plate = wow.plates[token]
+        local on = f.parent == plate or f.parent ~= nil and f.parent.parent == plate
+        if rawget(f, "slash") ~= nil and on and f:IsVisible() and f:GetAlpha() > 0 then n = n + 1 end
     end
     return n
 end
@@ -227,6 +230,6 @@ scenario("visibility_sap_marks_wait_for_sap", function()
     wow.known[SAP] = true
     wow.fire("SPELLS_CHANGED")
     check(marksShown("nameplate1") == 1, "Sap learned: the crossed-out Sap on the fighter")
-    check(marksShown("nameplate2") == 2, "and the skull with it on the beast")
+    check(marksShown("nameplate2") == 1, "and the skull on the beast, out of combat")
     noErrors("Sap learned")
 end)

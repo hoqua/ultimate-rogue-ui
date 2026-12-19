@@ -183,13 +183,21 @@ local function buildEnemies(scene)
     scene.beast:SetPoint("CENTER", scene.beastPlate, "CENTER", 0, -BODY)
 end
 
--- Sap Helper: Sap crossed out over your target, which is in combat; a skull over the beast, which Sap never takes.
+-- Sap Helper: by your target, in one slot, Sap crossed out while he fights and Sap plain with a green edge while he
+-- does not, as the Stealth frame's moments go; a skull by the beast, which Sap never takes.
 local function buildHelper(scene)
     local world = scene.world
-    scene.fighting = scene:Own("combat-indicator", icon(world, spellIcon(data.spells.sap), 16))
+    scene.sapSlot = CreateFrame("Frame", nil, world)
+    scene.fighting = scene:Own("combat-indicator", icon(scene.sapSlot, spellIcon(data.spells.sap), 16))
     scene.fighting:SetCrossed(true)
+    scene.canSap = scene:Own("combat-indicator", icon(scene.sapSlot, spellIcon(data.spells.sap), 16))
+    scene.canSap.edge = ui.IconEdge(scene.canSap)
+    scene.canSap.edge:SetTone("good")
+    scene.fighting:SetAllPoints(scene.sapSlot)
+    scene.canSap:SetAllPoints(scene.sapSlot)
     scene.never = scene:Own("combat-indicator", icon(world, SKULL, 16))
     scene.fighting.note = scene:Note("combat-indicator", "in combat")
+    scene.canSap.note = scene:Note("combat-indicator", "can Sap")
     scene.never.note = scene:Note("combat-indicator", "never Sap")
 end
 
@@ -379,7 +387,7 @@ local function buildStealth(scene)
         return group
     end
     local bleed = { spellIcon(spells.rupture), "warn", 30, "9", "bleed", "breaks" }
-    moment("In combat", { { { SWORDS, "bad", 36, "4", "combat", "fight" },
+    scene.fight = moment("In combat", { { { SWORDS, "bad", 36, "4", "combat", "fight" },
         { spellIcon(spells.vanish), "warn", 30, nil, "vanish", "brief" } }, { bleed } })
     moment("Blocked", { {}, { { spellIcon(spells.faerieFire), "bad", 30, "35", "fire", "blocks" }, bleed } })
     moment("Seen in stealth", { { { spellIcon(spells.huntersMark), "bad", 40, "2m", "mark", "reveals" } } })
@@ -536,6 +544,11 @@ end
 function Scene:ShowMoment(i)
     self.moment = i
     for n, group in ipairs(self.moments) do group:SetShown(n == i) end
+    local fight, lit = self.moments[i] == self.fight, self.lit ~= nil and self.lit["combat-indicator"] == true
+    self.fighting:SetShown(fight)
+    self.canSap:SetShown(not fight)
+    self.fighting.note:SetShown(lit and fight)
+    self.canSap.note:SetShown(lit and not fight)
     for _, note in ipairs(self.labels["stealth-guard"]) do
         note:SetShown(self.lit ~= nil and self.lit["stealth-guard"] == true and note.moment == self.moments[i])
     end
@@ -756,7 +769,7 @@ local function row(plate, side, marks)
 end
 
 -- Sap Helper's marks and Pick Pocket's beside the plates, on Sap Helper's side, or on the left while Sap Helper is off:
--- Pick Pocket next to the target's bar and Sap crossed out past it, the skull by the beast's. Beside the bars Sap
+-- Pick Pocket next to the target's bar and Sap Helper's slot past it, the skull by the beast's. Beside the bars Sap
 -- Helper's labels stand over the names and "picked" over the row, flush with its mark's edge by the plate so it stays
 -- off the plate; on top, where the row climbs, each label beside its mark.
 local function placeMarks(scene, read)
@@ -767,14 +780,17 @@ local function placeMarks(scene, read)
     picked:SetShown(read("pick-pocket", "enabled") == true)
     picked:SetSize(own, own)
     scene.pickedLabel:SetShown(picked:IsShown())
-    for _, mark in ipairs({ scene.fighting, scene.never }) do
+    for _, mark in ipairs({ scene.sapSlot, scene.never }) do
         mark:SetShown(on and side ~= nil)
         mark:SetSize(size, size)
     end
+    scene.fighting:SetSize(size, size)
+    scene.canSap:SetSize(size, size)
     local where = on and side or SIDES.LEFT
-    row(scene.plate, where, { picked, scene.fighting })
+    row(scene.plate, where, { picked, scene.sapSlot })
     row(scene.beastPlate, where, { scene.never })
-    for mark, plate in pairs({ [scene.fighting] = scene.plate, [scene.never] = scene.beastPlate }) do
+    local plates = { [scene.fighting] = scene.plate, [scene.canSap] = scene.plate, [scene.never] = scene.beastPlate }
+    for mark, plate in pairs(plates) do
         mark.note:ClearAllPoints()
         if where == SIDES.TOP then
             mark.note:SetPoint("LEFT", mark, "RIGHT", 4, 0)
@@ -787,7 +803,7 @@ local function placeMarks(scene, read)
         picked.note:SetPoint("LEFT", picked, "RIGHT", 4, 0)
     else
         local edge = where[1] == "RIGHT" and "RIGHT" or "LEFT"
-        local over = scene.fighting:IsShown() and math.max(size - own, 0) / 2 or 0
+        local over = scene.sapSlot:IsShown() and math.max(size - own, 0) / 2 or 0
         picked.note:SetPoint("BOTTOM" .. edge, picked, "TOP" .. edge, 0, 4 + over)
     end
 end

@@ -1,4 +1,4 @@
--- Indicator: an icon shown or hidden by a boolean that may be secret. The client applies it through
+-- Indicator: an icon shown or hidden by a boolean that may be secret, or by its opposite. The client applies it through
 -- SetAlphaFromBoolean, so Lua never tests a secret value. A crossed indicator wears a slash over its icon, corner to
 -- corner, the sign for "not possible". Icon is the same themed icon with ordinary Show/Hide, for states that are
 -- never secret.
@@ -14,6 +14,12 @@ local Indicator = {}
 function Indicator:SetActive(active)
     if not Secret.Is(active) then active = active and true or false end
     self:SetAlphaFromBoolean(active, 1, 0)
+end
+
+-- Shown while flag is false, which may be secret: the other side of an indicator SetActive(flag) shows.
+function Indicator:SetActiveUnless(flag)
+    if not Secret.Is(flag) then flag = flag and true or false end
+    self:SetAlphaFromBoolean(flag, 0, 1)
 end
 
 -- texture is a texture path or FileDataID.

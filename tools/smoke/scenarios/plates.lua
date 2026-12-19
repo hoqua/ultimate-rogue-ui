@@ -292,7 +292,7 @@ for _, kind in ipairs(KINDS) do
         check(row and row._points[1][2] == holder, "the DR row on the plate, in the stack under the energy")
         local indicator
         for _, f in ipairs(wow.all()) do
-            if f.parent == plate and rawget(f, "cross") and f.cross.shown then indicator = f end
+            if f.parent and f.parent.parent == plate and rawget(f, "cross") and f.cross.shown then indicator = f end
         end
         check(indicator and indicator.shown, "the combat indicator on the plate")
         local bar, cast = kind.bar(plate), kind.cast(plate)
