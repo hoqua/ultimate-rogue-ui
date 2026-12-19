@@ -10,6 +10,10 @@ mkdir -p "$dest"
 # The client loads Bindings.xml separately from the TOC.
 cd "$root"
 { echo RogueUI.toc; echo Bindings.xml; grep -v '^#' RogueUI.toc | tr -d '\r' | tr '\\' '/' | sed 's/[[:space:]]*$//' | grep -v '^$'; } > "$root/.install-files"
-rsync -a --delete --files-from="$root/.install-files" "$root/" "$dest/"
+rsync -a --files-from="$root/.install-files" "$root/" "$dest/"
+# rsync's --delete skips files that left the list, so a file the TOC no longer names is removed here.
+(cd "$dest" && find . -type f | sed 's|^\./||' | grep -vxF -f "$root/.install-files" | while IFS= read -r stale; do
+    rm "$stale"
+done; find . -type d -empty -delete)
 rm "$root/.install-files"
 echo "RogueUI installed to $dest"
