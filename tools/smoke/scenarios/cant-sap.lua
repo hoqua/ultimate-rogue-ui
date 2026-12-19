@@ -12,16 +12,34 @@ local function lastCall(frame, name)
         if frame.calls[i][1] == name then return frame.calls[i] end
     end
 end
+-- Whether frame hangs from the token's plate, straight or through one frame, a slot in the row. Diminishing Returns'
+-- cells, crossed-out Sap among them, hang deeper, from their row under the cast bar.
+local function under(frame, token)
+    local plate = wow.plates[token]
+    return plate ~= nil and (frame.parent == plate or frame.parent ~= nil and frame.parent.parent == plate)
+end
+-- The token's mark with texture, Sap's by default; Sap's is the crossed-out one.
 local function markOn(token, texture)
     for _, f in ipairs(wow.all()) do
-        if rawget(f, "slash") and f.parent == wow.plates[token] and f.icon.texture == (texture or sapIcon()) then
+        if rawget(f, "slash") and under(f, token) and f.icon.texture == (texture or sapIcon())
+            and (texture ~= nil or f.cross.shown) then
             return f
         end
     end
 end
 local function lit(token, texture)
     local mark = markOn(token, texture)
-    return mark ~= nil and mark.shown and mark.alphaFrom[1] == true
+    return mark ~= nil and mark:IsVisible() and mark.alphaFrom[1] == true
+end
+-- The token's mark that says Sap works: Sap's icon, not crossed out. Lit while the client's flag is false.
+local function canOn(token)
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "slash") and under(f, token) and f.icon.texture == sapIcon() and not f.cross.shown then return f end
+    end
+end
+local function canLit(token)
+    local can = canOn(token)
+    return can ~= nil and can:IsVisible() and can.alphaFrom[1] == false and can.alphaFrom[2] == 0
 end
 local function clear(token)
     return not lit(token) and not lit(token, SKULL)
@@ -30,7 +48,7 @@ end
 local function marksOn(token)
     local found = {}
     for _, f in ipairs(wow.all()) do
-        if rawget(f, "slash") and f.parent == wow.plates[token] then found[#found + 1] = f end
+        if rawget(f, "slash") and under(f, token) then found[#found + 1] = f end
     end
     return found
 end
@@ -70,6 +88,67 @@ scenario("cant_sap_each_reason", function()
     check(clear("nameplate5") and #marksOn("nameplate5") == 1, "the other player: no mark")
     check(wow.liveTimers("combat-indicator") == 1, "the casts start no timer")
     noErrors("each reason")
+end)
+
+-- The mark that says Sap works now: Sap's icon, plain, edged in the good tone, on an enemy whose type is Humanoid while
+-- he is out of combat, NPC or player alike. A Beast gets the skull alone. An NPC whose type the client keeps secret, as
+-- an Alterac Ram in Alterac Valley, gets neither: Lua cannot tell, so no mark says it can. When the Humanoid enters
+-- combat the crossed-out Sap shows in the mark's very spot, read again within 0.25 s with no UNIT_FLAGS; the client
+-- flips the two, so a secret flag reaches both untested, and a refused read lights neither.
+scenario("cant_sap_can_mark_on_a_humanoid_out_of_combat", function()
+    boot(nil)
+    plate("nameplate1", { guid = "Creature-1", name = "Bandit", creature = HUMANOID })
+    plate("nameplate2", { guid = "Player-2", name = "Mage", player = true, creature = HUMANOID })
+    plate("nameplate3", { guid = "Creature-3", name = "Wolf", creature = BEAST })
+    plate("nameplate4", { guid = "Creature-4", name = "Alterac Ram", creature = wow.secret("creature") })
+    for _, token in ipairs({ "nameplate1", "nameplate2" }) do
+        local can = canOn(token)
+        check(can and can.icon.texture == sapIcon() and not can.cross.shown, token .. ": Sap's icon, plain")
+        check(can and can.edge and can.edge.tone == "good", token .. ": edged in the good tone")
+        check(canLit(token) and not lit(token), token .. ": a Humanoid out of combat: Sap works now")
+    end
+    check(not canLit("nameplate3") and lit("nameplate3", SKULL), "a Beast: the skull alone")
+    check(not canLit("nameplate4") and clear("nameplate4"), "a secret type: no mark says Sap works, none says never")
+    local can, combat = canOn("nameplate1"), markOn("nameplate1")
+    local l1, b1, w1, h1 = wow.rect(can)
+    local l2, b2, w2, h2 = wow.rect(combat)
+    check(l1 == l2 and b1 == b2 and w1 == w2 and h1 == h2, "the two marks share one spot in the row")
+    wow.inCombat.nameplate1 = true
+    wow.advance(0.3)
+    check(lit("nameplate1") and not canLit("nameplate1"), "he enters combat: crossed out in the same spot")
+    wow.inCombat.nameplate1 = false
+    wow.advance(0.3)
+    check(canLit("nameplate1") and not lit("nameplate1"), "he leaves combat: Sap works again")
+    wow.inCombat.nameplate1 = wow.secret("combat")
+    wow.advance(0.3)
+    check(issecretvalue(can.alphaFrom[1]) and can.alphaFrom[2] == 0 and can.alphaFrom[3] == 1
+        and issecretvalue(combat.alphaFrom[1]) and combat.alphaFrom[2] == 1, "a secret flag: the client flips the two")
+    wow.inCombat.nameplate1 = "throw"
+    wow.advance(0.3)
+    check(not canLit("nameplate1") and not lit("nameplate1"), "a refused flag lights neither")
+    noErrors("the can-Sap mark")
+end)
+
+-- /rui probe says, for the target, every step from Sap learned to the skull on the plate, so one probe on a beast in
+-- the game shows where the skull is lost.
+scenario("cant_sap_probe_explains_the_target", function()
+    boot(nil)
+    plate("nameplate1", { guid = "Creature-1", name = "Alterac Ram", creature = BEAST })
+    wow.target = "nameplate1"
+    wow.units.target = wow.units.nameplate1
+    SlashCmdList.ROGUEUI("probe")
+    local lines = table.concat(RogueUIDB.probe.rest, "\n")
+    check(lines:find("Sap Helper on target: nameplate1; knows Sap true; can attack true; wanted true; creature type "
+        .. "Beast, 1; Sap takes the type false; verdict never; skull shown true, alpha 1, on the plate true, visible true;"
+        .. " can Sap shown false;", 1, true), "a beast's steps: " .. lines)
+    wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    plate("nameplate1", { guid = "Creature-1", name = "Alterac Ram", creature = wow.secret("creature") })
+    wow.units.target = wow.units.nameplate1
+    SlashCmdList.ROGUEUI("probe")
+    lines = table.concat(RogueUIDB.probe.rest, "\n")
+    check(lines:find("creature type secret, secret; Sap takes the type unknown; verdict unknown; skull none;", 1, true),
+        "a secret type: " .. lines)
+    noErrors("the probe of the target")
 end)
 
 scenario("cant_sap_secrets_never_error", function()
