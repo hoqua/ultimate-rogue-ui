@@ -29,8 +29,8 @@ end
 local TICK = 0.25
 -- Each cell is a column as wide as its widest label, "immune", so labels of neighbours never run together.
 local ICON, LABEL_HEIGHT, COLUMN = 22, 12, 40
--- On a plate the row joins the stack under the cast bar, after the plate's energy and combo points (orders 1 and 2) and
--- Pick Pocket's mark (3), clear of the marks beside and above the health bar. Its gap lets the edges of the cells, which
+-- On a plate the row joins the stack under the cast bar, after the plate's energy and combo points (orders 1 and 2),
+-- clear of the marks beside and above the health bar. Its gap lets the edges of the cells, which
 -- reach 3 pixels out in the Blizzard theme, at most touch the edge of the part above.
 local ORDER, GAP = 4, 6
 

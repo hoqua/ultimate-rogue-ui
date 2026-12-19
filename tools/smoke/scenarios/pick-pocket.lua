@@ -1,5 +1,6 @@
--- Pick Pocket marks: a picked mob wears Pick Pocket crossed out under its plate's cast bar, known from your cast, the
--- loot window and the client's error; the mark stays clear of every other mark on the plate and is forgotten in time.
+-- Pick Pocket marks: a picked mob wears Pick Pocket crossed out beside its plate's health bar, where Sap Helper's marks
+-- stand, known from your cast, the loot window and the client's error; the mark stays clear of every other mark on the
+-- plate and is forgotten in time.
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
 
@@ -8,6 +9,26 @@ local ALREADY, NO_POCKETS, NO_ENERGY = 1, 2, 3
 local FORGET = 600
 
 local function texture() return C_Spell.GetSpellTexture(PICK_POCKET) end
+-- Sap Helper's combat mark on the token's plate: Sap crossed out.
+local function sapMark(token)
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "slash") and f.parent == wow.plates[token] and f.icon.texture == C_Spell.GetSpellTexture(SAP) then
+            return f
+        end
+    end
+end
+-- The health bar of the token's plate, Plater's or the client's.
+local function barOf(token)
+    local plate = wow.plates[token]
+    return plate.unitFrame and plate.unitFrame.healthBar or plate.UnitFrame.healthBar
+end
+-- Whether frame stands next to the health bar on side, 2 pixels off it.
+local NEXT_TO = { LEFT = { "RIGHT", "LEFT", -2, "x" }, RIGHT = { "LEFT", "RIGHT", 2, "x" }, TOP = { "BOTTOM", "TOP", 2, "y" } }
+local function nextToBar(frame, token, side)
+    local p, want = frame._points[1], NEXT_TO[side]
+    local offset = want[4] == "x" and p[4] or p[5]
+    return #frame._points == 1 and p[1] == want[1] and p[2] == barOf(token) and p[3] == want[2] and offset == want[3]
+end
 -- The Pick Pocket mark on the token's plate, shown or not.
 local function markOn(token)
     for _, f in ipairs(wow.all()) do
@@ -53,9 +74,7 @@ scenario("pick_pocket_marks_the_mob_you_picked", function()
     check(mark.width == 16 and mark.height == 16, "16 pixels, as the Sap Helper marks")
     ns.platform.SetOption("pick-pocket", "size", 30)
     check(mark.width == 30 and mark.height == 30 and marked("nameplate1"), "Icon size")
-    local cast = wow.plates.nameplate1.unitFrame.castBar
-    local p = mark._points[1]
-    check(p[1] == "TOP" and p[2] == cast and p[3] == "BOTTOM" and p[5] == -4, "in the stack, 4 under the cast bar")
+    check(nextToBar(mark, "nameplate1", "LEFT"), "left of the health bar, next to it, where Sap Helper's marks stand")
     check(not marked("nameplate2"), "the other mob: no mark")
     -- The plate goes and the mob comes back on another token: still picked. A new mob on the token: no mark.
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
@@ -149,12 +168,13 @@ scenario("pick_pocket_forgets_in_ten_minutes", function()
     noErrors("forgetting")
 end)
 
--- On the target's plate under both kinds of plate: the combo points and the energy under the cast bar, Sap Helper's
--- marks beside the health bar at any side and size, the CC icon on the body. The mark hangs last in the stack, so it
--- coming and going moves nothing, and it touches none of them.
+-- On the target's plate under both kinds of plate: the mark stands beside the health bar with Sap Helper's marks, on
+-- Sap Helper's side. Shown alone, either takes the spot next to the bar; shown together, Pick Pocket stands next to the
+-- bar and Sap crossed out beyond it, never on each other, on the bar or on the stack under the cast bar, at any side
+-- and size. The stack, the combo points and the energy there, does not move for the mark.
 for _, make in ipairs({ wow.platerPlate, wow.blizzardPlate }) do
     local kind = make == wow.platerPlate and "plater" or "blizzard"
-    scenario("pick_pocket_mark_clear_of_every_other_mark_" .. kind, function()
+    scenario("pick_pocket_stands_beside_sap_helper_" .. kind, function()
         local ns = boot(nil)
         local p = ns.platform
         wow.inCombat.nameplate2 = true
@@ -168,32 +188,44 @@ for _, make in ipairs({ wow.platerPlate, wow.blizzardPlate }) do
             if rawget(f, "kind") == "energy" then holder = f.parent end
             if rawget(f, "pips") and rawget(f, "spacing") and f.shown then pips = f end
         end
+        local sap, bar = sapMark("nameplate2"), barOf("nameplate2")
+        check(sap and sap.shown and nextToBar(sap, "nameplate2", "LEFT"), kind .. ": Sap Helper alone, next to the bar")
         local before = { box(pips), box(holder) }
         cast(PICK_POCKET)
         local mark = markOn("nameplate2")
-        local q = mark._points[1]
-        check(q[1] == "TOP" and q[2] == holder and q[5] == -4, kind .. ": under the energy, last in the stack")
-        check(same(box(pips), before[1]) and same(box(holder), before[2]), kind .. ": the resources do not move")
-        local others = {}
-        for _, f in ipairs(wow.all()) do
-            if f ~= mark and f.parent == wow.plates.nameplate2 and f.shown and rawget(f, "slash") then
-                others[#others + 1] = f
-            end
-        end
-        check(#others >= 1, kind .. ": Sap Helper's combat mark on the plate")
+        check(marked("nameplate2") and nextToBar(mark, "nameplate2", "LEFT"), kind .. ": Pick Pocket next to the bar")
+        check(box(sap)[3] <= box(mark)[1], kind .. ": Sap Helper's mark beyond it")
+        check(same(box(pips), before[1]) and same(box(holder), before[2]), kind .. ": the stack under the cast bar stays")
+        local under = { { "combo points", pips }, { "energy", holder } }
         for _, side in ipairs({ "LEFT", "RIGHT", "TOP" }) do
             p.SetOption("combat-indicator", "side", side)
+            check(nextToBar(mark, "nameplate2", side), kind .. ": Pick Pocket on Sap Helper's side, " .. side)
             for _, size in ipairs({ 10, 40 }) do
                 p.SetOption("combat-indicator", "size", size)
-                for _, other in ipairs(others) do
-                    check(not overlaps(box(mark), box(other)), ("%s: clear of Sap Helper at %s %d"):format(kind, side, size))
+                for _, own in ipairs({ 10, 40 }) do
+                    p.SetOption("pick-pocket", "size", own)
+                    local where = ("%s: %s, Sap Helper %d, Pick Pocket %d"):format(kind, side, size, own)
+                    local m, s, b = box(mark), box(sap), box(bar)
+                    local beyond = (side == "LEFT" and s[3] <= m[1]) or (side == "RIGHT" and s[1] >= m[3])
+                        or (side == "TOP" and s[2] >= m[4])
+                    check(beyond and not overlaps(m, s), where .. ": side by side, Sap Helper's beyond")
+                    check(not overlaps(m, b) and not overlaps(s, b), where .. ": clear of the health bar")
+                    for _, part in ipairs(under) do
+                        check(not overlaps(m, box(part[2])) and not overlaps(s, box(part[2])),
+                            where .. ": clear of the " .. part[1])
+                    end
                 end
             end
         end
-        p.SetOption("resources", "energy", "screen")
-        p.SetOption("resources", "comboPlate", "none")
-        check(mark._points[1][2] ~= holder and marked("nameplate2"), kind .. ": the resources gone, the mark moves up")
-        noErrors("beside the other marks")
+        p.SetOption("combat-indicator", "side", "RIGHT")
+        p.SetEnabled("combat-indicator", false)
+        check(nextToBar(mark, "nameplate2", "LEFT") and marked("nameplate2"), kind .. ": Sap Helper off, on the left")
+        p.SetEnabled("combat-indicator", true)
+        check(nextToBar(mark, "nameplate2", "RIGHT"), kind .. ": Sap Helper on again: on its side")
+        wow.advance(FORGET)
+        check(not marked("nameplate2") and nextToBar(sap, "nameplate2", "RIGHT"),
+            kind .. ": the pick forgotten, Sap Helper's mark takes the spot again")
+        noErrors("beside Sap Helper")
     end)
 end
 

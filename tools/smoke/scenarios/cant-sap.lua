@@ -140,10 +140,16 @@ scenario("cant_sap_form_and_combat_change_independently", function()
         p.SetOption("combat-indicator", "side", side)
         for _, size in ipairs({ 10, 16, 40 }) do
             p.SetOption("combat-indicator", "size", size)
-            local a, b = combat._points[1], skull._points[1]
-            local axis = side == "TOP" and 5 or 4
-            check(a[2] == b[2] and a[3] == side and b[3] == side and math.abs(a[axis] - b[axis]) > size,
-                side .. ": separate marks at " .. size)
+            -- left, bottom, right, top of each: the skull next to the bar, the combat mark past it, apart.
+            local a, b = {}, {}
+            for i, frame in ipairs({ combat, skull }) do
+                local l, bottom, w, height = wow.rect(frame)
+                local r = { l, bottom, l + w, bottom + height }
+                if i == 1 then a = r else b = r end
+            end
+            local apart = (side == "LEFT" and a[3] < b[1]) or (side == "RIGHT" and a[1] > b[3])
+                or (side == "TOP" and a[2] > b[4])
+            check(apart and skull._points[1][3] == side, side .. ": separate marks at " .. size .. ", the skull first")
         end
     end
     druid.creature = HUMANOID
