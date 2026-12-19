@@ -89,9 +89,12 @@ local function checkIcon(id, icon)
 end
 
 -- spec is { title = string, icon = see ICONS, description = string, defaults = table with enabled,
--- options = list or nil, tab = string or nil }. title, icon and description make the feature's section in the settings
--- window; the description says in English, in one sentence, what the rogue gains. tab names the place on the screen
--- whose tab the feature stands on, one the settings window knows; without it the feature has a tab of its own. The
+-- options = list or nil, tab = string or nil, status = function or nil }. title, icon and description make the
+-- feature's section in the settings window; the description says in English, in one sentence, what the rogue gains.
+-- tab names the place on the screen whose tab the feature stands on, one the settings window knows; without it the
+-- feature has a tab of its own. status(db), asked each time the section is drawn, returns nil or { text = string,
+-- button = string or nil, click = function or nil }: a line of what is true now, at the top of the section, with a
+-- button that calls click. The
 -- feature defines OnEnable(db), OnDisable() and OnSettings(db) on the returned object. OnDisable also runs after an
 -- OnEnable that failed halfway, so it undoes only what exists. The three run at once, in combat too: the widgets and
 -- anchors they use put off their own protected work until combat ends, so a /reload mid-fight shows the feature at
@@ -106,6 +109,7 @@ function ns.platform.Feature(id, spec)
         "feature " .. id .. ": description must be a string that says why the feature exists")
     assert(type(spec.defaults.enabled) == "boolean", "feature " .. id .. ": defaults.enabled must be a boolean")
     assert(spec.protected == nil or spec.protected == true, "feature " .. id .. ": protected is true or nil")
+    assert(spec.status == nil or type(spec.status) == "function", "feature " .. id .. ": status must be a function of db")
     local options = spec.options or {}
     -- Toggle key -> false for an empty row, the first control's kind, or true for a complete pair.
     local toggles = {}
@@ -124,7 +128,7 @@ function ns.platform.Feature(id, spec)
     end
     local feature = { id = id, title = spec.title, icon = spec.icon, description = spec.description,
         tab = spec.tab or id, defaults = spec.defaults, options = options, protected = spec.protected == true,
-        active = false, dirty = false, parts = {} }
+        status = spec.status, active = false, dirty = false, parts = {} }
     features[#features + 1] = feature
     byId[id] = feature
     return feature
@@ -270,7 +274,7 @@ function ns.platform.Features()
     local list = {}
     for _, feature in ipairs(features) do
         list[#list + 1] = { id = feature.id, title = feature.title, icon = feature.icon, description = feature.description,
-            tab = feature.tab, options = feature.options, db = feature.db }
+            tab = feature.tab, options = feature.options, status = feature.status, db = feature.db }
     end
     return list
 end

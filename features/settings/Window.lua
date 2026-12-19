@@ -33,6 +33,8 @@ local PICTURE_WIDTH, PICTURE_HEIGHT = PAGE_WIDTH - PICTURE_X - MARGIN, PAGE_HEIG
 local ICON, LINE, HEAD, RESET, SECTION_GAP = 24, 30, 66, 22, 10
 -- An option row: its caption from LABEL_X, its control from CONTROL_X.
 local LABEL_X, CONTROL_X, ROW = 12, 190, 30
+-- A feature's status line: two lines of text, and its button at the right, STATUS_BUTTON wide.
+local STATUS_ROW, STATUS_BUTTON = 36, 90
 
 -- The sounds to pick from after the choices in first, read when the menu opens, so a sound another addon shares late
 -- shows up: the presets, then the sounds of other addons in a submenu per source.
@@ -603,6 +605,29 @@ local function newSection(tab, what)
                 end,
                 itself)
         end)
+    end
+
+    -- The feature's status, while it has one: a line of what is true now, read again each time the page is drawn.
+    if feature.status then
+        addRow(section, function(row)
+            local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            text:SetPoint("LEFT", LABEL_X, 0)
+            text:SetWidth(OPTIONS_WIDTH - LABEL_X - STATUS_BUTTON - 16)
+            text:SetJustifyH("LEFT")
+            local button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+            button:SetSize(STATUS_BUTTON, 22)
+            button:SetPoint("RIGHT", -6, 0)
+            local now
+            button:SetScript("OnClick", function()
+                if now and now.click then now.click() end
+            end)
+            return function()
+                now = feature.status(feature.db)
+                text:SetText(now and now.text or "")
+                button:SetText(now and now.button or "")
+                button:SetShown(now ~= nil and now.button ~= nil and now.click ~= nil)
+            end, STATUS_ROW
+        end, feature, function(db) return feature.status(db) ~= nil end)
     end
 
     -- option key -> its row, for the options drawn beside a toggle. An option beside a toggle draws in a frame of its

@@ -290,15 +290,16 @@ end)
 
 -- Every option of every feature has its control in the feature's section, once, and nowhere else: a row of its own in
 -- the section's body, captioned with its label; beside a toggle, in that toggle's row without a caption; beside
--- "enabled", in the head's first line; on the picture, no row. General's section holds its six rows, and the Timers
--- section starts with the timer list's default sound.
+-- "enabled", in the head's first line; on the picture, no row. General's section holds its six rows, the Timers
+-- section starts with the timer list's default sound, and a feature with a status starts with its status line.
 scenario("settings_every_option_in_exactly_one_section", function()
     local ns = boot(nil)
     local w = open()
     local rows, options = 0, 6 + 1
     for _, f in ipairs(ns.platform.Features()) do
         local page, section = chooseFeature(ns, f)
-        local own = f.id == "trackers" and 1 or 0
+        local extra = (f.id == "trackers" and 1 or 0) + (f.status and 1 or 0)
+        local own = extra
         for _, option in ipairs(f.options) do
             if option.onPicture then
                 check(not textIn(section.body, option.label) and pictureControl(page, option),
@@ -314,6 +315,7 @@ scenario("settings_every_option_in_exactly_one_section", function()
             end
         end
         check(#rowsOf(section) == own, f.id .. ": a row per option of its own")
+        -- The timer list's sound row is counted once up front; a status line counts as a row of its own.
         options = options + own - (f.id == "trackers" and 1 or 0)
     end
     for _, child in ipairs(w.Inset.children) do
@@ -345,7 +347,9 @@ scenario("settings_six_tabs_every_section_open", function()
             check(findIn(section.head, function(o) return o.objType == "Texture" and o.texture == want end), id .. ": its icon")
             check(countIn(section.head, function(o) return o.objType == "CheckButton" and o.Text.text == "Enabled" end) == 1,
                 id .. ": its own Enabled")
-            check(section.body:IsVisible() and #rowsOf(section) > 0 and rowsOf(section)[1]:IsVisible(), id .. ": open")
+            local shown = false
+            for _, row in ipairs(rowsOf(section)) do shown = shown or row:IsVisible() end
+            check(section.body:IsVisible() and shown, id .. ": open")
             check(not section.head.scripts.OnClick, id .. ": its head opens nothing")
             local _, headBottom = wow.rect(section.head)
             local _, bodyBottom, _, bodyHeight = wow.rect(section.body)
@@ -2329,6 +2333,34 @@ scenario("settings_lockpick_box_rows", function()
     check(not scene.queue:IsVisible() and not db.delete16882 and not db.autoDelete
         and not checkboxIn(section.body, battered.label):IsVisible(), "reset clears queueing and the types")
     noErrors("lockpick rows")
+end)
+
+-- Lockpicking names where to raise the skill at the top of its section, with a button that sets the game's waypoint
+-- there. No line without Pick Lock, at the cap, or with the feature off.
+scenario("settings_lockpick_next_spot", function()
+    wow.known[1804] = true
+    wow.skills[633], wow.level, wow.faction = { 120, 300 }, 60, "Horde"
+    boot(nil)
+    open()
+    local page = choose("Bags & Weapons")
+    local section = sectionTitled(page, "Lockpicking")
+    local line = textIn(section.body, "Train at Durnholde Keep, Hillsbrad Foothills\nBattered Footlockers, skill 110-175")
+    check(line and line:IsVisible(), "the spot for 120, in the section")
+    local waypoint = buttonIn(section.body, "Waypoint")
+    check(waypoint and waypoint:IsVisible(), "a Waypoint button beside it")
+    waypoint.scripts.OnClick(waypoint)
+    check(wow.waypoint and wow.waypoint.uiMapID == 1424 and wow.superTracked == true
+        and wow.printed[#wow.printed] == "RogueUI: waypoint set at Durnholde Keep, Hillsbrad Foothills.",
+        "the waypoint on Hillsbrad's map, tracked")
+    checkboxIn(section.line, "Enabled"):Click()
+    check(not line:IsVisible(), "lockpicking off: no line")
+    checkboxIn(section.line, "Enabled"):Click()
+    check(line:IsVisible(), "on again: the line")
+    wow.skills[633] = { 300, 300 }
+    choose("Resources")
+    page = choose("Bags & Weapons")
+    check(not line:IsVisible(), "at the cap: no line")
+    noErrors("next spot")
 end)
 
 -- A section's head follows its conditions too: Sap's color and sound sit in its head, so turning Sap off from
