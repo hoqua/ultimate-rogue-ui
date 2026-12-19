@@ -725,8 +725,11 @@ scenario("resources_placements", function()
         and platePips._points[1][2] == cast, "both rows at once: over the bars and under the cast bar")
     check(platePips.pipSize == screenPips.pipSize and platePips.effect == screenPips.effect
         and platePips.fullGlow == screenPips.fullGlow, "the same size and look")
+    -- Locked, out of test mode, so the screen's row counts the player's points, not its sample.
+    ns.ui.anchors.SetLocked(true)
     setCombo(4)
     check(screenPips.pips[4].bar.value == 4 and platePips.pips[4].bar.value == 4, "both count the same points")
+    ns.ui.anchors.SetLocked(false)
     -- Energy and pips both on the plate follow the target, and hide without one.
     local pips = platePips
     p.SetOption("resources", "energy", "plate")

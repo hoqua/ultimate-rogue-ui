@@ -187,10 +187,12 @@ scenario("screen_mover_style_per_theme", function()
 end)
 
 -- Dragging ----------------------------------------------------------------------------------------------------------
--- The resources' box, free on the screen at the column's default place.
+-- The resources' box, free on the screen at the column's default place; the poisons stand elsewhere, so the layout
+-- stays Free.
 scenario("screen_mover_snaps_to_grid", function()
     local ns = boot({ version = 16, column = { point = { "TOP", "UIParent", "CENTER", 0, -104 },
-        free = { resources = { point = { "TOP", "UIParent", "CENTER", 0, -104 } } } } })
+        free = { resources = { point = { "TOP", "UIParent", "CENTER", 0, -104 } },
+            weapons = { point = { "TOPLEFT", "UIParent", "CENTER", 400, -400 } } } } })
     ns.ui.anchors.SetLocked(false)
     local frame = h.box("resources")
     local mover = overlayOf(frame)

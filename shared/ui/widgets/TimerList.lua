@@ -19,6 +19,9 @@
 -- feature sets (List:SetWidth), and takes the screen's scale from it: icon, text and bar grow together in every skin. Its frame keeps room for one row: which rows show is
 -- the client's to know while auras are secret, and room for every row would grow the column past the screen's bottom,
 -- where the client would push the whole column up. The rows below the first hang under the frame.
+-- In test mode (anchors.OnTest) the list shows sample rows over its own, one per kind of the rows it has on, up to
+-- SAMPLES, in its order with the spell's icon and name, and its frame takes their height, so its mover shows the room
+-- the timers of a fight take. They go at once when test mode ends; the frame shrinks back after combat.
 -- Parts for skins, on every row: size (the height the skin may draw in; the row is GAP taller, the gap below), kind,
 -- icon, bar (a StatusBar that drains from the right towards the icon), back (the bar's background), name and time.
 local _, ns = ...
@@ -38,6 +41,9 @@ local LISTS = {
 }
 local HEIGHT, GAP = 22, 2
 local ROW = HEIGHT + GAP
+-- The most sample rows a list shows in test mode, and the time and fill each shows, top down.
+local SAMPLES = 4
+local SAMPLE_TIMES = { { "18", 0.9 }, { "11", 0.6 }, { "6", 0.35 }, { "2.4", 0.12 } }
 local LAYOUT = "DisableUntrustedLayoutScriptsTemplate"
 
 -- The countdown: tenths under 5 s, whole seconds under a minute, then m:ss, in the theme's countdown colors (warn,
@@ -139,13 +145,63 @@ local function relink(list)
     end
 end
 
--- The list is one row tall, for the column and its mover, and hidden with no row enabled.
+-- The rows the samples stand for in test mode: for each kind among the enabled rows, in the list's order, its first
+-- row, or its first aura row, which names a spell; at most SAMPLES. None outside test mode.
+local function sampled(list)
+    if not ns.ui.anchors.Testing() then return {} end
+    local picks, kinds = {}, {}
+    for _, row in ipairs(list.rows) do
+        if row.enabled then
+            local at = kinds[row.kind]
+            if not at then
+                picks[#picks + 1] = row
+                kinds[row.kind] = #picks
+            elseif not picks[at].spellIDs and row.spellIDs then
+                picks[at] = row
+            end
+        end
+    end
+    for i = #picks, SAMPLES + 1, -1 do picks[i] = nil end
+    return picks
+end
+
+-- Shows a sample row for each row sampled stands for, under each other from the list's top over the list's own rows,
+-- and hides the others. Returns how many show.
+local function showSamples(list)
+    local picks = sampled(list)
+    for i = 1, math.max(#picks, #list.samples) do
+        local row, sample = picks[i], list.samples[i]
+        if row then
+            if not sample then
+                sample = ns.ui.TimerRowSample(list.root, { kind = row.kind })
+                sample:SetPoint("TOPLEFT", list.root, "TOPLEFT", 0, -(i - 1) * ROW)
+                sample:SetFrameLevel(list.root:GetFrameLevel() + 20)
+                sample.time:SetText(SAMPLE_TIMES[i][1])
+                sample.bar:SetValue(SAMPLE_TIMES[i][2])
+                list.samples[i] = sample
+            end
+            local spell = row.spellIDs and row.spellIDs[1]
+            sample.icon:SetTexture(spell and C_Spell.GetSpellTexture(spell) or row.iconFile)
+            sample.name:SetText(spell and C_Spell.GetSpellName(spell) or "")
+            sample:SetWidth(list.width)
+            sample.kind = row.kind
+            paint(sample, row.color)
+            sample:Show()
+        elseif sample then
+            sample:Hide()
+        end
+    end
+    return #picks
+end
+
+-- The list is one row tall, for the column and its mover, or as tall as its samples in test mode; hidden with no row
+-- enabled.
 local function resize(list)
     local any = false
     for _, row in ipairs(list.rows) do
         any = any or row.enabled
     end
-    list.root:SetSize(list.width, ROW)
+    list.root:SetSize(list.width, math.max(showSamples(list), 1) * ROW)
     list.root:SetShown(any)
 end
 
@@ -352,6 +408,7 @@ function List:Row(key, opts)
     row.list, row.rowKind, row.key, row.order = self, "Lua", key, opts.order
     addParts(row, kind, self.width)
     row.icon:SetTexture(opts.icon)
+    row.iconFile = opts.icon
     row:Hide()
     row:SetScript("OnUpdate", tick)
     add(self, row)
@@ -461,12 +518,18 @@ function ns.ui.TimerList(name)
     end
     -- rows in order; byKey: key -> row; containers: unit -> AuraContainer; lua: the Lua rows' frames.
     -- width: the list's and its rows' now; wanted: the last SetWidth's, which waits for auraFrames.
-    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {}, soundWatchers = {},
+    -- samples: the sample rows made so far, top down.
+    list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {}, soundWatchers = {}, samples = {},
         width = defaultWidth(), wanted = defaultWidth() }, List)
     list.root = CreateFrame("Frame", nil, UIParent)
     list.root:Hide()
     resize(list)
     ns.ui.anchors.Column.Dock(list.root, spec.slot)
+    -- The samples go at once; the frame's size waits for no combat, as the column's parts do.
+    ns.ui.anchors.OnTest(function(on)
+        if not on then showSamples(list) end
+        Gate.When("protected", function() resize(list) end)
+    end)
     lists[name] = list
     return list
 end

@@ -142,11 +142,12 @@ scenario("column_first_drag_frees_every_part", function()
     docked.weapons:Hide()
     check(same(box(docked.stealth), after.stealth), "the poisons hidden: Stealth stays")
     docked.weapons:Show()
-    -- After a reload, every part where it was.
+    -- After a reload, every part where it was: locked, out of test mode, the timer list one row tall again.
+    local locked = boxes()
     local saved = RogueUIDB
     boot(saved)
     for _, slot in ipairs(SLOTS) do
-        check(same(box(h.box(slot)), after[slot]), slot .. ": after a reload at " .. show(after[slot]) .. ", got "
+        check(same(box(h.box(slot)), locked[slot]), slot .. ": after a reload at " .. show(locked[slot]) .. ", got "
             .. show(box(h.box(slot))))
     end
     noErrors("freeing the parts")

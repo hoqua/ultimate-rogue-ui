@@ -48,8 +48,11 @@ local commands = {
         end
     end,
     unlock = function()
-        ui.anchors.SetLocked(false)
-        say("frames unlocked: drag them with the mouse. To lock: /rui lock")
+        if ui.anchors.SetLocked(false) then
+            say("frames unlocked: drag them with the mouse. To lock: Lock on the bar at the top, Escape or /rui lock")
+        else
+            say("in combat frames do not move: unlock after combat")
+        end
     end,
     lock = function()
         ui.anchors.SetLocked(true)
