@@ -290,15 +290,16 @@ end)
 
 -- Every option of every feature has its control in the feature's section, once, and nowhere else: a row of its own in
 -- the section's body, captioned with its label; beside a toggle, in that toggle's row without a caption; beside
--- "enabled", in the head's first line; on the picture, no row. General's section holds its four rows, and the Timers
--- section starts with the timer list's default sound.
+-- "enabled", in the head's first line; on the picture, no row. General's section holds its four rows, the Timers
+-- section starts with the timer list's default sound, and a feature with a status starts with its status line.
 scenario("settings_every_option_in_exactly_one_section", function()
     local ns = boot(nil)
     local w = open()
     local rows, options = 0, 4 + 1
     for _, f in ipairs(ns.platform.Features()) do
         local page, section = chooseFeature(ns, f)
-        local own = f.id == "trackers" and 1 or 0
+        local extra = (f.id == "trackers" and 1 or 0) + (f.status and 1 or 0)
+        local own = extra
         for _, option in ipairs(f.options) do
             if option.onPicture then
                 check(not textIn(section.body, option.label) and pictureControl(page, option),
@@ -314,6 +315,7 @@ scenario("settings_every_option_in_exactly_one_section", function()
             end
         end
         check(#rowsOf(section) == own, f.id .. ": a row per option of its own")
+        -- The timer list's sound row is counted once up front; a status line counts as a row of its own.
         options = options + own - (f.id == "trackers" and 1 or 0)
     end
     for _, child in ipairs(w.Inset.children) do
@@ -345,7 +347,9 @@ scenario("settings_six_tabs_every_section_open", function()
             check(findIn(section.head, function(o) return o.objType == "Texture" and o.texture == want end), id .. ": its icon")
             check(countIn(section.head, function(o) return o.objType == "CheckButton" and o.Text.text == "Enabled" end) == 1,
                 id .. ": its own Enabled")
-            check(section.body:IsVisible() and #rowsOf(section) > 0 and rowsOf(section)[1]:IsVisible(), id .. ": open")
+            local shown = false
+            for _, row in ipairs(rowsOf(section)) do shown = shown or row:IsVisible() end
+            check(section.body:IsVisible() and shown, id .. ": open")
             check(not section.head.scripts.OnClick, id .. ": its head opens nothing")
             local _, headBottom = wow.rect(section.head)
             local _, bodyBottom, _, bodyHeight = wow.rect(section.body)
