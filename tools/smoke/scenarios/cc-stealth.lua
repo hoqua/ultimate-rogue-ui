@@ -342,6 +342,72 @@ for _, kind in ipairs(PLATE_KINDS) do
     end)
 end
 
+-- The icon's width on the screen, and how far its centre sits under the centre of bar, both in screen pixels.
+local function drawn(icon, bar)
+    local _, _, w = wow.rect(icon)
+    local ix, iy = centre(icon)
+    local bx, by = centre(bar)
+    return w, by - iy, ix - bx
+end
+
+-- Plater keeps every plate at scale 1 however far the enemy stands (nameplateMinScale 1, Plater.lua:11363), so the
+-- plate does not shrink the icon. The icon shrinks with the enemy's distance itself, the target's and every other
+-- enemy's, and stays on his body, which shrinks the same: its centre comes up toward the plate as it shrinks.
+scenario("cc_shrinks_with_distance", function()
+    local ns = boot(nil)
+    local near, far = wow.platerPlate(), wow.platerPlate({ x = 300 })
+    wow.distance.nameplate1, wow.distance.nameplate2 = 5, 5
+    target("nameplate1", near)
+    wow.plates.nameplate2 = far
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    local body, other = bodyIcon(), auraWidget("nameplate2", "HARMFUL|CROWD_CONTROL")
+    local nearBar, farBar = near.unitFrame.healthBar, far.unitFrame.healthBar
+    wow.advance(0.5)
+    local w, down, side = drawn(body, nearBar)
+    check(w == 56 and down == BODY and side == 0, "in melee: full size, on the body, got " .. w .. " at " .. down)
+    check(drawn(other, farBar) == 56, "another enemy in melee: full size")
+    wow.distance.nameplate1, wow.distance.nameplate2 = 40, 20
+    wow.advance(0.5)
+    local w40, down40 = drawn(body, nearBar)
+    local w20, down20 = drawn(other, farBar)
+    check(w40 <= 56 * 0.4, "the target 40 yards away: at most 40% of the size, got " .. w40)
+    check(w20 < 56 and w20 > w40, "another enemy 20 yards away: smaller than in melee, bigger than at 40, got " .. w20)
+    check(math.abs(down40 / w40 - BODY / 56) < 1e-6 and math.abs(down20 / w20 - BODY / 56) < 1e-6,
+        "the body's middle comes up with the size")
+    ns.platform.SetOption("cc-portrait", "size", 96)
+    check(drawn(other, farBar) == w20 * 96 / 56, "the size setting still scales a far icon")
+    ns.platform.SetOption("cc-portrait", "size", 56)
+    wow.distance.nameplate1 = 5
+    wow.advance(0.5)
+    check(drawn(body, nearBar) == 56, "walked back into melee: full size again")
+    -- No answer, or a secret one, tells nothing: the icon keeps the full size, as before.
+    wow.distance.nameplate1, wow.distance.nameplate2 = nil, "secret"
+    wow.advance(0.5)
+    check(drawn(body, nearBar) == 56 and drawn(other, farBar) == 56, "no answer: full size")
+    noErrors("shrinking with distance")
+end)
+
+-- In combat the client answers range only for a unit you can attack, and blocks the check on any other. An enemy still
+-- shrinks while his aura button is locked; a unit whose hostility is secret or false is never asked about.
+scenario("cc_distance_in_combat", function()
+    boot(nil)
+    local enemy, unknown = wow.platerPlate(), wow.platerPlate({ x = 300 })
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    wow.distance.nameplate1, wow.distance.nameplate2 = 40, 40
+    wow.attackable.nameplate2 = wow.secret("attackable")
+    target("nameplate1", enemy)
+    wow.plates.nameplate2 = unknown
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    wow.advance(0.5)
+    local body = bodyIcon()
+    check(wow.denied(body.buttons[1]), "the aura button is locked")
+    check(drawn(body, enemy.unitFrame.healthBar) <= 56 * 0.4, "the enemy 40 yards away shrinks in combat")
+    local other = auraWidget("nameplate2", "HARMFUL|CROWD_CONTROL")
+    check(drawn(other, unknown.unitFrame.healthBar) == 56, "secret hostility: not asked, full size")
+    noErrors("range checks in combat")
+end)
+
 -- A plate with secret geometry, as in dungeons: the icon only sets points on it and reads nothing, so it stands
 -- where it stands on any plate, and moves with the offset, without an error.
 scenario("cc_target_on_a_plate_with_secret_geometry", function()

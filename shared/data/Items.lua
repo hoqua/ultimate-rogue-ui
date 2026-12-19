@@ -187,3 +187,17 @@ data.lockpickSpots = {
 -- Blind's reagent, which a Poisons recipe brews three at a time from one Fadeleaf (3818): recipe 6510 in
 -- SkillUpForever/Data/Recipes.lua:309. The same shape as a poison's row.
 data.blindingPowder = { itemID = 5530, recipe = 6510, makes = 3, reagents = { { 3818, 1 } } }
+
+-- Items of known reach in yards, nearest first: the client tells whether a unit stands within an item's reach, carried
+-- or not, so they measure how far an enemy stands. The lists LibRangeCheck-3.0 keeps for Era and Forever (HarmItems),
+-- two items a step where it has two, in case the client does not know one.
+data.rangeItems = {
+    { yards = 5, items = { 8149, 15826 } }, -- Voodoo Charm, Curative Animal Salve
+    { yards = 10, items = { 17626, 17689 } }, -- Frostwolf Muzzle, Stormpike Training Collar
+    { yards = 15, items = { 4559 } }, -- CHU's QUEST ITEM
+    { yards = 20, items = { 1191, 13892 } }, -- Bag of Marbles, Kodo Kombobulator
+    { yards = 25, items = { 13289 } }, -- Egan's Blaster
+    { yards = 30, items = { 835, 4941 } }, -- Large Rope Net, Really Sticky Glue
+    { yards = 35, items = { 18904, 1399 } }, -- Zorbin's Ultra-Shrinker, Magic Candle
+    { yards = 40, items = { 4945, 8348 } }, -- Faintly Glowing Skull, Helm of Fire
+}
