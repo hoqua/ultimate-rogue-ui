@@ -19,9 +19,14 @@
 -- nothing hangs from the bottom of the timer list, whose rows come and go as the client shows auras, and no part hangs
 -- from an aura button. The list keeps room for one row, so the column's frame, which the client keeps on the screen,
 -- never grows with the rows the list may show.
+-- Opacity: the column's frame and every box take one alpha, so every part fades in either layout, and an alpha a
+-- feature sets on its own part, such as the range dim, multiplies with it. Out of combat the column stands at the
+-- player's opacity, at full while he is stealthed or has a living target he can attack; in a vehicle, on a flight
+-- path or in a pet battle it is unseen, if he chose so. Unlocked, it stands at full, movers and all. Only alpha
+-- changes, which the client allows in combat, so a secure part never hides or moves for it.
 local _, ns = ...
 
-local Store, Gate = ns.platform.Store, ns.platform.Gate
+local Store, Gate, Secret = ns.platform.Store, ns.platform.Gate, ns.platform.Secret
 
 local GAP = 8
 -- The widths a middle part may take, in pixels at scale 1: the lowest, the highest, the step and the default.
@@ -66,6 +71,36 @@ ns.ui.anchors.Column = Column
 local root
 local feet, boxes, placed, spots, parts, slotOf, sized, seen = {}, {}, {}, {}, {}, {}, {}, {}
 local waiting = false
+-- fighting: in combat, by PLAYER_REGEN_*, which come before InCombatLockdown turns; petBattle: in a pet battle, by
+-- PET_BATTLE_OPENING_START and PET_BATTLE_CLOSE, the client's only word on it in its API documentation.
+local fighting, petBattle = InCombatLockdown(), false
+
+-- Whether the player is at grips with something: in combat, stealthed, or with a living target he can attack. A
+-- target whose attackability the client will not say counts.
+local function engaged()
+    if fighting or IsStealthed() then return true end
+    if not UnitExists("target") or UnitIsDeadOrGhost("target") then return false end
+    local ok, enemy = pcall(UnitCanAttack, "player", "target")
+    return not ok or Secret.Is(enemy) or enemy == true
+end
+
+-- Whether something else drives the character: a vehicle with its own bar, a flight path, a pet battle.
+local function away()
+    return petBattle or UnitHasVehicleUI("player") or UnitOnTaxi("player")
+end
+
+local function opacity()
+    if not Store.Get("locked") then return 1 end
+    if Store.Get("hideAway") and away() then return 0 end
+    return engaged() and 1 or Store.Get("fade") / 100
+end
+
+local function fade()
+    if not root then return end
+    local alpha = opacity()
+    root:SetAlpha(alpha)
+    for _, box in pairs(boxes) do box:SetAlpha(alpha) end
+end
 
 local function hangOf(name) return HANG[SLOTS[name].stack] end
 -- How far right of and under its foot a slot's box stands, in UIParent units: a title's room right of the middle for
@@ -199,7 +234,39 @@ local function newRoot()
         boxes[name] = CreateFrame("Frame", nil, UIParent)
     end
     ns.ui.anchors.Screen(root, Store.Get("column"))
+    fade()
 end
+
+-- The flight path's flag may turn a moment after control goes, so it is read again then.
+local TAXI_LAG = 0.5
+ns.platform.Events.Listen({
+    PLAYER_REGEN_DISABLED = function()
+        fighting = true
+        fade()
+    end,
+    PLAYER_REGEN_ENABLED = function()
+        fighting = false
+        fade()
+    end,
+    PET_BATTLE_OPENING_START = function()
+        petBattle = true
+        fade()
+    end,
+    PET_BATTLE_CLOSE = function()
+        petBattle = false
+        fade()
+    end,
+    PLAYER_CONTROL_LOST = function()
+        fade()
+        C_Timer.After(TAXI_LAG, fade)
+    end,
+    PLAYER_CONTROL_GAINED = fade,
+    PLAYER_TARGET_CHANGED = fade,
+    UPDATE_STEALTH = fade,
+    UNIT_ENTERED_VEHICLE = fade,
+    UNIT_EXITED_VEHICLE = fade,
+    PLAYER_ENTERING_WORLD = fade,
+}, "player")
 
 -- A frame leaving the column, for Screen, Unpin and the other anchors.
 ns.ui.anchors.Hold(function(frame)
@@ -210,8 +277,11 @@ ns.ui.anchors.Hold(function(frame)
     schedule()
 end)
 
--- Unlocked, every part stands in its box; locked in Column, the parts stand in the column again.
-ns.ui.anchors.OnLock(function() schedule() end)
+-- Unlocked, every part stands in its box at full opacity; locked in Column, the parts stand in the column again.
+ns.ui.anchors.OnLock(function()
+    fade()
+    schedule()
+end)
 
 -- Puts frame in the column's slot, a name from SLOTS, now or after combat; the frame takes its box's or the column's
 -- place and scale and leaves every other anchor. A frame the feature hides stays in its slot; in Column the parts below
@@ -257,10 +327,34 @@ function Column.Widths()
     return LOW, HIGH, STEP, WIDTH
 end
 
--- Back to the Column layout at the column's default place. The widths are the features' options.
+-- The column's opacity out of combat, in percent: for the settings window.
+function Column.Fade()
+    return Store.Get("fade")
+end
+
+function Column.SetFade(percent)
+    Store.Set("fade", percent)
+    fade()
+end
+
+-- Whether the column is unseen in a vehicle, on a flight path and in a pet battle: for the settings window.
+function Column.HidesAway()
+    return Store.Get("hideAway")
+end
+
+function Column.SetHidesAway(hides)
+    Store.Set("hideAway", hides == true)
+    fade()
+end
+
+-- Back to the Column layout at the column's default place, at full opacity out of combat and unseen when away. The
+-- widths are the features' options.
 function Column.Reset()
     local column = Store.Get("column")
     column.free = nil
     ns.ui.anchors.Reset(column)
+    Store.Reset("fade")
+    Store.Reset("hideAway")
+    fade()
     schedule()
 end

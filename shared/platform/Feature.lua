@@ -131,11 +131,20 @@ local function get(id)
     return feature
 end
 
--- db.enabled is what the player wants. What the feature has is two flags: active, OnEnable finished and no OnDisable
--- came since; dirty, an OnEnable ran, whole or in part, and no OnDisable finished since, so something may be left
--- to clean up. A feature is settled when it is active as wanted, or off and clean.
+-- Whether features run on this character at all, as EnableAll was told: off on a class RogueUI is not for, where every
+-- feature stays off whatever the player wants, and the settings still load and save.
+local awake = false
+
+-- db.enabled is what the player wants; a feature runs while the character is awake and it is wanted. What the feature
+-- has is two flags: active, OnEnable finished and no OnDisable came since; dirty, an OnEnable ran, whole or in part,
+-- and no OnDisable finished since, so something may be left to clean up. A feature is settled when it is active as it
+-- should run, or off and clean.
+local function runs(feature)
+    return awake and feature.db.enabled
+end
+
 local function settled(feature)
-    if feature.db.enabled then return feature.active end
+    if runs(feature) then return feature.active end
     return not feature.dirty
 end
 
@@ -199,7 +208,7 @@ end
 local function reconcile(feature)
     if settled(feature) then return end
     if feature.dirty then stop(feature) end
-    if feature.db.enabled and not feature.dirty then start(feature) end
+    if runs(feature) and not feature.dirty then start(feature) end
     if not settled(feature) then retryLater(feature) end
 end
 
@@ -231,13 +240,19 @@ local function settingsOf(feature)
     return db
 end
 
--- Loads every feature's settings and starts the enabled ones. app/Init.lua calls it on ADDON_LOADED, once every
--- feature has registered.
-function ns.platform.EnableAll()
+-- Loads every feature's settings and, when running is true, starts the enabled ones; with running false no feature
+-- ever starts. app/Init.lua calls it on ADDON_LOADED, once every feature has registered.
+function ns.platform.EnableAll(running)
+    awake = running == true
     for _, feature in ipairs(features) do
         feature.db = settingsOf(feature)
         converge(feature)
     end
+end
+
+-- Whether features run on this character, as EnableAll was told: for the settings window.
+function ns.platform.Running()
+    return awake
 end
 
 -- Every feature in load order, for the settings window. tab is the place whose tab the feature stands on, or its own

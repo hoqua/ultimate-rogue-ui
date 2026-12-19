@@ -290,12 +290,12 @@ end)
 
 -- Every option of every feature has its control in the feature's section, once, and nowhere else: a row of its own in
 -- the section's body, captioned with its label; beside a toggle, in that toggle's row without a caption; beside
--- "enabled", in the head's first line; on the picture, no row. General's section holds its four rows, and the Timers
+-- "enabled", in the head's first line; on the picture, no row. General's section holds its six rows, and the Timers
 -- section starts with the timer list's default sound.
 scenario("settings_every_option_in_exactly_one_section", function()
     local ns = boot(nil)
     local w = open()
-    local rows, options = 0, 4 + 1
+    local rows, options = 0, 6 + 1
     for _, f in ipairs(ns.platform.Features()) do
         local page, section = chooseFeature(ns, f)
         local own = f.id == "trackers" and 1 or 0

@@ -1202,8 +1202,9 @@ end
 Enum.WeaponSlot = { MainHand = 0, OffHand = 1, Ranged = 2 }
 Enum.ItemEnchantType = { None = 0, Permanent = 1, Temporary = 2, Imbue = 3 }
 -- wow.itemNames[itemID], wow.itemSpells[itemID] (the item's use spell), wow.known[spellID], wow.lines[itemID] (tooltip
--- lines after the name), wow.trade[slot] (the other side's items).
-wow.itemNames, wow.itemSpells, wow.known, wow.lines, wow.trade = {}, {}, {}, {}, {}
+-- lines after the name), wow.trade[slot] (the other side's items). The player knows Sap's first rank, as a rogue from
+-- level 10 does; a scenario of a younger rogue clears it.
+wow.itemNames, wow.itemSpells, wow.known, wow.lines, wow.trade = {}, {}, { [6770] = true }, {}, {}
 -- wow.enchants[16 or 17] = { ms = number, source = "item" or "paperdoll" }, or with rows = { { kind, id, icon, ms,
 -- charges }, ... } for several coats; fails = true makes GetWeaponEnchantInfo throw for that weapon, while PaperDoll
 -- still answers with one coat, the imbue first. wow.enchantSecret: "combat" makes every value secret in combat, true
@@ -1363,6 +1364,15 @@ C_Spell.GetSpellCooldownDuration = function(id, ignoreGCD)
 end
 wow.stealthed = false
 IsStealthed = function() return wow.stealthed end
+-- wow.class is the player's class file name, as UnitClass gives it second; wow.vehicle and wow.taxi: the player is in a
+-- vehicle with its own bar, on a flight path.
+wow.class, wow.vehicle, wow.taxi = "ROGUE", false, false
+UnitClass = function(unit)
+    assert(unit == "player", "UnitClass: the stub knows the player")
+    return wow.class:sub(1, 1) .. wow.class:sub(2):lower(), wow.class, 0
+end
+UnitHasVehicleUI = function(unit) assert(unit == "player", "UnitHasVehicleUI: player"); return wow.vehicle end
+UnitOnTaxi = function(unit) assert(unit == "player", "UnitOnTaxi: player"); return wow.taxi end
 local function itemTooltip(itemID)
     local lines = { { leftText = wow.itemNames[itemID] or "Item", leftColor = { r = 1, g = 1, b = 1 } } }
     for _, line in ipairs(wow.lines[itemID] or {}) do lines[#lines + 1] = line end

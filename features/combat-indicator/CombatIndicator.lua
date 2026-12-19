@@ -1,6 +1,6 @@
 -- Sap Helper: two marks on an enemy's nameplate. Crossed-out Sap: the enemy is in combat, so Sap and Distract fail
 -- now. Skull: no Humanoid, so never Sapped while it stays so, in combat or not: a creature of another type, or a player
--- in an animal form.
+-- in an animal form. A rogue who has not learned Sap yet sees neither.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
@@ -83,8 +83,17 @@ local function never(unit, pair)
     return pair.form == true
 end
 
+-- Whether the player knows Sap at any rank.
+local function knowsSap()
+    for _, id in ipairs(data.spells.sap) do
+        if C_SpellBook.IsSpellKnown(id) then return true end
+    end
+    return false
+end
+
 -- A unit whose attackability the client will not say gets the marks.
 local function wanted(unit)
+    if not knowsSap() then return false end
     if not settings.attackableOnly then return true end
     local ok, attackable = pcall(UnitCanAttack, "player", unit)
     if not ok or Secret.Is(attackable) then return true end
@@ -160,7 +169,9 @@ function CombatIndicator:OnEnable(db)
         end,
     })
     -- A shapeshift changes the model; a form's aura reads again once the player's own combat ends.
-    events = platform.Events.Listen({ UNIT_FLAGS = changed, UNIT_FACTION = changed, UNIT_MODEL_CHANGED = changed })
+    -- Sap learned at the trainer shows the marks.
+    events = platform.Events.Listen({ UNIT_FLAGS = changed, UNIT_FACTION = changed, UNIT_MODEL_CHANGED = changed,
+        SPELLS_CHANGED = function() CombatIndicator:OnSettings(settings) end })
     gate = platform.Gate.OnChange(function() CombatIndicator:OnSettings(settings) end)
 end
 
