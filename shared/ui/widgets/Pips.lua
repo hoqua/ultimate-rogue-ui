@@ -4,7 +4,8 @@
 -- pip that just filled or emptied, one after another along the change, as the client's rogue bar does. The effect is
 -- the skin's own, or one of the widget's (SetEffect), the same in every theme. A glow over the row while the count
 -- stands at the last pip (SetFullGlow) works the same way as the fill: every pip holds a second StatusBar from
--- count-1 to count whose fill is the glow, so a secret count lights it too.
+-- count-1 to count whose fill is the glow, so a secret count lights it too. A point lost to a full row flashes the
+-- whole row in the theme's bad tone (Waste).
 -- Parts for skins: pips (frames, each with background (texture), bar (vertical StatusBar) and border (BackdropTemplate
 -- frame over the pip, a level above the bar)). Values a skin sets: spacing (pixels between pips), shape ("round" or "square"), inset (the part
 -- of a pip's size between its edge and its fill, 0 to 0.5), flow (true to ease the fill), gain and spend (function(pips,
@@ -25,6 +26,8 @@ local GLOW = "GarrLanding-CircleGlow"
 local STAR = "Interface\\Cooldown\\star4"
 local RING = "ArtifactsFX-YellowRing"
 local Interpolation = Enum.StatusBarInterpolation
+-- Waste's flash: in over WASTE_IN seconds to WASTE_ALPHA, out over WASTE_OUT.
+local WASTE_IN, WASTE_OUT, WASTE_ALPHA = 0.05, 0.35, 0.85
 
 local Pips = {}
 
@@ -458,12 +461,39 @@ function Pips:SetFullGlow(on)
     breathe(self)
 end
 
+-- A point lost to a full row, such as a builder that landed on the last pip: every pip flashes once in the theme's bad
+-- tone, painted over its fill in the pip's shape, so it reads on any combo color. It plays in every theme, animated or
+-- not, since it warns rather than adorns. Nothing here reads the count or the geometry.
+function Pips:Waste()
+    local bad = self.bad
+    for i = 1, self.count do
+        local pip = self.pips[i]
+        local part = pip.waste
+        if not part then
+            part = layer(pip)
+            part.paint = part:CreateTexture(nil, "ARTWORK")
+            part.paint:SetAllPoints()
+            part.mask = part:CreateMaskTexture()
+            part.mask:SetAllPoints()
+            part.paint:AddMaskTexture(part.mask)
+            part.play = newGroup(part)
+            fade(part.play, nil, 0, WASTE_ALPHA, WASTE_IN)
+            fade(part.play, nil, WASTE_ALPHA, 0, WASTE_OUT, WASTE_IN, "IN")
+            pip.waste = part
+        end
+        part.paint:SetColorTexture(bad[1], bad[2], bad[3], 1)
+        shapeMask(part.mask, self.shape)
+        part.play:Restart()
+    end
+end
+
 -- opts.count is how many pips to show, 5 by default. Size the widget with SetSize and the pips fit inside it, or give
 -- the pips a size with SetPipSize and the widget fits them. The skin's effects play until SetEffect picks another.
 function ns.ui.Pips(parent, opts)
     local pips = Mixin(CreateFrame("Frame", nil, parent), Pips)
     pips.pips, pips.count, pips.spacing, pips.inset, pips.shape = {}, 0, 0, 0, "square"
     pips.tint, pips.side, pips.effect, pips.fullGlow = { 1, 1, 1 }, 10, "theme", false
+    pips.bad = { 1, 0, 0 }
     pips.ready = CreateFrame("Frame", nil, pips)
     pips.ready:SetAllPoints()
     pips.ready.pulse = pips.ready:CreateAnimationGroup()
@@ -473,7 +503,11 @@ function ns.ui.Pips(parent, opts)
     pips.ready:Hide()
     pips:SetSize(100, 10)
     pips:SetScript("OnSizeChanged", layout)
-    Theme.Track(pips, "Pips", nil, layout)
+    -- Waste takes the theme's bad tone; the skin's values take the layout.
+    Theme.Track(pips, "Pips", nil, function(self, theme)
+        self.bad = theme.tones.bad
+        layout(self)
+    end)
     pips:SetCount(opts.count or 5)
     return pips
 end

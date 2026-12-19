@@ -6,7 +6,8 @@
 -- Theme.Kinds(), whose color the skin takes from its theme), flow (true for a flowing bar). A skin also sets glint,
 -- the look of the sheen: { r, g, b, a, width = pixels, seconds = one pass, pause = seconds between passes }, or nil
 -- for none. The bar builds the sheen from it after every skin and on every resize; the light of SetReady takes its
--- color too. The share's colors come from the theme: its bad and warn tones, then the bar's kind.
+-- color too. The share's colors come from the theme: its bad and warn tones, then the bar's kind. A thin line along
+-- the bottom may drain over a duration the client runs, such as the global cooldown (SetSweep).
 local _, ns = ...
 
 local Secret = ns.platform.Secret
@@ -21,6 +22,8 @@ local BAD_UNTIL, WARN_AT, KIND_FROM = 0.25, 0.5, 0.75
 -- The pulse under SetLow's share: its alpha swings between these, one way in PULSE seconds; steady at the middle
 -- while the theme does not animate.
 local PULSE_LOW, PULSE_HIGH, PULSE = 0.1, 0.45, 0.9
+-- The sweep: SWEEP pixels tall along the bottom edge, in the theme's normal tone at SWEEP_ALPHA.
+local SWEEP, SWEEP_ALPHA = 2, 0.8
 
 local Bar = {}
 
@@ -112,6 +115,27 @@ function Bar:SetReady(at)
     if not self.ready then return end
     self.ready.clip:SetShown(at ~= nil)
     if at ~= nil then self.ready.meter:SetMinMaxValues(at - 1, at) end
+end
+
+-- A line along the bottom edge that drains from full to empty over duration, a LuaDurationObject such as
+-- C_Spell.GetSpellCooldownDuration's, or with nil none. The client runs the timer, so Lua reads no time and a secret
+-- duration works; run out, the line is empty and unseen until the next one.
+function Bar:SetSweep(duration)
+    if duration ~= nil and not self.sweep then
+        local sweep = CreateFrame("StatusBar", nil, self.status)
+        sweep:SetPoint("BOTTOMLEFT", self.status, "BOTTOMLEFT")
+        sweep:SetPoint("BOTTOMRIGHT", self.status, "BOTTOMRIGHT")
+        sweep:SetHeight(SWEEP)
+        sweep:SetStatusBarTexture(FLAT)
+        sweep:SetFrameLevel(self.status:GetFrameLevel() + 1)
+        self.sweep = sweep
+        Theme.Refresh(self)
+    end
+    if not self.sweep then return end
+    self.sweep:SetShown(duration ~= nil)
+    if duration ~= nil then
+        self.sweep:SetTimerDuration(duration, Interpolation.Immediate, Enum.StatusBarTimerDirection.RemainingTime)
+    end
 end
 
 -- The curves the client evaluates at the share: 0 to 100 for the text, the colors for the fill, and the pulse's gate.
@@ -247,6 +271,10 @@ local function derive(bar, theme)
             local c = point[2]
             tint:AddPoint(point[1], CreateColor(c[1], c[2], c[3], 1))
         end
+    end
+    if bar.sweep then
+        local c = theme.tones.normal
+        bar.sweep:SetStatusBarColor(c[1], c[2], c[3], SWEEP_ALPHA)
     end
     local low = bar.low
     if low then
