@@ -1,15 +1,17 @@
 -- Diminishing returns of your own control on every enemy player: what your next Cheap Shot, Kidney Shot, Gouge, Sap or
 -- Blind does to him, and in how many seconds it lasts in full again. Counted from your casts alone by a tracker of the
 -- shared model, platform.Diminish: in combat on Forever the client gives no other evidence (DESIGN.md, «Диминишинг»).
--- A cast the target's words say missed counts nothing, IMMUNE with one control short of immunity in the window says a
--- control you never saw filled it, and damage the target takes ends a Sap on it (platform.Strikes). Players only, in
+-- A control counts on the enemy it went to, through a focus, mouseover or arena macro too (platform.CastTarget). A cast
+-- the target's words say missed counts nothing, IMMUNE with one control short of immunity in the window says a control
+-- you never saw filled it, and damage the target takes ends a Sap on it (platform.Strikes). Players only, in
 -- battlegrounds, duels and the open world alike: mobs have no DR.
 -- A cell per category: its icon edged in the tone of the next level, the seconds to the reset on it, the level under
 -- it, the icon crossed out while the enemy is immune. Shown under every enemy's nameplate, under the target's alone, or
--- for the target on the screen.
+-- for the target on the screen. Under every enemy's nameplate a target with DR and no plate, as with enemy plates off
+-- or out of plate range, shows his row on the screen at its place.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
-local Secret, Diminish = platform.Secret, platform.Diminish
+local Diminish = platform.Diminish
 local Nameplates = ui.anchors.Nameplates
 
 -- What the next control of a category does after one, two and three in the window, in the theme's tones: half still
@@ -20,6 +22,10 @@ local LEVELS = {
     { text = "immune", tone = "bad" },
 }
 local CATEGORIES = { "stun", "kidneyShot", "incapacitate", "disorient" }
+local CONTROLS = {}
+for _, ids in pairs(data.drCategories) do
+    for _, id in ipairs(ids) do CONTROLS[id] = true end
+end
 local TICK = 0.25
 -- Each cell is a column as wide as its widest label, "immune", so labels of neighbours never run together.
 local ICON, LABEL_HEIGHT, COLUMN = 22, 12, 40
@@ -49,7 +55,7 @@ local DR = platform.Feature("dr", {
 
 -- targetRow shows the target's DR on the screen or on its plate; plateRows[unit] each enemy's on its own plate, rows
 -- that plates let go wait in spare. units holds every nameplate unit on screen.
-local settings, tracker, targetRow, events, strikes, plates, ticker
+local settings, tracker, targetRow, events, casts, strikes, plates, ticker
 local plateRows, spare, units = {}, {}, {}
 
 local function newRow()
@@ -75,7 +81,8 @@ local function newRow()
 end
 
 -- Fills row with the DR of key at now, each live category in a cell packed from the left. Returns how many show. A row
--- in a plate's stack is as wide as its cells, so it stands centred under the plate.
+-- in a plate's stack is as wide as its cells, so it stands centred under the plate; the row on the screen keeps its
+-- four columns.
 local function fill(row, key, now)
     local shown = 0
     for _, category in ipairs(CATEGORIES) do
@@ -94,7 +101,7 @@ local function fill(row, key, now)
             shown = shown + 1
         end
     end
-    if settings.anchor ~= "screen" then row:SetWidth(math.max(shown, 1) * COLUMN) end
+    if row ~= targetRow or settings.anchor == "nameplate" then row:SetWidth(math.max(shown, 1) * COLUMN) end
     return shown
 end
 
@@ -119,18 +126,19 @@ local function place(unit, now)
     end
 end
 
--- The target's row: on the screen it stays, and its mover with it; under the target's plate it follows the plate; with
--- every plate it is not used.
+-- The target's row: on the screen it stays, and its mover with it; under the target's plate it follows the plate. With
+-- every plate it stays at its place on the screen and shows only while the target has DR and no plate, so the row
+-- under his plate and this one never show together. A plate comes and goes without combat in the way.
 local function placeTarget(now)
+    if settings.anchor == "nameplate" then
+        Nameplates.Below(targetRow, "target", ORDER, GAP)
+    end
+    local shown = fill(targetRow, Diminish.Key("target"), now)
     if settings.anchor == "screen" then
         targetRow:Show()
-    elseif settings.anchor == "nameplate" then
-        Nameplates.Below(targetRow, "target", ORDER, GAP)
-    else
-        ui.anchors.Unpin(targetRow)
-        targetRow:Hide()
+    elseif settings.anchor == "plates" then
+        targetRow:SetShown(shown > 0 and not C_NamePlate.GetNamePlateForUnit("target"))
     end
-    fill(targetRow, Diminish.Key("target"), now)
 end
 
 -- Every count change and setting change places all rows again.
@@ -144,7 +152,7 @@ end
 local function tick()
     local now = GetTime()
     local open = tracker:Expire(now)
-    fill(targetRow, Diminish.Key("target"), now)
+    if settings.anchor == "nameplate" then fill(targetRow, Diminish.Key("target"), now) else placeTarget(now) end
     for unit, row in pairs(plateRows) do
         if fill(row, Diminish.Key(unit), now) == 0 then release(unit) end
     end
@@ -154,17 +162,19 @@ local function tick()
     end
 end
 
-local function onCast(_, _, spellID)
-    if Secret.Is(spellID) or not Diminish.Category(spellID) then return end
-    local key = Diminish.Key("target")
+-- A control on unit counts on its enemy. Only the target's words can say it missed.
+local function onCast(spellID, unit)
+    local key = unit and Diminish.Key(unit)
     if not key then return end
     local now, category = GetTime(), Diminish.Category(spellID)
     tracker:Apply(key, spellID, now)
-    strikes.Cast(function(word)
-        tracker:Revert(key, category, now)
-        if word == "IMMUNE" then tracker:Immune(key, category, now) end
-        refresh()
-    end)
+    if unit == "target" then
+        strikes.Cast(function(word)
+            tracker:Revert(key, category, now)
+            if word == "IMMUNE" then tracker:Immune(key, category, now) end
+            refresh()
+        end)
+    end
     ticker = ticker or C_Timer.NewTicker(TICK, tick)
     refresh()
 end
@@ -174,9 +184,9 @@ function DR:OnEnable(db)
     tracker = Diminish.Tracker()
     settings = db
     events = platform.Events.Listen({
-        UNIT_SPELLCAST_SUCCEEDED = onCast,
         PLAYER_TARGET_CHANGED = function() placeTarget(GetTime()) end,
-    }, "player")
+    })
+    casts = platform.CastTarget.Watch(CONTROLS, onCast)
     strikes = platform.Strikes.Watch(function(id, at)
         tracker:Wounded(id, at)
         refresh()
@@ -198,7 +208,7 @@ end
 
 function DR:OnSettings(db)
     settings = db
-    if db.anchor == "screen" then
+    if db.anchor ~= "nameplate" then
         targetRow:SetWidth(#CATEGORIES * COLUMN)
         ui.anchors.Screen(targetRow, db.layout, self.title)
     end
@@ -207,6 +217,7 @@ end
 
 function DR:OnDisable()
     if events then events.Stop() end
+    if casts then casts.Stop() end
     if strikes then strikes.Stop() end
     if plates then plates.Stop() end
     if ticker then
