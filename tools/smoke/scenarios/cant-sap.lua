@@ -475,6 +475,8 @@ for _, step in ipairs({ "GetHeight", "GetBottom", "GetFrameLevel", "SetFrameLeve
         test:SetSize(16, 16)
         check(plates.Attach(test, token, "LEFT", 2) and test._points[1][2] == edge, "Attach survives too")
         if step == "SetFrameLevel" then check(plates.Below(test, token, 1, 2), "the stack survives too") end
+        -- The client may allow the call by the time someone targets the unit and runs the probe.
+        if step == "GetBottom" then enemy.unitFrame.healthBar.GetBottom = nil end
         wow.target, wow.units.target = token, wow.units[token]
         SlashCmdList.ROGUEUI("probe")
         local report = table.concat(RogueUIDB.probe.rest, "\n")
@@ -534,7 +536,10 @@ scenario("cant_sap_plater_failure_log", function()
     local log = RogueUIDB.probe
     check(table.concat(log.battleground, "\n"):find("bar:GetBottom: geometry denied 1", 1, true),
         "battleground names the first failing call even on fallback")
-    check(#log.placement == 20 and log.placement[1]:find("geometry denied 1", 1, true),
+    -- Another watcher can attach a body icon before Sap's row and encounter SetPoint first.
+    local saved = table.concat(log.placement, "\n")
+    check(#log.placement == 20 and saved:find("bar:GetBottom: geometry denied 1\n", 1, true)
+        and not saved:find("geometry denied 25", 1, true),
         "bounded, preserving the first refusal")
     noErrors("placement log")
 end)
