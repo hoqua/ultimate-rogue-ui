@@ -1343,3 +1343,159 @@ scenario("stealth_guard_vanish_warns_of_a_dot", function()
         "the Rend read out of combat: no Vanish past it, as before")
     noErrors("vanish warn")
 end)
+
+-- Stealth in combat and the rhythm of a DoT ------------------------------------------------------------------------
+-- The number on chip as it shows, or nil.
+local function numberOn(chip)
+    for _, o in ipairs(wow.all()) do
+        if o.objType == "FontString" and within(o, chip) and visible(o) and (o.text or "") ~= "" then return o.text end
+    end
+end
+-- Whether the client's cooldown on chip draws its own numbers: the last word Lua gave it.
+local function ownNumbers(chip)
+    for i = #chip.cooldown.calls, 1, -1 do
+        local call = chip.cooldown.calls[i]
+        if call[1] == "SetHideCountdownNumbers" then return not call[2] end
+    end
+end
+-- A blow on the player as UNIT_COMBAT tells it: the word, the flag, a secret amount and the school.
+local function hit(word, flag, school)
+    wow.fire("UNIT_COMBAT", "player", word, flag or "", wow.secret("amount"), school or 1)
+end
+
+-- In combat the first chip is Stealth itself, in bad, with the seconds until combat drops and Stealth works again; no
+-- swords. A DoT's ticks are blows taken, so they hold the count up. An NPC that holds the player leaves Stealth bad
+-- with no number. Stealth on its own cooldown shows its swipe under the combat count, its own numbers off.
+scenario("stealth_guard_stealth_counts_in_combat", function()
+    local _, label = start()
+    local g = guard()
+    fight(true)
+    check(chipRow(g) == "stealth vanish", "Stealth first, then Vanish, got " .. chipRow(g))
+    check(drawn(g, "Texture", SWORDS) == 0, "no swords")
+    check(toneOf(g.chips.stealth.edge, label) == "bad" and not swipe(g.chips.stealth), "Stealth bad, no swipe while ready")
+    check(numberOn(g.chips.stealth) == "6" and drawn(g, "FontString") == 1, "the count on Stealth, no other text")
+    wow.advance(2)
+    for i = 1, 5 do
+        hit("WOUND", "", 1)
+        check(numberOn(g.chips.stealth) == "6", "tick " .. i .. " is a blow taken")
+        wow.advance(3)
+        check(numberOn(g.chips.stealth) == "3", "3 s after tick " .. i .. ": 3, got " .. tostring(numberOn(g.chips.stealth)))
+    end
+    wow.threat = 3
+    wow.fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+    check(numberOn(g.chips.stealth) == nil and chipRow(g) == "stealth vanish"
+        and toneOf(g.chips.stealth.edge, label) == "bad", "an NPC holds the player: Stealth bad, no number")
+    wow.threat = nil
+    wow.fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+    hit("WOUND", "", 1)
+    wow.cooldowns[1784] = { start = wow.now, duration = 10 }
+    wow.fire("SPELL_UPDATE_COOLDOWN")
+    check(swipe(g.chips.stealth) == 1784 and toneOf(g.chips.stealth.edge, label) == "bad",
+        "Stealth cooling in combat: its swipe, still bad")
+    check(numberOn(g.chips.stealth) == "6" and ownNumbers(g.chips.stealth) == false,
+        "the number is the combat count, the cooldown's own numbers off")
+    fight(false)
+    check(chipRow(g) == "stealth" and toneOf(g.chips.stealth.edge, label) == "normal" and numberOn(g.chips.stealth) == nil
+        and ownNumbers(g.chips.stealth) == true, "out of combat: the cooldown alone, with its own numbers")
+    noErrors("Stealth in combat")
+end)
+
+-- In combat Lua cannot read the player's debuffs, so a ready Vanish warns only when the client's row shows a debuff
+-- and the hits on the player keep a DoT's beat: one school, every 3.0 s, three in a row. The warn goes when a beat is
+-- missed, and a miss, dodge, parry or block on the beat, or a crushing or blocked hit, marks a swing timer, no DoT.
+scenario("stealth_guard_vanish_warns_on_a_dot_rhythm", function()
+    local _, label = start()
+    local g = guard()
+    local HAMSTRING = 9080
+    wow.casters.player = { [HAMSTRING] = { mine = false } }
+    fight(true)
+    local function vanish() return seenTone(g.chips.vanish, label) end
+    wow.showAura("player", HAMSTRING, "HARMFUL")
+    check(showsAura(g.row.container) and vanish() == "good", "Hamstring in the row, no hits: Vanish good, got "
+        .. tostring(vanish()))
+    local reads = wow.auraReads
+    -- A Shadow Word: Pain, with the client's jitter.
+    hit("WOUND", "", 32)
+    wow.advance(3.1)
+    hit("WOUND", "", 32)
+    check(vanish() == "good", "two ticks: not yet")
+    wow.advance(2.9)
+    hit("WOUND", "", 32)
+    check(vanish() == "warn", "the third on the beat: Vanish warn, got " .. tostring(vanish()))
+    wow.advance(3.15)
+    check(vanish() == "warn", "the next tick a little late: still warn")
+    hit("WOUND", "CRITICAL", 32)
+    wow.advance(3.3)
+    check(vanish() == "good", "a beat missed: good again, got " .. tostring(vanish()))
+    check(wow.auraReads == reads, "no aura read in combat")
+
+    -- A swing every 2.0 s never keeps the beat.
+    for _ = 1, 7 do
+        hit("WOUND", "", 1)
+        wow.advance(2)
+    end
+    check(vanish() == "good", "a 2.0 s swing: good")
+    wow.advance(4)
+
+    -- A bleed under that swing: the physical hits mix, the bleed keeps its beat.
+    for step = 0, 16 do
+        local t = step * 0.5
+        if t % 2 == 0 then hit("WOUND", "", 1) end
+        if (t - 0.5) % 3 == 0 then hit("WOUND", "", 1) end
+        wow.advance(0.5)
+    end
+    check(vanish() == "warn", "a bleed under a 2.0 s swing: warn, got " .. tostring(vanish()))
+    hit("DODGE", "", 1)
+    wow.advance(0.1)
+    check(vanish() == "warn", "a dodge off the beat changes nothing")
+    wow.advance(4)
+    check(vanish() == "good", "the bleed ran out: good")
+
+    -- A swing every 3.0 s keeps the beat until the payload names it: a crushing blow on the beat.
+    for _ = 1, 3 do
+        hit("WOUND", "", 1)
+        wow.advance(3)
+    end
+    check(vanish() == "warn", "a 3.0 s swing, three hits: the known false warn")
+    hit("DODGE", "", 1)
+    check(vanish() == "good", "dodged on the beat: a swing, good at once")
+    wow.advance(3)
+    hit("WOUND", "", 1)
+    wow.advance(3)
+    hit("WOUND", "", 1)
+    wow.advance(3)
+    hit("WOUND", "", 1)
+    check(vanish() == "good", "three more on the beat after the dodge: still a swing")
+    wow.advance(12)
+    for _, flag in ipairs({ "CRUSHING", "BLOCK_REDUCED", "GLANCING" }) do
+        hit("WOUND", "", 1)
+        wow.advance(3)
+        hit("WOUND", flag, 1)
+        wow.advance(3)
+        hit("WOUND", "", 1)
+        check(vanish() == "good", flag .. " on the beat: a swing, good")
+        wow.advance(12)
+    end
+
+    -- No debuff in the row: no warn, beat or not.
+    for _ = 1, 3 do
+        hit("WOUND", "", 4)
+        wow.advance(3)
+    end
+    hit("WOUND", "", 4)
+    check(vanish() == "warn", "a Fire DoT's beat with Hamstring on: warn")
+    wow.showAura("player", HAMSTRING, nil)
+    check(vanish() == "good", "the row empty: good")
+    wow.showAura("player", HAMSTRING, "HARMFUL")
+    check(vanish() == "warn", "the row shows one again: warn")
+
+    -- Secret words, flags or schools say nothing, and a new fight starts with no beat.
+    hit(wow.secret("word"), "", 4)
+    hit("WOUND", wow.secret("flag"), 4)
+    hit("WOUND", "", wow.secret("school"))
+    fight(false)
+    fight(true)
+    hit("WOUND", "", 4)
+    check(vanish() == "good", "a new fight: no beat yet")
+    noErrors("the rhythm of a DoT")
+end)
