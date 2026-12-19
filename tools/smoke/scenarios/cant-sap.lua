@@ -451,3 +451,95 @@ for _, mark in ipairs({ "swords", "sap" }) do
         noErrors("migrating the mark")
     end)
 end
+
+-- A readable combat flag and a Plater health bar, as in the battleground log. Each optional step may fail alone.
+for _, step in ipairs({ "GetHeight", "GetBottom", "GetFrameLevel", "SetFrameLevel", "SetPoint" }) do
+    scenario("cant_sap_plater_" .. step, function()
+        local plates = boot(nil).ui.anchors.Nameplates
+        local token = "nameplate1"
+        local enemy = wow.platerPlate({ refuse = step })
+        wow.plates[token] = enemy
+        wow.units[token] = { guid = "Player-1", player = true, creature = HUMANOID }
+        wow.fire("NAME_PLATE_UNIT_ADDED", token)
+        check(canLit(token), step .. ": green Sap visible on the player")
+        local slot = canOn(token).parent
+        local edge = step == "SetPoint" and enemy or enemy.unitFrame.healthBar
+        check(slot._points[1][2] == edge and slot._points[1][5] == 0, "beside the closest allowed edge")
+        wow.inCombat[token] = true
+        wow.advance(0.3)
+        check(lit(token) and not canLit(token), "crossed in the same slot")
+        wow.fire("UNIT_FLAGS", token)
+        local lines = RogueUIDB.probe.placement
+        check(#lines == 1 and lines[1]:find(step, 1, true), "automatic first failure, once: " .. table.concat(lines))
+        local test = CreateFrame("Frame")
+        test:SetSize(16, 16)
+        check(plates.Attach(test, token, "LEFT", 2) and test._points[1][2] == edge, "Attach survives too")
+        if step == "SetFrameLevel" then check(plates.Below(test, token, 1, 2), "the stack survives too") end
+        -- The client may allow the call by the time someone targets the unit and runs the probe.
+        if step == "GetBottom" then enemy.unitFrame.healthBar.GetBottom = nil end
+        wow.target, wow.units.target = token, wow.units[token]
+        SlashCmdList.ROGUEUI("probe")
+        local report = table.concat(RogueUIDB.probe.rest, "\n")
+        check(report:find(lines[1], 1, true), "the target line includes the actual refusal")
+        noErrors(step)
+    end)
+end
+
+scenario("cant_sap_plater_npc_slot", function()
+    boot(nil)
+    local token = "nameplate1"
+    wow.units[token] = { guid = "Creature-1", creature = HUMANOID }
+    wow.plates[token] = wow.platerPlate()
+    wow.fire("NAME_PLATE_UNIT_ADDED", token)
+    check(canLit(token), "ordinary Plater NPC: green Sap")
+    wow.inCombat[token] = true
+    wow.fire("UNIT_FLAGS", token)
+    check(lit(token), "ordinary Plater NPC: crossed Sap")
+    wow.fire("NAME_PLATE_UNIT_REMOVED", token)
+    wow.plates[token] = wow.platerPlate({ refuse = "GetBottom" })
+    wow.units[token].creature = BEAST
+    wow.fire("NAME_PLATE_UNIT_ADDED", token)
+    check(lit(token) and lit(token, SKULL), "a refused bottom must not drop the NPC slot or skull")
+    noErrors("NPC slot reused")
+end)
+
+scenario("cant_sap_plater_parent_refused", function()
+    boot(nil)
+    local token = "nameplate1"
+    wow.units[token] = { guid = "Player-1", player = true, creature = HUMANOID }
+    wow.plates[token] = wow.platerPlate()
+    wow.fire("NAME_PLATE_UNIT_ADDED", token)
+    local mark = canOn(token)
+    wow.fire("NAME_PLATE_UNIT_REMOVED", token)
+    wow.plates[token] = wow.platerPlate({ refuse = "SetParent" })
+    wow.fire("NAME_PLATE_UNIT_ADDED", token)
+    check(mark:IsVisible() and mark.parent.parent == UIParent
+        and mark.parent._points[1][2] == wow.plates[token].unitFrame.healthBar, "follows new bar without the old parent")
+    wow.fire("NAME_PLATE_UNIT_REMOVED", token)
+    check(not mark:IsVisible(), "detached slot hides on removal")
+    noErrors("parent refused")
+end)
+
+scenario("cant_sap_plater_failure_log", function()
+    wow.instanceType = "pvp"
+    boot(nil)
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    local token = "nameplate1"
+    wow.units[token] = { guid = "Player-1", player = true, creature = HUMANOID }
+    for i = 1, 25 do
+        local enemy = wow.platerPlate({ refuse = "SetPoint" })
+        enemy.unitFrame.healthBar.GetBottom = function() error("geometry denied " .. i, 0) end
+        wow.plates[token] = enemy
+        wow.fire("NAME_PLATE_UNIT_ADDED", token)
+        wow.fire("NAME_PLATE_UNIT_REMOVED", token)
+    end
+    local log = RogueUIDB.probe
+    check(table.concat(log.battleground, "\n"):find("bar:GetBottom: geometry denied 1", 1, true),
+        "battleground names the first failing call even on fallback")
+    -- Another watcher can attach a body icon before Sap's row and encounter SetPoint first.
+    local saved = table.concat(log.placement, "\n")
+    check(#log.placement == 20 and saved:find("bar:GetBottom: geometry denied 1\n", 1, true)
+        and not saved:find("geometry denied 25", 1, true),
+        "bounded, preserving the first refusal")
+    noErrors("placement log")
+end)

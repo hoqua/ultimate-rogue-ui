@@ -297,7 +297,10 @@ wow.new = new
 function Object:IsObjectType(t) return KINDS[self.objType][t] == true end
 function Object:GetObjectType() return self.objType end
 function Object:GetParent() return self.parent end
-function Object:SetParent(p) self.parent = p end
+function Object:SetParent(p)
+    if p and p.refuse == "SetParent" then error("parent change denied", 0) end
+    self.parent = p
+end
 function Object:CreateTexture() return new("Texture", self) end
 function Object:CreateMaskTexture() return new("MaskTexture", self) end
 -- A line runs between two points; SetStartPoint, SetEndPoint and SetThickness are recorded as calls.
@@ -522,7 +525,10 @@ function Object:GetAlpha()
     return self.alpha or 1
 end
 function Object:GetFrameLevel() return self.level end
-function Object:SetFrameLevel(l) self.level = l end
+function Object:SetFrameLevel(l)
+    if self.parent and self.parent.refuse == "SetFrameLevel" then error("level change denied", 0) end
+    self.level = l
+end
 function Object:SetAttribute(k, v) self.attributes[k] = v end
 function Object:GetAttribute(k) return self.attributes[k] end
 function Object:SetText(v) self.text = v end
@@ -1693,6 +1699,15 @@ function wow.platerPlate(opts)
         unitFrame.castBar:SetPoint("TOPRIGHT", unitFrame.healthBar, "BOTTOMRIGHT", 0, 0)
         unitFrame.castBar:SetHeight(10)
         unitFrame.castBar:Hide()
+    end
+    -- Exercise the restrictions independently. SetPoint checks forbidden layout inheritance in anchorable;
+    -- GetFrameLevel can return a secret even when the bar's size is readable (SecretAspect.FrameLevel).
+    plate.refuse = opts.refuse
+    local bar = unitFrame.healthBar
+    if opts.refuse == "SetPoint" then bar.layoutForbidden = true end
+    if opts.refuse == "GetFrameLevel" then bar.level = wow.secret("level") end
+    if opts.refuse == "GetBottom" or opts.refuse == "GetHeight" then
+        bar[opts.refuse] = function() error("geometry denied", 0) end
     end
     plate.secretGeometry = opts.secret
     return plate

@@ -292,3 +292,16 @@ scenario("pick_pocket_probe_records_errors_and_loot", function()
     check(lines[2] == "loot after Pick Pocket: source Creature-2, target at the cast Creature-1", tostring(lines[2]))
     noErrors("the probe")
 end)
+
+scenario("pick_pocket_shares_plate_fallback_with_sap", function()
+    boot(nil)
+    local token = "nameplate1"
+    plate(token, "Creature-0-1-1-1-116-0000000001", function() return wow.platerPlate({ refuse = "SetPoint" }) end)
+    target(token)
+    cast(PICK_POCKET)
+    local pick, slot = markOn(token), sapMark(token)
+    check(marked(token) and slot:IsVisible(), "both marks stay visible when the bar refuses anchors")
+    check(pick._points[1][2] == wow.plates[token] and slot._points[1][2] == pick
+        and not overlaps(box(slot), box(pick)), "Pick Pocket next to the plate, Sap past it")
+    noErrors("shared fallback")
+end)

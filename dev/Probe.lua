@@ -430,33 +430,38 @@ local function platePlayers()
     return #parts > 0 and table.concat(parts, " | ") or "no player plate"
 end
 
--- What Sap Helper makes of the target, step by step, as the feature itself answers; then whether the target's plate
--- takes a frame as the row places one, step by step, on a frame of the probe's own that stays hidden: in a battleground
--- the plates of enemy players refused the anchor, and this says which call.
+-- A real placement may fail only on the tick a plate appears. Keep that evidence even outside a battleground,
+-- without requiring a command. Deduplicate across units, relayouts and reloads.
+local Nameplates = ns.ui.anchors.Nameplates
+EventRegistry:RegisterCallback("RogueUI.PlateFailure", function(_, line)
+    if not RogueUIDB then return end
+    RogueUIDB.probe = RogueUIDB.probe or {}
+    local log = RogueUIDB.probe
+    log.placement = log.placement or {}
+    if #log.placement >= 20 then return end
+    for _, old in ipairs(log.placement) do
+        if old == line then return end
+    end
+    log.placement[#log.placement + 1] = line
+end)
+
+local function sapHelper()
+    for _, feature in ipairs(ns.platform.Features()) do
+        if feature.id == "combat-indicator" then return feature.db end
+    end
+end
+
+-- Exercise the same placement as a mark, including lift, and report any earlier refusal on the target's plate.
 local stepTest
 local function plateSteps(unit)
-    local plate = C_NamePlate.GetNamePlateForUnit(unit)
-    if not plate then return "no plate" end
-    local bar = ns.ui.anchors.Nameplates.HealthBar(unit)
+    if not C_NamePlate.GetNamePlateForUnit(unit) then return "no plate" end
     stepTest = stepTest or CreateFrame("Frame")
-    stepTest:Hide()
     stepTest:SetSize(16, 16)
-    local function step(fn)
-        local ok, err = pcall(fn)
-        return ok and "ok" or "error: " .. tostring(err)
-    end
-    local parts = {
-        "parent " .. step(function() stepTest:SetParent(plate) end),
-        "bar level " .. try(function() return bar:GetFrameLevel() end),
-        "level " .. step(function() stepTest:SetFrameLevel(bar:GetFrameLevel() + 5) end),
-        "point " .. step(function()
-            stepTest:ClearAllPoints()
-            stepTest:SetPoint("RIGHT", bar, "LEFT", -2, 0)
-        end),
-    }
-    stepTest:SetParent(UIParent)
-    stepTest:ClearAllPoints()
-    return table.concat(parts, ", ")
+    local db = sapHelper()
+    local ok, refusal = Nameplates.Attach(stepTest, unit, db and db.side or "LEFT", 2)
+    stepTest:Hide()
+    local first = Nameplates.RowFailure(unit) or refusal
+    return (ok and "ok" or "refused") .. (first and ", first failure " .. first or "")
 end
 
 local function sapHelperOn(unit)
@@ -777,22 +782,14 @@ end)
 -- flag is read again every 0.25 s, so a turn no UNIT_FLAGS reported shows as such. Entering a match from outside
 -- starts the lines again; a /reload or a login inside one adds to them.
 local BG_LINES, BG_PLATES, BG_READ = 30, 5, 0.25
-local Nameplates = ns.ui.anchors.Nameplates
 -- tracked[token] = { combat = the flag as try describes it, flags = UNIT_FLAGS heard, turns = flag changes, at = time }
 local bg = { tracked = {}, plates = 0, start = 0 }
 local bgEvents = CreateFrame("Frame")
-local attachTest
 
 local function note(text)
     local lines = RogueUIDB.probe and RogueUIDB.probe.battleground
     if not lines or #lines >= BG_LINES then return end
     lines[#lines + 1] = string.format("%.1f s ", GetTime() - bg.start) .. text
-end
-
-local function sapHelper()
-    for _, feature in ipairs(ns.platform.Features()) do
-        if feature.id == "combat-indicator" then return feature.db end
-    end
 end
 
 local function combatOf(unit) return try(function() return UnitAffectingCombat(unit) end) end
@@ -804,7 +801,8 @@ local function plateOf(unit)
         if not plate then return "no plate" end
         local plater, kind = plate.unitFrame, "Blizzard plate"
         if plater and plater.healthBar then
-            kind = "Plater plate, its frame " .. (plater:IsShown() and "shown" or "hidden")
+            local shown = plater:IsShown()
+            kind = "Plater plate, its frame " .. (isSecret(shown) and "secret" or shown and "shown" or "hidden")
         elseif not plate.UnitFrame then
             kind = "plate of unknown make"
         end
@@ -821,14 +819,7 @@ end
 -- Whether Nameplates.Attach puts a frame on the plate, on Sap Helper's side, as it does the combat mark. The test
 -- frame stays hidden.
 local function attaches(unit)
-    return try(function()
-        attachTest = attachTest or CreateFrame("Frame")
-        attachTest:SetSize(16, 16)
-        local db = sapHelper()
-        local ok = Nameplates.Attach(attachTest, unit, db and db.side or "LEFT", 2)
-        attachTest:Hide()
-        return ok and "ok" or "refused"
-    end)
+    return try(function() return plateSteps(unit) end)
 end
 
 local function reread()
