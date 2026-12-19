@@ -7,8 +7,8 @@
 -- battlegrounds, duels and the open world alike: mobs have no DR.
 -- A cell per category: its icon edged in the tone of the next level, the seconds to the reset on it, the level under
 -- it, the icon crossed out while the enemy is immune. Shown under every enemy's nameplate, under the target's alone, or
--- for the target on the screen. Under every enemy's nameplate a target with DR and no plate, as with enemy plates off
--- or out of plate range, shows his row on the screen at its place.
+-- for the target on the screen. Under every enemy's nameplate a target with DR and no row under a plate, as with enemy
+-- plates off, out of plate range or a plate that refuses the row, shows his row on the screen at its place.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Diminish = platform.Diminish
@@ -126,9 +126,21 @@ local function place(unit, now)
     end
 end
 
+-- Whether a row stands under the target's plate: one placed there and shown. A plate that refuses the row, as one with
+-- secret geometry may, leaves none.
+local function underTargetPlate()
+    local plate = C_NamePlate.GetNamePlateForUnit("target")
+    if not plate then return false end
+    for unit, row in pairs(plateRows) do
+        if row:IsShown() and C_NamePlate.GetNamePlateForUnit(unit) == plate then return true end
+    end
+    return false
+end
+
 -- The target's row: on the screen it stays, and its mover with it; under the target's plate it follows the plate. With
--- every plate it stays at its place on the screen and shows only while the target has DR and no plate, so the row
--- under his plate and this one never show together. A plate comes and goes without combat in the way.
+-- every plate it stays at its place on the screen and shows only while the target has DR and no row under his plate,
+-- so the two never show together and one always does. Call it after the plates' rows are placed. A plate comes and
+-- goes without combat in the way.
 local function placeTarget(now)
     if settings.anchor == "nameplate" then
         Nameplates.Below(targetRow, "target", ORDER, GAP)
@@ -137,15 +149,15 @@ local function placeTarget(now)
     if settings.anchor == "screen" then
         targetRow:Show()
     elseif settings.anchor == "plates" then
-        targetRow:SetShown(shown > 0 and not C_NamePlate.GetNamePlateForUnit("target"))
+        targetRow:SetShown(shown > 0 and not underTargetPlate())
     end
 end
 
 -- Every count change and setting change places all rows again.
 local function refresh()
     local now = GetTime()
-    placeTarget(now)
     for unit in pairs(units) do place(unit, now) end
+    placeTarget(now)
 end
 
 -- The time on every cell; a row whose windows all closed goes. The ticker stops once no window is open.
