@@ -538,6 +538,13 @@ function Object:SetValue(v, interpolation)
     end
 end
 function Object:SetToTargetValue() self.drawn, self.easeLeft = self.value, nil end
+-- A StatusBar the client runs from a duration object (SimpleStatusBarAPIDocumentation.lua): the stub keeps the object.
+function Object:SetTimerDuration(duration, interpolation, direction)
+    assert(self.objType == "StatusBar", "SetTimerDuration: a StatusBar")
+    assert(type(duration) == "table", "SetTimerDuration: a duration object")
+    assert(direction == nil or direction == 0 or direction == 1, "SetTimerDuration: a StatusBarTimerDirection")
+    self.timer = { duration = duration, interpolation = interpolation, direction = direction }
+end
 function Object:GetInterpolatedValue() return self.drawn end
 function Object:IsInterpolating() return self.easeLeft ~= nil end
 -- A font string's width: six pixels a character, close enough for layout checks.
