@@ -10,10 +10,15 @@ scenario("errors_kept_in_saved_variables", function()
     handler("Interface/AddOns/RogueUI/features/sap/Sap.lua:10: attempt to index a nil value")
     handler("Interface/AddOns/RogueUI/features/sap/Sap.lua:10: attempt to index a nil value")
     handler("Interface/AddOns/OtherAddon/Other.lua:1: not ours")
-    check(#wow.errors == 3, "the client's handler still saw all three, got " .. #wow.errors)
+    handler("Interface/AddOns/NightmansRogueUI/Core.lua:7: another rogue addon's")
+    handler("...ns/NightmansRogueUI/Core.lua:7: shortened by the client")
+    check(#wow.errors == 5, "the client's handler still saw all five, got " .. #wow.errors)
 
     local saved = RogueUIDB.errors
-    check(#saved == 1, "one RogueUI error kept, got " .. #saved)
+    check(#saved == 1, "one RogueUI error kept, NightmansRogueUI's left out, got " .. #saved)
+    handler("...RogueUI/features/combat-indicator/CombatIndicator.lua:3: a path the client shortened")
+    check(#RogueUIDB.errors == 2, "a shortened path in RogueUI's folder is RogueUI's")
+    table.remove(RogueUIDB.errors)
     check(saved[1].count == 2 and saved[1].message:find("Sap.lua:10", 1, true), "the repeat counted in place")
     check(saved[1].state:find("combat=false", 1, true) and saved[1].state:find("auraSecret=false", 1, true),
         "the client's state with it: " .. saved[1].state)
@@ -45,6 +50,19 @@ scenario("errors_kept_in_saved_variables", function()
     check(table.concat(wow.printed, "\n"):find("50 distinct errors", 1, true), "/rui errors counts them")
     SlashCmdList.ROGUEUI("errors clear")
     check(#RogueUIDB.errors == 0, "/rui errors clear empties the list")
+    wow.errors = {}
+end)
+
+-- An error before RogueUIDB is loaded, as from app/ while the files load, joins the saved list at login.
+scenario("errors_before_the_saved_variables_load", function()
+    wow.echoErrors = false
+    h.bootWith(function()
+        check(RogueUIDB == nil, "the saved variables are not loaded yet")
+        geterrorhandler()("Interface/AddOns/RogueUI/app/Slash.lua:4: raised while the files load")
+        return {}
+    end)
+    local saved = RogueUIDB.errors
+    check(#saved == 1 and saved[1].message:find("Slash.lua:4", 1, true), "kept once the saved variables load")
     wow.errors = {}
 end)
 

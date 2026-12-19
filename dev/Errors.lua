@@ -1,6 +1,8 @@
 -- Keeps RogueUI's own Lua errors and blocked actions in RogueUIDB.errors, so they can be read from the saved variables
 -- file after a /reload or a logout, without anyone copying them from the screen. The client's handler still runs.
--- /rui errors prints how many there are; /rui errors clear empties the list.
+-- /rui errors prints how many there are; /rui errors clear empties the list. An error from before RogueUIDB is loaded,
+-- such as one in app/ while the files load, waits here and joins the list at PLAYER_LOGIN. One raised while the shared
+-- layers and the features load comes before this file, which the TOC loads after them, and is not kept.
 local _, ns = ...
 
 local Gate = ns.platform.Gate
@@ -12,9 +14,19 @@ local function say(text)
     print("|cffffd100RogueUI|r " .. text)
 end
 
+-- Errors kept before RogueUIDB is loaded.
+local early = {}
+
 local function list()
+    if type(RogueUIDB) ~= "table" then return early end
     RogueUIDB.errors = RogueUIDB.errors or {}
-    return RogueUIDB.errors
+    local errors = RogueUIDB.errors
+    if #early > 0 then
+        for _, entry in ipairs(early) do errors[#errors + 1] = entry end
+        early = {}
+        while #errors > LIMIT do table.remove(errors, 1) end
+    end
+    return errors
 end
 
 -- What the client was doing, from calls that never throw and never return secrets.
@@ -56,8 +68,10 @@ local function record(message, stack)
     while #errors > LIMIT do table.remove(errors, 1) end
 end
 
+-- A path in RogueUI's own folder, such as Interface/AddOns/RogueUI/shared/ui/Theme.lua or one the client shortened to
+-- ...RogueUI/shared/ui/Theme.lua: the folder's name whole, so NightmansRogueUI's errors stay out.
 local function ours(text)
-    return type(text) == "string" and text:find("RogueUI", 1, true) ~= nil
+    return type(text) == "string" and text:find("%f[%w_]RogueUI[/\\]") ~= nil
 end
 
 local previous = geterrorhandler()
@@ -75,8 +89,11 @@ end)
 local blocked = CreateFrame("Frame")
 blocked:RegisterEvent("ADDON_ACTION_BLOCKED")
 blocked:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+blocked:RegisterEvent("PLAYER_LOGIN")
 blocked:SetScript("OnEvent", function(_, event, addon, action)
-    if addon == "RogueUI" then
+    if event == "PLAYER_LOGIN" then
+        list()
+    elseif addon == "RogueUI" then
         record(event .. ": " .. tostring(action), shorten(debugstack and debugstack(2) or ""))
     end
 end)
