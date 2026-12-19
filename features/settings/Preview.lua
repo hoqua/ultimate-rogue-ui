@@ -346,9 +346,9 @@ local function buildWeapons(scene)
 end
 
 -- Stealth: the frame at three moments, one at a time, in the theme's tones, with frozen example timers: in combat the
--- seconds left to leaving it on the swords. As in the game, the chips stand in the top row and the debuffs in one row
--- under it, both from the left edge; in stealth the mark takes the chips' place, larger. With nothing in the way the
--- frame shows nothing, so that moment has no example.
+-- seconds left to leaving it, when Stealth works again, on Stealth. As in the game, the chips stand in the top row and
+-- the debuffs in one row under it, both from the left edge; in stealth the mark takes the chips' place, larger. With
+-- nothing in the way the frame shows nothing, so that moment has no example.
 local function chip(group, texture, tone, size, timer)
     local sample = ui.SpellChip(group, texture, size)
     sample:Display(tone)
@@ -387,7 +387,7 @@ local function buildStealth(scene)
         return group
     end
     local bleed = { spellIcon(spells.rupture), "warn", 30, "9", "bleed", "breaks" }
-    scene.fight = moment("In combat", { { { SWORDS, "bad", 36, "4", "combat", "fight" },
+    scene.fight = moment("In combat", { { { spellIcon(spells.stealth), "bad", 36, "4", "stealth", "back in" },
         { spellIcon(spells.vanish), "warn", 30, nil, "vanish", "brief" } }, { bleed } })
     moment("Blocked", { {}, { { spellIcon(spells.faerieFire), "bad", 30, "35", "fire", "blocks" }, bleed } })
     moment("Seen in stealth", { { { spellIcon(spells.huntersMark), "bad", 40, "2m", "mark", "reveals" } } })
