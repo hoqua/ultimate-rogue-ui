@@ -93,6 +93,7 @@ scenario("dr_every_enemy_plate", function()
     local second = plateFor("nameplate2", enemy(2))
     local wolf = plateFor("nameplate3", MOB)
     check(shownRows() == 0, "no DR, no row")
+    wow.target = "nameplate1"
     retarget(enemy(1))
     cast(1833)
     local a = rowOn(first)
@@ -122,6 +123,29 @@ scenario("dr_every_enemy_plate", function()
     wow.advance(30)
     check(shownRows() == 0 and wow.liveTimers("dr") == 0, "every window closed: no row, no ticker")
     noErrors("on every enemy's plate")
+end)
+
+-- Under every enemy's plate, a target with no plate, as with enemy plates off or out of plate range, shows his row on
+-- the screen at its saved place, in combat too, until his plate comes; then the row stands under the plate alone.
+scenario("dr_target_without_a_plate_on_the_screen", function()
+    boot(nil)
+    local row = h.screenFrame("Diminishing Returns")
+    check(row and row.parent == UIParent and row._points[1][1] == "TOPLEFT", "the target's row has its place on the screen")
+    wow.combat = true
+    retarget(enemy(1))
+    cast(1833)
+    check(row.shown and said(row.cells.stun) == "50% 22 normal", "no plate: the target's DR on the screen, in combat")
+    check(row.width == 160, "four columns wide, as on the screen")
+    wow.target = "nameplate1"
+    local plate = plateFor("nameplate1", enemy(1))
+    check(rowOn(plate) and not row.shown, "his plate came: the row under it, none on the screen")
+    wow.target = nil
+    wow.plates.nameplate1 = nil
+    wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    check(row.shown and row.cells.stun.shown, "his plate went: on the screen again")
+    retarget(nil)
+    check(not row.cells.stun.shown, "no target: nothing on the screen")
+    noErrors("with a target without a plate")
 end)
 
 -- An IMMUNE answer with two controls in the window: a control you never saw, a teammate's, made the enemy immune.

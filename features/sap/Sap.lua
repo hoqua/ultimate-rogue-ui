@@ -11,6 +11,8 @@
 -- Sap lands only on a unit out of combat, and the damage that breaks it puts the unit in combat: while a unit of the
 -- slot's target is in sight and its combat flag reads, the flag turning on after it read off ends the slot as a break.
 -- A Sap the target's words say missed takes no slot and counts no DR, and a Gouge that missed counts none either.
+-- A Sap or Gouge through a focus, mouseover or arena macro counts on the enemy it went to (platform.CastTarget); only
+-- the target's words can say it missed.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret, Diminish = platform.Secret, platform.Diminish
@@ -23,6 +25,9 @@ local TICK = 0.1
 -- and the focus come next, before the trackers' bars (orders 10 and up).
 local ORDER = 1
 local CATEGORY = Diminish.Category(data.spells.sap[1])
+-- The spells that count towards Sap's DR: every rank of Sap and Gouge.
+local SPELLS = {}
+for _, id in ipairs(data.drCategories[CATEGORY]) do SPELLS[id] = true end
 
 -- Sap's rows lead the timer list, so its settings stand on the Timers tab with the other timers, first, as a timer of
 -- theirs does: its checkbox with its bar color beside it, then its sound.
@@ -56,9 +61,11 @@ local slots = {}
 -- Units that can show a sapped target: the target, the focus and every nameplate on screen.
 local function newUnits() return { target = true, focus = true } end
 local units = newUnits()
-local settings, rows, targetRow, focusRow, tracker, events, strikes, plates, gate, ticker
+local settings, rows, targetRow, focusRow, tracker, events, casts, strikes, plates, gate, ticker
 -- Whether the focus's row is suppressed now because the focus is the target.
 local focusMuted = false
+-- Whether this zone already heard that the client hides who a Sap went to.
+local toldHidden = false
 
 -- Who a unit is, as slots know it, or nil when the client tells neither its GUID nor, for a player, its name.
 local function idOf(unit)
@@ -218,25 +225,26 @@ local function onWound(id, at)
     render()
 end
 
--- A slot for the Sap spellID just cast on the target, with its DR key and share, and the slot it took the place of; nil
--- when the Sap takes none.
-local function start(spellID, key, share, now)
+-- A slot for the Sap spellID just cast on unit, with its DR key and share, and the slot it took the place of; nil
+-- when the Sap takes none. A unit the client names neither way takes none, said once a zone.
+local function start(spellID, unit, key, share, now)
     if not data.sapDurations[spellID] then return end
-    local id = idOf("target")
+    local id = idOf(unit)
     if not id then
-        if Secret.Is(UnitGUID("target")) then
+        if not toldHidden and Secret.Is(UnitGUID(unit)) then
+            toldHidden = true
             print("|cffffd100RogueUI|r Sap: the client hides the target's GUID, so no timer started")
         end
         return
     end
     -- Immune: the Sap lands nothing, and a Sap still on the target keeps its slot.
     if share == 0 then return end
-    local name = UnitName("target")
+    local name = UnitName(unit)
     if Secret.Is(name) or not name then name = "Target" end
     local duration = data.sapDurations[spellID] * share
     -- Sap lands only on a target out of combat: one whose flag reads in combat now never ends by the flag.
     local calm
-    if inCombat("target") == true then calm = false end
+    if inCombat(unit) == true then calm = false end
     local slot = { id = id, key = key, name = name, spellID = spellID, startedAt = now, expires = now + duration,
         duration = duration, calm = calm }
     local replaced = place(slot)
@@ -245,16 +253,16 @@ local function start(spellID, key, share, now)
     return slot, replaced
 end
 
--- Every Sap and Gouge on the target counts towards DR; a Sap also takes a slot for as long as DR leaves it. A cast the
--- target's words say missed undoes both. A secret spell ID cannot be told from any other cast, so it passes silently:
--- a message would follow every cast.
-local function onCast(_, _, spellID)
-    if Secret.Is(spellID) or Diminish.Category(spellID) ~= CATEGORY then return end
+-- Every Sap and Gouge on unit counts towards DR; a Sap also takes a slot for as long as DR leaves it. A cast on the
+-- target its words say missed undoes both. A cast that went to no unit in sight counts nothing.
+local function onCast(spellID, unit)
+    if not unit then return end
     local now = GetTime()
-    local key = Diminish.Key("target", false)
+    local key = Diminish.Key(unit, false)
     local share = 1
     if key then share = tracker:Apply(key, spellID, now) end
-    local slot, replaced = start(spellID, key, share, now)
+    local slot, replaced = start(spellID, unit, key, share, now)
+    if unit ~= "target" then return end
     strikes.Cast(function()
         if key then tracker:Revert(key, CATEGORY, now) end
         if slot then
@@ -290,10 +298,11 @@ function Sap:OnEnable(db)
     for _, row in ipairs(rows) do row:SetEnabled(true) end
     self:OnSettings(db)
     events = platform.Events.Listen({
-        UNIT_SPELLCAST_SUCCEEDED = onCast,
         PLAYER_TARGET_CHANGED = unitsChanged,
         PLAYER_FOCUS_CHANGED = unitsChanged,
-    }, "player")
+        PLAYER_ENTERING_WORLD = function() toldHidden = false end,
+    })
+    casts = platform.CastTarget.Watch(SPELLS, onCast)
     strikes = platform.Strikes.Watch(onWound)
     plates = ui.anchors.Nameplates.Watch({
         added = function(unit) units[unit] = true end,
@@ -314,6 +323,7 @@ end
 
 function Sap:OnDisable()
     if events then events.Stop() end
+    if casts then casts.Stop() end
     if strikes then strikes.Stop() end
     if plates then plates.Stop() end
     if gate then gate.Stop() end

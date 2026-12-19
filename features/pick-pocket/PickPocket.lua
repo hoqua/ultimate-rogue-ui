@@ -1,9 +1,10 @@
 -- Pick Pocket marks: Pick Pocket's icon, crossed out, on the nameplate of every mob already picked, so a rogue who picks
 -- a camp in Stealth sees which pockets are done. A mob is known by its GUID, which is its spawn's own; a pick is
 -- forgotten after FORGET seconds, so the table stays small.
--- A pick is known three ways: your Pick Pocket succeeds on your target; the loot window it opens names the mob it came
--- from, which corrects the target when the cast went elsewhere, as by a mouseover macro; and the client's error for a
--- mob picked already or with no pockets marks your target, mobs picked before a /reload too.
+-- A pick is known three ways: your Pick Pocket succeeds on the mob it went to, through a mouseover macro too
+-- (platform.CastTarget); the loot window it opens names the mob it came from, which corrects a mob that shares its name
+-- with the target; and the client's error for a mob picked already or with no pockets marks your target, mobs picked
+-- before a /reload too.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
@@ -36,9 +37,9 @@ local PickPocket = platform.Feature("pick-pocket", {
 })
 
 -- picked: GUID -> GetTime() at which the pick is forgotten. marks and onScreen by plate token. last: the last Pick
--- Pocket, { at, guid, fresh }, guid the target's then and fresh whether this cast marked it.
+-- Pocket, { at, guid, fresh }, guid the mob it went to and fresh whether this cast marked it.
 local picked, marks, onScreen = {}, {}, {}
-local last, plates, events, settings
+local last, plates, events, casts, settings
 
 local function guidOf(unit)
     local ok, guid = pcall(UnitGUID, unit)
@@ -83,9 +84,8 @@ local function mark(guid)
     refresh()
 end
 
-local function onCast(_, _, spellID)
-    if Secret.Is(spellID) or not PICK_POCKET[spellID] then return end
-    local guid = guidOf("target")
+local function onCast(_, unit)
+    local guid = unit and guidOf(unit)
     last = { at = GetTime(), guid = guid, fresh = not isPicked(guid) }
     mark(guid)
 end
@@ -123,10 +123,10 @@ function PickPocket:OnEnable(db)
         end,
     })
     events = platform.Events.Listen({
-        UNIT_SPELLCAST_SUCCEEDED = onCast,
         LOOT_READY = onLoot,
         UI_ERROR_MESSAGE = onError,
-    }, "player")
+    })
+    casts = platform.CastTarget.Watch(PICK_POCKET, onCast)
 end
 
 function PickPocket:OnSettings(db)
@@ -137,6 +137,7 @@ end
 function PickPocket:OnDisable()
     if plates then plates.Stop() end
     if events then events.Stop() end
+    if casts then casts.Stop() end
     for _, m in pairs(marks) do m:Hide() end
     onScreen = {}
 end
