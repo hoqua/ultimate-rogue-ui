@@ -772,7 +772,7 @@ local function newTab(tab)
 end
 
 local function showCombat(inCombat)
-    footer:SetText(inCombat and "In combat: changes apply after combat" or "")
+    footer:SetText(inCombat and "In combat: some changes wait for combat to end" or "")
 end
 
 local function create()

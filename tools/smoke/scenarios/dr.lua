@@ -289,10 +289,10 @@ scenario("dr_lifecycle", function()
     check(stun.shown and stun.label.text.text == "50%", "counts again")
     wow.combat = true
     p.SetEnabled("dr", false)
-    check(row.shown, "disabling waits for combat to end")
+    check(not row.shown and wow.liveTimers("dr") == 0, "disabled in combat at once")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
-    check(not row.shown and wow.liveTimers("dr") == 0, "disabled after combat")
+    check(not row.shown and wow.liveTimers("dr") == 0, "still off after combat")
     local rows = 0
     for _, f in ipairs(wow.all()) do if rawget(f, "cells") then rows = rows + 1 end end
     check(rows == 1, "the target's row built once, got " .. rows)

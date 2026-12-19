@@ -2,7 +2,7 @@
 -- column, each with a mover of its own, the first drag frees them all, a part that is off leaves no hole in the
 -- column, the scale reaches every frame on the screen, and saves from before the column take its width and scale.
 local h = ...
-local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
+local wow, scenario, check, noErrors, boot, throws = h.wow, h.scenario, h.check, h.noErrors, h.boot, h.throws
 
 -- left, bottom, right, top of a frame in UIParent units.
 local function box(frame)
@@ -199,17 +199,15 @@ scenario("column_part_off_leaves_no_hole", function()
     check(near(box(docked.stealth)[4], weaponsTop), "Weapons off: Stealth at the top: " .. show(box(docked.stealth)))
     p.SetEnabled("weapons", true)
     check(near(box(docked.stealth)[4], box(docked.weapons)[2] - 8), "Weapons back: Stealth under them")
-    -- In combat a hidden part folds away by itself: nothing moves a frame, the client closes the gap.
+    -- In combat a hidden part folds away by itself: nothing moves a frame, the client closes the gap. The poisons'
+    -- frame holds secure buttons, so the client hides or shows it in combat for no one.
     wow.combat = true
     wow.fire("PLAYER_REGEN_DISABLED")
-    docked.weapons:Hide()
-    check(near(box(docked.stealth)[4], weaponsTop), "hidden in combat: Stealth up all the same")
+    check(throws(function() docked.weapons:Hide() end), "the poisons' frame is protected in combat")
     docked.resources:Hide()
-    check(near(box(docked.timers)[4], top), "and the list up under a hidden resources frame")
-    docked.weapons:Show()
+    check(near(box(docked.timers)[4], top), "the list up under a hidden resources frame")
     docked.resources:Show()
-    check(near(box(docked.stealth)[4], box(docked.weapons)[2] - 8) and near(box(docked.timers)[4], box(docked.resources)[2] - 8),
-        "shown again: back in place")
+    check(near(box(docked.timers)[4], box(docked.resources)[2] - 8), "shown again: back in place")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     -- Nothing left: nothing shows.
@@ -218,6 +216,29 @@ scenario("column_part_off_leaves_no_hole", function()
         check(not frame:IsVisible(), slot .. ": every part off, nothing shows")
     end
     noErrors("parts off")
+end)
+
+-- In combat Lua links the column only while no secure frame stands in it. With the poisons' buttons in it, a part
+-- that comes back in combat keeps the place it had and the column links after combat.
+scenario("column_in_combat_with_secure_parts", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local docked = parts(ns)
+    local stealthTop, resourcesTop = box(docked.stealth)[4], box(docked.resources)[4]
+    p.SetEnabled("stealth-guard", false)
+    p.SetEnabled("resources", false)
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    p.SetEnabled("stealth-guard", true)
+    p.SetEnabled("resources", true)
+    noErrors("parts back in combat beside the secure poisons")
+    check(docked.resources:IsVisible() and near(box(docked.resources)[4], resourcesTop),
+        "Resources show at once, where they stood")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(parts(ns).stealth == docked.stealth and near(box(docked.stealth)[4], stealthTop),
+        "after combat Stealth stands under the poisons again: " .. show(box(docked.stealth)))
+    noErrors("after combat")
 end)
 
 -- The scale reaches every frame on the screen: the column, and the parts in it with it, combo points on their own and

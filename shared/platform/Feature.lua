@@ -1,8 +1,8 @@
 -- The feature registry: features register when their file loads, app/Init.lua starts them once RogueUIDB is loaded,
 -- and the settings window turns them on and off, changes their options and puts them back to their defaults. The
--- registry brings each feature to what the player wants, out of combat, and tries again after the gate's next event
--- until it gets there. Parts of widgets that act on their own, such as a secure button's action, follow their
--- feature: live only while it is active.
+-- registry brings each feature to what the player wants, at once, or out of combat for a feature that moves secure
+-- frames itself, and tries again after the gate's next event until it gets there. Parts of widgets that act on their
+-- own, such as a secure button's action, follow their feature: live only while it is active.
 local _, ns = ...
 ns.platform = ns.platform or {}
 
@@ -93,7 +93,10 @@ end
 -- window; the description says in English, in one sentence, what the rogue gains. tab names the place on the screen
 -- whose tab the feature stands on, one the settings window knows; without it the feature has a tab of its own. The
 -- feature defines OnEnable(db), OnDisable() and OnSettings(db) on the returned object. OnDisable also runs after an
--- OnEnable that failed halfway, so it undoes only what exists.
+-- OnEnable that failed halfway, so it undoes only what exists. The three run at once, in combat too: the widgets and
+-- anchors they use put off their own protected work until combat ends, so a /reload mid-fight shows the feature at
+-- once. protected = true is for a feature whose three change secure frames themselves, such as the place of its secure
+-- buttons: the registry runs them only out of combat.
 function ns.platform.Feature(id, spec)
     assert(not byId[id], "feature registered twice: " .. id)
     assert(type(spec.title) == "string" and spec.title ~= "", "feature " .. id .. ": title must be a string")
@@ -102,6 +105,7 @@ function ns.platform.Feature(id, spec)
     assert(type(spec.description) == "string" and spec.description ~= "",
         "feature " .. id .. ": description must be a string that says why the feature exists")
     assert(type(spec.defaults.enabled) == "boolean", "feature " .. id .. ": defaults.enabled must be a boolean")
+    assert(spec.protected == nil or spec.protected == true, "feature " .. id .. ": protected is true or nil")
     local options = spec.options or {}
     -- Toggle key -> false for an empty row, the first control's kind, or true for a complete pair.
     local toggles = {}
@@ -119,7 +123,8 @@ function ns.platform.Feature(id, spec)
         if option.kind == "toggle" and not option.onPicture then toggles[option.key] = false end
     end
     local feature = { id = id, title = spec.title, icon = spec.icon, description = spec.description,
-        tab = spec.tab or id, defaults = spec.defaults, options = options, active = false, dirty = false, parts = {} }
+        tab = spec.tab or id, defaults = spec.defaults, options = options, protected = spec.protected == true,
+        active = false, dirty = false, parts = {} }
     features[#features + 1] = feature
     byId[id] = feature
     return feature
@@ -203,8 +208,7 @@ local function retryLater(feature)
     end)
 end
 
--- Out of combat only: OnEnable and OnDisable build and anchor frames. A failed cleanup is retried before a new start,
--- so a start never runs twice over parts left behind.
+-- A failed cleanup is retried before a new start, so a start never runs twice over parts left behind.
 local function reconcile(feature)
     if settled(feature) then return end
     if feature.dirty then stop(feature) end
@@ -212,10 +216,15 @@ local function reconcile(feature)
     if not settled(feature) then retryLater(feature) end
 end
 
--- Brings the feature to the state db.enabled asks for, now or when the gate allows "protected". Running it again
--- changes nothing, so a toggle repeated in combat queues harmless extra runs; the first one sees the final wish.
+-- Runs fn, the feature's own work, now, or for a protected feature when the gate allows "protected".
+local function whenAllowed(feature, fn)
+    if feature.protected then Gate.When("protected", fn) else fn() end
+end
+
+-- Brings the feature to the state db.enabled asks for, now or, for a protected feature, out of combat. Running it
+-- again changes nothing, so a toggle repeated in combat queues harmless extra runs; the first one sees the final wish.
 converge = function(feature)
-    Gate.When("protected", function() reconcile(feature) end)
+    whenAllowed(feature, function() reconcile(feature) end)
 end
 
 local function copy(value)
@@ -280,8 +289,8 @@ function ns.platform.WatchSettings(fn)
     return handle
 end
 
--- The wish is saved at once; the feature starts or stops now, or after combat. A feature that fails to start is
--- cleaned up and tried again after the gate's next event.
+-- The wish is saved at once; the feature starts or stops now, or a protected one after combat. A feature that fails
+-- to start is cleaned up and tried again after the gate's next event.
 function ns.platform.SetEnabled(id, enabled)
     assert(type(enabled) == "boolean", "SetEnabled: enabled must be a boolean")
     local feature = get(id)
@@ -290,7 +299,8 @@ function ns.platform.SetEnabled(id, enabled)
     tell(id)
 end
 
--- Saves one declared option and tells the feature, now or after combat. A stopped feature hears of it on its next OnEnable.
+-- Saves one declared option and tells the feature, now or, if it is protected, after combat. A stopped feature hears
+-- of it on its next OnEnable.
 function ns.platform.SetOption(id, key, value)
     local feature = get(id)
     local declared
@@ -303,7 +313,7 @@ function ns.platform.SetOption(id, key, value)
     assert(declared.kind ~= "color" or isColor(value),
         "feature " .. id .. " option " .. key .. ": a color is { r, g, b }, each from 0 to 1, or nil for the theme's")
     feature.db[key] = value
-    Gate.When("protected", function()
+    whenAllowed(feature, function()
         if feature.active then within(feature, function() feature:OnSettings(feature.db) end) end
     end)
     tell(id)
@@ -317,7 +327,7 @@ function ns.platform.Reset(id)
     local feature = get(id)
     for _, option in ipairs(feature.options) do feature.db[option.key] = copy(feature.defaults[option.key]) end
     feature.db.enabled = feature.defaults.enabled
-    Gate.When("protected", function()
+    whenAllowed(feature, function()
         if feature.active and feature.db.enabled then within(feature, function() feature:OnSettings(feature.db) end) end
     end)
     converge(feature)
@@ -326,7 +336,8 @@ end
 
 -- part.Arm() and part.Disarm() turn on and off what a widget does by itself, such as the action of a secure button.
 -- The feature whose OnEnable or OnSettings runs now owns the part: the registry arms it once that feature is active and
--- disarms it whenever the feature stops or fails to start, so the feature never thinks of it. Both come out of combat.
+-- disarms it whenever the feature stops or fails to start, so the feature never thinks of it. Both may come in
+-- combat: a part that changes a secure frame waits at the gate itself.
 -- A part made outside every feature's code has no owner and is armed at once. For shared/ui: the seal hides it above.
 function ns.platform.Own(part)
     local feature = running

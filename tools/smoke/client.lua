@@ -2,7 +2,8 @@
 -- tools/smoke/smoke.lua loads it once per scenario process. It enforces the client rules the addon must respect:
 --   * secret values throw on arithmetic, comparison (with nil too, see wow.load), concatenation, length, indexing and
 --     tostring;
---   * protected frames (secure templates) refuse layout, attributes and visibility changes in combat;
+--   * protected frames refuse layout, attributes and visibility changes in combat: a frame made from a secure template,
+--     and the parent of one at any depth, as the client protects it implicitly (Frame:IsProtected);
 --   * auras are secret in combat, and out of combat with wow.restricted (an encounter, a key, a PvP match);
 --   * aura buttons and their regions deny access whenever auras are secret (DenyTaintedAccessWhenAurasAreSecret),
 --     from their creation once PLAYER_LOGIN began, and from PLAYER_ENTERING_WORLD for buttons made before it; anchoring
@@ -195,6 +196,21 @@ local KINDS = {
     AnimationGroup = { AnimationGroup = true },
     Animation = { Animation = true },
 }
+-- Whether obj is protected: explicitly, as a frame made from a secure template, or implicitly, as the parent of one at
+-- any depth. Returns isProtected, isProtectedExplicitly, as Frame:IsProtected does.
+local function protection(obj)
+    if rawget(obj, "protected") then return true, true end
+    for _, other in ipairs(wow.everything) do
+        if rawget(other, "protected") then
+            local up = rawget(other, "parent")
+            while up do
+                if up == obj then return true, false end
+                up = rawget(up, "parent")
+            end
+        end
+    end
+    return false, false
+end
 -- Calls the client refuses on a protected frame in combat.
 local PROTECTED_IN_COMBAT = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, SetSize = true, SetWidth = true,
     SetHeight = true, Show = true, Hide = true, SetShown = true, SetParent = true, SetAttribute = true, EnableMouse = true,
@@ -258,7 +274,7 @@ meta.__index = function(self, key)
     if aurasSecret() and restricted(self) then
         return function() error("access denied: aura frame '" .. key .. "' while auras are secret", 2) end
     end
-    if wow.combat and rawget(self, "protected") and PROTECTED_IN_COMBAT[key] then
+    if wow.combat and PROTECTED_IN_COMBAT[key] and protection(self) then
         return function() error("ADDON_ACTION_BLOCKED: " .. key .. " on a protected frame in combat", 2) end
     end
     if method then return method end
@@ -469,6 +485,7 @@ function Object:SetShown(v)
     if v then self:Show() else self:Hide() end
 end
 function Object:IsShown() return self.shown end
+function Object:IsProtected() return protection(self) end
 -- A button's click from Lua, as Button:Click() in the client: its OnClick with the left button.
 function Object:Click()
     assert(KINDS[self.objType].Button, self.objType .. " has no Click")

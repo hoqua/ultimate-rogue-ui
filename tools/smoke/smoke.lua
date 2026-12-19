@@ -40,11 +40,11 @@ function h.bootWith(register)
     wow.login()
     return ns, result
 end
--- A test feature that records its lifecycle. Register it through bootWith.
-function h.recorder(ns, id, defaults, options)
+-- A test feature that records its lifecycle. Register it through bootWith. protected, true, declares it protected.
+function h.recorder(ns, id, defaults, options, protected)
     local log = {}
     local f = ns.platform.Feature(id, { title = "Test " .. id, icon = { file = "Interface\\Icons\\Ability_Stealth" },
-        description = "Test.", defaults = defaults, options = options })
+        description = "Test.", defaults = defaults, options = options, protected = protected })
     function f:OnEnable(db) log[#log + 1] = "enable" end
     function f:OnDisable() log[#log + 1] = "disable" end
     function f:OnSettings(db) log[#log + 1] = "settings" end

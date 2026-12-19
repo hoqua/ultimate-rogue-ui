@@ -869,10 +869,11 @@ scenario("resources_in_combat", function()
     wow.combo = wow.secret("cp")
     p.SetOption("resources", "combo", "hidden")
     p.SetOption("resources", "comboPlate", "above")
-    check(pips.parent == holder and pips.shown and not platePips.shown, "options wait for combat to end")
+    check(not pips.shown, "options apply at once in combat: the points under the energy go")
     wow.target = "nameplate1"
     wow.fire("PLAYER_TARGET_CHANGED")
     check(holder.shown and holder.parent == wow.plates.nameplate1, "target change in combat moves the energy to the plate")
+    check(platePips.shown and platePips.parent == wow.plates.nameplate1, "and the points over the plate, in combat")
     check(issecretvalue(pips.pips[3].bar.value), "secret combo in combat")
     wow.target = nil
     wow.fire("PLAYER_TARGET_CHANGED")

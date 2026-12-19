@@ -1690,8 +1690,8 @@ scenario("settings_reset_feature_to_defaults", function()
     noErrors("resetting features")
 end)
 
--- In combat a reset saves at once and the page shows it; the features and the frames take it after combat.
-scenario("settings_reset_in_combat_applies_after", function()
+-- In combat a reset saves at once and the page shows it; the features and their frames take it at once too.
+scenario("settings_reset_in_combat_applies_at_once", function()
     local ns, logs = bootSettings()
     open()
     local resources = choose("Resources")
@@ -1709,17 +1709,17 @@ scenario("settings_reset_in_combat_applies_after", function()
     check(RogueUIDB.features.fake.side == "LEFT" and RogueUIDB.features.fake.enabled == true, "saved at once")
     check(checkboxIn(page, "Enabled"):GetChecked() and controlIn(rowIn(page, "Side"), "DropdownButton").text == "Left",
         "the page shows the defaults at once")
-    check(#logs.fake == heard, "the feature hears nothing in combat")
+    check(#logs.fake == heard + 1 and logs.fake[#logs.fake] == "enable",
+        "the feature starts again at once: " .. table.concat(logs.fake, ","))
     resources = choose("Resources")
     sectionOf(resources, "Resources").reset:Click()
     check(RogueUIDB.features.resources.comboLayout.point[4] == -168, "the place saved at once")
-    check(frame._points[1][4] == 96, "the frame stays until combat ends")
+    check(not h.overlayOf(frame).pinned and RogueUIDB.features.resources.combo == "with-energy",
+        "the points back with the energy at once")
     noErrors("resetting in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
-    check(logs.fake[#logs.fake] == "enable", "after combat the feature starts again: " .. table.concat(logs.fake, ","))
-    check(not h.overlayOf(frame).pinned and RogueUIDB.features.resources.combo == "with-energy",
-        "the points back with the energy")
+    check(#logs.fake == heard + 1, "nothing more after combat: " .. table.concat(logs.fake, ","))
     noErrors("after combat")
 end)
 
@@ -1852,7 +1852,7 @@ scenario("settings_in_combat", function()
     checkboxIn(page, "Glow"):Click()
     controlIn(rowIn(page, "Side"), "DropdownButton"):Pick("Right")
     check(RogueUIDB.features.fake.enabled == false and RogueUIDB.features.fake.side == "RIGHT", "saved at once")
-    check(#logs.fake == 1, "the feature hears nothing in combat")
+    check(#logs.fake == 2 and logs.fake[2] == "disable", "the feature stops at once, in combat too")
     local general = choose("General")
     controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
     checkboxIn(general, "Lock frames"):Click()
@@ -1860,7 +1860,7 @@ scenario("settings_in_combat", function()
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(footer.text == "", "footer cleared after combat")
-    check(logs.fake[2] == "disable", "disable applied after combat: " .. table.concat(logs.fake, ","))
+    check(#logs.fake == 2, "nothing more after combat: " .. table.concat(logs.fake, ","))
     noErrors("after combat")
 end)
 

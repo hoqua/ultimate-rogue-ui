@@ -271,19 +271,25 @@ function Store.Init()
     fill(RogueUIDB, DEFAULTS)
 end
 
+-- Refuses a key with no default. The message is built only on failure: Get runs on hot paths, such as the theme's
+-- colours on every frame of a timer row.
+local function known(key)
+    if DEFAULTS[key] == nil then error("RogueUIDB has no setting " .. tostring(key), 3) end
+end
+
 function Store.Get(key)
-    assert(DEFAULTS[key] ~= nil, "RogueUIDB has no setting " .. tostring(key))
+    known(key)
     return RogueUIDB[key]
 end
 
 function Store.Set(key, value)
-    assert(DEFAULTS[key] ~= nil, "RogueUIDB has no setting " .. tostring(key))
+    known(key)
     RogueUIDB[key] = value
 end
 
 -- Puts one setting back to its default, a copy of it, and returns it.
 function Store.Reset(key)
-    assert(DEFAULTS[key] ~= nil, "RogueUIDB has no setting " .. tostring(key))
+    known(key)
     RogueUIDB[key] = copy(DEFAULTS[key])
     return RogueUIDB[key]
 end

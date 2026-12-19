@@ -15,7 +15,8 @@
 -- collapses (SetCollapsesLayout): the foot below takes the part's own anchor, and the next part moves up into its
 -- place, in combat too, so a part that is off leaves no hole. Otherwise, unlocked or Free, each part stands in its box,
 -- and the feet keep room for every slot at the size its part last had, so the boxes of Column never overlap, and a
--- foot is where the column puts its slot. Lua links the feet only out of combat, from sizes the addon set itself;
+-- foot is where the column puts its slot. Lua links the feet from sizes the addon set itself, out of combat, or in
+-- combat while no secure frame stands in the column, as after a /reload mid-fight, before the secure parts came;
 -- nothing hangs from the bottom of the timer list, whose rows come and go as the client shows auras, and no part hangs
 -- from an aura button. The list keeps room for one row, so the column's frame, which the client keeps on the screen,
 -- never grows with the rows the list may show.
@@ -218,8 +219,20 @@ local function relink()
     end
 end
 
+-- Whether Lua may link the column now: every frame relink moves may move now. A part leaves its old parent as it is,
+-- so the column's frame and the boxes are asked too.
+local function linkable()
+    local movable = ns.ui.anchors.Movable
+    if not movable(root) then return false end
+    for name in pairs(SLOTS) do
+        if not movable(boxes[name]) or parts[name] and not movable(parts[name]) then return false end
+    end
+    return true
+end
+
 schedule = function()
     if waiting or not root then return end
+    if linkable() then return relink() end
     waiting = true
     Gate.When("protected", relink)
 end

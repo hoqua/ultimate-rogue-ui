@@ -172,9 +172,11 @@ scenario("feature_color_sound_and_beside_declared_right", function()
     noErrors("declarations")
 end)
 
+-- A protected feature moves secure frames itself: the registry runs it only out of combat, one step for every toggle.
 scenario("feature_toggle_in_combat", function()
     local ns, logs = bootWith(function(ns)
-        return { on = recorder(ns, "on", { enabled = true, size = 1 }, { { key = "size", kind = "toggle", label = "S" } }) }
+        return { on = recorder(ns, "on", { enabled = true, size = 1 }, { { key = "size", kind = "toggle", label = "S" } },
+            true) }
     end)
     local p = ns.platform
     wow.combat = true
@@ -187,6 +189,30 @@ scenario("feature_toggle_in_combat", function()
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(#logs.on == 2 and logs.on[2] == "disable", "after combat: one disable, got " .. table.concat(logs.on, ","))
+end)
+
+-- Every other feature hears its toggles and options at once, in combat too: its widgets put off their own protected
+-- work. After a /reload mid-fight it starts at once; a protected one waits for combat to end.
+scenario("feature_runs_in_combat", function()
+    wow.combat = true
+    local ns, logs = bootWith(function(ns)
+        return {
+            plain = recorder(ns, "plain", { enabled = true, size = false }, { { key = "size", kind = "toggle", label = "S" } }),
+            secure = recorder(ns, "secure", { enabled = true }, nil, true),
+        }
+    end)
+    local p = ns.platform
+    check(logs.plain[1] == "enable" and #logs.secure == 0, "loaded in combat: the plain one starts, the protected waits")
+    p.SetOption("plain", "size", true)
+    p.SetEnabled("plain", false)
+    p.SetEnabled("plain", true)
+    check(table.concat(logs.plain, ",") == "enable,settings,disable,enable", "every step at once: " .. table.concat(logs.plain, ","))
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    check(#logs.plain == 4 and logs.secure[1] == "enable", "after combat the protected one starts, the plain one stays")
+    check(throws(p.Feature, "bad", { title = "x", icon = { file = "x" }, description = "x", defaults = { enabled = true },
+        protected = "yes" }), "protected is true or nil")
+    noErrors("in and after combat")
 end)
 
 scenario("bags", function()
@@ -623,12 +649,14 @@ scenario("gate_aura_frames_before_login", function()
     noErrors("after the key")
 end)
 
+-- A protected feature, so its tries wait for combat to end; a plain one tries again at the gate's next event, in
+-- combat too.
 scenario("feature_start_fails_and_retries", function()
     local fails = 2
     local ns, log = bootWith(function(ns)
         local log = {}
         local f = ns.platform.Feature("flaky", { title = "Test flaky", icon = { file = "Interface\\Icons\\Ability_Stealth" }, description = "Test.", defaults = { enabled = true, size = 1 },
-            options = { { key = "size", kind = "range", label = "Size", min = 1, max = 3, step = 1 } } })
+            options = { { key = "size", kind = "range", label = "Size", min = 1, max = 3, step = 1 } }, protected = true })
         function f:OnEnable()
             log[#log + 1] = "enable"
             if fails > 0 then
@@ -744,7 +772,9 @@ scenario("reload_in_combat_in_encounter", function()
     wow.combat = true
     wow.restrict("Encounter", true)
     local ns = boot(nil)
-    check(#auraWidgets() == 0, "nothing starts in combat")
+    check(#auraWidgets() == ALL_WIDGETS and select(2, auraCensus(0)) == 0,
+        "features start in combat, their aura buttons wait")
+    noErrors("in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     noErrors("when the pull ends inside the encounter")
@@ -799,16 +829,30 @@ scenario("reload_out_of_combat", function()
     noErrors("after a /reload out of combat")
 end)
 
+-- A /reload or a relog mid-fight: every feature that moves no secure frame itself shows at once, in combat, and
+-- the protected parts follow once combat ends. (Until this change nothing started before combat ended.)
 scenario("reload_in_open_world_combat", function()
     wow.combat = true
-    boot(nil)
-    check(#auraWidgets() == 0, "nothing starts in combat")
+    local ns = boot(nil)
     noErrors("in combat")
+    local parts = ns.ui.anchors.Column.Parts()
+    local resources = parts.resources
+    check(resources and resources:IsVisible() and wow.rect(resources) ~= nil,
+        "energy and combo points stand under the character at once")
+    check(parts.timers and wow.rect(parts.timers) ~= nil, "the timer list stands in the column at once")
+    check(sapTracks(), "Sap tracks a cast in combat")
+    check(#auraWidgets() == ALL_WIDGETS and select(2, auraCensus(0)) == 0,
+        "aura containers are made, their buttons wait for combat to end")
+    check(parts.weapons == nil and RogueUIWeaponsMainHand == nil, "the poison buttons wait for combat to end")
+    check(playerSounds() == 0, "aura sounds wait for combat to end")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     local widgets, buttons, dressed = auraCensus(0)
     check(widgets == ALL_WIDGETS and buttons == ALL_BUTTONS and dressed == ALL_BUTTONS,
         "every aura button built and skinned after combat: " .. widgets .. "/" .. buttons .. "/" .. dressed)
+    parts = ns.ui.anchors.Column.Parts()
+    check(parts.weapons and wow.rect(parts.weapons) ~= nil and RogueUIWeaponsMainHand ~= nil,
+        "the poison buttons stand in the column after combat")
     check(sapTracks() and playerSounds() == 5, "Sap tracks, sounds registered")
     noErrors("after combat")
 end)
