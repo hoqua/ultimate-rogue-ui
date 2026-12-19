@@ -225,3 +225,40 @@ scenario("restock_buys_whole_bundles", function()
         "three short: a whole bundle: " .. said())
     noErrors("bundles")
 end)
+
+-- Another rogue's linked Poisons are not the player's recipes: no brew button and nothing learned from them. A list
+-- still loading teaches nothing until it settles.
+scenario("restock_learns_only_his_own_poisons", function()
+    wow.money = 10 * GOLD
+    wow.itemNames[INSTANT_6] = "Instant Poison VI"
+    wow.recipes[INSTANT_6_RECIPE] = { learned = true, craftable = 3 }
+    carry({ { FLASH, 5 } }, 10)
+    vendor()
+    local ns = boot()
+    ns.platform.SetOption("restock", "instant", 2)
+    local function button()
+        for _, f in ipairs(wow.all()) do
+            if f.parent == ProfessionsFrame and f.objType == "Button" and f.shown then return f end
+        end
+    end
+    wow.profession = 40
+    ProfessionsFrame.shown = true
+    wow.tradeSkillLinked = true
+    wow.fire("TRADE_SKILL_SHOW")
+    check(button() == nil, "a linked list: no brew button")
+    wow.fire("TRADE_SKILL_CLOSE")
+    local got = visit()
+    check(next(got) == nil, "his recipes are not the player's: nothing bought for them")
+    wow.fire("MERCHANT_CLOSED")
+    wow.tradeSkillLinked = false
+    wow.tradeSkillReady = false
+    wow.fire("TRADE_SKILL_SHOW")
+    check(button() == nil, "his own list still loading: no button yet")
+    wow.tradeSkillReady = true
+    wow.fire("TRADE_SKILL_LIST_UPDATE")
+    check(button() and button().text == "Brew 2 Instant Poison VI", "settled: the button")
+    wow.fire("TRADE_SKILL_CLOSE")
+    got = visit()
+    check(got[CRYSTAL_VIAL] == 2 and got[DUST] == 8, "and reagents for the recipe it taught")
+    noErrors("linked")
+end)

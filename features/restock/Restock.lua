@@ -295,9 +295,16 @@ local function refreshBrew()
     brewButton:SetShown(job ~= nil)
 end
 
--- The window may show another profession, or Poisons after another one, without closing.
+-- The window may show another profession, or Poisons after another one, without closing. Only the player's own list,
+-- once it has loaded, says what he knows: not another rogue's linked one, a guild's or an NPC's
+-- (Professions.InLocalCraftingMode, Blizzard_Professions.lua:377-383), nor one still changing
+-- (Blizzard_ProfessionsFrame.lua waits out IsDataSourceChanging; Blizzard_Professions.lua:285 IsTradeSkillReady).
+-- The next TRADE_SKILL_LIST_UPDATE looks again.
 local function tradeSkill(open)
-    poisonsOpen = open and C_TradeSkillUI.GetBaseProfessionInfo().professionID == POISONS
+    local skill = C_TradeSkillUI
+    poisonsOpen = open and skill.GetBaseProfessionInfo().professionID == POISONS and skill.IsTradeSkillReady()
+        and not skill.IsDataSourceChanging() and not (skill.IsNPCCrafting() or skill.IsTradeSkillGuild()
+        or skill.IsTradeSkillGuildMember() or skill.IsTradeSkillLinked())
     refreshBrew()
 end
 
