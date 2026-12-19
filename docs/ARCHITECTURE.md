@@ -51,6 +51,7 @@ RogueUI.toc
 app/
 	Init.lua             ADDON_LOADED: Store.Init, включение фич
 	Slash.lua            /rui и подкоманды
+	Bindings.lua         слова для клавиш из Bindings.xml в окне Key Bindings
 shared/
 	Seal.lua             печать ns: после общих слоёв всё в ns только для чтения
 	data/
@@ -246,6 +247,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 - `Theme.Applied(widget)`: имя темы, в которой виджет сейчас, или `nil`, пока его вид не собран: сборка упала или ждёт шлюз. Нужен проверкам, фича его не вызывает.
 - `Theme.Animated()`: анимирует ли текущая тема: плавная заливка и блик полос, заливка и эффекты комбо-точек. `Theme.SetAnimated(on)` сохраняет выбор для текущей темы в `RogueUIDB.animations` и пересобирает вид всех виджетов, так что блик пропадает или появляется сразу. Каждая тема анимирует, пока игрок не выключил это для неё. Окно настроек показывает выбор флажком «Animation» рядом с темой.
 - `Theme.Reset()`: тема по умолчанию, `blizzard`, и анимация во всех темах, затем пересборка вида всех виджетов, как у `SetAnimated`. Вызывает окно настроек.
+- `Theme.ToneColor(tone)`: цвет тона `tone` текущей темы как `r, g, b`, для текста, который рисует клиент, например строки в `UIErrorsFrame`. Неизвестный тон бросает ошибку в строке вызова.
 - `Theme.CountdownColor(left)`: цвет отсчёта, у которого осталось `left` секунд, как `r, g, b` текущей темы: тон `warn` в последние 5 секунд, `bad` в последние 2, иначе `normal`, цвет текста таймеров в каждой теме. Для отсчёта, который рисует Lua.
 - `Theme.CountdownCurve()`: одна цветовая кривая клиента (`C_CurveUtil.CreateColorCurve`) по оставшимся секундам с теми же цветами. Её точки следуют за сменой темы. `nil`, если клиент кривых не умеет. Кривая точек не ступенит, а смешивает, поэтому каждая ступень кончается за 0,001 с до следующей.
 - `SetCountdownText(button, fontString, options)`: только для виджетов с кнопками аур. Отдаёт клиенту строку отсчёта кнопки с `options` и цветом по `Theme.CountdownCurve()` (`textColor`, `CustomAuraButtonDurationTextOptions`). Без кривой, или если клиент отказал в цвете, отсчёт прежний, без ошибки. Его зовут `AuraIcon` и `TimerList`.
@@ -438,7 +440,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 | cc-portrait | `AuraIcon`, якорь `Nameplates` (`Attach` с `CENTER`, `Watch`) | `Events`, `Secret` |
 | stealth-guard | `AuraIcon`, `AuraList`, `SpellChip`, `IconEdge`, якорь `Column` | `Events`, `Sound`, `Gate`, `Secret` |
 | dr | `Indicator`, `IconEdge`, `Label`, якоря `Screen` и `Nameplates` (`Below`, `Watch`) | `Events`, `Secret`, `Diminish`, `Strikes` |
-| weapons | `ActionButton`, `Menu`, якорь `Column` | `Bags`, `Sound`, `Events`, `Secret` |
+| weapons | `ActionButton`, `Menu`, `IconEdge`, `Theme.ToneColor`, `Theme.Animated`, якорь `Column` | `Bags`, `Sound`, `Events`, `Secret` |
 | lockpick | `ActionButton`, якоря `Bags` и `Trade`, кнопка удаления | `Bags`, `Gate`, `Sound` |
 | settings | `Theme` (`Set`, `SetAnimated`, `Reset`), якоря `IsLocked`, `SetLocked`, `ResetLock` и `Reset`, `TimerList` (высота строк, звук, `SoundOf` и `Reset`), `Theme.Color`, для картинок `Bar`, `Pips`, `Indicator`, `Label`, `TimerRowSample`. `/rui` открывает окно событием `RogueUI.OpenSettings` в `EventRegistry`, а `Window.lua` просит `Preview.lua` нарисовать картинку событием `RogueUI.SettingsPreview` с набором горящих фич (`{ [id] = true }`: раздел под мышью или вся вкладка; `nil` на General) | `Features`, `SetEnabled`, `SetOption`, `Reset`, `WatchSettings`, `Sound.Play`, `Gate`, `Events` |
 
@@ -477,7 +479,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 3. `[ns]`: файл обращается к `ns` только как `ns.<часть>`, и только к частям своего слоя и ниже. `shared/data` видит только `ns.data`, `shared/platform` ещё `ns.platform`, `shared/ui`, фичи, `dev` и `app` ещё `ns.ui`. `ns` целиком ломает проверку: псевдоним `local up = ns`, `ns[...]`, `rawset(ns, ...)`, `setmetatable(ns, ...)`. Так `shared/platform` не дотянется до `ns.ui` даже через псевдоним. Проверку делает `tools/ns-uses.lua`: он разбирает код на токены, поэтому комментарии и строки не считаются. С `ns` целиком работает только `shared/Seal.lua`. Части по слоям перечислены в `ns_parts` в `check.sh`.
 4. `[features]`: фичи не пишут в `ns` и в `ui`, `platform` и `data`, которые держат. Печать отказывает такой записи, когда та выполняется. Правило ищет запись через эти четыре имени в тексте, поэтому ловит её и в коде, до которого не доходят сценарии. Ещё фича не использует `Store` и `EnableAll`.
 5. `[RogueUIDB]`: имя `RogueUIDB` есть только в `shared/platform/Store.lua` и в `dev/`, где `Probe.lua` хранит результаты в `RogueUIDB.probe`, а `Errors.lua` ошибки в `RogueUIDB.errors`.
-6. `[escape]`: ни один файл не использует `_G`, `getfenv`, `setfenv`, `getglobal`, `setglobal`, `rawset`, `loadstring`, `load`, `loadfile`, `dofile` и `debug`. Через них можно добраться до любого глобала или до `ns` в обход остальных правил.
+6. `[escape]`: ни один файл не использует `_G`, `getfenv`, `setfenv`, `getglobal`, `setglobal`, `rawset`, `loadstring`, `load`, `loadfile`, `dofile` и `debug`. Через них можно добраться до любого глобала или до `ns` в обход остальных правил. Исключение одно: `app/Bindings.lua` пишет в `_G` имена клавиш. Окно Key Bindings называет клавишу глобалом `BINDING_NAME_` плюс её команда, а в команде клика есть пробел и двоеточие, например `BINDING_NAME_CLICK RogueUIWeaponsCoat:LeftButton`. Такое имя обычным присваиванием не записать.
 7. `[globals]`: нет случайных глобальных переменных. Скрипт ищет запись в `_ENV` (`SETTABUP`) и пропускает только имена из `allowed_globals`: `RogueUIDB` и `SLASH_ROGUEUI1`. Новое имя добавляется туда вместе с причиной. Утечка глобала может задеть защищённый код Blizzard.
 8. `[ascii]`: каждая строковая константа в `shared/`, `features/`, `app/` и `dev/` состоит только из символов ASCII, то есть видимый текст английский. Шрифты, которые темы задают файлом, например `Fonts\ARIALN.TTF` в Tech, в английском клиенте не рисуют кириллицу: в игре надпись «Стелс через 35 с» вышла квадратиками. Комментарии в вывод luac не попадают, поэтому правило их не видит. Нарушение `tools/violations/cyrillic-text.lua` проверяет, что правило ловит русскую строку.
 
