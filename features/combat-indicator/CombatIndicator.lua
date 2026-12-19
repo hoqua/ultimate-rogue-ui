@@ -1,15 +1,18 @@
--- Sap Helper: two marks on an enemy's nameplate. Crossed-out Sap: the enemy is in combat, so Sap and Distract fail
--- now. Skull: no Humanoid, so never Sapped while it stays so, in combat or not: a creature of another type, or a player
--- in an animal form. A rogue who has not learned Sap yet sees neither.
+-- Sap Helper: marks on an enemy's nameplate that say whether Sap takes him. Sap, plain with a green edge: a Humanoid
+-- out of combat, NPC or player, so Sap works now. Crossed-out Sap, in the same spot: the enemy is in combat, so Sap and
+-- Distract fail now. Skull: no Humanoid, so never Sapped while it stays so, in combat or not: a creature of another
+-- type, or a player in an animal form. An enemy whose type the client keeps secret, as an NPC in a battleground or a
+-- dungeon may be, gets neither the green mark nor the skull: Lua cannot tell, and no mark is a guess. A rogue who has
+-- not learned Sap yet sees none.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
 local Nameplates = ui.anchors.Nameplates
 
--- In the row of marks beside the health bar: Pick Pocket's mark (1) next to the bar, then the skull and the combat mark,
--- whose alpha the client sets, so a mark Lua knows is out leaves the row and the combat mark, last, never leaves a gap.
--- GAP pixels apart, as the marks' borders may touch.
-local SKULL_ORDER, COMBAT_ORDER, GAP = 2, 3, 2
+-- In the row of marks beside the health bar: Pick Pocket's mark (1) next to the bar, then the skull and the slot of
+-- the green and the crossed-out Sap, one over the other, whose alphas the client sets, so a mark Lua knows is out
+-- leaves the row and the slot, last, never leaves a gap. GAP pixels apart, as the marks' borders may touch.
+local SKULL_ORDER, SLOT_ORDER, GAP = 2, 3, 2
 -- INV_Misc_Bone_Skull_02 (Forever's AzerothGPS_WGIcons/IconNames.lua).
 local SKULL = 237274
 -- How often the combat flag of every shown mark is read again while plates are on screen. A guard, not a proven fix:
@@ -23,7 +26,7 @@ local CombatIndicator = platform.Feature("combat-indicator", {
     title = "Sap Helper",
     tab = "on-enemies",
     icon = { file = "Interface\\Icons\\INV_Misc_Bone_Skull_02" },
-    description = "Marks enemies you cannot Sap now or ever, so you do not open on them in vain.",
+    description = "Marks enemies you can Sap now, cannot now, or can never, so you do not open in vain.",
     defaults = {
         enabled = true,
         side = "LEFT",
@@ -41,7 +44,8 @@ local CombatIndicator = platform.Feature("combat-indicator", {
     },
 })
 
--- By token: { combat, skull, form }, the skull made the first time a unit on that token needs it; form is whether the
+-- By token: { slot, can, combat, skull, form }. The slot stands in the row and holds can, Sap plain, and combat, Sap
+-- crossed out, over each other; the skull is made the first time a unit on that token needs it; form is whether the
 -- player on it was last read in an animal form.
 local marks, onScreen = {}, {}
 local settings, events, plates, gate, ticker
@@ -75,15 +79,17 @@ local function animal(unit)
     return false
 end
 
--- A type Sap does not work on now: a creature's, or a player's form. An unknown, secret or refused type says nothing.
--- The form last read stays on the pair while auras do not read.
-local function never(unit, pair)
+-- What Sap makes of unit's type now: "never" for a type it does not take, a creature's or a player's animal form;
+-- "takes" for a Humanoid in no form; nil for an unknown, secret or refused type, or a player whose form has not read
+-- yet, which says nothing. The form last read stays on the pair while auras do not read.
+local function verdict(unit, pair)
     local sappable = sapType(unit)
-    if sappable == nil then return false end
-    if not sappable then return true end
+    if sappable == nil then return nil end
+    if not sappable then return "never" end
     local form = animal(unit)
     if form ~= nil then pair.form = form end
-    return pair.form == true
+    if pair.form == nil then return nil end
+    return pair.form and "never" or "takes"
 end
 
 -- Whether the player knows Sap at any rank.
@@ -110,25 +116,35 @@ local function drop(mark)
 end
 
 local function hide(pair)
-    drop(pair.combat)
+    drop(pair.slot)
     if pair.skull then drop(pair.skull) end
 end
 
 local function newPair()
-    return { combat = ui.Indicator(UIParent, { icon = C_Spell.GetSpellTexture(data.spells.sap[1]), crossed = true }) }
+    local slot = CreateFrame("Frame", nil, UIParent)
+    local icon = C_Spell.GetSpellTexture(data.spells.sap[1])
+    local pair = { slot = slot, can = ui.Indicator(slot, { icon = icon }),
+        combat = ui.Indicator(slot, { icon = icon, crossed = true }) }
+    pair.can.edge = ui.IconEdge(pair.can)
+    pair.can.edge:SetTone("good")
+    pair.can:SetAllPoints(slot)
+    pair.combat:SetAllPoints(slot)
+    return pair
 end
 
--- The client applies the flag, so a secret one needs no test; a refused read clears the mark.
-local function readCombat(unit, combat)
+-- The client applies the flag to both marks, so a secret one needs no test: Sap crossed out while it is true, the
+-- green Sap while it is false. A refused read lights neither.
+local function readCombat(unit, pair)
     local ok, flag = pcall(UnitAffectingCombat, unit)
-    combat:SetActive(ok and flag)
+    pair.combat:SetActive(ok and flag)
+    if ok then pair.can:SetActiveUnless(flag) else pair.can:SetActive(false) end
 end
 
--- A combat mark that is shown sits on its plate; a hidden one waits for show.
+-- A slot that is shown sits on its plate; a hidden one waits for show.
 local function reread()
     for unit in pairs(onScreen) do
-        local combat = marks[unit].combat
-        if combat:IsShown() then readCombat(unit, combat) end
+        local pair = marks[unit]
+        if pair.slot:IsShown() then readCombat(unit, pair) end
     end
 end
 
@@ -137,15 +153,17 @@ local function stopReading()
     ticker = nil
 end
 
--- The skull sits before the combat mark in the row. Only the client knows whether the combat mark shows.
+-- The skull sits before the slot in the row. The green Sap waits in the slot only on a Humanoid; only the client knows
+-- which of the slot's two marks shows.
 local function show(unit)
     local pair = marks[unit] or newPair()
     marks[unit] = pair
-    local combat, size, side = pair.combat, settings.size, settings.side
-    combat:SetSize(size, size)
+    local size, side = settings.size, settings.side
+    for _, frame in ipairs({ pair.slot, pair.can, pair.combat }) do frame:SetSize(size, size) end
     if not wanted(unit) then return hide(pair) end
 
-    if never(unit, pair) then
+    local said = verdict(unit, pair)
+    if said == "never" then
         local skull = pair.skull or ui.Indicator(UIParent, { icon = SKULL })
         pair.skull = skull
         skull:SetSize(size, size)
@@ -154,12 +172,72 @@ local function show(unit)
     elseif pair.skull then
         drop(pair.skull)
     end
-    if Nameplates.Beside(combat, unit, side, COMBAT_ORDER, GAP) then readCombat(unit, combat) end
+    pair.can:SetShown(said == "takes")
+    if Nameplates.Beside(pair.slot, unit, side, SLOT_ORDER, GAP) then readCombat(unit, pair) end
 end
 
 local function changed(unit)
     if onScreen[unit] then show(unit) end
 end
+
+-- What a probe reads -------------------------------------------------------------------------------------------
+
+-- value as text, "secret" for a secret one, "error" for a call the client refused.
+local function read(fn)
+    local ok, value = pcall(fn)
+    if not ok then return "error" end
+    return Secret.Is(value) and "secret" or tostring(value)
+end
+
+-- Whether mark is shown, its alpha and whether it shows on the screen, and with plate whether it hangs from it.
+local function state(mark, plate)
+    if not mark then return "none" end
+    local shown = read(function() return mark:IsShown() end)
+    if shown == "false" then return "shown false" end
+    local text = "shown " .. shown .. ", alpha " .. read(function() return mark:GetAlpha() end)
+    if plate then
+        text = text .. ", on the plate " .. read(function()
+            local parent = mark:GetParent()
+            if Secret.Is(parent) then return parent end
+            return parent == plate
+        end)
+    end
+    return text .. ", visible " .. read(function() return mark:IsVisible() end)
+end
+
+-- One line for /rui probe: every step from Sap learned to the marks on unit's plate, so a probe in the game shows where
+-- a mark is lost. Asked through EventRegistry, as dev/ reaches a feature; report.text gets the line.
+local function explain(unit)
+    if not settings or not settings.enabled then return "off" end
+    local plate = C_NamePlate.GetNamePlateForUnit(unit)
+    local token
+    for each in pairs(onScreen) do
+        if plate and C_NamePlate.GetNamePlateForUnit(each) == plate then token = each end
+    end
+    if not token then return "no plate of the unit on screen" end
+    local pair = marks[token]
+    local ok, name, id = pcall(UnitCreatureType, token)
+    local takes = sapType(token)
+    local said = verdict(token, pair)
+    local parts = {
+        token,
+        "knows Sap " .. tostring(knowsSap()),
+        "can attack " .. read(function() return UnitCanAttack("player", token) end),
+        "wanted " .. tostring(wanted(token)),
+        "creature type " .. (ok and (Secret.Is(name) and "secret" or tostring(name)) .. ", "
+            .. (Secret.Is(id) and "secret" or tostring(id)) or "error"),
+        "Sap takes the type " .. (takes == nil and "unknown" or tostring(takes)),
+        "verdict " .. (said or "unknown"),
+        "skull " .. state(pair.skull, plate),
+        "can Sap " .. state(pair.can),
+        "crossed Sap " .. state(pair.combat),
+        "slot " .. state(pair.slot, plate),
+        "combat " .. read(function() return UnitAffectingCombat(token) end),
+    }
+    return table.concat(parts, "; ")
+end
+
+EventRegistry:RegisterCallback("RogueUI.ExplainSap", function(_, unit, report) report.text = explain(unit) end)
 
 function CombatIndicator:OnEnable(db)
     self:OnSettings(db)

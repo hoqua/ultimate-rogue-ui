@@ -430,6 +430,41 @@ local function platePlayers()
     return #parts > 0 and table.concat(parts, " | ") or "no player plate"
 end
 
+-- What Sap Helper makes of the target, step by step, as the feature itself answers; then whether the target's plate
+-- takes a frame as the row places one, step by step, on a frame of the probe's own that stays hidden: in a battleground
+-- the plates of enemy players refused the anchor, and this says which call.
+local stepTest
+local function plateSteps(unit)
+    local plate = C_NamePlate.GetNamePlateForUnit(unit)
+    if not plate then return "no plate" end
+    local bar = ns.ui.anchors.Nameplates.HealthBar(unit)
+    stepTest = stepTest or CreateFrame("Frame")
+    stepTest:Hide()
+    stepTest:SetSize(16, 16)
+    local function step(fn)
+        local ok, err = pcall(fn)
+        return ok and "ok" or "error: " .. tostring(err)
+    end
+    local parts = {
+        "parent " .. step(function() stepTest:SetParent(plate) end),
+        "bar level " .. try(function() return bar:GetFrameLevel() end),
+        "level " .. step(function() stepTest:SetFrameLevel(bar:GetFrameLevel() + 5) end),
+        "point " .. step(function()
+            stepTest:ClearAllPoints()
+            stepTest:SetPoint("RIGHT", bar, "LEFT", -2, 0)
+        end),
+    }
+    stepTest:SetParent(UIParent)
+    stepTest:ClearAllPoints()
+    return table.concat(parts, ", ")
+end
+
+local function sapHelperOn(unit)
+    local report = {}
+    EventRegistry:TriggerEvent("RogueUI.ExplainSap", unit, report)
+    return (report.text or "no answer") .. "; plate steps: " .. try(function() return plateSteps(unit) end)
+end
+
 local function sapChecks()
     return {
         { "Sap focus aura row could be built now", tostring(Gate.Allows("auraFrames")) .. " (gate auraFrames)" },
@@ -463,6 +498,7 @@ local function sapChecks()
         { "target player form", try(function() return UnitIsPlayer("target") end) == "true" and playerForm("target")
             or "no player targeted" },
         { "nameplates player forms", platePlayers() },
+        { "Sap Helper on target", sapHelperOn("target") },
     }
 end
 

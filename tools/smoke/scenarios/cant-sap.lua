@@ -84,8 +84,9 @@ scenario("cant_sap_each_reason", function()
     castOn("nameplate4", GOUGE)
     wow.advance(1)
     castOn("nameplate4", SAP)
-    check(clear("nameplate4") and #marksOn("nameplate4") == 1, "three of the category: still no mark")
-    check(clear("nameplate5") and #marksOn("nameplate5") == 1, "the other player: no mark")
+    check(clear("nameplate4") and canLit("nameplate4") and #marksOn("nameplate4") == 2,
+        "three of the category: still Sap works, out of combat, and no other mark")
+    check(clear("nameplate5") and canLit("nameplate5") and #marksOn("nameplate5") == 2, "the other player: the same")
     check(wow.liveTimers("combat-indicator") == 1, "the casts start no timer")
     noErrors("each reason")
 end)
@@ -146,7 +147,7 @@ scenario("cant_sap_probe_explains_the_target", function()
     wow.units.target = wow.units.nameplate1
     SlashCmdList.ROGUEUI("probe")
     lines = table.concat(RogueUIDB.probe.rest, "\n")
-    check(lines:find("creature type secret, secret; Sap takes the type unknown; verdict unknown; skull none;", 1, true),
+    check(lines:find("creature type secret, secret; Sap takes the type unknown; verdict unknown; skull shown false;", 1, true),
         "a secret type: " .. lines)
     noErrors("the probe of the target")
 end)
@@ -234,9 +235,9 @@ scenario("cant_sap_form_and_combat_change_independently", function()
     druid.creature = HUMANOID
     wow.fire("UNIT_MODEL_CHANGED", token)
     check(not skull.shown and lit(token), "leaving form keeps combat")
-    check(markOn(token) == combat and combat.cross.shown and #marksOn(token) == 2, "the same two marks, reused")
+    check(markOn(token) == combat and combat.cross.shown and #marksOn(token) == 3, "the same three marks, reused")
     wow.fire("NAME_PLATE_UNIT_REMOVED", token)
-    check(not skull.shown and not combat.shown, "both marks released")
+    check(not skull:IsVisible() and not combat:IsVisible(), "every mark released")
     plate(token, { creature = HUMANOID })
     check(not skull.shown and lit(token), "no inherited warning")
     noErrors("changing forms")
@@ -384,9 +385,10 @@ scenario("cant_sap_slash_in_every_theme", function()
     noErrors("the slash in every theme")
 end)
 
--- On the stage, Sap Helper's two marks: Sap crossed out by the target, which is in combat, and a skull by the beast,
--- which Sap never takes, each with its short label while the section is lit.
-scenario("cant_sap_picture_shows_two_marks", function()
+-- On the stage, Sap Helper's marks, each with its short label while the section is lit: by the target, in one spot,
+-- Sap crossed out while the Stealth frame shows the fight and Sap plain with a green edge while it shows you in Stealth,
+-- out of the fight; a skull by the beast, which Sap never takes.
+scenario("cant_sap_picture_shows_every_mark", function()
     local ns = boot(nil)
     local p = ns.platform
     SlashCmdList.ROGUEUI("")
@@ -417,6 +419,16 @@ scenario("cant_sap_picture_shows_two_marks", function()
         return false
     end
     check(says(scene, "in combat") and says(scene, "never Sap"), "each mark has its label")
+    check(scene.canSap and not scene.canSap:IsVisible() and not says(scene, "can Sap"), "in the fight: no green Sap")
+    scene:ShowMoment(2)
+    local can = scene.canSap
+    check(can:IsVisible() and can.icon.texture == sapIcon() and not can.cross.shown and can.edge.tone == "good",
+        "out of the fight: Sap plain, edged in the good tone")
+    check(not scene.fighting:IsVisible() and says(scene, "can Sap") and not says(scene, "in combat"), "its own label")
+    local l1, b1 = wow.rect(can)
+    local l2, b2 = wow.rect(scene.fighting)
+    check(l1 == l2 and b1 == b2, "in the crossed-out Sap's spot")
+    scene:ShowMoment(1)
     check(not says(page, "Combat icon") and says(section.body, "Nameplate side"), "no choice of combat icon")
     p.SetOption("combat-indicator", "size", 40)
     check(scene.fighting.width == 40 and scene.never.width == 40 and scene.fighting.cross.shown, "both marks grow, Sap crossed")

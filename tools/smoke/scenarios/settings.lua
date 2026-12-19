@@ -1122,12 +1122,13 @@ scenario("settings_dr_used_categories", function()
 end)
 
 -- On the stage Pick Pocket's mark stands beside the target's health bar where Sap Helper's marks stand, on their side:
--- next to the bar, Sap crossed out past it; either alone takes the spot next to the bar.
+-- next to the bar, Sap Helper's slot, where Sap shows crossed out or plain, past it; either alone takes the spot next to
+-- the bar.
 scenario("settings_pick_pocket_picture_beside_sap_helper", function()
     local ns = boot(nil)
     open()
     local scene = sceneOf(choose("Bags & Weapons"))
-    local picked, fighting, plate = scene.picked, scene.fighting, scene.plate
+    local picked, fighting, plate = scene.picked, scene.sapSlot, scene.plate
     local function nextTo(mark, side)
         local p = mark._points[1]
         local want = ({ LEFT = { "RIGHT", "LEFT" }, RIGHT = { "LEFT", "RIGHT" } })[side]

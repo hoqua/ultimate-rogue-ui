@@ -896,9 +896,10 @@ local function indicatorsOf()
         return rawget(f, "cross") and f.cross.shown and f.icon.texture == C_Spell.GetSpellTexture(6770)
     end)
 end
+-- The crossed-out Sap in Sap Helper's slot on the token's plate; the slot stands in the row.
 local function indicatorOn(token)
     for _, ind in ipairs(indicatorsOf()) do
-        if ind.parent == wow.plates[token] then return ind end
+        if ind.parent.parent == wow.plates[token] then return ind end
     end
 end
 
@@ -912,33 +913,35 @@ scenario("combat_indicator", function()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
     local one = indicatorOn("nameplate1")
-    check(one and one.shown and one.alphaFrom[1] == true, "in-combat enemy: shown at full alpha")
-    local pt = one._points[1]
+    check(one and one:IsVisible() and one.alphaFrom[1] == true, "in-combat enemy: shown at full alpha")
+    local pt = one.parent._points[1]
     check(pt[1] == "RIGHT" and pt[2] == healthBar("nameplate1") and pt[3] == "LEFT" and pt[4] == -2,
         "left of the health bar, on its bottom edge")
     check(one.width == 16, "default size")
     local all = indicatorsOf()
     local two = all[1] == one and all[2] or all[1]
-    check(#all == 2 and not two.shown, "not attackable: hidden")
+    check(#all == 2 and not two:IsVisible(), "not attackable: hidden")
     p.SetOption("combat-indicator", "attackableOnly", false)
-    check(two.shown and two.alphaFrom[1] == false, "every plate when the filter is off; out of combat: alpha 0")
+    check(two:IsVisible() and two.alphaFrom[1] == false, "every plate when the filter is off; out of combat: alpha 0")
     wow.inCombat.nameplate2 = true
     wow.fire("UNIT_FLAGS", "nameplate2")
     check(two.alphaFrom[1] == true, "UNIT_FLAGS: now in combat")
     wow.fire("UNIT_FLAGS", "player")
     wow.fire("UNIT_FLAGS", "target")
     p.SetOption("combat-indicator", "side", "TOP")
-    check(one._points[1][1] == "BOTTOM" and one._points[1][3] == "TOP" and one._points[1][5] == 2, "side TOP")
+    local top = one.parent._points[1]
+    check(top[1] == "BOTTOM" and top[3] == "TOP" and top[5] == 2, "side TOP")
     p.SetOption("combat-indicator", "side", "RIGHT")
-    check(two._points[1][1] == "LEFT" and two._points[1][2] == wow.plates.nameplate2.unitFrame.healthBar, "side RIGHT on Plater")
+    local right = two.parent._points[1]
+    check(right[1] == "LEFT" and right[2] == wow.plates.nameplate2.unitFrame.healthBar, "side RIGHT on Plater")
     p.SetOption("combat-indicator", "size", 24)
     check(one.width == 24 and two.height == 24, "size")
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
-    check(not one.shown, "plate removed: hidden")
+    check(not one:IsVisible(), "plate removed: hidden")
     wow.fire("UNIT_FLAGS", "nameplate1")
-    check(not one.shown, "flags for a token without a plate do nothing")
+    check(not one:IsVisible(), "flags for a token without a plate do nothing")
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
-    check(one.shown and #indicatorsOf() == 2, "token reused, no new indicator")
+    check(one:IsVisible() and #indicatorsOf() == 2, "token reused, no new indicator")
     noErrors("combat indicator")
 end)
 
@@ -956,20 +959,20 @@ scenario("combat_indicator_secret_and_lifecycle", function()
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
     local one, two = indicatorOn("nameplate1"), indicatorOn("nameplate2")
-    check(one.shown and issecretvalue(one.alphaFrom[1]), "secret combat flag reaches the client untouched")
-    check(two.shown, "UnitCanAttack refused: shown")
+    check(one:IsVisible() and issecretvalue(one.alphaFrom[1]), "secret combat flag reaches the client untouched")
+    check(two:IsVisible(), "UnitCanAttack refused: shown")
     check(#indicatorsOf() == 3, "three indicators")
     noErrors("secret, in combat")
     wow.combat = false
     p.SetEnabled("combat-indicator", false)
-    for _, ind in ipairs(indicatorsOf()) do check(not ind.shown, "disabled: all hidden") end
+    for _, ind in ipairs(indicatorsOf()) do check(not ind:IsVisible(), "disabled: all hidden") end
     wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
     wow.fire("UNIT_FLAGS", "nameplate1")
-    check(not two.shown and not one.shown, "disabled: events ignored")
+    check(not two:IsVisible() and not one:IsVisible(), "disabled: events ignored")
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate2")
     p.SetEnabled("combat-indicator", true)
     p.SetEnabled("combat-indicator", true)
-    check(one.shown and not two.shown, "re-enabled: plates on screen come back, removed ones stay hidden")
+    check(one:IsVisible() and not two:IsVisible(), "re-enabled: plates on screen come back, removed ones stay hidden")
     check(#indicatorsOf() == 3, "no new indicators")
     noErrors("lifecycle")
 end)

@@ -10,10 +10,12 @@ local FORGET = 600
 
 local function texture() return C_Spell.GetSpellTexture(PICK_POCKET) end
 -- Sap Helper's combat mark on the token's plate: Sap crossed out.
+-- Sap Helper's slot in the row on the token's plate: the frame that holds its Sap marks, crossed out and plain.
 local function sapMark(token)
     for _, f in ipairs(wow.all()) do
-        if rawget(f, "slash") and f.parent == wow.plates[token] and f.icon.texture == C_Spell.GetSpellTexture(SAP) then
-            return f
+        if rawget(f, "slash") and f.parent and f.parent.parent == wow.plates[token]
+            and f.icon.texture == C_Spell.GetSpellTexture(SAP) then
+            return f.parent
         end
     end
 end
