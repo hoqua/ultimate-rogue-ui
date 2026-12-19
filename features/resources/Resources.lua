@@ -1,11 +1,12 @@
 -- Resources: health, energy and combo points, on the screen or on the target's nameplate; with them, as the player
 -- chooses, the real costs of the main abilities on the energy bar, a light once energy covers one of them, health
 -- colored by its share with a pulse when low, a Riposte cue after a parry, a Kick cue while the target casts, a
--- swing timer, and a dimmer look while the target stands out of melee range.
+-- swing timer, the global cooldown on the energy bar, and a dimmer look while the target stands out of melee range;
+-- and sounds when the Riposte cue lights, when Kick comes back during a cast and when the combo points fill.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
-local Nameplates, Column, Secret = ui.anchors.Nameplates, ui.anchors.Column, platform.Secret
+local Nameplates, Column, Secret, Sound = ui.anchors.Nameplates, ui.anchors.Column, platform.Secret, platform.Sound
 
 local ENERGY = Enum.PowerType.Energy
 local GAP = 2
@@ -32,6 +33,15 @@ local RIPOSTE, RIPOSTE_WINDOW = data.spells.riposte[1], 5.2
 -- buttons' (anchors.Column).
 local CUE_GAP, CUE_FRAME = 4, 3
 local CUE_APART = 2 * CUE_FRAME + 2
+-- The combo points a row holds; at FULL a builder's point is lost. A builder that lands within WASTE_GRACE seconds of
+-- the row filling is the one that filled it, its cast and its point heard in either order (ThousandKnives/FX.lua:374).
+local FULL, WASTE_GRACE = 5, 0.25
+-- The abilities that add a combo point, by their name in data.spells (ThousandKnives/FX.lua:337 and Mutilate).
+local BUILDERS = data.Set(data.spells.sinisterStrike, data.spells.backstab, data.spells.hemorrhage,
+    data.spells.ghostlyStrike, data.spells.mutilate, data.spells.gouge, data.spells.ambush, data.spells.garrote,
+    data.spells.cheapShot)
+-- The client's stand-in spell for the global cooldown (ThousandKnives/Cooldowns.lua:434, SwedgeTimer/compat.lua:127).
+local GCD = 61304
 -- Out of melee range the parts on the screen show at DIM alpha. The range is Sinister Strike's, a rogue's from level 1,
 -- looked at every RANGE_TICK seconds while there is a target.
 local DIM, RANGE_TICK = 0.4, 0.2
@@ -133,10 +143,13 @@ local Resources = platform.Feature("resources", {
         energyOffset = { x = 0, y = 0 },
         comboOffset = { x = 0, y = 0 },
         costMarks = false,
+        gcd = false,
         readyGlow = "off",
         lowHealth = 0,
         riposte = true,
+        riposteSound = false,
         kick = true,
+        kickSound = false,
         rangeDim = true,
         swing = false,
         text = true,
@@ -144,6 +157,7 @@ local Resources = platform.Feature("resources", {
         comboSize = 14,
         comboEffect = "theme",
         comboFullGlow = true,
+        comboFullSound = false,
     },
     options = {
         { key = "width", kind = "range", label = "Width", min = LOW, max = HIGH, step = STEP,
@@ -166,10 +180,13 @@ local Resources = platform.Feature("resources", {
         { key = "costMarks", kind = "toggle", label = "Energy cost marks", shown = energyShown },
         { key = "energyOffset", kind = "offset", label = "Energy bar offset", min = -100, max = 100, beside = "costMarks",
             shown = energyOnPlate },
+        { key = "gcd", kind = "toggle", label = "Global cooldown on the energy bar", shown = energyShown },
         { key = "readyGlow", kind = "select", label = "Light the energy at the cost of", shown = energyShown,
             values = readyChoices },
         { key = "riposte", kind = "toggle", label = "Riposte cue after a parry", shown = barShown },
+        { key = "riposteSound", kind = "sound", label = "Sound when the Riposte cue lights", beside = "riposte" },
         { key = "kick", kind = "toggle", label = "Kick cue when the target casts", shown = barShown },
+        { key = "kickSound", kind = "sound", label = "Sound when Kick is ready again during a cast", beside = "kick" },
         { key = "rangeDim", kind = "toggle", label = "Dim the bars when the target is out of melee range",
             shown = partOnScreen },
         { key = "swing", kind = "toggle", label = "Swing timer under the bars" },
@@ -186,6 +203,7 @@ local Resources = platform.Feature("resources", {
         } },
         { key = "comboFullGlow", kind = "toggle", label = "Glow at full combo points", shown = comboShown },
         { key = "comboSize", kind = "range", label = "Combo point size", min = 8, max = 32, step = 1, beside = "comboFullGlow", shortLabel = "Size" },
+        { key = "comboFullSound", kind = "sound", label = "Sound at full combo points", shown = comboShown },
         { key = "comboOffset", kind = "offset", label = "Combo points offset", min = -100, max = 100,
             shown = comboOnPlate },
         { key = "comboEffect", kind = "select", label = "Combo animation", shown = comboShown, values = {
@@ -202,6 +220,8 @@ local Resources = platform.Feature("resources", {
 
 -- Only the screen stack owns the saved mover. The plate gets its own holder so health never follows the target.
 local screen, plate, health, bar, pips, platePips, swing, cue, kick, kickSwipe
+-- The settings as last applied, for the sounds and cues that events ring.
+local settings
 local hpHeight, barHeight
 -- platePlace: where the second row of points stands on the target's plate, "none", "above" or "below".
 local events, plates, where, side, platePlace, onPlate, plateOffset, comboOffset
@@ -210,10 +230,17 @@ local marksOn, readyAt = false, "off"
 -- The swing timer's own listener, a frame that registers PLAYER_SWING when the swing timer is on, and whether the
 -- client took the registration; the swing under way: its length and when it lands, in GetTime seconds.
 local swingEvents, swingHeard, swingLength, swingEnd
--- The bar the Riposte cue stands beside, nil while the cue is off; the look again at the end of Riposte's window.
-local cueHost, recheck
--- The bar the Kick cue stands beside, nil while the cue is off; the target's cast events.
-local kickHost, castEvents
+-- The bar the Riposte cue stands beside, nil while the cue is off; the look again at the end of Riposte's window;
+-- whether the cue shows from a plain answer now, so its sound rings once as it lights.
+local cueHost, recheck, riposteLit
+-- The bar the Kick cue stands beside, nil while the cue is off; the target's cast events. kickTracker: a hidden
+-- Cooldown that runs Kick's own cooldown, whose OnCooldownDone is the moment Kick is ready again
+-- (Plater/Plater_Interrupts.lua:101-130); kickCooling, whether it runs one now.
+local kickHost, castEvents, kickTracker, kickCooling
+-- The last combo count that read plain, nil after a secret one; when the row last filled, in GetTime seconds.
+local lastPoints, fullSince
+-- Whether the energy bar shows the global cooldown, as last applied.
+local gcdOn
 -- Whether the range dims the parts on the screen, as last applied; the look at the range while there is a target.
 local rangeOn, ranging
 
@@ -232,11 +259,31 @@ local function updateEnergy()
     bar:SetValue(UnitPower("player", ENERGY))
 end
 
--- instant for a count that changed without a point gained or spent, such as on a new target.
+-- instant for a count that changed without a point gained or spent, such as on a new target. A plain count that
+-- fills the row rings the full sound, unless it came with the target; a secret one is passed on unread and leaves no
+-- last count, so neither the sound nor the waste flash can fire on a guess.
 local function updateCombo(instant)
     local points = GetComboPoints("player", "target")
     pips:SetValue(points, instant)
     platePips:SetValue(points, instant)
+    if Secret.Is(points) or type(points) ~= "number" then
+        lastPoints = nil
+        return
+    end
+    local filled = points >= FULL and not (lastPoints and lastPoints >= FULL)
+    if filled then fullSince = GetTime() end
+    if filled and lastPoints and not instant and settings then Sound.Play(settings.comboFullSound) end
+    lastPoints = points
+end
+
+-- A builder that lands on a full row wastes its point: the rows flash, unless the player wants no combo animation.
+-- Only where the count reads plain.
+local function castDone(_, _, spellID)
+    if not settings or settings.comboEffect == "none" or Secret.Is(spellID) or not BUILDERS[spellID] then return end
+    if lastPoints and lastPoints >= FULL and GetTime() - fullSince > WASTE_GRACE then
+        pips:Waste()
+        platePips:Waste()
+    end
 end
 
 -- Reads what each ability's highest known rank costs. An ability the player does not know has no cost; one whose cost
@@ -273,18 +320,33 @@ local function spellsChanged()
 end
 
 -- The Riposte cue shows while Riposte is usable, or would be but for energy, and not cooling down: after a parry.
--- IsSpellUsable is not secret by the API docs but unprobed in combat, so a secret answer hides the cue.
+-- isActive and isOnGCD never read secret (SpellSharedDocumentation.lua). IsSpellUsable is not secret by the API docs
+-- but unprobed in combat: a secret answer shows the cue and hands the answer to the client for its alpha, as
+-- UltimateRogue does (Modules/Alerts.lua:209-234). Lua cannot join two secret answers, so then the cue follows
+-- isUsable alone and stays unseen while only energy is short. The sound rings as the cue lights from a plain answer.
 local function updateRiposte()
-    local shown = false
+    local shown, gated, gate = false, false, nil
     if cueHost and C_SpellBook.IsSpellKnown(RIPOSTE) then
         local usable, noPower = C_Spell.IsSpellUsable(RIPOSTE)
         local cooldown = C_Spell.GetSpellCooldown(RIPOSTE)
-        local cooling = cooldown and cooldown.isActive and not cooldown.isOnGCD
-        if not Secret.Is(usable) and not Secret.Is(noPower) then shown = (usable or noPower) and not cooling end
+        if not (cooldown and cooldown.isActive and not cooldown.isOnGCD) then
+            if Secret.Is(usable) then
+                gated, gate = true, usable
+            elseif usable then
+                shown = true
+            elseif Secret.Is(noPower) then
+                gated, gate = true, noPower
+            else
+                shown = noPower == true
+            end
+        end
     end
-    cue:SetShown(shown == true)
+    cue:SetShown(shown or gated)
+    if gated then cue:SetAlphaFromBoolean(gate, 1, 0) else cue:SetAlpha(1) end
+    if shown and not riposteLit then Sound.Play(settings.riposteSound) end
+    riposteLit = shown
     if recheck then recheck:Cancel() end
-    recheck = shown == true and C_Timer.NewTimer(RIPOSTE_WINDOW, updateRiposte) or nil
+    recheck = (shown or gated) and C_Timer.NewTimer(RIPOSTE_WINDOW, updateRiposte) or nil
 end
 
 -- A living target the player can attack. A secret or refused answer counts as attackable, as on the Sap Helper's marks.
@@ -319,6 +381,38 @@ local function updateKick(ended)
     if Secret.Is(locked) then kick:SetAlphaFromBoolean(locked, 0, 1) else kick:SetAlpha(locked and 0 or 1) end
     local duration = C_Spell.GetSpellCooldownDuration(id, true)
     if duration then kickSwipe:SetCooldownFromDurationObject(duration) else kickSwipe:Clear() end
+end
+
+-- Kick is ready again: the sound rings while the cue is on and an attackable target casts something Kick can stop. A
+-- notInterruptible that reads secret cannot be weighed in Lua, so such a cast rings too.
+local function kickReady()
+    if not (kickHost and settings.kickSound and enemyTarget()) then return end
+    local casting, locked = targetCast()
+    if casting and (Secret.Is(locked) or not locked) then Sound.Play(settings.kickSound) end
+end
+
+-- Runs Kick's own cooldown on the hidden tracker. isActive and isOnGCD never read secret, so Lua knows whether Kick
+-- cools; the time goes to the client as a duration object. A cooldown that ends with no OnCooldownDone, cut short or
+-- seen ended by this look first, counts as ready here.
+local function trackKick()
+    local id = knownRank("kick")
+    local cooldown = id and C_Spell.GetSpellCooldown(id)
+    if cooldown and cooldown.isActive and not cooldown.isOnGCD then
+        local duration = C_Spell.GetSpellCooldownDuration(id, true)
+        if duration then kickTracker:SetCooldownFromDurationObject(duration) end
+        kickCooling = true
+    elseif kickCooling then
+        kickCooling = false
+        kickTracker:Clear()
+        kickReady()
+    end
+end
+
+-- The global cooldown drains along the energy bar while it runs; isActive never reads secret, its time goes to the
+-- client.
+local function updateGcd()
+    local cooldown = gcdOn and C_Spell.GetSpellCooldown(GCD)
+    bar:SetSweep(cooldown and cooldown.isActive and C_Spell.GetSpellCooldownDuration(GCD) or nil)
 end
 
 -- The parts on the screen, the stack under the character and the combo points on their own, dim while an attackable,
@@ -412,6 +506,7 @@ local function updateAll()
     updateCombo(true)
     updateRiposte()
     updateKick()
+    trackKick()
 end
 
 local function hide(frame)
@@ -471,6 +566,19 @@ function Resources:OnEnable(db)
         kickSwipe:SetAllPoints(kick)
         kickSwipe:SetHideCountdownNumbers(true)
         kick:Hide()
+        -- The template spans its parent; the tracker only needs to run, unseen.
+        kickTracker = CreateFrame("Cooldown", nil, UIParent, "CooldownFrameTemplate")
+        kickTracker:ClearAllPoints()
+        kickTracker:SetSize(1, 1)
+        kickTracker:SetPoint("TOPLEFT", UIParent, "TOPLEFT")
+        kickTracker:SetAlpha(0)
+        kickTracker:SetDrawEdge(false)
+        kickTracker:SetDrawBling(false)
+        kickTracker:SetScript("OnCooldownDone", function()
+            if not kickCooling then return end
+            kickCooling = false
+            kickReady()
+        end)
     end
     self:OnSettings(db)
     events = platform.Events.Listen({
@@ -501,7 +609,10 @@ function Resources:OnEnable(db)
         SPELL_UPDATE_COOLDOWN = function()
             updateRiposte()
             updateKick()
+            trackKick()
+            updateGcd()
         end,
+        UNIT_SPELLCAST_SUCCEEDED = castDone,
     }, "player")
     local function look() updateKick() end
     local function ended() updateKick(true) end
@@ -523,6 +634,7 @@ end
 -- player drags the frame, and the saved offset waits for the part to go back to the plate. The energy's offset moves
 -- the points it holds along; the points' offset moves only their row on the plate.
 function Resources:OnSettings(db)
+    settings = db
     local span = db.width
     where, side = unpack(PIPS[db.combo])
     platePlace = db.comboPlate
@@ -579,6 +691,8 @@ function Resources:OnSettings(db)
     end
     updateRiposte()
     updateKick()
+    gcdOn = db.gcd and db.energy ~= "hidden"
+    updateGcd()
     rangeOn = db.rangeDim
     watchRange()
     follow()
@@ -590,8 +704,11 @@ function Resources:OnDisable()
     if plates then plates.Stop() end
     if recheck then recheck:Cancel() end
     if ranging then ranging:Cancel() end
-    recheck, cueHost, kickHost, ranging = nil, nil, nil, nil
+    recheck, cueHost, kickHost, ranging, riposteLit, kickCooling, gcdOn = nil, nil, nil, nil, nil, nil, nil
+    lastPoints = nil
     if screen then
+        kickTracker:Clear()
+        bar:SetSweep(nil)
         screen:SetAlpha(1)
         pips:SetAlpha(1)
         listenSwing(false)

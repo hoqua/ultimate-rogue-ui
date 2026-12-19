@@ -602,7 +602,7 @@ scenario("settings_preview_follows_options", function()
         local gap = bottom(above) - top(item)
         check(gap >= 0 and gap < (above == scene.you and 16 or 5), what .. ": " .. gap)
     end
-    check(#rowsOf(section) == 17 and textIn(page, "Height") and textIn(page, "Size"), "seventeen rows with labelled sliders")
+    check(#rowsOf(section) == 19 and textIn(page, "Height") and textIn(page, "Size"), "nineteen rows with labelled sliders")
     check(scene.you.objType == "PlayerModel" and scene.you.unit == "player", "your 3D model")
     check(scene.enemy.objType == "PlayerModel" and lastCall(scene.enemy, "SetDisplayInfo")[2] == 2029
         and not lastCall(scene.enemy, "SetCreature") and not rawget(scene.enemy, "unit"), "Edwin VanCleef by his display ID")
@@ -2192,7 +2192,7 @@ scenario("settings_rows_follow_their_conditions", function()
     end
     check(not shows("Combo points offset") and not energyOffset(), "defaults: no offset on the screen")
     local full = #shownRows(section)
-    check(full == 16, "sixteen rows by default: " .. full)
+    check(full == 18, "eighteen rows by default: " .. full)
     pick("Health bar", "Hidden")
     check(not shows("Show health percent") and not shows("Pulse below this health % (0: never)")
         and #shownRows(section) == full - 2, "health hidden: its rows go")
@@ -2215,7 +2215,7 @@ scenario("settings_rows_follow_their_conditions", function()
         "points hidden: their rows go")
     check(#shownRows(section) == 5 and shows("Swing timer under the bars"), "all three hidden: the places and the swing")
     ns.platform.SetOption("resources", "comboPlate", "below")
-    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(section) == 9,
+    check(shows("Combo animation") and shows("Combo points offset") and #shownRows(section) == 10,
         "a change from elsewhere: the rows follow")
     section.reset:Click()
     check(#shownRows(section) == full and shows("Show health percent") and not shows("Combo points offset"),

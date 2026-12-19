@@ -260,7 +260,7 @@ function build.sound(row, feature, option)
     return soundControl(row, captionOf(option), SOUNDS,
         function() return feature.db[option.key] end,
         function(value) platform.SetOption(feature.id, option.key, value) end,
-        itself)
+        itself, option.beside and option.label)
 end
 
 -- A timer's own sound: "Default", nil, rings the timer list's sound, the "Default sound" at the top of the Timers tab;

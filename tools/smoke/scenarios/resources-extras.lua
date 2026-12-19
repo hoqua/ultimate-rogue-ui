@@ -156,8 +156,9 @@ scenario("resources_health_share", function()
     noErrors("health share")
 end)
 
--- The Riposte cue: shown while Riposte is usable, or would be but for energy, and not cooling down; hidden for a secret
--- answer, while not known and while off; left of the energy bar, or of health while the energy is hidden.
+-- The Riposte cue: shown while Riposte is usable, or would be but for energy, and not cooling down; for a secret answer
+-- shown with the client deciding its alpha; hidden while not known and while off; left of the energy bar, or of health
+-- while the energy is hidden.
 scenario("resources_riposte_cue", function()
     local ns = boot(nil)
     local w = widgets()
@@ -177,7 +178,10 @@ scenario("resources_riposte_cue", function()
         and icon.width == w.energy.height - 6, "left of the energy bar, its frame as tall as the bar")
     check(usable("noPower"), "short of energy: still shown")
     check(not usable(nil), "the window over: hidden")
-    check(not usable("secret"), "a secret answer: hidden")
+    check(usable("secret") and issecretvalue(icon.alphaFrom[1]) and icon.alphaFrom[2] == 1 and icon.alphaFrom[3] == 0,
+        "a secret answer: shown, the client lights it from isUsable")
+    icon.alpha = 0.5
+    check(usable(true) and icon.alpha == 1, "a plain answer again: fully seen")
     wow.cooldowns[RIPOSTE] = { start = wow.now, duration = 6 }
     check(not usable(true), "cast and cooling: hidden")
     wow.cooldowns[RIPOSTE] = { start = wow.now, duration = 1.5, gcd = true }
