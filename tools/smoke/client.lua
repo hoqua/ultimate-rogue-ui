@@ -903,6 +903,12 @@ C_Container = {
         local item = wow.bags[bag] and wow.bags[bag][slot]
         if item then return { itemID = item, hyperlink = "|Hitem:" .. item .. "|h[item]|h" } end
     end,
+    -- A false slot is a free one; every bag takes anything (family 0).
+    GetContainerNumFreeSlots = function(bag)
+        local free = 0
+        for _, item in ipairs(wow.bags[bag] or {}) do if item == false then free = free + 1 end end
+        return free, 0
+    end,
 }
 
 -- Units ------------------------------------------------------------------------------------------------------
@@ -1270,6 +1276,7 @@ C_Item = {
     GetItemCount = function(id) assert(type(id) == "number", "GetItemCount: id"); return itemCount(id) end,
     GetItemNameByID = function(id) return wow.itemNames[id] end,
     GetItemIconByID = function(id) return 1000000 + id end,
+    GetItemMaxStackSizeByID = function(id) return wow.stackSizes[id] or 20 end,
     -- One instance per slot; a scenario that moves items gives them their own GUIDs.
     GetItemGUID = function(loc) return "guid:" .. loc.bag .. ":" .. loc.slot end,
     GetItemSpell = function(id)
@@ -1291,6 +1298,45 @@ C_Item = {
         return list
     end,
     ReplaceEnchant = function() wow.replaced = wow.replaced + 1 end,
+}
+wow.stackSizes = {}
+
+-- Vendors and money (MerchantFrameDocumentation.lua; GetMerchantNumItems, GetMerchantItemID, GetMerchantItemMaxStack
+-- and BuyMerchantItem as Blizzard_UIPanels_Game/Mainline/MerchantFrame.lua calls them). wow.merchant is the open
+-- vendor's list, { { itemID, name, price, stackCount, numAvailable, isUsable, ... } } with the documented defaults
+-- filled in; wow.bought records each BuyMerchantItem as { index, quantity }. wow.money is in copper.
+wow.merchant, wow.bought, wow.money = {}, {}, 0
+GetMoney = function() return wow.money end
+GetMerchantNumItems = function() return #wow.merchant end
+GetMerchantItemID = function(index) return wow.merchant[index] and wow.merchant[index].itemID end
+GetMerchantItemMaxStack = function(index) return wow.merchant[index].maxStack or 20 end
+BuyMerchantItem = function(index, quantity)
+    assert(wow.merchant[index], "BuyMerchantItem: no item " .. tostring(index))
+    wow.bought[#wow.bought + 1] = { index = index, quantity = quantity or 1 }
+end
+C_MerchantFrame = {
+    GetItemInfo = function(index)
+        local item = assert(wow.merchant[index], "C_MerchantFrame.GetItemInfo: no item " .. tostring(index))
+        return { name = item.name, texture = 1000000 + item.itemID, price = item.price or 0, stackCount = item.stackCount or 1,
+            numAvailable = item.numAvailable or -1, isPurchasable = item.isPurchasable ~= false,
+            isUsable = item.isUsable ~= false, hasExtendedCost = item.hasExtendedCost or false, currencyID = item.currencyID }
+    end,
+}
+
+-- Professions (TradeSkillUIDocumentation.lua). wow.profession is the skill line the open window shows, 0 for none;
+-- wow.recipes[recipeID] = { learned, craftable }; wow.crafted records each CraftRecipe as { recipe, count }.
+wow.profession, wow.recipes, wow.crafted = 0, {}, {}
+C_TradeSkillUI = {
+    GetBaseProfessionInfo = function() return { professionID = wow.profession, professionName = "", skillLevel = 1 } end,
+    GetRecipeInfo = function(recipe)
+        local r = wow.recipes[recipe]
+        if r then return { recipeID = recipe, name = "Recipe " .. recipe, learned = r.learned ~= false } end
+    end,
+    GetCraftableCount = function(recipe) return wow.recipes[recipe] and wow.recipes[recipe].craftable or 0 end,
+    CraftRecipe = function(recipe, count)
+        assert(type(recipe) == "number" and type(count) == "number", "CraftRecipe(recipeSpellID, numCasts)")
+        wow.crafted[#wow.crafted + 1] = { recipe = recipe, count = count }
+    end,
 }
 ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
 -- wow.skills[skillLineID] = { rank, maxRank }, plain or secret; wow.level and wow.maxLevel are the player's level and
@@ -1641,6 +1687,8 @@ TargetFrame.TargetFrameContainer.Portrait:SetSize(58, 58)
 new("Button", UIParent, "MainMenuBarBackpackButton")
 new("Frame", UIParent, "TradeFrame").shown = false
 new("Frame", TradeFrame, "TradeRecipientItem7")
+-- Blizzard_Professions loads on demand; the stub has it loaded, hidden.
+new("Frame", UIParent, "ProfessionsFrame").shown = false
 
 -- Blizzard_Menu: MenuUtil.CreateContextMenu(owner, generator) calls generator(owner, rootDescription).
 local function element(kind, text, ...)

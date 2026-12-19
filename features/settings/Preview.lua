@@ -2,7 +2,7 @@
 -- what is saved. You stand in the middle with the column under your feet: health, energy and combo points, the timer
 -- list, the weapon buttons right of the column's top and the Stealth frame under them.
 -- Two enemies stand above with their nameplates: your target, in combat and stunned by you, and a beast a teammate
--- blinded. The bag bar and a trade slot stand bottom right. The parts RogueUI draws are the theme's own widgets, so the
+-- blinded. The bag bar and a trade slot stand bottom right, what Restock keeps left of them. The parts RogueUI draws are the theme's own widgets, so the
 -- stage wears the theme in use; around them stand the game's frames from the game's own art. The resources and the
 -- timer list each take their own width, centred on the column as in the game.
 -- The window sends "RogueUI.SettingsPreview" (the page's picture frame, the lit features or nil) after every change,
@@ -439,6 +439,26 @@ local function buildBags(scene, features)
     scene:Note("lockpick", "to delete", scene.queue):SetPoint("TOPLEFT", 0, -2)
 end
 
+-- Restock: what it keeps, each item's icon with its count, in a row left of the trade slot; the gold limit in its note.
+local STOCK, STOCK_STEP = 18, 21
+local function buildRestock(scene, features)
+    local group = scene:Own("restock", CreateFrame("Frame", nil, scene.world))
+    scene.restock = group
+    group:SetPoint("BOTTOMRIGHT", scene.slot, "BOTTOMLEFT", -16, 0)
+    group.cells = {}
+    for _, option in ipairs(features.restock and features.restock.options or {}) do
+        if option.itemID then
+            local cell = icon(group, C_Item.GetItemIconByID(option.itemID) or 134400, STOCK)
+            cell.key = option.key
+            cell.count = text(cell, "NumberFontNormalSmall", "")
+            cell.count:SetPoint("BOTTOMRIGHT", 2, -2)
+            group.cells[#group.cells + 1] = cell
+        end
+    end
+    scene.stockNote = scene:Note("restock", "", group)
+    scene.stockNote:SetPoint("BOTTOMRIGHT", group, "TOPRIGHT", 0, 4)
+end
+
 -- General: whether the theme animates and whether the frames are locked, top right.
 local function buildGeneral(scene)
     scene.motion = text(scene.world, "GameFontNormalSmall", "")
@@ -475,6 +495,7 @@ local function newScene(panel, features)
     scene.beastCc = ccIcon(scene, data.spells.blind, "7.5", "Vale")
     buildDR(scene)
     buildBags(scene, features)
+    buildRestock(scene, features)
     buildGeneral(scene)
     scene.off = text(scene, "GameFontRedSmall", "Turned off: none of this shows in the game.")
     scene.off:SetPoint("BOTTOMLEFT", 10, 26)
@@ -826,6 +847,26 @@ local function placeLockpick(scene, read)
     end
 end
 
+-- Only the counts above 0 show, right-aligned to the trade slot.
+local function placeRestock(scene, read)
+    local on = read("restock", "enabled") == true
+    local shown = {}
+    for _, cell in ipairs(scene.restock.cells) do
+        local count = read("restock", cell.key) or 0
+        cell:SetShown(on and count > 0)
+        if on and count > 0 then
+            cell.count:SetText(count)
+            shown[#shown + 1] = cell
+        end
+    end
+    for i, cell in ipairs(shown) do
+        cell:ClearAllPoints()
+        cell:SetPoint("BOTTOMLEFT", (i - 1) * STOCK_STEP, 0)
+    end
+    scene.restock:SetSize(math.max(1, #shown * STOCK_STEP - (STOCK_STEP - STOCK)), STOCK)
+    scene.stockNote:SetText(("bought at vendors, up to %dg"):format(read("restock", "goldLimit") or 0))
+end
+
 -- The lit features' parts in full, the rest dimmed; the lit features' labels; on General, every part in full and the
 -- theme's two states instead of labels.
 local function light(scene, lit)
@@ -854,6 +895,7 @@ local function draw(scene, read, lit)
     placeCC(scene, read, placeDR(scene, read, placePicked(scene, read, under, plateLast, plateMoved)))
     placeWeaponsAndStealth(scene, read)
     placeLockpick(scene, read)
+    placeRestock(scene, read)
     light(scene, lit)
     scene:ShowMoment(scene.moment)
 end
