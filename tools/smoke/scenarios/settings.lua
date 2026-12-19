@@ -875,22 +875,23 @@ scenario("settings_preview_shows_the_default_layout", function()
     local weapons, stealth, bar = box(scene.weapons), box(scene.stealth), box(scene.bar)
     check(weapons.left > bar.right and weapons.top <= you.bottom and stealth.top < weapons.bottom
         and math.abs(stealth.left - weapons.left) < 0.01, "the weapons right of the column's top, Stealth under them")
-    local first, second, third = table.unpack(scene.moments)
-    local fight, blocked, marked = first, second, third
-    check(fight.stealth.edge.tone == "bad" and fight.vanish.edge.tone == "warn" and box(fight.stealth).right
-        < box(fight.vanish).left, "in combat: Stealth in bad, Vanish beside it, warn for the bleed")
+    local fight, blocked, bleeding = table.unpack(scene.moments)
+    local stealthChip, vanishChip = box(fight.stealth), box(fight.vanish)
+    check(fight.stealth.edge.tone == "bad" and fight.vanish.edge.tone == "warn" and stealthChip.right < vanishChip.left,
+        "in combat: Stealth in bad, Vanish beside it, warn for a DoT")
+    check(math.abs((stealthChip.right - stealthChip.left) - (vanishChip.right - vanishChip.left)) < 0.01
+        and math.abs(stealthChip.top - vanishChip.top) < 0.01 and math.abs(stealthChip.bottom - vanishChip.bottom) < 0.01,
+        "in combat: Stealth and Vanish one size, in one row")
     check(fight.stealth.icon.texture == C_Spell.GetSpellTexture(ns.data.spells.stealth[1]), "Stealth's own icon")
-    local chips, under = box(fight.stealth), box(fight.bleed)
-    check(fight.bleed.edge.tone == "warn" and under.top < chips.bottom and box(fight.vanish).bottom > under.top
-        and math.abs(under.left - chips.left) < 0.01, "in combat: the bleed in the row under the chips, from its left")
-    check(math.abs(box(blocked.fire).top - under.top) < 0.01 and math.abs(box(blocked.fire).left - under.left) < 0.01,
-        "blocked: the debuffs in that row too")
     local counted = findIn(fight.stealth, function(o) return o.objType == "FontString" and o.text == "4" end)
     check(counted ~= nil, "in combat: Stealth counts the seconds to leaving combat")
-    check(blocked.fire.edge.tone == "bad" and blocked.bleed.edge.tone == "warn" and not blocked.vanish,
-        "blocked: the block bad, the bleed warn, no Vanish")
-    check(marked.mark.edge.tone == "bad" and box(marked.mark).right - box(marked.mark).left
-        > box(blocked.fire).right - box(blocked.fire).left, "the mark loud: bad, and larger")
+    check(blocked.stealth.edge.tone == "bad" and not blocked.vanish and bleeding.stealth.edge.tone == "warn"
+        and not bleeding.vanish, "blocked or marked: Stealth bad; a bleed: Stealth warn; no Vanish past either")
+    for _, ranks in ipairs({ ns.data.spells.faerieFire, ns.data.spells.huntersMark, ns.data.spells.rupture }) do
+        local texture = C_Spell.GetSpellTexture(ranks[1])
+        check(findIn(scene.stealth, function(o) return o.objType == "Texture" and o.texture == texture end) == nil,
+            "no debuff icon in any moment")
+    end
     local shown = scene.moment
     check(scene.moments[shown].shown and #scene.moments == 3, "one moment at a time")
     for n, moment in ipairs(scene.moments) do check(moment.shown == (n == shown), "moment " .. n) end

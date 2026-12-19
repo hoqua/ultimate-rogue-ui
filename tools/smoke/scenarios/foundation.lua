@@ -542,7 +542,7 @@ local function auraWidgets()
     return list
 end
 -- How many containers there are, how many aura buttons with an icon they made, and how many of those wear the crop.
--- A button without an icon, as the one under stealth-guard's cover over Vanish, draws nothing and wears no skin.
+-- A button without an icon, as the ones under stealth-guard's covers, draws nothing and wears no skin.
 local function auraCensus(edge)
     local containers, buttons, dressed = auraWidgets(), 0, 0
     for _, container in ipairs(containers) do
@@ -556,10 +556,10 @@ local function auraCensus(edge)
     return #containers, buttons, dressed
 end
 -- Every feature on by default. Containers: the timer list's 3 (player, target and focus), cc-portrait 1 (on the
--- body), stealth-guard 2 (its row and the cover over Vanish). Buttons with an icon: 10 timer rows (8 trackers, Sap on
--- the target and on the focus), cc-portrait 1, stealth-guard a row of 10. LIVE_BUTTONS of them are built at once even
--- while auras are locked: cc-portrait's live slot on the target.
-local ALL_WIDGETS, ALL_BUTTONS, LIVE_BUTTONS = 6, 21, 1
+-- body), stealth-guard 2 (the covers over Vanish and in Stealth's place). Buttons with an icon: 10 timer rows (8
+-- trackers, Sap on the target and on the focus), cc-portrait 1. LIVE_BUTTONS of them are built at once even while
+-- auras are locked: cc-portrait's live slot on the target.
+local ALL_WIDGETS, ALL_BUTTONS, LIVE_BUTTONS = 6, 11, 1
 -- Whether a fresh Sap cast on a fresh target gets a row of the timer list, hanging in its chain. The slot's own row
 -- shows once the target is another: for the target the client's row stands in.
 local function sapTracks()
