@@ -1301,6 +1301,28 @@ C_Item = {
 }
 wow.stackSizes = {}
 
+-- Item range checks (C_Item.IsItemInRange in ItemDocumentation.lua). wow.distance[token] is how far the unit stands,
+-- in yards, or "secret"; nil gives no answer. "target" stands where its token does. The client knows each item's
+-- reach; these are the items LibRangeCheck-3.0 lists for Era and Forever, an unknown item answers nil. In combat the
+-- client blocks the check on a unit you cannot attack (LibRangeCheck's InCombatLockdownRestriction), and a pcall
+-- does not hide that: the stub hands it to the error handler.
+wow.distance = {}
+local itemReach = { [8149] = 5, [15826] = 5, [17626] = 10, [17689] = 10, [4559] = 15, [1191] = 20, [13892] = 20,
+    [13289] = 25, [835] = 30, [4941] = 30, [18904] = 35, [1399] = 35, [4945] = 40, [8348] = 40 }
+C_Item.RequestLoadItemDataByID = function(id) assert(type(id) == "number", "RequestLoadItemDataByID: id") end
+C_Item.IsItemInRange = function(id, unit)
+    assert(type(id) == "number" and type(unit) == "string", "IsItemInRange: an item and a unit")
+    if wow.combat and UnitCanAttack("player", unit) ~= true then
+        geterrorhandler()("ADDON_ACTION_BLOCKED: C_Item.IsItemInRange in combat on a unit you cannot attack")
+        return nil
+    end
+    local yards = wow.distance[unit]
+    if yards == nil and unit == "target" and wow.target then yards = wow.distance[wow.target] end
+    if yards == "secret" then return wow.secret("inRange") end
+    if yards == nil or not itemReach[id] then return nil end
+    return yards <= itemReach[id]
+end
+
 -- Vendors and money (MerchantFrameDocumentation.lua; GetMerchantNumItems, GetMerchantItemID, GetMerchantItemMaxStack
 -- and BuyMerchantItem as Blizzard_UIPanels_Game/Mainline/MerchantFrame.lua calls them). wow.merchant is the open
 -- vendor's list, { { itemID, name, price, stackCount, numAvailable, isUsable, ... } } with the documented defaults
