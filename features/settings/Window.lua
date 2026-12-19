@@ -56,6 +56,8 @@ local GENERAL_TAB = {
     icon = { file = "Interface\\Icons\\Ability_Stealth" },
     description = "What every RogueUI frame shares, so one change restyles all of them at once.",
 }
+-- General's sentence on a character RogueUI starts nothing for.
+local NOT_RUNNING = "RogueUI is for rogues, so it shows nothing on this character. These settings are shared."
 
 -- The places on the screen, in the list's order: a feature names one as its tab. A feature that names none has a tab
 -- of its own after them.
@@ -656,6 +658,7 @@ end
 -- tells no watcher, so each redraws the picture itself.
 local function newGeneralPage(tab)
     local page = newPage(tab)
+    if not platform.Running() then tab.description = NOT_RUNNING end
     local section = newSection(tab, tab)
     local themes = {}
     for i, name in ipairs(ui.Theme.Names()) do themes[i] = { value = name, label = name } end
@@ -698,6 +701,20 @@ local function newGeneralPage(tab)
             ui.anchors.SetScale(value)
             picture(tab)
         end)
+    end)
+    -- The column under the character: how it looks out of combat, and whether it hides while something else drives.
+    local column = ui.anchors.Column
+    addRow(section, function(row)
+        return slider(row, "Out of combat opacity (%)", 0, 100, 5, column.Fade, column.SetFade)
+    end)
+    addRow(section, function(row)
+        local away = checkbox(row, "Hide on flight paths and in vehicles", "GameFontHighlightSmall")
+        away:SetPoint("LEFT", LABEL_X - 4, 0)
+        away:SetScript("OnClick", function(self)
+            clickSound(self:GetChecked())
+            column.SetHidesAway(self:GetChecked())
+        end)
+        return function() away:SetChecked(column.HidesAway()) end
     end)
     return page
 end

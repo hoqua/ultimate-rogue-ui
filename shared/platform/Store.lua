@@ -222,6 +222,10 @@ local DEFAULTS = {
     column = { point = { "TOP", "UIParent", "CENTER", 0, -104 } },
     -- The scale of every frame on the screen. Only the screen anchor writes it.
     scale = 1,
+    -- The column's opacity out of combat, in percent, and whether it is unseen in a vehicle, on a flight path and in a
+    -- pet battle. Only the column anchor writes them.
+    fade = 100,
+    hideAway = true,
     -- The sound each shared list's timers ring when they end, by list name: a preset id, or false for none. A timer
     -- whose own sound is "same as all timers" rings it. Only TimerList writes it; a list missing here rings its default.
     listSounds = {},

@@ -1,4 +1,5 @@
--- Startup: on ADDON_LOADED loads RogueUIDB and enables every feature.
+-- Startup: on ADDON_LOADED loads RogueUIDB and, on a rogue, enables every feature. On any other class RogueUI starts
+-- nothing and stays silent; /rui still opens its settings, which say so.
 local ADDON, ns = ...
 local platform = ns.platform
 
@@ -8,7 +9,8 @@ loading = platform.Events.Listen({
         if name ~= ADDON then return end
         loading.Stop()
         platform.Store.Init()
-        platform.EnableAll()
-        print("|cffffd100RogueUI|r loaded: type /rui")
+        local rogue = select(2, UnitClass("player")) == "ROGUE"
+        platform.EnableAll(rogue)
+        if rogue then print("|cffffd100RogueUI|r loaded: type /rui") end
     end,
 })
