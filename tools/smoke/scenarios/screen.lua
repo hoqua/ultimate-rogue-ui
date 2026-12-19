@@ -265,20 +265,30 @@ scenario("screen_mover_right_click_resets", function()
         check(_G[saved[2]] == frame._points[1][2] and saved[4] == frame._points[1][4] and saved[5] == frame._points[1][5],
             title .. ": the default point saved")
     end
-    -- In combat the saved point changes at once and the frame follows after combat.
+    -- In combat the saved point changes at once. A frame with no secure button in it follows at once, the poisons'
+    -- box, which holds secure buttons, after combat.
+    for _, case in ipairs({ { "resources", true }, { "weapons", false } }) do
+        local slot, now = case[1], case[2]
+        local frame = h.box(slot)
+        local mover = overlayOf(frame)
+        local home = frame._points[1][4]
+        wow.cursor = { 683, 384 }
+        mover.scripts.OnDragStart(mover)
+        wow.cursor = { 683 + 80, 384 }
+        wow.advance(0.05)
+        mover.scripts.OnDragStop(mover)
+        local dragged = frame._points[1][4]
+        check(dragged ~= home, slot .. ": dragged")
+        wow.combat = true
+        mover.scripts.OnMouseUp(mover, "RightButton")
+        check(RogueUIDB.column.free[slot].point[4] == home, slot .. ": combat, saved at once")
+        check(frame._points[1][4] == (now and home or dragged), slot .. (now and ": moved at once" or ": not moved yet"))
+        wow.combat = false
+        wow.fire("PLAYER_REGEN_ENABLED")
+        check(frame._points[1][4] == home, slot .. ": after combat, back at the default point")
+    end
     local frame = h.box("resources")
     local mover = overlayOf(frame)
-    wow.cursor = { 683, 384 }
-    mover.scripts.OnDragStart(mover)
-    wow.cursor = { 683 + 80, 384 }
-    wow.advance(0.05)
-    mover.scripts.OnDragStop(mover)
-    wow.combat = true
-    mover.scripts.OnMouseUp(mover, "RightButton")
-    check(RogueUIDB.column.free.resources.point[4] == 0 and frame._points[1][4] == 80, "combat: saved, not moved yet")
-    wow.combat = false
-    wow.fire("PLAYER_REGEN_ENABLED")
-    check(frame._points[1][4] == 0, "after combat: back at the default point")
     -- The default itself stays as declared.
     mover.scripts.OnDragStart(mover)
     wow.cursor = { 683 + 160, 384 }

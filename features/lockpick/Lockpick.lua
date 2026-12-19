@@ -50,6 +50,8 @@ local Lockpick = platform.Feature("lockpick", {
     tab = "bags",
     icon = { spell = data.spells.pickLock[1] },
     description = "Picks boxes in your bags or a trade in one click, so you do not open the spellbook.",
+    -- Its secure buttons are placed and shown by its own code: it starts and changes only out of combat.
+    protected = true,
     defaults = defaults,
     options = options,
 })

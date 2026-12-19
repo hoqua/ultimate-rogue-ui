@@ -11,7 +11,7 @@
 local _, ns = ...
 ns.ui.anchors = ns.ui.anchors or {}
 
-local Store, Gate = ns.platform.Store, ns.platform.Gate
+local Store, Gate, Secret = ns.platform.Store, ns.platform.Gate, ns.platform.Secret
 local Theme = ns.ui.Theme
 
 -- The grid a dragged frame's anchor point snaps to, in UIParent units.
@@ -140,17 +140,30 @@ local function carriedScale()
     return carried
 end
 
+-- Whether the client lets the addon move frame now: out of combat, or in combat a frame that is not protected, by a
+-- secure template or as the parent of a secure frame. A secret answer counts as protected.
+local function movable(frame)
+    if Gate.Allows("protected") then return true end
+    local protected = frame:IsProtected()
+    return not Secret.Is(protected) and not protected
+end
+
+-- Runs fn now if frame may move now, otherwise once combat ends.
+local function whenMovable(frame, fn)
+    if movable(frame) then fn() else Gate.When("protected", fn) end
+end
+
 -- What a change of a frame's scale waits for: a scale reaches the aura buttons a frame holds, so such a frame waits
--- until they are open to the addon; any other frame only until combat ends, as its place does.
-local function gateFor(frame)
-    return ns.ui.HoldsAuras(frame) and "auraFrames" or "protected"
+-- until they are open to the addon; any other frame only until it may move, as its place does.
+local function whenScalable(frame, fn)
+    if ns.ui.HoldsAuras(frame) then Gate.When("auraFrames", fn) else whenMovable(frame, fn) end
 end
 
 -- Brings a frame on the screen to the carried scale, and its mover to the inverse, so the title on its tab reads at
 -- scale 1. The frame keeps its place.
 local function rescale(mover)
     local frame = mover.frame
-    Gate.When(gateFor(frame), function()
+    whenScalable(frame, function()
         local scale = carriedScale()
         if not mover.pinned or frame:GetScale() == scale then return end
         frame:SetScale(scale)
@@ -174,7 +187,9 @@ local function reset(mover, default)
     stopDrag(mover)
     mover.layout.point = { unpack(default.point) }
     local frame, point = mover.frame, mover.layout.point
-    Gate.When("protected", function() pin(frame, point) end)
+    whenMovable(frame, function()
+        if mover.pinned and mover.layout.point == point then pin(frame, point) end
+    end)
 end
 
 -- The mover that keeps this layout, or nil before its frame came to the screen anchor.
@@ -248,7 +263,9 @@ function ns.ui.anchors.Screen(frame, layout, title, default, moved)
     mover.title:SetText(title)
     paint(mover)
     mover:SetShown(mover.titled and not Store.Get("locked"))
-    Gate.When("protected", function()
+    -- A frame that waits for combat to end and leaves meanwhile, or comes again on another layout, is not pinned here.
+    whenMovable(frame, function()
+        if not mover.pinned or mover.layout ~= layout then return end
         frame:SetParent(UIParent)
         pin(frame, layout.point)
         frame:SetClampedToScreen(true)
@@ -266,7 +283,7 @@ function ns.ui.anchors.Unpin(frame)
         mover.pinned = false
         stopDrag(mover)
         mover:Hide()
-        Gate.When(gateFor(frame), function()
+        whenScalable(frame, function()
             if mover.pinned then return end
             frame:SetScale(1)
             mover:SetScale(1)
@@ -274,6 +291,10 @@ function ns.ui.anchors.Unpin(frame)
     end
     release(frame)
 end
+
+-- For anchors only: whether the client lets the addon move frame now, out of combat or as a frame that is not
+-- protected.
+ns.ui.anchors.Movable = movable
 
 -- For anchors only: an anchor that keeps frames in state of its own hands over let(frame), which lets one go.
 function ns.ui.anchors.Hold(let)

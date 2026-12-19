@@ -8,6 +8,8 @@ local Weapons = platform.Feature("weapons", {
     tab = "bags",
     icon = { spell = data.poisons[1].spellID },
     description = "Poisons and stones in one click, with a warning, so you never fight with bare blades.",
+    -- Its secure buttons are placed and shown by its own code: it starts and changes only out of combat.
+    protected = true,
     defaults = {
         enabled = true,
         warnMinutes = 3,

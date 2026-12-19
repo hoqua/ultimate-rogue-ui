@@ -304,8 +304,9 @@ for _, kind in ipairs(KINDS) do
     end)
 end
 
--- In combat an offset is saved at once and moves the frames once combat ends.
-scenario("offsets_wait_for_combat", function()
+-- In combat an offset is saved and moves the frames at once: nothing on a plate is a secure frame. (Until the
+-- registry ran features in combat, it moved them once combat ended.)
+scenario("offsets_move_in_combat", function()
     local ns = boot(nil)
     local p = ns.platform
     local holder, bar, pips = widgets()
@@ -314,10 +315,10 @@ scenario("offsets_wait_for_combat", function()
     local at = box(pips)
     wow.combat = true
     p.SetOption("resources", "comboOffset", offset(0, -7))
-    check(RogueUIDB.features.resources.comboOffset.y == -7 and moved(box(pips), at, 0, 0), "combat: saved, not moved yet")
+    check(RogueUIDB.features.resources.comboOffset.y == -7 and moved(box(pips), at, 0, -7), "combat: saved and moved")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
-    check(moved(box(pips), at, 0, -7), "after combat: moved")
+    check(moved(box(pips), at, 0, -7), "after combat: where it went")
     noErrors("offsets in combat")
 end)
 
