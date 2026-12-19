@@ -574,16 +574,40 @@ end
 local SWORDS = "Interface\\Icons\\Ability_DualWield"
 local STEALTH, VANISH = 100000 + 1784, 100000 + 1856
 
--- The feature's parts: the client's row, the chips and the Lua list, all children of one screen frame.
+-- Whether frame holds one of the feature's chips: a SpellChip, which has Display.
+local function holdsChips(frame)
+    for _, child in ipairs(frame.children) do
+        if rawget(child, "Display") then return true end
+    end
+    return false
+end
+-- The containers on the player with a group of the addon's, in the stealth frame: the client's row and the cover
+-- over Vanish.
+local function guardContainers()
+    local found = {}
+    for _, f in ipairs(wow.all()) do
+        if f.objType == "AuraContainer" and f.unit == "player" and f.groups.RogueUI then found[#found + 1] = f end
+    end
+    return found
+end
+
+-- The feature's parts: the client's row, the chips, the Lua list and the client's cover over Vanish, all in one
+-- screen frame.
 local function guard()
-    local row = auraWidget("player", "HARMFUL")
-    local g = { row = row, frame = row.parent, chips = {} }
+    local g = { chips = {} }
+    for _, f in ipairs(guardContainers()) do
+        if rawget(f.parent, "SetCandidate") and holdsChips(f.parent.parent) then g.row = f.parent end
+    end
+    g.frame = g.row.parent
     for _, child in ipairs(g.frame.children) do
         if rawget(child, "Display") then
             local texture = child.icon.texture
             g.chips[texture == SWORDS and "combat" or texture == STEALTH and "stealth" or "vanish"] = child
         end
         if rawget(child, "SetAuras") then g.list = child end
+    end
+    for _, f in ipairs(guardContainers()) do
+        if f.parent == g.chips.vanish then g.cover = f end
     end
     return g
 end
@@ -1084,6 +1108,7 @@ scenario("stealth_guard_settings", function()
     debuff("Rend", 20)
     changed()
     wow.fire("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    local built = #guardContainers()
     p.SetEnabled("stealth-guard", false)
     check(not g.frame.shown and wow.liveTickers("stealth-guard") == 0, "disabled: hidden, ticker stopped")
     local reads = wow.auraReads
@@ -1091,11 +1116,11 @@ scenario("stealth_guard_settings", function()
     wow.advance(0.5)
     check(wow.auraReads == reads, "disabled: no reads, even from a deferred refresh")
     p.SetEnabled("stealth-guard", true)
-    local _, rows = auraWidget("player", "HARMFUL")
-    check(rows == 1 and guard().frame == g.frame and g.frame.shown, "re-enabled: same widgets, shown")
+    local rows = #guardContainers()
+    check(rows == built and guard().frame == g.frame and g.frame.shown, "re-enabled: same widgets, shown")
     check(shownButtons(g.list) == 1 and wow.auraReads > reads, "re-enabled: read at once")
     p.SetEnabled("stealth-guard", true)
-    check(rows == select(2, auraWidget("player", "HARMFUL")), "enable twice is a no-op")
+    check(rows == #guardContainers(), "enable twice is a no-op")
 
     fight(true)
     reads = wow.auraReads
@@ -1122,14 +1147,14 @@ scenario("stealth_guard_native_exceptions", function()
     C_Secrets.GetSpellAuraSecrecy = function(id) return (id == 1130 or id == 770) and 0 or 1 end
     start()
     fight(true)
-    local slots, group = {}, nil
+    local slots = {}
     for _, f in ipairs(wow.all()) do
         if f.objType == "AuraContainer" and f.unit == "player" then
             local slot = f.slots.RogueUI
             if slot and slot.filter == "HARMFUL" then slots[#slots + 1] = slot.candidate.includeSpellIDs end
-            if f.groups.RogueUI then group = f.groups.RogueUI.candidate end
         end
     end
+    local group = guard().row.container.groups.RogueUI.candidate
     check(#slots == 2 and slots[1][1130] and not slots[1][14325] and slots[2][770], "only NeverSecret ranks")
     check(group.excludeSpellIDs[1130] and group.excludeSpellIDs[770] and group.maxDuration == 300, "no duplicates")
     noErrors("native exceptions")
@@ -1138,7 +1163,7 @@ end)
 scenario("stealth_guard_reload_in_combat", function()
     wow.combat = true
     boot(nil)
-    check(select(2, auraWidget("player", "HARMFUL")) == 0, "not built in combat")
+    check(#guardContainers() == 0, "not built in combat")
     fight(false)
     local g = guard()
     check(g.frame.shown and nothing(g) and #wow.sounds == 0, "after combat: on, empty, quiet")
@@ -1158,4 +1183,163 @@ scenario("stealth_guard_tooltip_probe", function()
         check(lines:find(row .. " / Name / Rank / Description", 1, true), row)
     end
     noErrors("spell tooltips")
+end)
+
+-- Layout and the warn on Vanish ---------------------------------------------------------------------------------
+-- The in-combat filter of the client's row and of the cover over Vanish: debuffs others put on the player, no crowd
+-- control.
+local COMBAT = "HARMFUL|!PLAYER|!CROWD_CONTROL"
+
+local function rectOf(o)
+    local l, b, w, hh = wow.rect(o)
+    return { left = l, bottom = b, right = l + w, top = b + hh, width = w, height = hh }
+end
+local function near(a, b) return math.abs(a - b) < 0.01 end
+local function inside(r, frame)
+    return r.left >= frame.left - 0.01 and r.right <= frame.right + 0.01 and r.bottom >= frame.bottom - 0.01
+        and r.top <= frame.top + 0.01
+end
+
+-- Whether an aura container shows any aura button now.
+local function showsAura(container)
+    for _, b in ipairs(container.buttons) do
+        if b.shown then return true end
+    end
+    return false
+end
+-- Whether o draws: shown up its parents, and not clipped away by an aura container that clips its children while the
+-- client shows no aura in it, its size then a point.
+local function painted(o)
+    if not visible(o) then return false end
+    local up = o.parent
+    while up do
+        if up.objType == "AuraContainer" then
+            local clips = false
+            for _, call in ipairs(up.calls) do
+                if call[1] == "SetClipsChildren" then clips = call[2] == true end
+            end
+            if clips and not showsAura(up) then return false end
+        end
+        up = up.parent
+    end
+    return true
+end
+-- The tone the player sees on chip's edge: the topmost painted IconEdge over the chip.
+local function seenTone(chip, label)
+    local box, top = rectOf(chip), nil
+    for _, o in ipairs(wow.all()) do
+        if o.objType == "Frame" and rawget(o, "sides") and painted(o) then
+            local r = rectOf(o)
+            if r.left and near(r.left, box.left) and near(r.top, box.top) and near(r.right, box.right)
+                and near(r.bottom, box.bottom) and (not top or o.level > top.level) then
+                top = o
+            end
+        end
+    end
+    return top and toneOf(top, label)
+end
+
+-- The top row holds the chips from the frame's left edge, the swords or Stealth first, then Vanish. Every debuff icon
+-- stands in one row under them, from the same left edge, growing right: the Lua list out of combat, the client's row in
+-- combat. The frame is as wide as the six icons and as tall as both rows with the timers under the icons, and its
+-- mover box takes that size.
+scenario("stealth_guard_layout", function()
+    start()
+    local g = guard()
+    local frame = rectOf(g.frame)
+    check(near(frame.width, rectOf(g.row).width), ("as wide as the six icons, %.1f, got %.1f"):format(
+        rectOf(g.row).width, frame.width))
+    local box = rectOf(h.box("stealth"))
+    check(near(box.width, frame.width) and near(box.height, frame.height), "the mover box is the frame's size")
+
+    debuff("Rend", 20)
+    debuff("Faerie Fire", 40)
+    debuff("Deadly Poison IV", 12)
+    changed()
+    wow.cooldowns[1784] = { start = wow.now, duration = 10 }
+    wow.fire("SPELL_UPDATE_COOLDOWN")
+    check(chipRow(g) == "stealth" and shownButtons(g.list) == 3, "out of combat: the cooldown and three obstacles")
+    local chip = rectOf(g.chips.stealth)
+    check(near(chip.left, frame.left) and near(chip.top, frame.top), "Stealth at the frame's top left")
+    local last
+    for i = 1, 3 do
+        local r = rectOf(g.list.buttons[i])
+        check(r.top < chip.bottom, "icon " .. i .. " under the chips")
+        check(inside(r, frame), "icon " .. i .. " inside the frame")
+        if last then
+            check(near(r.top, last.top) and r.left > last.right, "icon " .. i .. " right of the one before, in its row")
+        else
+            check(near(r.left, frame.left), "the first icon at the frame's left edge, got " .. r.left - frame.left)
+        end
+        last = r
+    end
+    local under = rectOf(g.list.buttons[1])
+
+    fight(true)
+    check(chipRow(g) == "combat vanish", "in combat the swords and Vanish")
+    local swords, vanish, row = rectOf(g.chips.combat), rectOf(g.chips.vanish), rectOf(g.row)
+    check(near(swords.left, frame.left) and near(swords.top, frame.top), "the swords at the frame's top left")
+    check(vanish.left > swords.right and vanish.top <= frame.top and vanish.bottom >= swords.bottom,
+        "Vanish right of them, in their row")
+    check(near(row.left, frame.left) and near(row.top, under.top) and row.top < swords.bottom and inside(row, frame),
+        "the client's row where the list stood, under the chips")
+    check(row.bottom - frame.bottom > 0 and row.bottom - frame.bottom <= 24, "room under the icons for their timers")
+    fight(false)
+
+    wow.auras.player = {}
+    wow.cooldowns[1784] = nil
+    debuff("Hunter's Mark", 120)
+    wow.stealthed = true
+    changed()
+    wow.fire("UPDATE_STEALTH")
+    local mark = rectOf(g.list.buttons[1])
+    check(chipRow(g) == "" and mark.width > under.width, "in stealth the mark alone, larger")
+    check(near(mark.left, frame.left) and near(mark.top, frame.top) and inside(mark, frame),
+        "in the chips' place, inside the frame")
+    noErrors("layout")
+end)
+
+-- In combat a ready Vanish wears good while the client's row shows no debuff, and warn, painted by the client over it,
+-- while the row shows one: Vanish then hides the rogue only until the next tick. The row and the warn take only
+-- debuffs others put on the player and no crowd control, so a Recently Bandaged of his own leaves Vanish good. Vanish
+-- on cooldown wears normal, debuff or not.
+scenario("stealth_guard_vanish_warns_of_a_dot", function()
+    local _, label = start()
+    local g = guard()
+    fight(true)
+    check(g.cover ~= nil, "the client's cover over Vanish")
+    check(g.row.container.groups.RogueUI.filter == COMBAT and g.cover.groups.RogueUI.filter == COMBAT,
+        "the row and the cover ask the client for others' debuffs and no crowd control")
+    local BANDAGED, REND = 11196, 11574
+    wow.casters.player = { [BANDAGED] = { mine = true }, [REND] = { mine = false } }
+    wow.showAura("player", BANDAGED, "HARMFUL")
+    check(not showsAura(g.row.container) and seenTone(g.chips.vanish, label) == "good",
+        "his own Recently Bandaged: no icon, Vanish good, got " .. tostring(seenTone(g.chips.vanish, label)))
+    wow.showAura("player", REND, "HARMFUL")
+    check(showsAura(g.row.container) and seenTone(g.chips.vanish, label) == "warn",
+        "an enemy's Rend: its icon, Vanish warn, got " .. tostring(seenTone(g.chips.vanish, label)))
+    check(seenTone(g.chips.combat, label) == "bad", "the swords keep bad")
+    wow.cooldowns[1856] = { start = wow.now, duration = 300 }
+    wow.fire("SPELL_UPDATE_COOLDOWN")
+    check(seenTone(g.chips.vanish, label) == "normal", "Vanish cooling: normal, Rend or not")
+    wow.cooldowns[1856] = nil
+    wow.fire("SPELL_UPDATE_COOLDOWN")
+    check(seenTone(g.chips.vanish, label) == "warn", "ready again: warn")
+    wow.showAura("player", REND, nil)
+    check(seenTone(g.chips.vanish, label) == "good", "the Rend gone: good")
+    fight(false)
+    wow.restrict("PvPMatch", true)
+    wow.advance(0.1)
+    wow.cooldowns[1784] = { start = wow.now, duration = 10 }
+    wow.fire("SPELL_UPDATE_COOLDOWN")
+    wow.showAura("player", REND, "HARMFUL")
+    check(chipRow(g) == "stealth vanish" and g.row.shown and seenTone(g.chips.vanish, label) == "warn",
+        "PvP match out of combat, the debuffs unread: the client's row and its warn on Vanish")
+    wow.restrict("PvPMatch", false)
+    wow.advance(0.1)
+    debuff("Rend", 20)
+    changed()
+    check(chipRow(g) == "stealth" and seenTone(g.chips.stealth, label) == "normal",
+        "the Rend read out of combat: no Vanish past it, as before")
+    noErrors("vanish warn")
 end)

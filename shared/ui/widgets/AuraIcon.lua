@@ -1,4 +1,5 @@
--- AuraIcon: auras shown by the client's own AuraContainer.
+-- AuraIcon: auras shown by the client's own AuraContainer. AuraCover, further down: a frame drawn only while such
+-- an aura is there.
 -- The container reads the aura, secret or not, and fills the parts this file gives each of its buttons: icon,
 -- cooldown swipe, duration bar, countdown text and stack count. No aura value ever reaches Lua.
 -- Parts for skins: size ("normal" or "big"), buttons; each button has icon, cooldown, bar, barBackground, border, text
@@ -213,6 +214,37 @@ end
 function AuraIcon:SetCandidate(candidate)
     self.candidate = candidate
     Gate.When("protected", function() sync(self) end)
+end
+
+-- How far the cover's clip reaches past the frame it covers on every side, so rounding never trims its edge.
+local COVER_MARGIN = 2
+
+-- AuraCover: a frame over another frame, drawn only while the client shows the unit an aura that the filter and the
+-- candidate admit. Lua never learns whether one is there. The cover's AuraContainer clips its children and holds one
+-- button with nothing on it. While an aura passes, the client lays the button out at the covered frame's size and
+-- sizes the container to it. While none does, the container is one point at the centre (OnLayoutComplete in
+-- Blizzard_CustomAuraContainer.lua, FlowLayoutMixin in AnchorUtil.lua). Put what shows on the returned frame. Its Show
+-- and Hide stay Lua's in combat too: the client restricts only the aura buttons, not the container or its other
+-- children. opts: unit, filter, candidate (candidateFilters or nil). Make it after the covered frame has its size.
+function ns.ui.AuraCover(over, opts)
+    local container = CreateFrame("AuraContainer", nil, over, "CustomAuraContainerTemplate")
+    ns.ui.WatchAuraContainer(container)
+    container:SetPoint("CENTER")
+    container:SetClipsChildren(true)
+    local width, height = over:GetSize()
+    Gate.When("auraFrames", function()
+        container:SetUnit(opts.unit)
+        container:AddAuraGroup(KEY, opts.filter, {
+            maxFrameCount = 1,
+            candidateFilters = candidateFilters(opts.candidate),
+            layout = { elementWidth = width + 2 * COVER_MARGIN, elementHeight = height + 2 * COVER_MARGIN },
+            -- No tooltip of the aura over the covered frame.
+            initializeFrame = function(button) button:EnableMouse(false) end,
+        })
+    end)
+    local cover = CreateFrame("Frame", nil, container)
+    cover:SetAllPoints(over)
+    return cover
 end
 
 -- opts: unit, filter (such as "HARMFUL|PLAYER"), spellIDs (list or nil), candidate (candidateFilters or nil),

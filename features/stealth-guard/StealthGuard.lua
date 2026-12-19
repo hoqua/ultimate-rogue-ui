@@ -18,6 +18,11 @@ local StealthGuard = platform.Feature("stealth-guard", {
 })
 
 local FILTER, ICONS = "HARMFUL", 6
+-- The client's row in combat, and the warn on Vanish, take the debuffs others put on the player and no crowd control,
+-- the narrowest the client allows (see nativeRow): a Recently Bandaged of his own or a stun breaks no stealth.
+local COMBAT_FILTER = "HARMFUL|!PLAYER|!CROWD_CONTROL"
+-- Debuffs that last five minutes at most: nothing permanent, no Resurrection Sickness.
+local CANDIDATE = { maxDuration = 300 }
 local SWORDS = "Interface\\Icons\\Ability_DualWield"
 -- A reveal wears bad, as a block does: either way stealth will not hide you.
 local TONES = { blocks = "bad", breaks = "warn", reveals = "bad" }
@@ -106,9 +111,11 @@ local function assess(stealth, vanish, combat, auras, hidden)
         if combat then view.chips[1] = { part = "combat", tone = "bad" }
         elseif cooling then view.chips[1] = { part = "stealth", tone = "normal", cooldown = stealth.id } end
         -- A debuff that stops Stealth stops Vanish too. Out of combat a cooling Vanish is slower than Stealth.
+        -- Where Lua cannot read the debuffs, the client paints a ready Vanish warn while its row shows one: Vanish
+        -- would hide the rogue only until the next tick.
         if vanish and not stop and (combat or (cooling and not vanish.cooling)) then
             view.chips[#view.chips + 1] = { part = "vanish", tone = vanish.cooling and "normal" or "good",
-                cooldown = vanish.cooling and vanish.id or nil }
+                cooldown = vanish.cooling and vanish.id or nil, cover = view.native and not vanish.cooling }
         end
     end
     if hidden or not stealth then view.alarm = "drop"
@@ -122,13 +129,19 @@ end
 local settings, events, gate, ticker, clock, swings
 -- Whether the part shows test mode's sample, while the player places the frames; the subscription to test mode.
 local testing, tests
-local frame, row, list, count
+local frame, row, list, count, cover
 local chips, slots = {}, {}
 local fighting, problems, alarmed, marked
 -- GetTime() of the player's last blow given or taken in this fight; nil out of combat.
 local lastAt
 
-local CHIP_GAP = 8
+-- The frame: the chips in the top row, ROW high, from the left edge, CHIP_GAP apart. Under them, GAP lower, the debuff
+-- icons in one row from the same edge, each ICON wide with ICON_GAP between, and room under them for their timers.
+local ROW, CHIP_GAP, GAP, ICON, ICON_GAP, TIMER_ROOM = 44, 8, 8, 32, 2, 20
+local ICONS_Y = -(ROW + GAP)
+local WIDTH = ICONS * ICON + (ICONS - 1) * ICON_GAP
+-- In stealth the mark takes the chips' place, up to this much larger.
+local EMPHASIS = 1.75
 
 -- Whether an NPC holds the player now. Without a mob UnitThreatSituation gives the highest status on any threat list,
 -- nil on none (warcraft.wiki.gg; UnitFrame.lua:1016 reads it so for the aggro glow). Only a status above 0 counts:
@@ -173,17 +186,16 @@ end
 
 local function draw(view)
     for _, chip in pairs(chips) do chip:Hide() end
-    local width = -CHIP_GAP
-    for _, state in ipairs(view.chips) do width = width + chips[state.part]:GetWidth() + CHIP_GAP end
-    local x = -width / 2
+    cover:Hide()
+    local x = 0
     for _, state in ipairs(view.chips) do
         local chip = chips[state.part]
-        local side = chip:GetWidth()
         chip:ClearAllPoints()
-        chip:SetPoint("CENTER", frame, "TOP", x + side / 2, -46)
+        chip:SetPoint("LEFT", frame, "TOPLEFT", x, -ROW / 2)
         chip:Display(state.tone, state.cooldown and C_Spell.GetSpellCooldownDuration(state.cooldown, true))
         chip:Show()
-        x = x + side + CHIP_GAP
+        if state.cover then cover:Show() end
+        x = x + chip:GetWidth() + CHIP_GAP
     end
     showCount()
     row:SetShown(view.native)
@@ -192,10 +204,10 @@ local function draw(view)
     list:SetAuras(view.icons)
     list:ClearAllPoints()
     local count = math.min(#view.icons, ICONS)
-    -- In stealth the mark takes the place of the chips, with a larger icon and timer.
-    local scale = view.emphasize and math.min(1.75, 7 / count) or 1
+    -- In stealth the mark takes the place of the chips, with a larger icon and timer, as wide as the frame allows.
+    local scale = view.emphasize and math.min(EMPHASIS, WIDTH / (count * ICON + (count - 1) * ICON_GAP)) or 1
     list:SetScale(scale)
-    list:SetPoint("LEFT", frame, "TOP", 1 - 17 * count, (view.emphasize and -60 or -96) / scale)
+    list:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, view.emphasize and 0 or ICONS_Y)
     for i, button in ipairs(list.buttons) do
         if view.icons[i] then button.edge:SetTone(TONES[view.icons[i].kind]) end
     end
@@ -220,14 +232,17 @@ local function finished(id)
     return not info or not info.isActive or info.isOnGCD
 end
 
--- Test mode's sample: the swords and Vanish in the top row, and a mark and a block among the debuffs, so the part shows
--- at the size it takes in a fight. Permanent auras, so nothing counts down.
+-- Test mode's sample: the swords and Vanish in the top row, Vanish warn for the bleed among the debuffs under them, a
+-- mark and a block beside it, so the part shows at the size it takes in a fight. Permanent auras, so nothing counts
+-- down.
 local function sampleView()
     local function aura(ranks, kind)
         return { icon = C_Spell.GetSpellTexture(ranks[1]), expirationTime = 0, duration = 0, applications = 1, kind = kind }
     end
-    return { native = false, marked = true, chips = { { part = "combat", tone = "bad" }, { part = "vanish", tone = "good" } },
-        icons = { aura(data.spells.huntersMark, "reveals"), aura(data.spells.faerieFire, "blocks") } }
+    local spells = data.spells
+    return { native = false, marked = true,
+        chips = { { part = "combat", tone = "bad" }, { part = "vanish", tone = "warn" } },
+        icons = { aura(spells.huntersMark, "reveals"), aura(spells.faerieFire, "blocks"), aura(spells.rupture, "breaks") } }
 end
 
 local function update()
@@ -263,8 +278,11 @@ local function refresh()
     update()
 end
 
--- Blizzard_AuraContainerUtil.CanApplyIdentityCandidateFilters rejects harmful player auras
--- except NeverSecret spells. A dispel type alone cannot identify either effect.
+-- The client's row, where Lua cannot read the debuffs. Blizzard_AuraContainerUtil.CanApplyIdentityCandidateFilters
+-- rejects spell IDs for harmful player auras except NeverSecret spells, so the mark and the block get slots of their
+-- own only when NeverSecret. Nothing else the client offers tells periodic damage apart (DoesAuraPassCandidateFilters,
+-- AuraUtil.AuraFilters). A dispel type cannot: a bleed may have none, and Hamstring has none. So the row takes every
+-- debuff with a duration that others put on the player, crowd control aside.
 local function nativeRow(box)
     local excluded = {}
     slots = {}
@@ -277,24 +295,26 @@ local function nativeRow(box)
         end
         if #ids > 0 then
             local slot = ui.AuraIcon(box, { unit = "player", filter = FILTER, spellIDs = ids })
-            slot:SetPoint("BOTTOMLEFT", 17 + 34 * #slots, 4)
+            slot:SetPoint("TOPLEFT", (ICON + ICON_GAP) * #slots, ICONS_Y)
             slots[#slots + 1] = slot
         end
     end
     local icons = ui.AuraIcon(box, {
-        unit = "player", filter = FILTER, max = ICONS - #slots,
-        candidate = { maxDuration = 300, excludeSpellIDs = next(excluded) and excluded or nil },
+        unit = "player", filter = COMBAT_FILTER, max = ICONS - #slots,
+        candidate = { maxDuration = CANDIDATE.maxDuration, excludeSpellIDs = next(excluded) and excluded or nil },
     })
-    icons:SetPoint("BOTTOMLEFT", 17 + 34 * #slots, 4)
+    icons:SetPoint("TOPLEFT", (ICON + ICON_GAP) * #slots, ICONS_Y)
     return icons
 end
 
 local function build()
     local box = CreateFrame("Frame", nil, UIParent)
-    box:SetSize(236, 116)
-    chips.combat = ui.SpellChip(box, SWORDS, 44)
-    chips.stealth = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.stealth[1]), 44)
+    box:SetSize(WIDTH, ROW + GAP + ICON + TIMER_ROOM)
+    chips.combat = ui.SpellChip(box, SWORDS, ROW)
+    chips.stealth = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.stealth[1]), ROW)
     chips.vanish = ui.SpellChip(box, C_Spell.GetSpellTexture(data.spells.vanish[1]), 36)
+    cover = ui.AuraCover(chips.vanish, { unit = "player", filter = COMBAT_FILTER, candidate = CANDIDATE })
+    ui.IconEdge(cover):SetTone("warn")
     count = ui.Label(chips.combat.edge, { size = "big" })
     count:SetPoint("CENTER", chips.combat)
     count:Hide()
