@@ -807,12 +807,16 @@ wow.shown = nil
 -- Optional caster information for an aura shown by the client, inaccessible to addon code.
 wow.casters = {}
 local function admits(filter, candidate, unit)
+    local words = {}
+    for word in filter:gmatch("[^|]+") do words[word] = true end
     for spellID, side in pairs(wow.shown[unit] or {}) do
         local ids = candidate and candidate.includeSpellIDs
         local caster = wow.casters[unit] and wow.casters[unit][spellID]
-        -- The filter word PLAYER admits only the player's own auras; a caster the stub knows says whose it is.
-        local onlyMine = filter:find("PLAYER", 1, true)
-        if filter:find(side, 1, true) and (not ids or ids[spellID]) and (not caster or not onlyMine or caster.mine) then
+        -- The filter word PLAYER admits only the player's own auras, !PLAYER only others'; a caster the stub knows says
+        -- whose it is.
+        local mine = caster and caster.mine
+        local whose = not caster or (not words.PLAYER or mine) and (not words["!PLAYER"] or not mine)
+        if words[side] and (not ids or ids[spellID]) and whose then
             return true, caster
         end
     end

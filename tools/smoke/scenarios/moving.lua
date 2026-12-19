@@ -146,7 +146,7 @@ scenario("moving_reset_positions_asks_first", function()
 end)
 
 -- Unlocked out of combat, every part shows samples at its real size: points, energy and health filled, the timer list
--- four sample rows tall with the spells' names, Stealth's swords, Vanish and two debuffs. Combat takes the samples away
+-- four sample rows tall with the spells' names, Stealth's swords, Vanish and three debuffs. Combat takes the samples away
 -- at once, with no protected call, and the player's values come back; after combat they return while unlocked. Locked,
 -- the list is one row tall again.
 scenario("moving_test_mode_fills_every_part", function()
@@ -191,7 +191,7 @@ scenario("moving_test_mode_fills_every_part", function()
                 for _, button in ipairs(obj.buttons) do if button.shown then icons = icons + 1 end end
             end
         end
-        check(chips == 2 and icons == 2, "Stealth shows two chips and two debuffs, got " .. chips .. ", " .. icons)
+        check(chips == 2 and icons == 3, "Stealth shows two chips and three debuffs, got " .. chips .. ", " .. icons)
     end
     SlashCmdList.ROGUEUI("unlock")
     sampling()
