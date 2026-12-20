@@ -28,6 +28,8 @@ local RING = "ArtifactsFX-YellowRing"
 local Interpolation = Enum.StatusBarInterpolation
 -- Waste's flash: in over WASTE_IN seconds to WASTE_ALPHA, out over WASTE_OUT.
 local WASTE_IN, WASTE_OUT, WASTE_ALPHA = 0.05, 0.35, 0.85
+-- Seconds after the last eased count when every pip is snapped to it, as the client's ease may stop short.
+local SETTLE = 0.6
 
 local Pips = {}
 
@@ -414,6 +416,16 @@ function Pips:SetValue(points, instant)
         if not eased then pip.bar:SetToTargetValue() end
         pip.full:SetValue(points, Interpolation.Immediate)
         if instant then pip.wave = (pip.wave or 0) + 1 end
+    end
+    -- The same count again stops an ease where it stands: four pips stayed seven tenths full (2026-12-20). The fill
+    -- that is still the latest lands on its count once the ease had time to end.
+    if eased then
+        local settle = (self.settle or 0) + 1
+        self.settle = settle
+        C_Timer.After(SETTLE, function()
+            if self.settle ~= settle then return end
+            for _, pip in ipairs(self.pips) do pip.bar:SetToTargetValue() end
+        end)
     end
     if instant or not animated or not had or Secret.Is(points) or Secret.Is(before) or points == before then return end
     local step = self.cascade or 0

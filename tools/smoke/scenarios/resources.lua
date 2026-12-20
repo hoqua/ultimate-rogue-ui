@@ -426,6 +426,22 @@ for _, theme in ipairs(THEMES) do
     end)
 end
 
+-- A fill that stops short ends on its count: the combo event comes again with the count unchanged in the middle of a
+-- gain, and every pip still lands full. Four pips stayed seven tenths full on the owner's screen (2026-12-20).
+for _, theme in ipairs(THEMES) do
+    scenario("resources_a_stopped_fill_ends_on_its_count_" .. theme, function()
+        boot({ version = 1, theme = theme, locked = true, features = {} })
+        local _, _, pips = resourcesWidgets()
+        setCombo(4)
+        wow.advance(0.1)
+        setCombo(4)
+        wow.advance(1)
+        local ok, i = drawnAt({ pips }, 4)
+        check(ok, "pip " .. tostring(i) .. " drawn at 4 a second after the repeat")
+        noErrors("a stopped fill in " .. theme)
+    end)
+end
+
 -- /rui probe tells whether an Immediate value a bar already eases toward ends the ease on this client, and the combo
 -- points the player holds apart from the target.
 scenario("resources_probe_tells_how_an_ease_ends", function()

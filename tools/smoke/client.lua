@@ -556,14 +556,16 @@ function Object:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
 -- bar is visible in. Immediate draws a new value at once, but one the bar already heads for stops the ease where it
 -- stands: two combo pips stayed three quarters full with no target on the owner's screen after an eased spend and the
 -- Immediate 0 of the target change (2026-12-18; inferred from that screenshot, /rui probe "StatusBar Immediate to its
--- own target" tells). SetToTargetValue finishes any ease.
+-- own target" tells). An eased value the bar already heads for stops the ease the same way: four combo pips stayed
+-- seven tenths full on the owner's screen (2026-12-20; inferred, the combo event comes again with the count unchanged).
+-- SetToTargetValue finishes any ease.
 local EASE_SECONDS = 0.3
 function Object:SetValue(v, interpolation)
     assert(interpolation == nil or interpolation == 0 or interpolation == 1, "SetValue: interpolation")
     local same = rawequal(v, self.value)
     self.value, self.interpolation = v, interpolation
-    if interpolation == 1 then
-        if not same then self.easeLeft = EASE_SECONDS end
+    if interpolation == 1 and not same then
+        self.easeLeft = EASE_SECONDS
     elseif same then
         self.easeLeft = nil
     else
