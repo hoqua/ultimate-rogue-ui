@@ -283,6 +283,21 @@ scenario("cant_sap_player_in_animal_form", function()
     noErrors("animal forms")
 end)
 
+-- A player who takes an animal form while his plate is on screen turns to the skull as the aura comes, with no model
+-- change heard: a shaman in Ghost Wolf kept no skull on the owner's screen (2026-12-20). Out of the form, Sap again.
+scenario("cant_sap_form_taken_on_screen", function()
+    boot(nil)
+    plate("nameplate1", { guid = "Player-1", name = "Shaman", player = true, creature = HUMANOID })
+    check(clear("nameplate1"), "a Humanoid in no form: Sap works")
+    wow.units.nameplate1.auras = { [2645] = true }
+    wow.fire("UNIT_AURA", "nameplate1", { isFullUpdate = false })
+    check(lit("nameplate1", SKULL) and not canLit("nameplate1"), "Ghost Wolf taken: the skull, no green Sap")
+    wow.units.nameplate1.auras = {}
+    wow.fire("UNIT_AURA", "nameplate1", { isFullUpdate = false })
+    check(clear("nameplate1") and not lit("nameplate1", SKULL), "out of the form: Sap works again")
+    noErrors("a form taken on screen")
+end)
+
 -- /rui probe records what the client says of a player, so a form the code does not know shows in the saved results.
 scenario("cant_sap_probe_records_player_forms", function()
     boot(nil)

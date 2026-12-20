@@ -254,10 +254,11 @@ function CombatIndicator:OnEnable(db)
             if not next(onScreen) then stopReading() end
         end,
     })
-    -- A shapeshift changes the model; a form's aura reads again once the player's own combat ends.
-    -- Sap learned at the trainer shows the marks.
+    -- A shapeshift puts the form's aura on the player and changes his model; a form reads again once the rogue's own
+    -- combat ends. A shaman who took Ghost Wolf with his plate on screen kept no skull while only the model was heard
+    -- (2026-12-20). Sap learned at the trainer shows the marks.
     events = platform.Events.Listen({ UNIT_FLAGS = changed, UNIT_FACTION = changed, UNIT_MODEL_CHANGED = changed,
-        SPELLS_CHANGED = function() CombatIndicator:OnSettings(settings) end })
+        UNIT_AURA = changed, SPELLS_CHANGED = function() CombatIndicator:OnSettings(settings) end })
     gate = platform.Gate.OnChange(function() CombatIndicator:OnSettings(settings) end)
 end
 
