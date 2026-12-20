@@ -747,8 +747,11 @@ local SAMPLES = {
     { spellId = 1715, name = "Dazed", tooltip = "Movement speed reduced by 50%.", kind = nil },
     { spellId = 15007, name = "Resurrection Sickness", tooltip = "Attributes and damage dealt reduced by 75%.", kind = nil },
 }
--- The tone of each kind: bad blocks stealth or reveals you in it, warn is damage that will break it.
-local TONE = { blocks = "bad", reveals = "bad", breaks = "warn" }
+-- What each kind shows: Stealth bad for all three, as each keeps stealth from hiding you; damage also puts a ready
+-- Vanish beside it in warn, as Vanish hides you only until the next tick. A Garrote kept Stealth in warn on the
+-- owner's screen while it ticked (2026-12-20).
+local SEEN = { blocks = "stealth:bad", reveals = "stealth:bad", breaks = "stealth:bad vanish:warn" }
+local ICONS = { blocks = "1784", reveals = "1784", breaks = "1784 1856" }
 
 local function sample(name)
     for _, s in ipairs(SAMPLES) do if s.name == name then return s end end
@@ -787,8 +790,8 @@ scenario("stealth_guard_draws_nothing_when_ready", function()
     noErrors("ready")
 end)
 
--- A debuff in the way shows on Stealth itself, in its tone: bad for one that blocks stealth or reveals the rogue in
--- it, warn for damage that will break it. No debuff icon, no text, and no Vanish past it: Stealth is ready.
+-- A debuff in the way shows on Stealth itself in bad: one that blocks stealth, reveals the rogue in it, or deals damage
+-- that will break it. For damage a ready Vanish stands beside it in warn. No debuff icon, no text.
 scenario("stealth_guard_classify", function()
     local _, label = start()
     local g = guard()
@@ -797,10 +800,10 @@ scenario("stealth_guard_classify", function()
         debuff(s.name, 10)
         changed()
         if s.kind then
-            check(seen(g, label) == "stealth:" .. TONE[s.kind], s.name .. ": Stealth in " .. TONE[s.kind] .. " for "
-                .. s.kind .. ", got " .. seen(g, label))
-            check(icons(g) == "1784" and drawn(g, "FontString") == 0,
-                s.name .. ": Stealth's icon alone, no debuff icon, no text, got " .. icons(g))
+            check(seen(g, label) == SEEN[s.kind], s.name .. ": " .. SEEN[s.kind] .. " for " .. s.kind .. ", got "
+                .. seen(g, label))
+            check(icons(g) == ICONS[s.kind] and drawn(g, "FontString") == 0,
+                s.name .. ": no debuff icon, no text, got " .. icons(g))
         else
             check(nothing(g), s.name .. ": ignored")
         end
@@ -810,11 +813,13 @@ scenario("stealth_guard_classify", function()
     debuff("Hamstring", 20)
     debuff("Rend", 9)
     changed()
-    check(seen(g, label) == "stealth:warn", "a bleed among harmless debuffs: warn, got " .. seen(g, label))
+    check(seen(g, label) == "stealth:bad vanish:warn", "a bleed among harmless debuffs: bad, Vanish warn, got "
+        .. seen(g, label))
     debuff("Faerie Fire", 40)
     debuff("Crippling Poison", 12)
     changed()
-    check(seen(g, label) == "stealth:bad" and icons(g) == "1784", "a block beside the bleed: bad, got " .. seen(g, label))
+    check(seen(g, label) == "stealth:bad" and icons(g) == "1784",
+        "a block beside the bleed: bad, and no Vanish past the block, got " .. seen(g, label))
     noErrors("classify")
 end)
 
@@ -828,7 +833,7 @@ scenario("stealth_guard_clears_and_rings", function()
     check(seen(g, label) == "stealth:bad", "the block and the bleed: bad, got " .. seen(g, label))
     wow.removeAura("player", fire)
     changed()
-    check(seen(g, label) == "stealth:warn" and #wow.sounds == 0, "the bleed remains: warn, quiet")
+    check(seen(g, label) == "stealth:bad vanish:warn" and #wow.sounds == 0, "the bleed remains: bad, Vanish warn, quiet")
     wow.removeAura("player", rend)
     changed()
     check(nothing(g), "clear: nothing drawn")
@@ -845,7 +850,7 @@ scenario("stealth_guard_combat", function()
     local g = guard()
     local rend = debuff("Rend", 20)
     changed()
-    check(seen(g, label) == "stealth:warn", "the bleed out of combat: Stealth warn, no Vanish past it, got "
+    check(seen(g, label) == "stealth:bad vanish:warn", "the bleed out of combat: Stealth bad, Vanish warn, got "
         .. seen(g, label))
     fight(true)
     check(chipRow(g) == "stealth vanish", "Stealth, then Vanish, got " .. chipRow(g))
@@ -868,7 +873,8 @@ scenario("stealth_guard_combat", function()
     fight(true)
     wow.advance(2)
     fight(false)
-    check(seen(g, label) == "stealth:warn" and #wow.sounds == 1, "the poison after combat: Stealth warn, silent")
+    check(seen(g, label) == "stealth:bad vanish:warn" and #wow.sounds == 1,
+        "the poison after combat: Stealth bad, Vanish warn, silent")
     wow.advance(10)
     wow.auras.player = {}
     changed()
@@ -1055,7 +1061,7 @@ scenario("stealth_guard_reveal", function()
     check(nothing(g) and #wow.sounds == 2, "removal in stealth: nothing, the sound")
     debuff("Rend", 10)
     changed()
-    check(seen(g, label) == "stealth:warn" and #wow.sounds == 2, "a bleed in stealth: warn, it will break it")
+    check(seen(g, label) == "stealth:bad" and #wow.sounds == 2, "a bleed in stealth: bad, it will break it")
     wow.auras.player = {}
     for _ = 1, 7 do debuff("Rend", 10) end
     debuff("Sight", 110)
@@ -1084,7 +1090,8 @@ scenario("stealth_guard_follows_the_theme", function()
     wow.fire("SPELL_UPDATE_COOLDOWN")
     for _, theme in ipairs(ns.ui.Theme.Names()) do
         ns.ui.Theme.Set(theme)
-        check(toneOf(g.chips.stealth.edge, label) == "warn", theme .. ": the bleed on Stealth in its warn")
+        check(toneOf(g.chips.stealth.edge, label) == "bad" and toneOf(g.chips.vanish.edge, label) == "warn",
+            theme .. ": the bleed on Stealth in its bad, Vanish in its warn")
     end
     wow.removeAura("player", rend)
     changed()
@@ -1127,7 +1134,7 @@ scenario("stealth_guard_restricted", function()
     debuff("Hamstring", 10, { alwaysSecret = true })
     debuff("Rend", 10)
     changed()
-    check(seen(g, label) == "stealth:warn", "an always-secret debuff is skipped unread")
+    check(seen(g, label) == "stealth:bad vanish:warn", "an always-secret debuff is skipped unread")
     noErrors("restricted")
 end)
 
@@ -1156,7 +1163,7 @@ scenario("stealth_guard_settings", function()
     p.SetEnabled("stealth-guard", true)
     local rows = #guardContainers()
     check(rows == built and guard().frame == g.frame and g.frame.shown, "re-enabled: same widgets, shown")
-    check(seen(g, label) == "stealth:warn" and wow.auraReads > reads, "re-enabled: read at once")
+    check(seen(g, label) == "stealth:bad vanish:warn" and wow.auraReads > reads, "re-enabled: read at once")
     p.SetEnabled("stealth-guard", true)
     check(rows == #guardContainers(), "enable twice is a no-op")
 
@@ -1165,7 +1172,7 @@ scenario("stealth_guard_settings", function()
     p.SetOption("stealth-guard", "revealSound", "alarm3")
     check(wow.auraReads == reads and chipRow(g) == "stealth vanish", "settings in combat wait")
     fight(false)
-    check(seen(g, label) == "stealth:warn", "applied after combat")
+    check(seen(g, label) == "stealth:bad vanish:warn", "applied after combat")
     noErrors("settings")
 end)
 
@@ -1299,7 +1306,7 @@ scenario("stealth_guard_vanish_warns_of_a_dot", function()
     wow.advance(0.1)
     debuff("Rend", 20)
     changed()
-    check(seen(g, label) == "stealth:warn", "the Rend read out of combat: Stealth warn over its cooldown, no Vanish past it")
+    check(seen(g, label) == "stealth:bad vanish:warn", "the Rend read out of combat: Stealth bad over its cooldown, Vanish warn")
     noErrors("vanish warn")
 end)
 

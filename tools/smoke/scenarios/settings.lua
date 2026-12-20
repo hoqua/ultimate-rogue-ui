@@ -885,8 +885,8 @@ scenario("settings_preview_shows_the_default_layout", function()
     check(fight.stealth.icon.texture == C_Spell.GetSpellTexture(ns.data.spells.stealth[1]), "Stealth's own icon")
     local counted = findIn(fight.stealth, function(o) return o.objType == "FontString" and o.text == "4" end)
     check(counted ~= nil, "in combat: Stealth counts the seconds to leaving combat")
-    check(blocked.stealth.edge.tone == "bad" and not blocked.vanish and bleeding.stealth.edge.tone == "warn"
-        and not bleeding.vanish, "blocked or marked: Stealth bad; a bleed: Stealth warn; no Vanish past either")
+    check(blocked.stealth.edge.tone == "bad" and not blocked.vanish and bleeding.stealth.edge.tone == "bad"
+        and bleeding.vanish.edge.tone == "warn", "blocked or marked: Stealth bad, no Vanish; a bleed: Stealth bad, Vanish warn")
     for _, ranks in ipairs({ ns.data.spells.faerieFire, ns.data.spells.huntersMark, ns.data.spells.rupture }) do
         local texture = C_Spell.GetSpellTexture(ranks[1])
         check(findIn(scene.stealth, function(o) return o.objType == "Texture" and o.texture == texture end) == nil,

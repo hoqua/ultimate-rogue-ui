@@ -26,9 +26,6 @@ local FILTER = "HARMFUL"
 local CLIENT_FILTER = "HARMFUL|!PLAYER|!CROWD_CONTROL"
 -- Debuffs that last five minutes at most: nothing permanent, no Resurrection Sickness.
 local CANDIDATE = { maxDuration = 300 }
--- The tone each kind of debuff gives Stealth, the worst one winning. A reveal wears bad, as a block does: either way
--- stealth will not hide you. Damage will break it.
-local TONES = { blocks = "bad", breaks = "warn", reveals = "bad" }
 local RULES = {
     { "blocks", "cannot stealth" }, { "blocks", "can't stealth" }, { "blocks", "unable to stealth" },
     { "blocks", "prevents? .-stealth" }, { "blocks", "cannot .-invisib" }, { "blocks", "prevents? .-invisib" },
@@ -96,17 +93,22 @@ local function route(ranks)
 end
 
 -- Pure display decision. nil auras means unknown, distinct from a known empty list; dot is the guess from the beat of
--- the hits. view.chips is the row, left to right: Stealth, in the tone of the worst that keeps it out, then Vanish
--- while it is the way out. Stealth stands while combat, its own cooldown or a debuff keeps it out, in combat with the
--- count to leaving it; in stealth only while a debuff would undo it. Where Lua cannot read the debuffs and no Stealth
--- of its own stands, "unread" is Stealth as the client paints it, only while it shows a debuff.
+-- the hits. view.chips is the row, left to right: Stealth, then Vanish while it is the way out. Stealth stands while
+-- combat, its own cooldown or a debuff keeps it out, in combat with the count to leaving it; in stealth only while a
+-- debuff would undo it. Any debuff Lua reads in the way makes Stealth bad: a block, a reveal, or damage that breaks
+-- stealth at its next tick. While a DoT ticks a ready Vanish stands in warn, as it hides the rogue only until that tick.
+-- Where Lua cannot read the debuffs and no Stealth of its own stands, "unread" is Stealth as the client paints it in
+-- warn, only while it shows a debuff: a guess, not a read.
 local function assess(stealth, vanish, combat, auras, hidden, dot)
     local view = { native = not auras, chips = {}, marked = false }
-    local tone, stop
+    local blocked, bleeding
     for _, aura in ipairs(auras or {}) do
-        if aura.kind == "reveals" then view.marked = true else stop = true end
-        if tone ~= "bad" then tone = TONES[aura.kind] end
+        if aura.kind == "reveals" then view.marked = true end
+        if aura.kind == "blocks" then blocked = true end
+        if aura.kind == "breaks" then bleeding = true end
     end
+    local tone = auras and auras[1] and "bad"
+    local stop = blocked or bleeding
     -- The client's warn: a ready Vanish would hide the rogue only until the next tick. In combat only while the hits
     -- keep a DoT's beat, so a Hamstring or a Dazed leaves it off.
     local guess = view.native and (dot or not combat)
@@ -118,9 +120,10 @@ local function assess(stealth, vanish, combat, auras, hidden, dot)
     elseif guess and stealth then
         view.chips[1] = { part = "unread" }
     end
-    -- A debuff that stops Stealth stops Vanish too. Out of combat a cooling Vanish is slower than Stealth.
-    if not hidden and vanish and not stop and (combat or (cooling and not vanish.cooling)) then
-        view.chips[#view.chips + 1] = { part = "vanish", tone = vanish.cooling and "normal" or "good",
+    -- A block stops Vanish too. Out of combat a cooling Vanish is slower than Stealth, and shows only as the way out.
+    local ready = not vanish or not vanish.cooling
+    if not hidden and vanish and not blocked and (combat or ((cooling or bleeding) and ready)) then
+        view.chips[#view.chips + 1] = { part = "vanish", tone = vanish.cooling and "normal" or bleeding and "warn" or "good",
             cooldown = vanish.cooling and vanish.id or nil, cover = guess and not vanish.cooling }
     end
     if hidden or not stealth then view.alarm = "drop"

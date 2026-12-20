@@ -346,9 +346,10 @@ local function buildWeapons(scene)
 end
 
 -- Stealth: the frame at three moments, one at a time, in the theme's tones: in combat, with the seconds left to
--- leaving it frozen on Stealth and Vanish warn for a DoT; blocked or marked, Stealth bad; bleeding, Stealth warn. As in
--- the game, Stealth and Vanish are one size in one row from the left edge, and no debuff shows as an icon. With nothing
--- in the way the frame shows nothing, so that moment has no example.
+-- leaving it frozen on Stealth and Vanish warn for a DoT; blocked or marked, Stealth bad; bleeding, Stealth bad and
+-- Vanish warn, as Vanish hides the rogue only until the next tick. As in the game, Stealth and Vanish are one size in
+-- one row from the left edge, and no debuff shows as an icon. With nothing in the way the frame shows nothing, so that
+-- moment has no example.
 local STEALTH_CHIP = 36
 
 local function buildStealth(scene)
@@ -379,7 +380,7 @@ local function buildStealth(scene)
     scene.fight = moment({ { stealth, "bad", "4", "stealth", "back in" },
         { spellIcon(spells.vanish), "warn", nil, "vanish", "brief" } })
     moment({ { stealth, "bad", nil, "stealth", "blocked" } })
-    moment({ { stealth, "warn", nil, "stealth", "bleed" } })
+    moment({ { stealth, "bad", nil, "stealth", "bleed" }, { spellIcon(spells.vanish), "warn", nil, "vanish", "brief" } })
     scene.moment = 1
 end
 
