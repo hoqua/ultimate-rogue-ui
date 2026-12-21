@@ -268,8 +268,8 @@ scenario("plates_stack", function()
     noErrors("in the stack")
 end)
 
--- Beside and above the health bar: the combat indicator on every side and size. It never reaches down to the cast bar
--- or to the stack under it, even with the widest energy bar; the DR row hangs in that stack, under the energy.
+-- Beside and above the health bar: the combat indicator on every side and size, and the DR row past it in its row.
+-- Neither reaches down to the cast bar or to the stack under it, even with the widest energy bar.
 for _, kind in ipairs(KINDS) do
     scenario("plates_side_frames_clear_of_the_stack_" .. kind.name, function()
         wow.instanceType = "pvp"
@@ -289,7 +289,7 @@ for _, kind in ipairs(KINDS) do
         for _, f in ipairs(wow.all()) do
             if rawget(f, "cells") and f.parent == plate and f.shown then row = f end
         end
-        check(row and row._points[1][2] == holder, "the DR row on the plate, in the stack under the energy")
+        check(row and row._points[1][2] ~= holder, "the DR row on the plate, out of the stack under the energy")
         local indicator
         for _, f in ipairs(wow.all()) do
             if f.parent and f.parent.parent == plate and rawget(f, "cross") and f.cross.shown then indicator = f end
@@ -312,7 +312,7 @@ for _, kind in ipairs(KINDS) do
                             check(math.abs((r[2] + r[4]) - (b[2] + b[4])) < 0.01,
                                 where .. ": the combat indicator centred on the health bar")
                         end
-                        for _, beside in ipairs({ { "combat indicator", indicator } }) do
+                        for _, beside in ipairs({ { "combat indicator", indicator }, { "DR row", row } }) do
                             local r = box(beside[2])
                             check(not overlaps(r, box(bar)), where .. ": " .. beside[1] .. " clear of the health bar")
                             for _, part in ipairs(below) do

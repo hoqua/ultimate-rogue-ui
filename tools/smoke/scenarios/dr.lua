@@ -41,8 +41,13 @@ local function plateFor(token, unit, make)
     wow.fire("NAME_PLATE_UNIT_ADDED", token)
     return wow.plates[token]
 end
-local function castBarOf(plate)
-    return plate.unitFrame and plate.unitFrame.castBar or plate.UnitFrame.CastBarsContainer
+-- Whether row stands in the row of marks left of plate's health bar, past Sap Helper's mark: its right edge on the left
+-- edge of a mark the plate holds, never on the bar or under the cast bar.
+local function besideSap(row, plate)
+    local point = row._points[1]
+    local mark = point and point[2]
+    return point[1] == "RIGHT" and point[3] == "LEFT" and type(mark) == "table" and mark.parent == plate
+        and rawget(mark, "cells") == nil
 end
 -- RogueUI with the DR row of the target on the screen.
 local function bootOnScreen()
@@ -83,7 +88,8 @@ scenario("dr_levels_and_reset_time", function()
     noErrors("counting levels")
 end)
 
--- By default every enemy player you controlled carries his DR in the stack under his plate, as wide as its cells, and
+-- By default every enemy player you controlled carries his DR left of his plate's health bar, past the Sap mark, where
+-- the owner wanted it (2026-12-21), as wide as its cells, and
 -- keeps it while you target another. Mobs never get a row; a plate that leaves takes its row along, and the enemy's
 -- next plate shows his DR again.
 scenario("dr_every_enemy_plate", function()
@@ -98,8 +104,7 @@ scenario("dr_every_enemy_plate", function()
     cast(1833)
     local a = rowOn(first)
     check(a and said(a.cells.stun) == "50% 22 normal", "a Cheap Shot shows under the first enemy's plate")
-    check(a._points[1][1] == "TOP" and a._points[1][2] == castBarOf(first) and a.width == 40,
-        "in the stack under the cast bar, one cell wide")
+    check(besideSap(a, first) and a.width == 40, "left of the plate, past the Sap mark, one cell wide")
     check(not rowOn(second) and shownRows() == 1, "nothing under the other enemy, and no row on the screen")
     retarget(enemy(2))
     cast(2094)
@@ -262,8 +267,8 @@ scenario("dr_target_nameplate", function()
     check(not row.shown, "target without a plate: hidden")
     wow.target = "nameplate2"
     local plate = plateFor("nameplate2", enemy(1))
-    check(row.shown and row.parent == plate and row._points[1][2] == castBarOf(plate) and row.width == 40,
-        "under the target's plate, in the stack under the cast bar")
+    check(row.shown and row.parent == plate and besideSap(row, plate) and row.width == 40,
+        "on the target's plate, left of it past the Sap mark")
     check(row.cells.stun.shown and shownRows() == 1, "with the target's state, and no other row")
     wow.combat = true
     wow.target = nil

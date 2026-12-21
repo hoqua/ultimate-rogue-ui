@@ -6,9 +6,10 @@
 -- you never saw filled it, and damage the target takes ends a Sap on it (platform.Strikes). Players only, in
 -- battlegrounds, duels and the open world alike: mobs have no DR.
 -- A cell per category: its icon edged in the tone of the next level, the seconds to the reset on it, the level under
--- it, the icon crossed out while the enemy is immune. Shown under every enemy's nameplate, under the target's alone, or
--- for the target on the screen. Under every enemy's nameplate a target with DR and no row under a plate, as with enemy
--- plates off, out of plate range or a plate that refuses the row, shows his row on the screen at its place.
+-- it, the icon crossed out while the enemy is immune. Shown left of every enemy's nameplate, past Sap Helper's marks
+-- when they stand there, left of the target's alone, or for the target on the screen. On every enemy's nameplate a target with DR and no
+-- row on a plate, as with enemy plates off, out of plate range or a plate that refuses the row, shows his row on the
+-- screen at its place.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Diminish = platform.Diminish
@@ -29,9 +30,10 @@ end
 local TICK = 0.25
 -- Each cell is a column as wide as its widest label, "immune", so labels of neighbours never run together.
 local ICON, LABEL_HEIGHT, COLUMN = 22, 12, 40
--- On a plate the row joins the stack under the cast bar, after the plate's energy and combo points (orders 1 and 2),
--- clear of the marks beside and above the health bar. Its gap lets the edges of the cells, which
--- reach 3 pixels out in the Blizzard theme, at most touch the edge of the part above.
+-- On a plate the row stands left of the health bar, where the owner wanted it (2026-12-21): past Pick Pocket's mark
+-- (1), the skull (2) and the Sap slot (3) while those stand on the left, alone next to the bar while they stand on
+-- another side. Its gap lets the edges of the cells, which reach 3 pixels out in the Blizzard theme, at most touch the
+-- mark before it.
 local ORDER, GAP = 4, 6
 
 local DR = platform.Feature("dr", {
@@ -120,7 +122,7 @@ local function place(unit, now)
     local row = plateRows[unit] or table.remove(spare) or newRow()
     plateRows[unit] = row
     if key and fill(row, key, now) > 0 then
-        Nameplates.Below(row, unit, ORDER, GAP)
+        Nameplates.Beside(row, unit, "LEFT", ORDER, GAP)
     else
         release(unit)
     end
@@ -143,7 +145,7 @@ end
 -- goes without combat in the way.
 local function placeTarget(now)
     if settings.anchor == "nameplate" then
-        Nameplates.Below(targetRow, "target", ORDER, GAP)
+        Nameplates.Beside(targetRow, "target", "LEFT", ORDER, GAP)
     end
     local shown = fill(targetRow, Diminish.Key("target"), now)
     if settings.anchor == "screen" then

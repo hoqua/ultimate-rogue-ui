@@ -569,8 +569,7 @@ local CUE_GAP, CUE_FRAME = 4, 3
 local CUE_APART = 2 * CUE_FRAME + 2
 
 -- Health, energy and combo points under you, or under or over the target's nameplate. Returns the last part under
--- you, for the timer list to hang under, the height of what hangs under the target's cast bar, and the last part there
--- with how far it moved, as stack returns them.
+-- you, for the timer list to hang under, and the height of what hangs under the target's cast bar.
 local function placeResources(scene, read)
     local on = read("resources", "enabled") == true
     local hp = scene:Pick("health", HEALTH, read("resources", "health"))
@@ -672,8 +671,8 @@ local function placeResources(scene, read)
             under = under + (GAP + item:GetHeight()) * plateScale
         end
     end
-    local plateLast, plateMoved = stack(shown, scene.plate.cast, GAP, moved)
-    return last, under, plateLast, plateMoved
+    stack(shown, scene.plate.cast, GAP, moved)
+    return last, under
 end
 
 -- The rows the stage shows, in the timer list's order and at most ROWS of them: Sap's named row while Sap is on, then
@@ -777,6 +776,7 @@ local function placeMarks(scene, read)
     scene.fighting:SetSize(size, size)
     scene.canSap:SetSize(size, size)
     local where = on and side or SIDES.LEFT
+    scene.markSide = where
     row(scene.plate, where, { picked, scene.sapSlot })
     row(scene.beastPlate, where, { scene.never })
     local plates = { [scene.fighting] = scene.plate, [scene.canSap] = scene.plate, [scene.never] = scene.beastPlate }
@@ -825,11 +825,10 @@ local function placeCC(scene, read, under)
 end
 
 local DR_PLACES = { plates = true, nameplate = true, screen = true }
--- On a plate the cells hang in the stack under the cast bar, last, DR_GAP under the part above them and taking back its
--- sideways shift, as in the game. Returns how far the stack now reaches.
-local DR_GAP = 6
-
-local function placeDR(scene, read, under, above, moved)
+-- On a plate the cells stand left of the target's plate, as in the game: past Pick Pocket's mark and Sap Helper's slot
+-- when those stand on the left, alone next to the plate when they stand elsewhere. Call it after placeMarks. Returns
+-- how far the stack under the cast bar reaches, which the cells leave as it was.
+local function placeDR(scene, read, under)
     local anchor = read("dr", "anchor")
     local cells = scene.cells
     cells:ClearAllPoints()
@@ -839,9 +838,9 @@ local function placeDR(scene, read, under, above, moved)
         cells:SetPoint("TOP", scene.world, "TOPLEFT", YOU_X, -10)
         return under
     end
-    local scale = above == scene.plate.cast and 1 or above:GetScale() * scene.columnScale
-    cells:SetPoint("TOP", above, "BOTTOM", -moved.x * scale, -DR_GAP)
-    return under + DR_GAP + cells:GetHeight()
+    local past = scene.markSide == SIDES.LEFT and { scene.picked, scene.sapSlot, cells } or { cells }
+    row(scene.plate, SIDES.LEFT, past)
+    return under
 end
 
 -- The weapon buttons right of the column's top, the Stealth frame under them. A button whose time is within the
@@ -925,10 +924,10 @@ local function draw(scene, read, lit)
     scene.column:SetSize(columnWidth(read), 1)
     scene.column:ClearAllPoints()
     scene.column:SetPoint("TOP", scene.you, "BOTTOM", 0, -4 / scene.columnScale)
-    local last, under, plateLast, plateMoved = placeResources(scene, read)
+    local last, under = placeResources(scene, read)
     placeTimers(scene, read, last)
     placeMarks(scene, read)
-    placeCC(scene, read, placeDR(scene, read, under, plateLast, plateMoved))
+    placeCC(scene, read, placeDR(scene, read, under))
     placeWeaponsAndStealth(scene, read)
     placeLockpick(scene, read)
     placeRestock(scene, read)
