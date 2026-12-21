@@ -277,6 +277,9 @@ local function auraRules()
             try(function() return C_Secrets.ShouldSpellAuraBeSecret(spell[2]) end)
             .. ", secrecy " .. try(function() return C_Secrets.GetSpellAuraSecrecy(spell[2]) end) }
     end
+    for _, id in ipairs(ns.data.animalForms) do
+        found[#found + 1] = { "form aura secrecy " .. id, try(function() return C_Secrets.GetSpellAuraSecrecy(id) end) }
+    end
     for _, filter in ipairs(FILTERS) do
         found[#found + 1] = { "filter " .. filter, Gate.Allows("auraRead") and try(function()
             return select("#", C_UnitAuras.GetAuraSlots("player", filter)) .. " values"
@@ -412,10 +415,14 @@ end
 -- What Sap Helper reads of a player, to learn what the client says of one in an animal form: its creature type,
 -- whether you can attack it and whether it is an enemy, the form auras on it, and Sap's range check on it.
 local function playerForm(unit)
+    local report = {}
+    EventRegistry:TriggerEvent("RogueUI.ExplainForm", unit, report)
     return "creature type " .. tryAll(function() return UnitCreatureType(unit) end)
         .. "; can attack " .. try(function() return UnitCanAttack("player", unit) end)
         .. "; enemy " .. try(function() return UnitIsEnemy("player", unit) end)
         .. "; form auras " .. formAuras(unit)
+        .. "; native form " .. (report.text or "no answer")
+        .. "; player or group unit " .. try(function() return UnitIsPlayerControlledOrGroupMember(unit) end)
         .. "; Sap in range " .. try(function() return C_Spell.IsSpellInRange(ns.data.spells.sap[1], unit) end)
 end
 

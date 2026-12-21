@@ -243,14 +243,69 @@ scenario("cant_sap_form_and_combat_change_independently", function()
     noErrors("changing forms")
 end)
 
--- A player in an animal form is no Humanoid, whatever the client answers for him: a Beast's ID, a type by name alone,
--- or Humanoid still with the form's aura on him. Ghost Wolf (2645) and Cat Form (768) are such forms. In your combat
--- auras do not read, and the form last read stays; a plate first seen then waits for the end of combat.
+-- The buff is secret. The displayed form, independent of UnitCreatureType, changes on the same plate.
+scenario("cant_sap_forms_in_combat", function()
+    wow.instanceType = "pvp"
+    boot(nil)
+    wow.restrict("PvPMatch", true)
+    wow.combat = true
+    local reads = wow.auraReads
+    local wolf = { player = true, class = "SHAMAN", creature = HUMANOID, display = 4613, auras = { [2645] = true } }
+    plate("nameplate1", wolf)
+    check(lit("nameplate1", SKULL) and not canLit("nameplate1"), "Ghost Wolf first seen in combat: skull alone")
+    wolf.display, wolf.auras = 51, {}
+    wow.fire("UNIT_MODEL_CHANGED", "nameplate1")
+    check(clear("nameplate1") and canLit("nameplate1"), "left Ghost Wolf during combat")
+    wolf.display, wolf.auras = 4613, { [2645] = true }
+    wow.fire("UNIT_FORM_CHANGED", "nameplate1")
+    check(lit("nameplate1", SKULL) and not canLit("nameplate1"), "entered Ghost Wolf during combat")
+    local cat = { player = true, class = "DRUID", creature = HUMANOID, display = 8571, auras = { [768] = true } }
+    plate("nameplate2", cat)
+    check(lit("nameplate2", SKULL) and not canLit("nameplate2"), "Cat first seen in combat")
+    cat.display, cat.auras = 59, {}
+    wow.fire("UNIT_MODEL_CHANGED", "nameplate2")
+    check(clear("nameplate2") and canLit("nameplate2"), "left Cat during combat")
+    wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    plate("nameplate1", { player = true, class = "SHAMAN", creature = HUMANOID, display = 51 })
+    check(clear("nameplate1") and canLit("nameplate1"), "no wolf left on the reused token")
+    check(wow.auraReads == reads, "no Lua aura read")
+    noErrors("forms in combat")
+end)
+
+scenario("cant_sap_form_displays_and_restrictions", function()
+    boot(nil)
+    wow.restrict("PvPMatch", true)
+    local druid = { player = true, class = "DRUID", creature = HUMANOID, modelPending = true, display = 140644 }
+    plate("nameplate1", druid)
+    check(clear("nameplate1") and not canLit("nameplate1"), "no guess while the model loads")
+    druid.modelPending = false
+    wow.advance(0.3)
+    check(lit("nameplate1", SKULL), "custom Cat ready after the plate")
+    for _, id in ipairs({ 2281, 2289, 918, 2428, 15374, 145275 }) do
+        druid.display = id
+        wow.fire("UNIT_MODEL_CHANGED", "nameplate1")
+        check(lit("nameplate1", SKULL) and not canLit("nameplate1"), "druid display " .. id)
+    end
+    druid.display = wow.secret("display")
+    wow.fire("UNIT_MODEL_CHANGED", "nameplate1")
+    check(clear("nameplate1") and not canLit("nameplate1"), "secret model: no stale skull or green Sap")
+    druid.creature, druid.identityRestricted = wow.secret("type"), true
+    for _, power in ipairs({ "ENERGY", "RAGE" }) do
+        druid.power = power
+        wow.fire("UNIT_DISPLAYPOWER", "nameplate1")
+        check(lit("nameplate1", SKULL), "druid with hidden model and " .. power)
+    end
+    druid.power = "MANA"
+    wow.fire("UNIT_DISPLAYPOWER", "nameplate1")
+    check(clear("nameplate1") and not canLit("nameplate1"), "mana alone cannot identify the form")
+    noErrors("form displays and restrictions")
+end)
+
 scenario("cant_sap_player_in_animal_form", function()
     local GHOST_WOLF, CAT_FORM = 2645, 768
     boot(nil)
     plate("nameplate1", { guid = "Player-1", name = "Cati Miny", player = true, creature = HUMANOID,
-        auras = { [GHOST_WOLF] = true } })
+        class = "SHAMAN", display = 4613, auras = { [GHOST_WOLF] = true } })
     plate("nameplate2", { guid = "Player-2", name = "Druid", player = true, creature = BEAST })
     plate("nameplate3", { guid = "Player-3", name = "Bear", player = true, creature = 0, creatureName = "Beast" })
     plate("nameplate4", { guid = "Player-4", name = "Mage", player = true, creature = HUMANOID })
@@ -265,14 +320,14 @@ scenario("cant_sap_player_in_animal_form", function()
     wow.combat = true
     wow.inCombat.nameplate1 = true
     wow.fire("UNIT_FLAGS", "nameplate1")
-    check(lit("nameplate1", SKULL) and lit("nameplate1"), "your combat: the form last read stays, the enemy fights")
+    check(lit("nameplate1", SKULL) and lit("nameplate1"), "your combat: the wolf fights")
     plate("nameplate7", { guid = "Player-7", name = "Cat", player = true, creature = HUMANOID,
-        auras = { [CAT_FORM] = true } })
-    check(clear("nameplate7"), "a form first seen in your combat is not known yet")
+        class = "DRUID", display = 892, auras = { [CAT_FORM] = true } })
+    check(lit("nameplate7", SKULL) and not canLit("nameplate7"), "a form first seen in your combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(lit("nameplate7", SKULL), "out of combat the form reads")
-    wow.units.nameplate1.auras = {}
+    wow.units.nameplate1.auras, wow.units.nameplate1.display = {}, 51
     wow.fire("UNIT_MODEL_CHANGED", "nameplate1")
     check(not lit("nameplate1", SKULL), "out of the form: Sap works again")
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate7")
@@ -302,13 +357,19 @@ end)
 scenario("cant_sap_probe_records_player_forms", function()
     boot(nil)
     plate("nameplate1", { guid = "Player-1", name = "Cati Miny", player = true, creature = HUMANOID,
-        auras = { [2645] = true } })
-    wow.units.target = wow.units.nameplate1
+        class = "SHAMAN", display = 4613, auras = { [2645] = true } })
+    wow.target, wow.units.target = "nameplate1", wow.units.nameplate1
     SlashCmdList.ROGUEUI("probe")
     local lines = table.concat(RogueUIDB.probe.rest, "\n")
     check(lines:find("target player form: creature type Humanoid, 7; can attack true;", 1, true)
-        and lines:find("form auras 2645;", 1, true), "the target's type, attackability and form")
+        and lines:find("form auras 2645; native form display 4613, animal true; player or group unit false;", 1, true), "the target's type, attackability and form")
     check(lines:find("nameplates player forms: nameplate1: creature type Humanoid, 7;", 1, true), "each player plate")
+    wow.combat = true
+    SlashCmdList.ROGUEUI("probe")
+    lines = table.concat(RogueUIDB.probe.combat, "\n")
+    for _, label in ipairs({ "target player form", "nameplates player forms", "Sap Helper on target" }) do
+        check(lines:match(label .. ":[^\n]*native form display 4613, animal true"), label .. " sees the wolf")
+    end
     noErrors("the probe")
 end)
 

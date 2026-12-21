@@ -44,9 +44,7 @@ local CombatIndicator = platform.Feature("combat-indicator", {
     },
 })
 
--- By token: { slot, can, combat, skull, form }. The slot stands in the row and holds can, Sap plain, and combat, Sap
--- crossed out, over each other; the skull is made the first time a unit on that token needs it; form is whether the
--- player on it was last read in an animal form.
+-- Each token owns one slot for the two Sap marks and a separate skull, created on first use.
 local marks, onScreen = {}, {}
 local settings, events, plates, gate, ticker
 
@@ -65,31 +63,66 @@ local function sapType(unit)
     return false
 end
 
--- Whether a player is in an animal form, by the form's aura: the client may name him Humanoid still. False for any
--- other unit, nil while Lua may not read auras, as in the player's combat.
-local function animal(unit)
-    local ok, player = pcall(UnitIsPlayer, unit)
-    if not ok or Secret.Is(player) or not player then return false end
-    if not platform.Gate.Allows("auraRead") then return nil end
+-- Helpful spell-ID filters reject an enemy's buffs unless NeverSecret (Blizzard_AuraContainerUtil.lua:64-109).
+-- Ask for the current display, not the native humanoid. Clear the shared model before each bind so a failed
+-- or pending SetUnit cannot leave another plate's display behind.
+local model
+local function displayID(unit)
+    local restricted = C_Secrets.ShouldUnitIdentityBeSecret(unit)
+    if Secret.Is(restricted) or restricted then return "restricted" end
+    if not model then
+        model = CreateFrame("PlayerModel", nil, UIParent)
+        model:Hide()
+    end
+    model:ClearModel()
+    local bound = model:SetUnit(unit, false, false)
+    if Secret.Is(bound) then return "secret" end
+    if not bound then return "pending" end
+    local id = model:GetDisplayInfo()
+    if Secret.Is(id) then return "secret" end
+    if not id or id == 0 then return "pending" end
+    return id
+end
+
+local function nativeForm(unit)
+    local ok, _, class = pcall(UnitClass, unit)
+    if not ok or Secret.Is(class) then class = nil end
+    if class and class ~= "SHAMAN" and class ~= "DRUID" then return false end
+    local loaded, id = pcall(displayID, unit)
+    if not loaded then id = "refused" end
+    if data.animalDisplays[id] then return true, id end
+    -- Cat and Bear change the druid's power even if the client refuses the model.
+    if class == "DRUID" then
+        local read, _, power = pcall(UnitPowerType, unit)
+        if read and not Secret.Is(power) and (power == "ENERGY" or power == "RAGE") then
+            return true, id, power
+        end
+    end
+    if type(id) == "number" then return false, id end
+    return nil, id
+end
+
+-- A readable form aura can still identify a disguised player. A missing aura never overrides the model.
+local function hasFormAura(unit)
+    if not platform.Gate.Allows("auraRead") then return false end
     for _, spellID in ipairs(data.animalForms) do
         local read, aura = pcall(C_UnitAuras.GetUnitAuraBySpellID, unit, spellID)
-        if not read or Secret.Is(aura) then return nil end
-        if aura ~= nil then return true end
+        if read and not Secret.Is(aura) and aura then return true end
     end
     return false
 end
 
--- What Sap makes of unit's type now: "never" for a type it does not take, a creature's or a player's animal form;
--- "takes" for a Humanoid in no form; nil for an unknown, secret or refused type, or a player whose form has not read
--- yet, which says nothing. The form last read stays on the pair while auras do not read.
-local function verdict(unit, pair)
-    local sappable = sapType(unit)
-    if sappable == nil then return nil end
-    if not sappable then return "never" end
-    local form = animal(unit)
-    if form ~= nil then pair.form = form end
-    if pair.form == nil then return nil end
-    return pair.form and "never" or "takes"
+local function verdict(unit)
+    local takes = sapType(unit)
+    if takes == false then return "never" end
+    local ok, player = pcall(UnitIsPlayer, unit)
+    if not ok or Secret.Is(player) then return nil end
+    if player then
+        local form, display = nativeForm(unit)
+        if form or (display and hasFormAura(unit)) then return "never" end
+        if form == nil then return nil, display == "pending" end
+    end
+    if takes then return "takes" end
 end
 
 -- Whether the player knows Sap at any rank.
@@ -116,6 +149,7 @@ local function drop(mark)
 end
 
 local function hide(pair)
+    pair.pending = nil
     drop(pair.slot)
     if pair.skull then drop(pair.skull) end
 end
@@ -140,14 +174,6 @@ local function readCombat(unit, pair)
     if ok then pair.can:SetActiveUnless(flag) else pair.can:SetActive(false) end
 end
 
--- A slot that is shown sits on its plate; a hidden one waits for show.
-local function reread()
-    for unit in pairs(onScreen) do
-        local pair = marks[unit]
-        if pair.slot:IsShown() then readCombat(unit, pair) end
-    end
-end
-
 local function stopReading()
     if ticker then ticker:Cancel() end
     ticker = nil
@@ -162,7 +188,8 @@ local function show(unit)
     for _, frame in ipairs({ pair.slot, pair.can, pair.combat }) do frame:SetSize(size, size) end
     if not wanted(unit) then return hide(pair) end
 
-    local said = verdict(unit, pair)
+    local said, pending = verdict(unit)
+    pair.pending = pending
     if said == "never" then
         local skull = pair.skull or ui.Indicator(UIParent, { icon = SKULL })
         pair.skull = skull
@@ -174,6 +201,15 @@ local function show(unit)
     end
     pair.can:SetShown(said == "takes")
     if Nameplates.Beside(pair.slot, unit, side, SLOT_ORDER, GAP) then readCombat(unit, pair) end
+end
+
+-- Retry a model that was still loading when the plate appeared, on the existing combat tick.
+local function reread()
+    for unit in pairs(onScreen) do
+        local pair = marks[unit]
+        if pair.pending then show(unit)
+        elseif pair.slot:IsShown() then readCombat(unit, pair) end
+    end
 end
 
 local function changed(unit)
@@ -205,6 +241,13 @@ local function state(mark, plate)
     return text .. ", visible " .. read(function() return mark:IsVisible() end)
 end
 
+local function formState(unit)
+    local form, display, power = nativeForm(unit)
+    if not display then return "not a druid or shaman" end
+    return "display " .. tostring(display) .. (power and ", power " .. power or "")
+        .. ", animal " .. (form == nil and "unknown" or tostring(form))
+end
+
 -- One line for /rui probe: every step from Sap learned to the marks on unit's plate, so a probe in the game shows where
 -- a mark is lost. Asked through EventRegistry, as dev/ reaches a feature; report.text gets the line.
 local function explain(unit)
@@ -218,7 +261,7 @@ local function explain(unit)
     local pair = marks[token]
     local ok, name, id = pcall(UnitCreatureType, token)
     local takes = sapType(token)
-    local said = verdict(token, pair)
+    local said = verdict(token)
     local parts = {
         token,
         "knows Sap " .. tostring(knowsSap()),
@@ -233,10 +276,12 @@ local function explain(unit)
         "crossed Sap " .. state(pair.combat),
         "slot " .. state(pair.slot, plate),
         "combat " .. read(function() return UnitAffectingCombat(token) end),
+        "native form " .. (read(function() return UnitIsPlayer(token) end) == "true" and formState(token) or "n/a"),
     }
     return table.concat(parts, "; ")
 end
 
+EventRegistry:RegisterCallback("RogueUI.ExplainForm", function(_, unit, report) report.text = formState(unit) end)
 EventRegistry:RegisterCallback("RogueUI.ExplainSap", function(_, unit, report) report.text = explain(unit) end)
 
 function CombatIndicator:OnEnable(db)
@@ -250,15 +295,12 @@ function CombatIndicator:OnEnable(db)
         removed = function(unit)
             onScreen[unit] = nil
             hide(marks[unit])
-            marks[unit].form = nil
             if not next(onScreen) then stopReading() end
         end,
     })
-    -- A shapeshift puts the form's aura on the player and changes his model; a form reads again once the rogue's own
-    -- combat ends. A shaman who took Ghost Wolf with his plate on screen kept no skull while only the model was heard
-    -- (2026-12-20). Sap learned at the trainer shows the marks.
     events = platform.Events.Listen({ UNIT_FLAGS = changed, UNIT_FACTION = changed, UNIT_MODEL_CHANGED = changed,
-        UNIT_AURA = changed, SPELLS_CHANGED = function() CombatIndicator:OnSettings(settings) end })
+        UNIT_FORM_CHANGED = changed, UNIT_DISPLAYPOWER = changed, UNIT_AURA = changed,
+        SPELLS_CHANGED = function() CombatIndicator:OnSettings(settings) end })
     gate = platform.Gate.OnChange(function() CombatIndicator:OnSettings(settings) end)
 end
 

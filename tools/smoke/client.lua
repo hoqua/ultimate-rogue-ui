@@ -948,6 +948,11 @@ end }
 wow.units, wow.combo, wow.inCombat, wow.attackable = {}, 0, {}, {}
 UnitGUID = function(unit) local u = wow.units[unit]; return u and u.guid end
 UnitName = function(unit) local u = wow.units[unit]; if u then return u.name, u.realm end end
+-- UnitDocumentation.lua:2287-2300: the player's own units and group, not every player.
+UnitIsPlayerControlledOrGroupMember = function(unit)
+    local u = wow.units[unit]
+    return unit == "player" or unit == "pet" or unit == "vehicle" or (u ~= nil and u.groupMember == true)
+end
 UnitIsPlayer = function(unit) local u = wow.units[unit]; if u then return u.player or false end return false end
 UnitExists = function(unit) return wow.units[unit] ~= nil end
 -- wow.units[token].creature is the creature type's ID, 7 for Humanoid, plain or secret, or "throw" to make
@@ -1074,6 +1079,11 @@ function wow.removeAura(unit, aura)
 end
 
 C_Secrets = {
+    -- SecretPredicateAPIDocumentation.lua:305-318.
+    ShouldUnitIdentityBeSecret = function(unit)
+        local u = wow.units[unit]
+        return u ~= nil and u.identityRestricted == true
+    end,
     ShouldAurasBeSecret = function() return aurasSecret() end,
     ShouldUnitAuraIndexBeSecret = function(unit, index, filter)
         local aura = (wow.auras[unit] or {})[index]
@@ -1498,8 +1508,14 @@ IsStealthed = function() return wow.stealthed end
 -- vehicle with its own bar, on a flight path.
 wow.class, wow.vehicle, wow.taxi = "ROGUE", false, false
 UnitClass = function(unit)
-    assert(unit == "player", "UnitClass: the stub knows the player")
-    return wow.class:sub(1, 1) .. wow.class:sub(2):lower(), wow.class, 0
+    -- UnitDocumentation.lua:911-927: the second result is the class file name.
+    local class = unit == "player" and wow.class or wow.units[unit] and wow.units[unit].class
+    if class then return class:sub(1, 1) .. class:sub(2):lower(), class, 0 end
+end
+-- UnitDocumentation.lua:2859-2874: the second result is the displayed power token.
+UnitPowerType = function(unit)
+    local u = wow.units[unit]
+    if u and u.power then return ({ MANA = 0, RAGE = 1, ENERGY = 3 })[u.power], u.power end
 end
 UnitHasVehicleUI = function(unit) assert(unit == "player", "UnitHasVehicleUI: player"); return wow.vehicle end
 UnitOnTaxi = function(unit) assert(unit == "player", "UnitOnTaxi: player"); return wow.taxi end
@@ -1731,10 +1747,22 @@ function SetPortraitTexture(texture, unit, disableMasking)
     texture.texture, texture.color = "portrait:" .. unit, nil
     texture.masked = not disableMasking
 end
--- A PlayerModel shows the unit it was set to (FrameAPICharacterModelBaseDocumentation.lua).
+-- FrameAPICharacterModelBaseDocumentation.lua:240-255,43-53: SetUnit needs declassified identity and
+-- returns success. GetDisplayInfo gives the selected display ID. SimpleModelAPIDocumentation.lua:26: ClearModel.
+function Object:ClearModel()
+    self.unit = nil
+end
+function Object:GetDisplayInfo()
+    local u = wow.units[self.unit]
+    if u then return u.display or 49 end -- Default player appearance is human.
+    return 0
+end
 function Object:SetUnit(unit)
     assert(self.objType == "PlayerModel", "SetUnit on " .. self.objType)
     assert(type(unit) == "string", "SetUnit: a unit token")
+    local u = wow.units[unit]
+    if u and u.identityRestricted then error("SetUnit: restricted identity") end
+    if u and u.modelPending then return false end
     self.unit = unit
     return true
 end

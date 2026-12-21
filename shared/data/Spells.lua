@@ -120,6 +120,19 @@ function data.Set(...)
     return set
 end
 
+-- Forever 1.60.1.71542 DB2: SpellShapeshiftForm.CreatureDisplayID and ChrCustomizationDisplayInfo.CreatureDisplayInfoID
+-- by SpellShapeshiftFormID, plus the Horde moonkin (15375). Bear and Dire Bear share a display.
+data.animalDisplays = data.Set({
+    892, 8571, 140640, 140641, 140642, 140643, 140644,
+    144330, 144908, 144997, 145260, 145261, 145262, 145276, 145279, 145380, 145381, -- Cat
+    918, 145284, 145285, 145286, 145287, 145290, -- Travel
+    2428, 148716, -- Aquatic
+    2281, 2289, 140677, 140678, 140682, 140684, 144331,
+    145264, 145265, 145266, 145267, 145280, 145281, 145282, 147880, 147881, 148717, -- Bear
+    4613, -- Ghost Wolf
+    15374, 15375, 144900, 145269, 145270, 145271, 145272, 145273, 145274, 145275, -- Moonkin
+})
+
 -- The controls damage ends at once. Sap's text on Forever: "Any damage taken will break the effect" (the client's
 -- hotfix cache, Cache/ADB/enUS/DBCache.bin, build 1.60.1). Gouge deals damage itself, so its own WOUND cannot tell it
 -- broke.
