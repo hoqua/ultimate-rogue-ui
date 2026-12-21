@@ -134,7 +134,9 @@ local function newWidget(parent, size)
     return widget, SIZES[widget.size]
 end
 
--- includeSpellIDs only admits helpful auras on friendly units and harmful auras on enemies; the client drops the rest.
+-- includeSpellIDs only admits helpful auras on friendly units and harmful auras on enemies; the client drops the rest
+-- (AuraContainerUtil.CanApplyIdentityCandidateFilters, Blizzard_AuraContainerUtil.lua:52-111). So no container shows
+-- an enemy's buff, such as a shapeshift form, by its spell.
 local function candidateFilters(candidate, spellIDs)
     local filters = {}
     for key, value in pairs(candidate or {}) do filters[key] = value end

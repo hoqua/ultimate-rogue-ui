@@ -52,6 +52,16 @@ local function marksOn(token)
     end
     return found
 end
+-- Whether the client draws a skull on the token's plate from a number Lua cannot read: a StatusBar that hangs from the
+-- plate, is visible and carries the skull as its fill stands full. A bar the stub cannot work out draws none.
+local function clientSkull(token)
+    for _, f in ipairs(wow.all()) do
+        local fill = f.objType == "StatusBar" and lastCall(f, "SetStatusBarTexture")
+        local up = f
+        while up and up ~= wow.plates[token] do up = up.parent end
+        if fill and fill[2] == SKULL and up and f:IsVisible() and (wow.fill(f) or 0) > 0.99 then return f end
+    end
+end
 local function plate(token, unit)
     wow.units[token] = unit
     wow.plates[token] = wow.blizzardPlate()
@@ -93,15 +103,16 @@ end)
 
 -- The mark that says Sap works now: Sap's icon, plain, edged in the good tone, on an enemy whose type is Humanoid while
 -- he is out of combat, NPC or player alike. A Beast gets the skull alone. An NPC whose type the client keeps secret, as
--- an Alterac Ram in Alterac Valley, gets neither: Lua cannot tell, so no mark says it can. When the Humanoid enters
--- combat the crossed-out Sap shows in the mark's very spot, read again within 0.25 s with no UNIT_FLAGS; the client
--- flips the two, so a secret flag reaches both untested, and a refused read lights neither.
+-- an Alterac Ram in Alterac Valley, gets no mark of Lua's, which cannot tell: the client draws its skull from the
+-- secret type. When the Humanoid enters combat the crossed-out Sap shows in the mark's very spot, read again within
+-- 0.25 s with no UNIT_FLAGS; the client flips the two, so a secret flag reaches both untested, and a refused read
+-- lights neither.
 scenario("cant_sap_can_mark_on_a_humanoid_out_of_combat", function()
     boot(nil)
     plate("nameplate1", { guid = "Creature-1", name = "Bandit", creature = HUMANOID })
     plate("nameplate2", { guid = "Player-2", name = "Mage", player = true, creature = HUMANOID })
     plate("nameplate3", { guid = "Creature-3", name = "Wolf", creature = BEAST })
-    plate("nameplate4", { guid = "Creature-4", name = "Alterac Ram", creature = wow.secret("creature") })
+    plate("nameplate4", { guid = "Creature-4", name = "Alterac Ram", creature = wow.secret("creature", BEAST) })
     for _, token in ipairs({ "nameplate1", "nameplate2" }) do
         local can = canOn(token)
         check(can and can.icon.texture == sapIcon() and not can.cross.shown, token .. ": Sap's icon, plain")
@@ -109,7 +120,8 @@ scenario("cant_sap_can_mark_on_a_humanoid_out_of_combat", function()
         check(canLit(token) and not lit(token), token .. ": a Humanoid out of combat: Sap works now")
     end
     check(not canLit("nameplate3") and lit("nameplate3", SKULL), "a Beast: the skull alone")
-    check(not canLit("nameplate4") and clear("nameplate4"), "a secret type: no mark says Sap works, none says never")
+    check(not canLit("nameplate4") and clear("nameplate4"), "a secret type: no mark of Lua's says Sap works or never")
+    check(clientSkull("nameplate4"), "the client draws its skull from the secret type")
     local can, combat = canOn("nameplate1"), markOn("nameplate1")
     local l1, b1, w1, h1 = wow.rect(can)
     local l2, b2, w2, h2 = wow.rect(combat)
@@ -141,14 +153,21 @@ scenario("cant_sap_probe_explains_the_target", function()
     local lines = table.concat(RogueUIDB.probe.rest, "\n")
     check(lines:find("Sap Helper on target: nameplate1; knows Sap true; can attack true; wanted true; creature type "
         .. "Beast, 1; Sap takes the type false; verdict never; skull shown true, alpha 1, on the plate true, visible true;"
-        .. " can Sap shown false;", 1, true), "a beast's steps: " .. lines)
+        .. " skull by the client not asked, the type's ID is no secret; can Sap shown false;", 1, true),
+        "a beast's steps: " .. lines)
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
     plate("nameplate1", { guid = "Creature-1", name = "Alterac Ram", creature = wow.secret("creature") })
     wow.units.target = wow.units.nameplate1
     SlashCmdList.ROGUEUI("probe")
     lines = table.concat(RogueUIDB.probe.rest, "\n")
-    check(lines:find("creature type secret, secret; Sap takes the type unknown; verdict unknown; skull shown false;", 1, true),
-        "a secret type: " .. lines)
+    check(lines:find("creature type secret, secret; Sap takes the type unknown; verdict unknown; skull shown false; "
+        .. "skull by the client asked, shown true, alpha 1, visible true;", 1, true), "a secret type: " .. lines)
+    wow.units.nameplate1.creature = wow.secret("creature", "none")
+    wow.fire("UNIT_FLAGS", "nameplate1")
+    SlashCmdList.ROGUEUI("probe")
+    lines = table.concat(RogueUIDB.probe.rest, "\n")
+    check(lines:find("skull by the client refused: ", 1, true) and lines:find("SetValue: a number", 1, true),
+        "an ID the client does not take: " .. lines)
     noErrors("the probe of the target")
 end)
 
@@ -298,6 +317,96 @@ scenario("cant_sap_form_taken_on_screen", function()
     noErrors("a form taken on screen")
 end)
 
+-- In a battleground the client keeps an enemy's creature type secret, a player's too, and his auras with it: Lua can
+-- tell neither a Beast from a Humanoid nor a form from none. The client draws the skull itself there, over the Sap
+-- slot, from the type's ID while it is any but Humanoid's: on a shaman in Ghost Wolf, on a druid in Cat Form whose
+-- plate first appears in the rogue's own combat, on a creature. Out of the form the skull goes. A Humanoid keeps the
+-- slot, and no green Sap, as Lua still cannot tell. The scenario types a player in an animal form as a Beast: an
+-- assumption, as no probe has read such a player in the game yet.
+scenario("cant_sap_client_draws_the_skull_on_a_secret_type", function()
+    local GHOST_WOLF, CAT_FORM = 2645, 768
+    wow.instanceType = "pvp"
+    boot(nil)
+    wow.restrict("PvPMatch", true)
+    local reads = wow.auraReads
+    plate("nameplate1", { guid = wow.secret("guid"), name = "Shaman", player = true,
+        creature = wow.secret("type", BEAST), auras = { [GHOST_WOLF] = true } })
+    plate("nameplate2", { guid = wow.secret("guid"), name = "Mage", player = true,
+        creature = wow.secret("type", HUMANOID) })
+    plate("nameplate3", { guid = wow.secret("guid"), name = "Alterac Ram", creature = wow.secret("type", BEAST) })
+    check(clientSkull("nameplate1") and not canLit("nameplate1"), "a shaman in Ghost Wolf: the skull, no green Sap")
+    check(not clientSkull("nameplate2") and not canLit("nameplate2"), "a Humanoid: no skull, and Lua says nothing")
+    check(clientSkull("nameplate3"), "a creature whose type is secret: the skull")
+    local l1, b1, w1, h1 = wow.rect(clientSkull("nameplate1"))
+    local l2, b2, w2, h2 = wow.rect(markOn("nameplate1"))
+    check(l1 == l2 and b1 == b2 and w1 == w2 and h1 == h2, "the skull covers the Sap slot")
+    check(clientSkull("nameplate1").level > markOn("nameplate1").cross.level, "over the slash too")
+
+    wow.combat = true
+    wow.inCombat.nameplate4 = true
+    plate("nameplate4", { guid = wow.secret("guid"), name = "Druid", player = true,
+        creature = wow.secret("type", BEAST), auras = { [CAT_FORM] = true } })
+    check(clientSkull("nameplate4"), "a druid in Cat Form first seen in the rogue's combat: the skull")
+    wow.units.nameplate1.creature, wow.units.nameplate1.auras = wow.secret("type", HUMANOID), {}
+    wow.fire("UNIT_AURA", "nameplate1", { isFullUpdate = false })
+    check(not clientSkull("nameplate1"), "out of Ghost Wolf in the rogue's combat: the skull goes")
+    wow.units.nameplate2.creature, wow.units.nameplate2.auras = wow.secret("type", BEAST), { [GHOST_WOLF] = true }
+    wow.fire("UNIT_MODEL_CHANGED", "nameplate2")
+    check(clientSkull("nameplate2"), "into a form in the rogue's combat: the skull comes")
+    check(wow.auraReads == reads, "no aura read while auras are secret")
+
+    -- Every other type is none of Sap's either: an Undead (6) stands one under Humanoid's ID, a Critter (8) and a
+    -- Totem (11) above it.
+    wow.units.nameplate3.creature = wow.secret("type", 6)
+    wow.fire("UNIT_FLAGS", "nameplate3")
+    check(clientSkull("nameplate3"), "an Undead: the skull")
+    wow.units.nameplate3.creature = wow.secret("type", 8)
+    wow.fire("UNIT_FLAGS", "nameplate3")
+    check(clientSkull("nameplate3"), "a Critter: the skull")
+    wow.units.nameplate3.creature = wow.secret("type", 11)
+    wow.fire("UNIT_FLAGS", "nameplate3")
+    check(clientSkull("nameplate3"), "a Totem: the skull")
+
+    -- The token passes to a unit whose type reads: Lua's own marks again, and no skull left from the client.
+    wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate4")
+    wow.inCombat.nameplate4 = false
+    plate("nameplate4", { guid = "Creature-4", name = "Guard", creature = HUMANOID })
+    check(not clientSkull("nameplate4") and canLit("nameplate4"), "a readable Humanoid on the token: Sap works")
+    -- An ID the client's bars do not take draws no skull and breaks nothing: the slot still follows the fight.
+    wow.inCombat.nameplate5 = true
+    plate("nameplate5", { guid = wow.secret("guid"), name = "Odd", player = true,
+        creature = wow.secret("type", "none") })
+    check(not clientSkull("nameplate5") and lit("nameplate5"), "a refused ID: no skull, the crossed-out Sap stays")
+    wow.combat = false
+    noErrors("the client's skull")
+end)
+
+-- The client shows no enemy's form by its spell: an AuraContainer tests a buff's spell ID only on the player, his pet,
+-- his group and a unit he can assist, or for a spell that is never secret, and with includeSpellIDs it drops every
+-- other aura (Blizzard_AuraContainerUtil.lua:52-111). So a cover over an enemy player's plate that asks for Ghost Wolf
+-- stays undrawn with the form on him, which is why Sap Helper keeps no such cover.
+scenario("cant_sap_no_container_shows_an_enemys_form", function()
+    local GHOST_WOLF = 2645
+    local ns = boot(nil)
+    local function cover(unit)
+        local over = CreateFrame("Frame", nil, UIParent)
+        over:SetSize(16, 16)
+        local container = ns.ui.AuraCover(over, { unit = unit, filter = "HELPFUL",
+            candidate = { includeSpellIDs = { [GHOST_WOLF] = true } } }).parent
+        wow.showAura(unit, GHOST_WOLF, "HELPFUL")
+        return container.groups.RogueUI.buttons[1].shown
+    end
+    plate("nameplate1", { guid = "Player-1", name = "Shaman", player = true, creature = HUMANOID })
+    check(not cover("nameplate1"), "an enemy's Ghost Wolf: the client tests no spell ID there")
+    check(cover("player"), "the player's own buff: tested")
+    wow.assistable.nameplate2 = true
+    plate("nameplate2", { guid = "Player-2", name = "Friend", player = true, creature = HUMANOID })
+    check(cover("nameplate2"), "a unit the player can assist: tested")
+    wow.auraSecrecy[GHOST_WOLF] = Enum.SecrecyLevel.NeverSecret
+    check(cover("nameplate1"), "a spell that is never secret: tested on an enemy too")
+    noErrors("covers by spell ID")
+end)
+
 -- /rui probe records what the client says of a player, so a form the code does not know shows in the saved results.
 scenario("cant_sap_probe_records_player_forms", function()
     boot(nil)
@@ -309,6 +418,10 @@ scenario("cant_sap_probe_records_player_forms", function()
     check(lines:find("target player form: creature type Humanoid, 7; can attack true;", 1, true)
         and lines:find("form auras 2645;", 1, true), "the target's type, attackability and form")
     check(lines:find("nameplates player forms: nameplate1: creature type Humanoid, 7;", 1, true), "each player plate")
+    -- Whether the client itself could show the form by its spell ID: not on an enemy, whose buffs it does not tell
+    -- apart, unless the form's spell is never secret.
+    check(lines:find("client tells a form by spell ID: own or group false, can assist false, secrecy 768=2 5487=2 "
+        .. "9634=2 783=2 1066=2 24858=2 2645=2;", 1, true), "the client's own rule for a form on an enemy: " .. lines)
     noErrors("the probe")
 end)
 
@@ -336,7 +449,8 @@ scenario("cant_sap_battleground_probe_records_enemy_plates", function()
     plate("nameplate4", { guid = "Player-4", name = "Mage", player = true, creature = HUMANOID })
     check(#lines == 3, "enemy players alone: " .. table.concat(lines, " | "))
     check(lines[2]:find("nameplate1 enemy player: combat false, can attack true, Plater plate, its frame shown, "
-        .. "Plater's health bar, attach ok, Sap Helper on", 1, true), lines[2])
+        .. "Plater's health bar, attach ok, Sap Helper on, creature type Humanoid, 7, auras secret true", 1, true),
+        lines[2])
     check(lines[3]:find("nameplate4 enemy player: combat secret, can attack error: ", 1, true)
         and lines[3]:find("Blizzard plate, Blizzard's health bar, attach ok", 1, true), lines[3])
     wow.inCombat.nameplate1 = true

@@ -64,10 +64,10 @@ data.spells = spells
 -- Seconds by rank. The client hides the aura timer in combat, so the Sap timer runs from the cast.
 data.sapDurations = { [6770] = 25, [2070] = 35, [11297] = 45 }
 
--- The creature types Sap works on, by the ID UnitCreatureType returns second. On Forever Sap's text says "Only works
+-- The creature type Sap works on, by the ID UnitCreatureType returns second. On Forever Sap's text says "Only works
 -- on Humanoids that are not in combat" (the client's hotfix cache, Cache/ADB/enUS/DBCache.bin, build 1.60.1); Humanoid
 -- is 7 (ForeverDungeonJournal/Systems/RunLog.lua, CREATURE_TYPE_IDS).
-data.sapCreatureTypes = { [7] = true }
+data.sapCreatureType = 7
 
 -- The forms that turn a player into an animal, by the aura each puts on its player. A player in one is no Humanoid while
 -- it lasts; the client may still name him one (inferred, not seen in game). Cat Form 768, Bear Form 5487, Dire Bear Form

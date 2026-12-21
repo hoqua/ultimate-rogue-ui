@@ -409,13 +409,29 @@ local function formAuras(unit)
     return #found > 0 and table.concat(found, " ") or "none"
 end
 
+-- Whether the client could show a form on unit by its spell ID, with no Lua read: an AuraContainer tests a buff's
+-- spell ID only on the player, his pet and his group, on a unit the player can assist, or for a spell that is never
+-- secret (AuraContainerUtil.CanApplyIdentityCandidateFilters, Blizzard_AuraContainerUtil.lua:52-87). The two unit
+-- answers, then each form's secrecy as an aura: 0 never secret, 1 always, 2 by context.
+local function formFilter(unit)
+    local secrecy = {}
+    for _, spellID in ipairs(ns.data.animalForms) do
+        secrecy[#secrecy + 1] = spellID .. "=" .. try(function() return C_Secrets.GetSpellAuraSecrecy(spellID) end)
+    end
+    return "own or group " .. try(function() return UnitIsPlayerControlledOrGroupMember(unit) end)
+        .. ", can assist " .. try(function() return UnitCanAssist("player", unit, true, true) end)
+        .. ", secrecy " .. table.concat(secrecy, " ")
+end
+
 -- What Sap Helper reads of a player, to learn what the client says of one in an animal form: its creature type,
--- whether you can attack it and whether it is an enemy, the form auras on it, and Sap's range check on it.
+-- whether you can attack it and whether it is an enemy, the form auras on it, whether the client would tell a form
+-- by its spell ID there, and Sap's range check on it.
 local function playerForm(unit)
     return "creature type " .. tryAll(function() return UnitCreatureType(unit) end)
         .. "; can attack " .. try(function() return UnitCanAttack("player", unit) end)
         .. "; enemy " .. try(function() return UnitIsEnemy("player", unit) end)
         .. "; form auras " .. formAuras(unit)
+        .. "; client tells a form by spell ID: " .. formFilter(unit)
         .. "; Sap in range " .. try(function() return C_Spell.IsSpellInRange(ns.data.spells.sap[1], unit) end)
 end
 
@@ -778,9 +794,10 @@ end)
 -- Battleground, with no command: from the first enemy player plates of a match, up to 30 lines in
 -- RogueUIDB.probe.battleground. They say why Sap Helper's combat mark follows the fight or not: whether the combat flag
 -- and attackability read (a value, "secret" or "error: ..."), which addon drew the plate and whether its health bar is
--- found, whether Nameplates.Attach puts a frame on it, and whether UNIT_FLAGS comes when the combat flag turns. The
--- flag is read again every 0.25 s, so a turn no UNIT_FLAGS reported shows as such. Entering a match from outside
--- starts the lines again; a /reload or a login inside one adds to them.
+-- found, whether Nameplates.Attach puts a frame on it, and whether UNIT_FLAGS comes when the combat flag turns. They
+-- also say what the skull has to go by there: the player's creature type as the client gives it, and whether auras
+-- are secret then. The flag is read again every 0.25 s, so a turn no UNIT_FLAGS reported shows as such. Entering a
+-- match from outside starts the lines again; a /reload or a login inside one adds to them.
 local BG_LINES, BG_PLATES, BG_READ = 30, 5, 0.25
 -- tracked[token] = { combat = the flag as try describes it, flags = UNIT_FLAGS heard, turns = flag changes, at = time }
 local bg = { tracked = {}, plates = 0, start = 0 }
@@ -844,7 +861,9 @@ local function added(unit)
     bg.tracked[unit] = { combat = combat, flags = 0, turns = 0, at = GetTime() }
     local db = sapHelper()
     note(unit .. " enemy player: combat " .. combat .. ", can attack " .. attack .. ", " .. plateOf(unit)
-        .. ", attach " .. attaches(unit) .. ", Sap Helper " .. (db and db.enabled and "on" or "off"))
+        .. ", attach " .. attaches(unit) .. ", Sap Helper " .. (db and db.enabled and "on" or "off")
+        .. ", creature type " .. tryAll(function() return UnitCreatureType(unit) end)
+        .. ", auras secret " .. try(function() return C_Secrets.ShouldAurasBeSecret() end))
     bg.ticker = bg.ticker or C_Timer.NewTicker(BG_READ, reread)
 end
 
