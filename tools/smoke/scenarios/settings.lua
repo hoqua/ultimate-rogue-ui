@@ -184,7 +184,7 @@ scenario("settings_window_every_kind", function()
 
     -- General on top, then the places, then a tab for each feature that names no place, in load order.
     local buttons = tabButtons()
-    local titles = { "General", "Resources", "Timers", "CC", "Stealth", "Bags & Weapons", "Restock", "Test fake",
+    local titles = { "General", "Resources", "Timers", "CC", "Stealth", "Bags & Weapons", "Restock", "PvP Coach", "Test fake",
         "Test later" }
     check(#buttons == #titles, "General, the places and a tab per feature with no place: " .. #buttons)
     for i, title in ipairs(titles) do
@@ -333,14 +333,15 @@ end)
 -- Six tabs, one per place on the screen after General, each with a section per feature there in load order: its
 -- icon, its title, its own Enabled and its sentence of why. Every section is open, its rows under its head and the
 -- next section under them: nothing to expand or collapse, no caret, no head to click.
-scenario("settings_seven_tabs_every_section_open", function()
+scenario("settings_eight_tabs_every_section_open", function()
     local ns = boot(nil)
     open()
     local byId = {}
     for _, f in ipairs(ns.platform.Features()) do byId[f.id] = f end
     local buttons = tabButtons()
-    check(#buttons == 7 and buttons[1].label.text == "General" and buttons[7].label.text == "Restock",
-        "General, five places and Restock, the one feature with a tab of its own: " .. #buttons)
+    check(#buttons == 8 and buttons[1].label.text == "General" and buttons[7].label.text == "Restock"
+        and buttons[8].label.text == "PvP Coach",
+        "General, five places, then Restock and PvP Coach, the features with a tab of their own: " .. #buttons)
     for i, place in ipairs(PLACES) do
         check(buttons[i + 1].label.text == place.title, "tab " .. i + 1 .. ": " .. place.title)
         local page = choose(place.title)
@@ -2525,7 +2526,7 @@ scenario("settings_shots_every_tab", function()
     SlashCmdList.ROGUEUI("shots")
     local total = #tabButtons()
     wow.advance(1)
-    check(total == 7 and #seen == 0, "the first shot waits for the stage to draw")
+    check(total == 8 and #seen == 0, "the first shot waits for the stage to draw")
     for _ = 1, total * 4 do wow.advance(0.5) end
     check(#seen == total, ("a shot per tab: %d of %d"):format(#seen, total))
     local pages = {}

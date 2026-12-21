@@ -246,7 +246,7 @@ scenario("screen_mover_right_click_resets", function()
     local titles = {}
     for _, frame in ipairs(frames) do titles[#titles + 1] = overlayOf(frame).title.text end
     table.sort(titles)
-    check(table.concat(titles, ",") == "Diminishing Returns,Poisons & Buffs,Resources,Stealth Blockers,Timers",
+    check(table.concat(titles, ",") == "Diminishing Returns,Failed Press,Poisons & Buffs,PvP Coach,Resources,Stealth Blockers,Timers",
         "every screen frame, got " .. table.concat(titles, ","))
     for _, frame in ipairs(frames) do
         local mover = overlayOf(frame)

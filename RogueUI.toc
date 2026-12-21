@@ -46,6 +46,7 @@ features\weapons\Weapons.lua
 features\lockpick\Lockpick.lua
 features\pick-pocket\PickPocket.lua
 features\restock\Restock.lua
+features\pvp-coach\PvpCoach.lua
 features\settings\Window.lua
 features\settings\Preview.lua
 features\settings\Entries.lua
