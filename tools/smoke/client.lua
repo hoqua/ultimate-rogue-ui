@@ -1384,7 +1384,15 @@ wow.replaced = 0
 Enum.ItemClass = { Weapon = 2 }
 Enum.ItemWeaponSubclass = { Axe1H = 0, Mace1H = 4, Sword1H = 7, Unarmed = 13, Dagger = 15 }
 wow.weapons = {}
-GetInventoryItemID = function(_, slot) return wow.weapons[slot] and slot end
+-- wow.equipped[slot] is the item ID worn in a slot other than the weapons', such as a trinket's 13 and 14, and
+-- wow.itemCooldowns[slot] = { start, duration } its cooldown, secret in combat and while addons are restricted.
+wow.equipped, wow.itemCooldowns = {}, {}
+GetInventoryItemID = function(_, slot) return wow.equipped[slot] or wow.weapons[slot] and slot end
+GetInventoryItemCooldown = function(_, slot)
+    local cd = wow.itemCooldowns[slot] or { 0, 0 }
+    if wow.combat or wow.restricted then return wow.secret("start"), wow.secret("duration"), 1 end
+    return cd[1], cd[2], 1
+end
 GetInventoryItemTexture = function(_, slot) return wow.weapons[slot] and 2000000 + slot end
 local function itemCount(itemID)
     local n = 0
@@ -1606,10 +1614,30 @@ IsStealthed = function() return wow.stealthed end
 -- wow.class is the player's class file name, as UnitClass gives it second; wow.vehicle and wow.taxi: the player is in a
 -- vehicle with its own bar, on a flight path.
 wow.class, wow.vehicle, wow.taxi = "ROGUE", false, false
+-- Another unit's class is wow.units[token].class, its file name, plain or a wow.secret; a unit without one has none.
 UnitClass = function(unit)
-    assert(unit == "player", "UnitClass: the stub knows the player")
+    if unit ~= "player" then
+        local u = wow.units[unit]
+        local class = u and u.class
+        if class == nil then return nil end
+        if issecretvalue(class) then return wow.secret("class name"), class, 0 end
+        return class:sub(1, 1) .. class:sub(2):lower(), class, 0
+    end
     return wow.class:sub(1, 1) .. wow.class:sub(2):lower(), wow.class, 0
 end
+-- Action bars and key bindings. wow.actions[slot] = { kind, id }, as GetActionInfo gives them; wow.bindings[command]
+-- is the key bound to a binding command such as ACTIONBUTTON1; wow.macroSpells[index] is the spell a macro casts.
+wow.actions, wow.bindings, wow.macroSpells = {}, {}, {}
+GetActionInfo = function(slot)
+    assert(type(slot) == "number", "GetActionInfo: a slot")
+    local action = wow.actions[slot]
+    if action then return action[1], action[2] end
+end
+GetBindingKey = function(command)
+    assert(type(command) == "string", "GetBindingKey: a command")
+    return wow.bindings[command]
+end
+GetMacroSpell = function(index) return wow.macroSpells[index] end
 UnitHasVehicleUI = function(unit) assert(unit == "player", "UnitHasVehicleUI: player"); return wow.vehicle end
 UnitOnTaxi = function(unit) assert(unit == "player", "UnitOnTaxi: player"); return wow.taxi end
 local function itemTooltip(itemID)
