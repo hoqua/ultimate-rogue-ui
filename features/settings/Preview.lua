@@ -19,7 +19,6 @@ local ui, platform, data = ns.ui, ns.platform, ns.data
 local OTHER = 0.25
 local ENEMY = { 0.85, 0.1, 0.1 }
 local SWORDS = "Interface\\Icons\\Ability_DualWield"
-local SKULL = "Interface\\Icons\\INV_Misc_Bone_Skull_02"
 -- Creature display IDs, as SetDisplayInfo takes them: it draws a creature the client has never seen, where SetCreature
 -- draws nothing until the creature is in the client's cache (Leatrix_Plus.lua, its model viewer). Both from
 -- Leatrix_Maps.lua's boss pins, whose seventh field is the display ID it gives SetPortraitTextureFromCreatureDisplayID:
@@ -184,7 +183,7 @@ local function buildEnemies(scene)
 end
 
 -- Sap Helper: by your target, in one slot, Sap crossed out while he fights and Sap plain with a green edge while he
--- does not, as the Stealth frame's moments go; a skull by the beast, which Sap never takes.
+-- does not, as the Stealth frame's moments go; Sap crossed out by the beast, which Sap never takes.
 local function buildHelper(scene)
     local world = scene.world
     scene.sapSlot = CreateFrame("Frame", nil, world)
@@ -195,7 +194,8 @@ local function buildHelper(scene)
     scene.canSap.edge:SetTone("good")
     scene.fighting:SetAllPoints(scene.sapSlot)
     scene.canSap:SetAllPoints(scene.sapSlot)
-    scene.never = scene:Own("combat-indicator", icon(world, SKULL, 16))
+    scene.never = scene:Own("combat-indicator", icon(world, spellIcon(data.spells.sap), 16))
+    scene.never:SetCrossed(true)
     scene.fighting.note = scene:Note("combat-indicator", "in combat")
     scene.canSap.note = scene:Note("combat-indicator", "can Sap")
     scene.never.note = scene:Note("combat-indicator", "never Sap")
@@ -758,9 +758,9 @@ local function row(plate, side, marks)
 end
 
 -- Sap Helper's marks and Pick Pocket's beside the plates, on Sap Helper's side, or on the left while Sap Helper is off:
--- Pick Pocket next to the target's bar and Sap Helper's slot past it, the skull by the beast's. Beside the bars Sap
--- Helper's labels stand over the names and "picked" over the row, flush with its mark's edge by the plate so it stays
--- off the plate; on top, where the row climbs, each label beside its mark.
+-- Pick Pocket next to the target's bar and Sap Helper's slot past it, Sap crossed out by the beast's. Beside the bars
+-- Sap Helper's labels stand over the names and "picked" over the row, flush with its mark's edge by the plate so it
+-- stays off the plate; on top, where the row climbs, each label beside its mark.
 local function placeMarks(scene, read)
     local on = read("combat-indicator", "enabled") == true
     local side = scene:Pick("side", SIDES, read("combat-indicator", "side"))

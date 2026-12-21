@@ -1,9 +1,9 @@
--- Sap Helper: the two marks, combat and never, apart; secrets, themes, the settings picture and the old settings.
+-- Sap Helper: one slot, green Sap or Sap crossed out, for every reason; secrets, themes, the settings picture and the
+-- old settings.
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
 
 local HUMANOID, BEAST = 7, 1
-local SKULL = 237274
 local SAP, GOUGE = 6770, 1776
 
 local function sapIcon() return C_Spell.GetSpellTexture(SAP) end
@@ -18,17 +18,14 @@ local function under(frame, token)
     local plate = wow.plates[token]
     return plate ~= nil and (frame.parent == plate or frame.parent ~= nil and frame.parent.parent == plate)
 end
--- The token's mark with texture, Sap's by default; Sap's is the crossed-out one.
-local function markOn(token, texture)
+-- The token's crossed-out Sap in the slot.
+local function markOn(token)
     for _, f in ipairs(wow.all()) do
-        if rawget(f, "slash") and under(f, token) and f.icon.texture == (texture or sapIcon())
-            and (texture ~= nil or f.cross.shown) then
-            return f
-        end
+        if rawget(f, "slash") and under(f, token) and f.icon.texture == sapIcon() and f.cross.shown then return f end
     end
 end
-local function lit(token, texture)
-    local mark = markOn(token, texture)
+local function lit(token)
+    local mark = markOn(token)
     return mark ~= nil and mark:IsVisible() and mark.alphaFrom[1] == true
 end
 -- The token's mark that says Sap works: Sap's icon, not crossed out. Lit while the client's flag is false.
@@ -41,10 +38,7 @@ local function canLit(token)
     local can = canOn(token)
     return can ~= nil and can:IsVisible() and can.alphaFrom[1] == false and can.alphaFrom[2] == 0
 end
-local function clear(token)
-    return not lit(token) and not lit(token, SKULL)
-end
--- Every mark the addon made on the token's plate, shown or not.
+-- Every mark the addon made in the token's row, shown or not.
 local function marksOn(token)
     local found = {}
     for _, f in ipairs(wow.all()) do
@@ -52,15 +46,28 @@ local function marksOn(token)
     end
     return found
 end
--- Whether the client draws a skull on the token's plate from a number Lua cannot read: a StatusBar that hangs from the
--- plate, is visible and carries the skull as its fill stands full. A bar the stub cannot work out draws none.
-local function clientSkull(token)
+-- The crossed-out Sap the client shows on the token's plate from a number Lua cannot read: one that hangs from the
+-- plate in a frame that clips it, is visible and lit, and of which the clips above it let the client draw all but a
+-- sliver. A clip the stub cannot work out draws none. Diminishing Returns' crossed-out Sap hangs from no clip.
+local function crossedByClient(token)
     for _, f in ipairs(wow.all()) do
-        local fill = f.objType == "StatusBar" and lastCall(f, "SetStatusBarTexture")
-        local up = f
-        while up and up ~= wow.plates[token] do up = up.parent end
-        if fill and fill[2] == SKULL and up and f:IsVisible() and (wow.fill(f) or 0) > 0.99 then return f end
+        local up, clipped = f.parent, false
+        while up and up ~= wow.plates[token] do
+            local clips = lastCall(up, "SetClipsChildren")
+            clipped = clipped or clips ~= nil and clips[2] == true
+            up = up.parent
+        end
+        if rawget(f, "slash") and up and clipped and f.icon.texture == sapIcon() and f.cross.shown
+            and f:IsVisible() and f.alphaFrom[1] == true then
+            local _, _, w, hgt = wow.drawnRect(f)
+            local _, _, fw, fh = wow.rect(f)
+            if w and fw and fw * fh > 0 and w * hgt / (fw * fh) > 0.99 then return f end
+        end
     end
+end
+-- No crossed-out Sap, Lua's or the client's.
+local function clear(token)
+    return not lit(token) and not crossedByClient(token)
 end
 local function plate(token, unit)
     wow.units[token] = unit
@@ -83,8 +90,11 @@ scenario("cant_sap_each_reason", function()
     local bandit = markOn("nameplate1")
     check(bandit and bandit.icon.texture == sapIcon() and bandit.cross.shown, "the mark is Sap's icon, crossed out")
     check(bandit.shown and bandit.alphaFrom[1] == false, "a Humanoid out of combat: Sap works, no mark")
-    check(lit("nameplate2", SKULL) and not lit("nameplate2"), "a Beast: Sap works on Humanoids alone")
+    check(lit("nameplate2") and not canLit("nameplate2") and #marksOn("nameplate2") == 2,
+        "a Beast, out of combat: Sap crossed out in its slot, as Sap works on Humanoids alone, and no other mark")
     check(lit("nameplate3"), "in combat")
+    wow.advance(0.3)
+    check(lit("nameplate2") and not canLit("nameplate2"), "the read of the combat flag keeps the Beast crossed out")
     -- Immunity from your own Saps and Gouges is the Diminishing Returns tab's to show: Sap, Gouge, Sap on one player
     -- adds no mark here, and the player keeps its one combat mark, unlit. The only timer is the one that reads the
     -- combat flags of the plates on screen again.
@@ -102,11 +112,11 @@ scenario("cant_sap_each_reason", function()
 end)
 
 -- The mark that says Sap works now: Sap's icon, plain, edged in the good tone, on an enemy whose type is Humanoid while
--- he is out of combat, NPC or player alike. A Beast gets the skull alone. An NPC whose type the client keeps secret, as
--- an Alterac Ram in Alterac Valley, gets no mark of Lua's, which cannot tell: the client draws its skull from the
--- secret type. When the Humanoid enters combat the crossed-out Sap shows in the mark's very spot, read again within
--- 0.25 s with no UNIT_FLAGS; the client flips the two, so a secret flag reaches both untested, and a refused read
--- lights neither.
+-- he is out of combat, NPC or player alike. A Beast gets Sap crossed out in the same slot. An NPC whose type the client
+-- keeps secret, as an Alterac Ram in Alterac Valley, gets no mark of Lua's, which cannot tell: the client shows the
+-- crossed-out Sap from the secret type. When the Humanoid enters combat the crossed-out Sap shows in the mark's very
+-- spot, read again within 0.25 s with no UNIT_FLAGS; the client flips the two, so a secret flag reaches both untested,
+-- and a refused read lights neither.
 scenario("cant_sap_can_mark_on_a_humanoid_out_of_combat", function()
     boot(nil)
     plate("nameplate1", { guid = "Creature-1", name = "Bandit", creature = HUMANOID })
@@ -119,9 +129,9 @@ scenario("cant_sap_can_mark_on_a_humanoid_out_of_combat", function()
         check(can and can.edge and can.edge.tone == "good", token .. ": edged in the good tone")
         check(canLit(token) and not lit(token), token .. ": a Humanoid out of combat: Sap works now")
     end
-    check(not canLit("nameplate3") and lit("nameplate3", SKULL), "a Beast: the skull alone")
-    check(not canLit("nameplate4") and clear("nameplate4"), "a secret type: no mark of Lua's says Sap works or never")
-    check(clientSkull("nameplate4"), "the client draws its skull from the secret type")
+    check(not canLit("nameplate3") and lit("nameplate3"), "a Beast: the crossed-out Sap alone")
+    check(not canLit("nameplate4") and not lit("nameplate4"), "a secret type: no mark of Lua's says Sap works or not")
+    check(crossedByClient("nameplate4"), "the client crosses Sap out from the secret type")
     local can, combat = canOn("nameplate1"), markOn("nameplate1")
     local l1, b1, w1, h1 = wow.rect(can)
     local l2, b2, w2, h2 = wow.rect(combat)
@@ -142,8 +152,8 @@ scenario("cant_sap_can_mark_on_a_humanoid_out_of_combat", function()
     noErrors("the can-Sap mark")
 end)
 
--- /rui probe says, for the target, every step from Sap learned to the skull on the plate, so one probe on a beast in
--- the game shows where the skull is lost.
+-- /rui probe says, for the target, every step from Sap learned to the crossed-out Sap on the plate, so one probe on a
+-- beast in the game shows where the mark is lost.
 scenario("cant_sap_probe_explains_the_target", function()
     boot(nil)
     plate("nameplate1", { guid = "Creature-1", name = "Alterac Ram", creature = BEAST })
@@ -152,21 +162,21 @@ scenario("cant_sap_probe_explains_the_target", function()
     SlashCmdList.ROGUEUI("probe")
     local lines = table.concat(RogueUIDB.probe.rest, "\n")
     check(lines:find("Sap Helper on target: nameplate1; knows Sap true; can attack true; wanted true; creature type "
-        .. "Beast, 1; Sap takes the type false; verdict never; skull shown true, alpha 1, on the plate true, visible true;"
-        .. " skull by the client not asked, the type's ID is no secret; can Sap shown false;", 1, true),
+        .. "Beast, 1; Sap takes the type false; verdict never; crossed by the client not asked, the type's ID is no "
+        .. "secret; can Sap shown false; crossed Sap shown true, alpha 1, visible true;", 1, true),
         "a beast's steps: " .. lines)
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
     plate("nameplate1", { guid = "Creature-1", name = "Alterac Ram", creature = wow.secret("creature") })
     wow.units.target = wow.units.nameplate1
     SlashCmdList.ROGUEUI("probe")
     lines = table.concat(RogueUIDB.probe.rest, "\n")
-    check(lines:find("creature type secret, secret; Sap takes the type unknown; verdict unknown; skull shown false; "
-        .. "skull by the client asked, shown true, alpha 1, visible true;", 1, true), "a secret type: " .. lines)
+    check(lines:find("creature type secret, secret; Sap takes the type unknown; verdict unknown; "
+        .. "crossed by the client asked, shown true, alpha 1, visible true;", 1, true), "a secret type: " .. lines)
     wow.units.nameplate1.creature = wow.secret("creature", "none")
     wow.fire("UNIT_FLAGS", "nameplate1")
     SlashCmdList.ROGUEUI("probe")
     lines = table.concat(RogueUIDB.probe.rest, "\n")
-    check(lines:find("skull by the client refused: ", 1, true) and lines:find("SetValue: a number", 1, true),
+    check(lines:find("crossed by the client refused: ", 1, true) and lines:find("SetValue: a number", 1, true),
         "an ID the client does not take: " .. lines)
     noErrors("the probe of the target")
 end)
@@ -183,8 +193,7 @@ scenario("cant_sap_secrets_never_error", function()
     plate("nameplate4", { guid = "Creature-4", name = "Ghost", creature = "throw" })
     local bandit = markOn("nameplate1")
     check(bandit.shown and issecretvalue(bandit.alphaFrom[1]), "a secret combat flag reaches the client untouched")
-    check(lit("nameplate2", SKULL) and issecretvalue(markOn("nameplate2").alphaFrom[1]),
-        "the skull and secret combat flag are independent")
+    check(lit("nameplate2"), "a Beast: Sap crossed out whatever the secret combat flag")
     check(clear("nameplate3") and clear("nameplate4"), "a secret or refused creature type says nothing")
     wow.inCombat.nameplate7 = "throw"
     plate("nameplate7", { guid = "Creature-7", name = "Guard", creature = HUMANOID })
@@ -227,38 +236,35 @@ scenario("cant_sap_form_and_combat_change_independently", function()
     local token = "nameplate1"
     local druid = { guid = "Player-1", name = "Druid", player = true, creature = HUMANOID }
     plate(token, druid)
-    check(clear(token), "humanoid out of combat")
+    check(canLit(token) and clear(token), "humanoid out of combat")
+    local combat = markOn(token)
     druid.creature = BEAST
     wow.fire("UNIT_MODEL_CHANGED", token)
-    check(lit(token, SKULL) and not lit(token), "form alone blocks Sap")
+    check(lit(token) and not canLit(token), "form alone blocks Sap: crossed out")
     wow.inCombat[token] = true
     wow.fire("UNIT_FLAGS", token)
-    local combat, skull = markOn(token), markOn(token, SKULL)
-    check(lit(token) and lit(token, SKULL), "both marks in combat")
+    check(lit(token) and not canLit(token) and #marksOn(token) == 2, "in combat too: the one crossed-out Sap")
     for _, side in ipairs({ "LEFT", "RIGHT", "TOP" }) do
         p.SetOption("combat-indicator", "side", side)
         for _, size in ipairs({ 10, 16, 40 }) do
             p.SetOption("combat-indicator", "size", size)
-            -- left, bottom, right, top of each: the skull next to the bar, the combat mark past it, apart.
-            local a, b = {}, {}
-            for i, frame in ipairs({ combat, skull }) do
-                local l, bottom, w, height = wow.rect(frame)
-                local r = { l, bottom, l + w, bottom + height }
-                if i == 1 then a = r else b = r end
-            end
-            local apart = (side == "LEFT" and a[3] < b[1]) or (side == "RIGHT" and a[1] > b[3])
-                or (side == "TOP" and a[2] > b[4])
-            check(apart and skull._points[1][3] == side, side .. ": separate marks at " .. size .. ", the skull first")
+            check(lit(token) and combat.width == size and combat.parent._points[1][3] == side,
+                side .. ": the crossed-out Sap at " .. size .. ", next to the bar")
         end
     end
     druid.creature = HUMANOID
     wow.fire("UNIT_MODEL_CHANGED", token)
-    check(not skull.shown and lit(token), "leaving form keeps combat")
-    check(markOn(token) == combat and combat.cross.shown and #marksOn(token) == 3, "the same three marks, reused")
+    check(lit(token), "leaving form keeps combat")
+    wow.inCombat[token] = false
+    wow.advance(0.3)
+    check(canLit(token) and not lit(token), "out of form and out of combat: Sap works")
+    check(markOn(token) == combat and #marksOn(token) == 2, "the same two marks, reused")
     wow.fire("NAME_PLATE_UNIT_REMOVED", token)
-    check(not skull:IsVisible() and not combat:IsVisible(), "every mark released")
+    check(not combat:IsVisible(), "every mark released")
+    druid.creature = BEAST
+    wow.fire("UNIT_MODEL_CHANGED", token)
     plate(token, { creature = HUMANOID })
-    check(not skull.shown and lit(token), "no inherited warning")
+    check(canLit(token) and not lit(token), "no inherited never")
     noErrors("changing forms")
 end)
 
@@ -275,55 +281,57 @@ scenario("cant_sap_player_in_animal_form", function()
     plate("nameplate4", { guid = "Player-4", name = "Mage", player = true, creature = HUMANOID })
     plate("nameplate5", { guid = "Player-5", name = "Blank", player = true, creature = 0, creatureName = "" })
     plate("nameplate6", { guid = "Player-6", name = "Rogue", player = true, creature = 0, creatureName = "Humanoid" })
-    check(lit("nameplate1", SKULL) and not lit("nameplate1"), "named Humanoid, in Ghost Wolf: never Sap")
-    check(lit("nameplate2", SKULL), "named a Beast: never Sap")
-    check(lit("nameplate3", SKULL), "a Beast by name alone: never Sap")
+    check(lit("nameplate1") and not canLit("nameplate1"), "named Humanoid, in Ghost Wolf: Sap crossed out")
+    check(lit("nameplate2") and not canLit("nameplate2"), "named a Beast: Sap crossed out")
+    check(lit("nameplate3") and not canLit("nameplate3"), "a Beast by name alone: Sap crossed out")
     check(clear("nameplate4"), "a Humanoid in no form: Sap works")
     check(clear("nameplate5"), "an empty answer says nothing")
     check(clear("nameplate6"), "Humanoid by name alone: Sap works")
     wow.combat = true
     wow.inCombat.nameplate1 = true
     wow.fire("UNIT_FLAGS", "nameplate1")
-    check(lit("nameplate1", SKULL) and lit("nameplate1"), "your combat: the form last read stays, the enemy fights")
+    check(lit("nameplate1") and not canLit("nameplate1"), "your combat: the form last read stays, the enemy fights")
     plate("nameplate7", { guid = "Player-7", name = "Cat", player = true, creature = HUMANOID,
         auras = { [CAT_FORM] = true } })
     check(clear("nameplate7"), "a form first seen in your combat is not known yet")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
-    check(lit("nameplate7", SKULL), "out of combat the form reads")
-    wow.units.nameplate1.auras = {}
+    check(lit("nameplate7") and not canLit("nameplate7"), "out of combat the form reads")
+    wow.units.nameplate1.auras, wow.inCombat.nameplate1 = {}, false
     wow.fire("UNIT_MODEL_CHANGED", "nameplate1")
-    check(not lit("nameplate1", SKULL), "out of the form: Sap works again")
+    check(canLit("nameplate1") and not lit("nameplate1"), "out of the form and the fight: Sap works again")
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate7")
     wow.combat = true
     plate("nameplate7", { guid = "Player-8", name = "Warrior", player = true, creature = HUMANOID })
-    check(not lit("nameplate7", SKULL), "a new unit on the token inherits no form")
+    check(not lit("nameplate7"), "a new unit on the token inherits no form")
     wow.combat = false
     noErrors("animal forms")
 end)
 
--- A player who takes an animal form while his plate is on screen turns to the skull as the aura comes, with no model
--- change heard: a shaman in Ghost Wolf kept no skull on the owner's screen (2026-12-20). Out of the form, Sap again.
+-- A player who takes an animal form while his plate is on screen turns to Sap crossed out as the aura comes, with no
+-- model change heard: a shaman in Ghost Wolf kept no such mark on the owner's screen (2026-12-20). Out of the form, Sap
+-- again.
 scenario("cant_sap_form_taken_on_screen", function()
     boot(nil)
     plate("nameplate1", { guid = "Player-1", name = "Shaman", player = true, creature = HUMANOID })
     check(clear("nameplate1"), "a Humanoid in no form: Sap works")
     wow.units.nameplate1.auras = { [2645] = true }
     wow.fire("UNIT_AURA", "nameplate1", { isFullUpdate = false })
-    check(lit("nameplate1", SKULL) and not canLit("nameplate1"), "Ghost Wolf taken: the skull, no green Sap")
+    check(lit("nameplate1") and not canLit("nameplate1"), "Ghost Wolf taken: Sap crossed out, no green Sap")
     wow.units.nameplate1.auras = {}
     wow.fire("UNIT_AURA", "nameplate1", { isFullUpdate = false })
-    check(clear("nameplate1") and not lit("nameplate1", SKULL), "out of the form: Sap works again")
+    check(clear("nameplate1") and canLit("nameplate1"), "out of the form: Sap works again")
     noErrors("a form taken on screen")
 end)
 
 -- In a battleground the client keeps an enemy's creature type secret, a player's too, and his auras with it: Lua can
--- tell neither a Beast from a Humanoid nor a form from none. The client draws the skull itself there, over the Sap
--- slot, from the type's ID while it is any but Humanoid's: on a shaman in Ghost Wolf, on a druid in Cat Form whose
--- plate first appears in the rogue's own combat, on a creature. Out of the form the skull goes. A Humanoid keeps the
--- slot, and no green Sap, as Lua still cannot tell. The scenario types a player in an animal form as a Beast: an
--- assumption, as no probe has read such a player in the game yet.
-scenario("cant_sap_client_draws_the_skull_on_a_secret_type", function()
+-- tell neither a Beast from a Humanoid nor a form from none. The client crosses Sap out itself there, in the Sap slot,
+-- from the type's ID while it is any but Humanoid's: on a shaman in Ghost Wolf, on a druid in Cat Form whose plate
+-- first appears in the rogue's own combat, on a creature. It shows the very crossed-out Sap Lua shows, through a clip
+-- that spans a bar's fill. Out of the form it goes. A Humanoid keeps the slot, and no green Sap, as Lua still cannot
+-- tell. The scenario types a player in an animal form as a Beast: an assumption, as no probe has read such a player in
+-- the game yet.
+scenario("cant_sap_client_crosses_sap_on_a_secret_type", function()
     local GHOST_WOLF, CAT_FORM = 2645, 768
     wow.instanceType = "pvp"
     boot(nil)
@@ -334,51 +342,65 @@ scenario("cant_sap_client_draws_the_skull_on_a_secret_type", function()
     plate("nameplate2", { guid = wow.secret("guid"), name = "Mage", player = true,
         creature = wow.secret("type", HUMANOID) })
     plate("nameplate3", { guid = wow.secret("guid"), name = "Alterac Ram", creature = wow.secret("type", BEAST) })
-    check(clientSkull("nameplate1") and not canLit("nameplate1"), "a shaman in Ghost Wolf: the skull, no green Sap")
-    check(not clientSkull("nameplate2") and not canLit("nameplate2"), "a Humanoid: no skull, and Lua says nothing")
-    check(clientSkull("nameplate3"), "a creature whose type is secret: the skull")
-    local l1, b1, w1, h1 = wow.rect(clientSkull("nameplate1"))
+    check(crossedByClient("nameplate1") and not canLit("nameplate1"),
+        "a shaman in Ghost Wolf: Sap crossed out, no green Sap")
+    check(not crossedByClient("nameplate2") and not canLit("nameplate2"),
+        "a Humanoid: not crossed out, and Lua says nothing")
+    check(crossedByClient("nameplate3"), "a creature whose type is secret: Sap crossed out")
+    local l1, b1, w1, h1 = wow.rect(crossedByClient("nameplate1"))
     local l2, b2, w2, h2 = wow.rect(markOn("nameplate1"))
-    check(l1 == l2 and b1 == b2 and w1 == w2 and h1 == h2, "the skull covers the Sap slot")
-    check(clientSkull("nameplate1").level > markOn("nameplate1").cross.level, "over the slash too")
+    check(l1 == l2 and b1 == b2 and w1 == w2 and h1 == h2, "the client's crossed-out Sap covers the Sap slot")
+    check(crossedByClient("nameplate1").level > markOn("nameplate1").cross.level, "over the slot's slash too")
+    check(not lit("nameplate1") and #marksOn("nameplate1") == 2, "out of combat Lua lights nothing of its own")
+    local slot, bars = markOn("nameplate1").parent, 0
+    for _, f in ipairs(wow.all()) do
+        local up = f.parent
+        while up and up ~= slot do up = up.parent end
+        if up and f.objType == "StatusBar" then
+            bars = bars + 1
+            check(lastCall(f, "SetStatusBarColor")[5] == 0, "the client's bars fill with nothing an eye sees")
+        end
+    end
+    check(bars == 2, "two bars in the slot")
 
     wow.combat = true
     wow.inCombat.nameplate4 = true
     plate("nameplate4", { guid = wow.secret("guid"), name = "Druid", player = true,
         creature = wow.secret("type", BEAST), auras = { [CAT_FORM] = true } })
-    check(clientSkull("nameplate4"), "a druid in Cat Form first seen in the rogue's combat: the skull")
+    check(crossedByClient("nameplate4"), "a druid in Cat Form first seen in the rogue's combat: crossed out")
     wow.units.nameplate1.creature, wow.units.nameplate1.auras = wow.secret("type", HUMANOID), {}
     wow.fire("UNIT_AURA", "nameplate1", { isFullUpdate = false })
-    check(not clientSkull("nameplate1"), "out of Ghost Wolf in the rogue's combat: the skull goes")
+    check(not crossedByClient("nameplate1"), "out of Ghost Wolf in the rogue's combat: the client's cross goes")
     wow.units.nameplate2.creature, wow.units.nameplate2.auras = wow.secret("type", BEAST), { [GHOST_WOLF] = true }
     wow.fire("UNIT_MODEL_CHANGED", "nameplate2")
-    check(clientSkull("nameplate2"), "into a form in the rogue's combat: the skull comes")
+    check(crossedByClient("nameplate2"), "into a form in the rogue's combat: the client's cross comes")
     check(wow.auraReads == reads, "no aura read while auras are secret")
 
     -- Every other type is none of Sap's either: an Undead (6) stands one under Humanoid's ID, a Critter (8) and a
     -- Totem (11) above it.
     wow.units.nameplate3.creature = wow.secret("type", 6)
     wow.fire("UNIT_FLAGS", "nameplate3")
-    check(clientSkull("nameplate3"), "an Undead: the skull")
+    check(crossedByClient("nameplate3"), "an Undead: crossed out")
     wow.units.nameplate3.creature = wow.secret("type", 8)
     wow.fire("UNIT_FLAGS", "nameplate3")
-    check(clientSkull("nameplate3"), "a Critter: the skull")
+    check(crossedByClient("nameplate3"), "a Critter: crossed out")
     wow.units.nameplate3.creature = wow.secret("type", 11)
     wow.fire("UNIT_FLAGS", "nameplate3")
-    check(clientSkull("nameplate3"), "a Totem: the skull")
+    check(crossedByClient("nameplate3"), "a Totem: crossed out")
 
-    -- The token passes to a unit whose type reads: Lua's own marks again, and no skull left from the client.
+    -- The token passes to a unit whose type reads: Lua's own marks again, and nothing left crossed by the client.
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate4")
     wow.inCombat.nameplate4 = false
     plate("nameplate4", { guid = "Creature-4", name = "Guard", creature = HUMANOID })
-    check(not clientSkull("nameplate4") and canLit("nameplate4"), "a readable Humanoid on the token: Sap works")
-    -- An ID the client's bars do not take draws no skull and breaks nothing: the slot still follows the fight.
+    check(not crossedByClient("nameplate4") and canLit("nameplate4"), "a readable Humanoid on the token: Sap works")
+    -- An ID the client's bars do not take crosses nothing and breaks nothing: the slot still follows the fight.
     wow.inCombat.nameplate5 = true
     plate("nameplate5", { guid = wow.secret("guid"), name = "Odd", player = true,
         creature = wow.secret("type", "none") })
-    check(not clientSkull("nameplate5") and lit("nameplate5"), "a refused ID: no skull, the crossed-out Sap stays")
+    check(not crossedByClient("nameplate5") and lit("nameplate5"),
+        "a refused ID: the client crosses nothing, Lua's crossed-out Sap stays")
     wow.combat = false
-    noErrors("the client's skull")
+    noErrors("the client's crossed-out Sap")
 end)
 
 -- The client shows no enemy's form by its spell: an AuraContainer tests a buff's spell ID only on the player, his pet,
@@ -496,12 +518,16 @@ scenario("cant_sap_slash_in_every_theme", function()
     local p = ns.platform
     wow.inCombat.nameplate1 = true
     plate("nameplate1", { guid = "Creature-1", name = "Wolf", creature = BEAST })
-    local wolf, skull = markOn("nameplate1"), markOn("nameplate1", SKULL)
+    plate("nameplate2", { guid = "Creature-2", name = "Alterac Ram", creature = wow.secret("type", BEAST) })
+    local wolf, drawn = markOn("nameplate1"), crossedByClient("nameplate2")
     for _, theme in ipairs(ns.ui.Theme.Names()) do
         ns.ui.Theme.Set(theme)
-        check(ns.ui.Theme.Applied(wolf) == theme and ns.ui.Theme.Applied(skull) == theme, theme .. ": the mark wears it")
-        local color = wolf.slash.color
-        check(wolf.cross.shown and color[1] >= 0.9 and color[2] < 0.5 and color[3] < 0.5, theme .. ": a red slash")
+        check(ns.ui.Theme.Applied(wolf) == theme and ns.ui.Theme.Applied(drawn) == theme,
+            theme .. ": Lua's mark and the client's wear it")
+        for _, mark in ipairs({ wolf, drawn }) do
+            local color = mark.slash.color
+            check(mark.cross.shown and color[1] >= 0.9 and color[2] < 0.5 and color[3] < 0.5, theme .. ": a red slash")
+        end
         local from, to = lastCall(wolf.slash, "SetStartPoint"), lastCall(wolf.slash, "SetEndPoint")
         check(from[2] == "TOPLEFT" and to[2] == "BOTTOMRIGHT" and from[3] == wolf, theme .. ": corner to corner")
         local thin = lastCall(wolf.slash, "SetThickness")[2]
@@ -516,7 +542,7 @@ end)
 
 -- On the stage, Sap Helper's marks, each with its short label while the section is lit: by the target, in one spot,
 -- Sap crossed out while the Stealth frame shows the fight and Sap plain with a green edge while it shows you in Stealth,
--- out of the fight; a skull by the beast, which Sap never takes.
+-- out of the fight; Sap crossed out by the beast, which Sap never takes.
 scenario("cant_sap_picture_shows_every_mark", function()
     local ns = boot(nil)
     local p = ns.platform
@@ -538,8 +564,7 @@ scenario("cant_sap_picture_shows_every_mark", function()
     section = page.sections[1]
     local scene = page.picture.children[1]
     check(scene.fighting.cross.shown and scene.fighting.icon.texture == sapIcon(), "in combat: crossed-out Sap")
-    check(scene.never.icon.texture == "Interface\\Icons\\INV_Misc_Bone_Skull_02" and not scene.never.cross.shown,
-        "the beast: a skull")
+    check(scene.never.icon.texture == sapIcon() and scene.never.cross.shown, "the beast: Sap crossed out")
     local function says(obj, text)
         if obj.objType == "FontString" and obj.text == text and obj:IsVisible() then return true end
         for _, child in ipairs(obj.children or {}) do
@@ -560,7 +585,8 @@ scenario("cant_sap_picture_shows_every_mark", function()
     scene:ShowMoment(1)
     check(not says(page, "Combat icon") and says(section.body, "Nameplate side"), "no choice of combat icon")
     p.SetOption("combat-indicator", "size", 40)
-    check(scene.fighting.width == 40 and scene.never.width == 40 and scene.fighting.cross.shown, "both marks grow, Sap crossed")
+    check(scene.fighting.width == 40 and scene.never.width == 40 and scene.fighting.cross.shown
+        and scene.never.cross.shown, "both marks grow, Sap crossed")
     noErrors("the picture")
 end)
 
@@ -628,7 +654,7 @@ scenario("cant_sap_plater_npc_slot", function()
     wow.plates[token] = wow.platerPlate({ refuse = "GetBottom" })
     wow.units[token].creature = BEAST
     wow.fire("NAME_PLATE_UNIT_ADDED", token)
-    check(lit(token) and lit(token, SKULL), "a refused bottom must not drop the NPC slot or skull")
+    check(lit(token) and #marksOn(token) == 2, "a refused bottom must not drop the NPC slot")
     noErrors("NPC slot reused")
 end)
 

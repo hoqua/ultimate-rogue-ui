@@ -31,9 +31,8 @@ local TICK = 0.25
 -- Each cell is a column as wide as its widest label, "immune", so labels of neighbours never run together.
 local ICON, LABEL_HEIGHT, COLUMN = 22, 12, 40
 -- On a plate the row stands left of the health bar, where the owner wanted it (2026-12-21): past Pick Pocket's mark
--- (1), the skull (2) and the Sap slot (3) while those stand on the left, alone next to the bar while they stand on
--- another side. Its gap lets the edges of the cells, which reach 3 pixels out in the Blizzard theme, at most touch the
--- mark before it.
+-- (1) and the Sap slot (2) while those stand on the left, alone next to the bar while they stand on another side. Its
+-- gap lets the edges of the cells, which reach 3 pixels out in the Blizzard theme, at most touch the mark before it.
 local ORDER, GAP = 4, 6
 
 local DR = platform.Feature("dr", {
