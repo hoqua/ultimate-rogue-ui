@@ -188,7 +188,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 
 - `spells.<имя>`: список ID по рангам, первый ранг первым. Имена: `sliceAndDice`, `rupture`, `garrote`, `sap`, `kidneyShot`, `cheapShot`, `gouge`, `blind`, `deathMark`, `adrenalineRush`, `bladeFlurry`, `ghostlyStrike`, `ghostlyStrikePermit` (бафф Ghostly Strike, который тратят Ambush и Garrote), `exposeArmor`, `faerieFire`, `pickLock`, `poisons` (профессия Poisons), `pickPocket`, `distract`, `ambush`, `vanish`, `stealth`, `huntersMark`, `shank`, `poised`, `evasion`, `sprint`, `kick`, `sinisterStrike`, `backstab`, `eviscerate`, `riposte`, `feint`, `hemorrhage`, `mutilate`.
 - `sapDurations[spellID]`: длительность Sap этого ранга в секундах.
-- `sapCreatureTypes[id]`: `true` для типов существ, на которых действует Sap, по ID, который `UnitCreatureType` отдаёт вторым. Сейчас только Humanoid, 7.
+- `sapCreatureType`: ID типа существ, на котором действует Sap, как его отдаёт вторым `UnitCreatureType`: Humanoid, 7.
 - `drCategories.<категория>`: списки ID по категориям DR: `stun`, `kidneyShot`, `incapacitate`, `disorient`.
 - `drShares`: доли полной длительности для первого, второго и третьего контроля одной категории на одной цели, `{ 1, 0.5, 0.25 }`. Четвёртый попадает в иммунитет.
 - `drReset`: через сколько секунд после конца последнего контроля категории счёт начинается заново, 18.

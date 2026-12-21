@@ -134,11 +134,17 @@ local NEAR = 0.001
 
 local NumberMark = {}
 
--- number may be secret; Lua compares it to nothing. A number the client does not take throws.
+-- number may be secret; Lua compares it to nothing. A number the client does not take for over throws. A range the
+-- client refuses for under, as an upside-down one above except may be, leaves under empty, so over still draws.
 function NumberMark:SetNumber(number)
     self.over:SetValue(number)
-    self.under:SetMinMaxValues(number, self.except + NEAR)
-    self.under:SetValue(self.except - NEAR)
+    local under, except = self.under, self.except
+    if not pcall(under.SetMinMaxValues, under, number, except + NEAR) then
+        under:SetMinMaxValues(except, except + 1)
+        under:SetValue(except)
+        return
+    end
+    under:SetValue(except - NEAR)
 end
 
 -- NumberMark: an icon the client draws while a whole number, which may be secret, is any but opts.except, such as a
