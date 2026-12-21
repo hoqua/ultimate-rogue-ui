@@ -2,7 +2,7 @@
 -- SetAlphaFromBoolean, so Lua never tests a secret value. A crossed indicator wears a slash over its icon, corner to
 -- corner, the sign for "not possible". Icon is the same themed icon with ordinary Show/Hide, for states that are
 -- never secret.
--- NumberMark, at the end: an icon the client draws while a number that may be secret is any but one.
+-- NumberMark, at the end: content the client shows while a number that may be secret is any but one.
 -- Parts for skins: icon, border, slash and slashEdge, two lines in the frame cross above the border: the slash, and an
 -- edge under it that sets it off a busy icon. Values for skins: slashWidth, the slash's thickness as a share of the
 -- indicator's side; the edge is 2 pixels thicker.
@@ -131,6 +131,7 @@ end
 -- How far from except the bar that fills under it holds its value and the top of its range. The bar then stands
 -- 0.998 full one under except, which no eye tells from full, and both ends stay apart in a 32-bit float.
 local NEAR = 0.001
+local FLAT = "Interface\\Buttons\\WHITE8X8"
 
 local NumberMark = {}
 
@@ -147,15 +148,18 @@ function NumberMark:SetNumber(number)
     under:SetValue(except - NEAR)
 end
 
--- NumberMark: an icon the client draws while a whole number, which may be secret, is any but opts.except, such as a
--- creature type's ID that is not Humanoid's. Two StatusBars over each other, each the size of the frame, carry the icon
--- as their fill, and the client fills each (value - low) / (high - low) of the way. The bar named over spans except
--- to except+1 and takes the number as its value: full from except+1 on, empty at except and under it. The bar named
--- under takes the number as the low end of its range, with its value just under except and its top just above: full
--- while the number is under except, and empty at except, where the value falls under the range. Above except the
--- range of under stands upside down and what it draws is not known, but there over is full already. A bar's fill is
--- one texture, so the icon wears no border of the theme. opts.icon is a texture path or FileDataID; opts.level, if
--- given, the frame level it is made at, to stand over a neighbour. Until SetNumber it draws nothing.
+-- NumberMark: content the client shows while a whole number, which may be secret, is any but opts.except, such as a
+-- creature type's ID that is not Humanoid's. Two StatusBars over each other, each the size of the frame, with a fill
+-- no eye sees, and the client fills each (value - low) / (high - low) of the way. The bar named over spans except to
+-- except+1 and takes the number as its value: full from except+1 on, empty at except and under it. The bar named under
+-- takes the number as the low end of its range, with its value just under except and its top just above: full while
+-- the number is under except, and empty at except, where the value falls under the range. Above except the range of
+-- under stands upside down and what it fills is not known, but there over is full already. Each bar holds a frame that
+-- clips its children to the bar's fill, as Blizzard anchors a spark and a mask to a fill's edge
+-- (Blizzard_UIWidgets/Blizzard_UIWidgetTemplateFillUpFrames.lua:205-206), and in it a copy of the content over the
+-- whole mark: the client shows the content where a bar is filled. opts.build(holder) makes the content in holder and
+-- returns it, shown; opts.level, if given, is the frame level the mark is made at, to stand over a neighbour. Until
+-- SetNumber it shows nothing.
 function ns.ui.NumberMark(parent, opts)
     local mark = Mixin(CreateFrame("Frame", nil, parent), NumberMark)
     mark.except = opts.except
@@ -163,9 +167,14 @@ function ns.ui.NumberMark(parent, opts)
     for _, key in ipairs({ "over", "under" }) do
         local bar = CreateFrame("StatusBar", nil, mark)
         bar:SetAllPoints()
-        bar:SetStatusBarTexture(opts.icon)
+        bar:SetStatusBarTexture(FLAT)
+        bar:SetStatusBarColor(1, 1, 1, 0)
         bar:SetMinMaxValues(opts.except, opts.except + 1)
         bar:SetValue(opts.except)
+        local clip = CreateFrame("Frame", nil, bar)
+        clip:SetClipsChildren(true)
+        clip:SetAllPoints(bar:GetStatusBarTexture())
+        opts.build(clip):SetAllPoints(mark)
         mark[key] = bar
     end
     return mark

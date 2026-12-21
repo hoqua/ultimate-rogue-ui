@@ -34,8 +34,8 @@ local ICON, LABEL_HEIGHT, COLUMN = 22, 12, 40
 local PAD = (COLUMN - ICON) / 2
 -- On a plate the row stands left of the health bar, where the owner wanted it (2026-12-21): past Pick Pocket's mark
 -- (1) and before the Sap slot (3), whose empty slot would leave a gap (2026-12-21). As tall as an icon, so the icons
--- sit level with the bar and the labels hang under it. Its gap lets the edges of the cells, which reach 3 pixels out in the Blizzard theme, at most touch the
--- mark before it.
+-- sit level with the bar and the labels hang under it. Its gap lets the edges of the cells, which reach 3 pixels out
+-- in the Blizzard theme, at most touch the mark before it.
 local ORDER, GAP = 2, 6
 
 local DR = platform.Feature("dr", {

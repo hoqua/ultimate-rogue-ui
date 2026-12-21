@@ -1,20 +1,19 @@
--- Sap Helper: marks on an enemy's nameplate that say whether Sap takes him. Sap, plain with a green edge: a Humanoid
--- out of combat, NPC or player, so Sap works now. Crossed-out Sap, in the same spot: the enemy is in combat, so Sap and
--- Distract fail now. Skull: no Humanoid, so never Sapped while it stays so, in combat or not: a creature of another
--- type, or a player in an animal form. An enemy whose type the client keeps secret, as a player or an NPC in a
--- battleground or a dungeon may be, gets no green mark, as Lua cannot tell and no mark is a guess; the skull the
--- client draws there itself, from the secret type, over the Sap slot. A rogue who has not learned Sap yet sees none.
+-- Sap Helper: one mark on an enemy's nameplate that says whether Sap takes him now. Sap, plain with a green edge: a
+-- Humanoid out of combat, NPC or player, so Sap works now. Crossed-out Sap, in the same spot: Sap fails now, whatever
+-- the reason: the enemy is in combat, so Sap and Distract fail, or he is no Humanoid, a creature of another type or a
+-- player in an animal form, so Sap fails in combat or not. An enemy whose type the client keeps secret, as a player or
+-- an NPC in a battleground or a dungeon may be, gets no green mark, as Lua cannot tell and no mark is a guess; the
+-- client crosses Sap out there itself, from the secret type, in the same spot. A rogue who has not learned Sap yet sees
+-- none.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
 local Nameplates = ui.anchors.Nameplates
 
--- In the row of marks beside the health bar: Pick Pocket's mark (1) next to the bar, then the skull and the slot of
--- the green and the crossed-out Sap, one over the other, whose alphas the client sets, so a mark Lua knows is out
--- leaves the row and the slot, last, never leaves a gap. GAP pixels apart, as the marks' borders may touch.
-local SKULL_ORDER, SLOT_ORDER, GAP = 2, 3, 2
--- INV_Misc_Bone_Skull_02 (Forever's AzerothGPS_WGIcons/IconNames.lua).
-local SKULL = 237274
+-- In the row of marks beside the health bar: Pick Pocket's mark (1) next to the bar, DR (2), then the slot of the green
+-- and the crossed-out Sap, one over the other, whose alphas the client sets; last, so an empty slot leaves no gap. GAP
+-- pixels apart, as the marks' borders may touch.
+local SLOT_ORDER, GAP = 3, 2
 -- How often the combat flag of every shown mark is read again while plates are on screen. A guard, not a proven fix:
 -- neither the client's source nor its API documentation says UNIT_FLAGS comes when another unit's combat flag turns.
 -- The mark used to change only on it, on a new plate or on the rogue's own combat, so in a battleground, where the
@@ -25,7 +24,7 @@ local REREAD = 0.25
 local CombatIndicator = platform.Feature("combat-indicator", {
     title = "Sap Helper",
     tab = "on-enemies",
-    icon = { file = "Interface\\Icons\\INV_Misc_Bone_Skull_02" },
+    icon = { spell = data.spells.sap[1] },
     description = "Marks enemies you can Sap now, cannot now, or can never, so you do not open in vain.",
     defaults = {
         enabled = true,
@@ -44,11 +43,11 @@ local CombatIndicator = platform.Feature("combat-indicator", {
     },
 })
 
--- By token: { slot, can, combat, skull, form, clientSkull, refusal }. The slot stands in the row and holds can, Sap
--- plain, and combat, Sap crossed out, over each other; the skull is made the first time a unit on that token needs it;
--- form is whether the player on it was last read in an animal form. clientSkull is the skull the client draws over
--- the slot from a secret type, made the first time a unit on the token has one; refusal is the client's error when
--- it did not take the last one.
+-- By token: { slot, can, combat, never, form, byClient, refusal }. The slot stands in the row and holds can, Sap plain,
+-- and combat, Sap crossed out, over each other; never is whether the unit on the token is one Sap never takes, which
+-- keeps combat lit; form is whether the player on it was last read in an animal form. byClient is the crossed-out Sap
+-- the client shows over the slot from a secret type, made the first time a unit on the token has one; refusal is the
+-- client's error when it did not take the last one.
 local marks, onScreen = {}, {}
 local settings, events, plates, gate, ticker
 
@@ -119,32 +118,40 @@ end
 
 local function hide(pair)
     drop(pair.slot)
-    if pair.skull then drop(pair.skull) end
 end
 
--- The skull for a type the client keeps secret, as an enemy's in a battleground. Lua cannot tell such a type from
--- Humanoid, so the client draws the skull from its ID, over the Sap slot and its slash: no Sap there, crossed out or
--- not, while the type is not Humanoid's. A player in an animal form gets it if the client types him by his form,
--- which no probe has read yet. With a type Lua reads, or an ID the client does not take, the client draws none.
-local function drawClientSkull(pair, id)
+local function sapIcon() return C_Spell.GetSpellTexture(data.spells.sap[1]) end
+
+-- A crossed-out Sap, lit, in holder.
+local function crossedSap(holder)
+    local crossed = ui.Indicator(holder, { icon = sapIcon(), crossed = true })
+    crossed:SetActive(true)
+    return crossed
+end
+
+-- Sap crossed out by the client for a type it keeps secret, as an enemy's in a battleground. Lua cannot tell such a
+-- type from Humanoid, so the client shows the crossed-out Sap from its ID, over the slot and its slash, while the type
+-- is not Humanoid's. A player in an animal form gets it if the client types him by his form, which no probe has read
+-- yet. With a type Lua reads, or an ID the client does not take, the client shows none.
+local function crossByClient(pair, id)
     pair.refusal = nil
     if not Secret.Is(id) then
-        if pair.clientSkull then pair.clientSkull:Hide() end
+        if pair.byClient then pair.byClient:Hide() end
         return
     end
-    if not pair.clientSkull then
-        pair.clientSkull = ui.NumberMark(pair.slot, { icon = SKULL, except = data.sapCreatureType,
+    if not pair.byClient then
+        pair.byClient = ui.NumberMark(pair.slot, { build = crossedSap, except = data.sapCreatureType,
             level = pair.combat.cross:GetFrameLevel() + 1 })
-        pair.clientSkull:SetAllPoints(pair.slot)
+        pair.byClient:SetAllPoints(pair.slot)
     end
-    local ok, refusal = pcall(pair.clientSkull.SetNumber, pair.clientSkull, id)
+    local ok, refusal = pcall(pair.byClient.SetNumber, pair.byClient, id)
     if not ok then pair.refusal = tostring(refusal) end
-    pair.clientSkull:SetShown(ok)
+    pair.byClient:SetShown(ok)
 end
 
 local function newPair()
     local slot = CreateFrame("Frame", nil, UIParent)
-    local icon = C_Spell.GetSpellTexture(data.spells.sap[1])
+    local icon = sapIcon()
     local pair = { slot = slot, can = ui.Indicator(slot, { icon = icon }),
         combat = ui.Indicator(slot, { icon = icon, crossed = true }) }
     pair.can.edge = ui.IconEdge(pair.can)
@@ -155,8 +162,10 @@ local function newPair()
 end
 
 -- The client applies the flag to both marks, so a secret one needs no test: Sap crossed out while it is true, the
--- green Sap while it is false. A refused read lights neither.
+-- green Sap while it is false. A refused read lights neither. A unit Sap never takes keeps Sap crossed out, its flag
+-- unread.
 local function readCombat(unit, pair)
+    if pair.never then return pair.combat:SetActive(true) end
     local ok, flag = pcall(UnitAffectingCombat, unit)
     pair.combat:SetActive(ok and flag)
     if ok then pair.can:SetActiveUnless(flag) else pair.can:SetActive(false) end
@@ -175,8 +184,7 @@ local function stopReading()
     ticker = nil
 end
 
--- The skull sits before the slot in the row. The green Sap waits in the slot only on a Humanoid; only the client knows
--- which of the slot's two marks shows.
+-- The green Sap waits in the slot only on a Humanoid; on him only the client knows which of the slot's two marks shows.
 local function show(unit)
     local pair = marks[unit] or newPair()
     marks[unit] = pair
@@ -185,17 +193,9 @@ local function show(unit)
     if not wanted(unit) then return hide(pair) end
 
     local said, secretID = verdict(unit, pair)
-    if said == "never" then
-        local skull = pair.skull or ui.Indicator(UIParent, { icon = SKULL })
-        pair.skull = skull
-        skull:SetSize(size, size)
-        skull:SetActive(true)
-        Nameplates.Beside(skull, unit, side, SKULL_ORDER, GAP)
-    elseif pair.skull then
-        drop(pair.skull)
-    end
+    pair.never = said == "never"
     pair.can:SetShown(said == "takes")
-    drawClientSkull(pair, secretID)
+    crossByClient(pair, secretID)
     if Nameplates.Beside(pair.slot, unit, side, SLOT_ORDER, GAP) then readCombat(unit, pair) end
 end
 
@@ -251,10 +251,9 @@ local function explain(unit)
             .. (Secret.Is(id) and "secret" or tostring(id)) or "error"),
         "Sap takes the type " .. (takes == nil and "unknown" or tostring(takes)),
         "verdict " .. (said or "unknown"),
-        "skull " .. state(pair.skull, plate),
-        -- Whether the client was handed a secret type to draw the skull from, and whether it took it.
-        "skull by the client " .. (not Secret.Is(secretID) and "not asked, the type's ID is no secret"
-            or pair.refusal and "refused: " .. pair.refusal or "asked, " .. state(pair.clientSkull)),
+        -- Whether the client was handed a secret type to cross Sap out from, and whether it took it.
+        "crossed by the client " .. (not Secret.Is(secretID) and "not asked, the type's ID is no secret"
+            or pair.refusal and "refused: " .. pair.refusal or "asked, " .. state(pair.byClient)),
         "can Sap " .. state(pair.can),
         "crossed Sap " .. state(pair.combat),
         "slot " .. state(pair.slot, plate),
@@ -281,7 +280,7 @@ function CombatIndicator:OnEnable(db)
         end,
     })
     -- A shapeshift puts the form's aura on the player and changes his model; a form reads again once the rogue's own
-    -- combat ends. A shaman who took Ghost Wolf with his plate on screen kept no skull while only the model was heard
+    -- combat ends. A shaman who took Ghost Wolf with his plate on screen kept no mark while only the model was heard
     -- (2026-12-20). Sap learned at the trainer shows the marks.
     events = platform.Events.Listen({ UNIT_FLAGS = changed, UNIT_FACTION = changed, UNIT_MODEL_CHANGED = changed,
         UNIT_AURA = changed, SPELLS_CHANGED = function() CombatIndicator:OnSettings(settings) end })

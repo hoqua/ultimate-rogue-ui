@@ -230,6 +230,6 @@ scenario("visibility_sap_marks_wait_for_sap", function()
     wow.known[SAP] = true
     wow.fire("SPELLS_CHANGED")
     check(marksShown("nameplate1") == 1, "Sap learned: the crossed-out Sap on the fighter")
-    check(marksShown("nameplate2") == 1, "and the skull on the beast, out of combat")
+    check(marksShown("nameplate2") == 1, "and the crossed-out Sap on the beast, out of combat")
     noErrors("Sap learned")
 end)

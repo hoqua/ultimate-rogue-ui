@@ -795,9 +795,9 @@ end)
 -- RogueUIDB.probe.battleground. They say why Sap Helper's combat mark follows the fight or not: whether the combat flag
 -- and attackability read (a value, "secret" or "error: ..."), which addon drew the plate and whether its health bar is
 -- found, whether Nameplates.Attach puts a frame on it, and whether UNIT_FLAGS comes when the combat flag turns. They
--- also say what the skull has to go by there: the player's creature type as the client gives it, and whether auras
--- are secret then. The flag is read again every 0.25 s, so a turn no UNIT_FLAGS reported shows as such. Entering a
--- match from outside starts the lines again; a /reload or a login inside one adds to them.
+-- also say what the client's crossed-out Sap has to go by there: the player's creature type as the client gives it,
+-- and whether auras are secret then. The flag is read again every 0.25 s, so a turn no UNIT_FLAGS reported shows as
+-- such. Entering a match from outside starts the lines again; a /reload or a login inside one adds to them.
 local BG_LINES, BG_PLATES, BG_READ = 30, 5, 0.25
 -- tracked[token] = { combat = the flag as try describes it, flags = UNIT_FLAGS heard, turns = flag changes, at = time }
 local bg = { tracked = {}, plates = 0, start = 0 }

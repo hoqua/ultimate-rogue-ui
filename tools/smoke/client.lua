@@ -421,9 +421,29 @@ end
 -- for a frame with no points or one it cannot resolve.
 local FRACTIONS = { TOPLEFT = { 0, 1 }, TOP = { 0.5, 1 }, TOPRIGHT = { 1, 1 }, LEFT = { 0, 0.5 }, CENTER = { 0.5, 0.5 },
     RIGHT = { 1, 0.5 }, BOTTOMLEFT = { 0, 0 }, BOTTOM = { 0.5, 0 }, BOTTOMRIGHT = { 1, 0 } }
+-- A StatusBar's fill texture, placed by no addon, spans the share of its bar the client fills, from the left or, on a
+-- vertical bar, from the bottom: Blizzard anchors sparks and a mask to the fill's edge to follow the value
+-- (Blizzard_UIWidgets/Blizzard_UIWidgetTemplateFillUpFrames.lua:205-206, Blizzard_UIWidgetTemplateStatusBar.lua:101).
+-- nil where wow.fill cannot say.
+local function fillRect(fill)
+    local bar = rawget(fill, "parent")
+    local share = wow.fill(bar)
+    local l, b, w, h = wow.rect(bar)
+    if not share or not l then return nil end
+    for i = #bar.calls, 1, -1 do
+        local call = bar.calls[i]
+        if call[1] == "SetOrientation" then
+            if call[2] == "VERTICAL" then return l, b, w, h * share end
+            break
+        end
+    end
+    return l, b, w * share, h
+end
 function wow.rect(obj)
     if obj == UIParent then return 0, 0, UIParent.width, UIParent.height end
     local points = obj._points
+    local bar = rawget(obj, "parent")
+    if #points == 0 and bar and bar.objType == "StatusBar" and rawget(bar, "fill") == obj then return fillRect(obj) end
     if #points == 0 then return nil end
     if points[1][1] == "ALL" then return wow.rect(points[1][2] or obj.parent) end
     local scale = effectiveScale(obj)
@@ -452,6 +472,28 @@ function wow.rect(obj)
     local left, width = span(xs, w)
     local bottom, height = span(ys, h)
     return left, bottom, width, height
+end
+-- What of a region the client draws, as wow.rect gives it: its rect cut to the rect of every frame above it that clips
+-- its children (SetClipsChildren(true)), as a clip frame shows its children only within its own rect. A width or
+-- height of 0 draws nothing; nil where a rect does not resolve.
+function wow.drawnRect(obj)
+    local l, b, w, h = wow.rect(obj)
+    if not l then return nil end
+    local r, t = l + w, b + h
+    local up = rawget(obj, "parent")
+    while up and up ~= UIParent do
+        local clips
+        for _, call in ipairs(up.calls) do
+            if call[1] == "SetClipsChildren" then clips = call[2] == true end
+        end
+        if clips then
+            local cl, cb, cw, ch = wow.rect(up)
+            if not cl then return nil end
+            l, b, r, t = math.max(l, cl), math.max(b, cb), math.min(r, cl + cw), math.min(t, cb + ch)
+        end
+        up = rawget(up, "parent")
+    end
+    return l, b, math.max(0, r - l), math.max(0, t - b)
 end
 -- GetCenter, GetLeft and GetBottom count in the region's own effective scale, as in the client: times
 -- GetEffectiveScale they are UIParent units again (UIParent's own scale is 1 here).
