@@ -30,11 +30,13 @@ end
 local TICK = 0.25
 -- Each cell is a column as wide as its widest label, "immune", so labels of neighbours never run together.
 local ICON, LABEL_HEIGHT, COLUMN = 22, 12, 40
+-- Space each side of an icon in its column. A plate's row trims it at both ends, so its icons reach its edges.
+local PAD = (COLUMN - ICON) / 2
 -- On a plate the row stands left of the health bar, where the owner wanted it (2026-12-21): past Pick Pocket's mark
--- (1), the skull (2) and the Sap slot (3) while those stand on the left, alone next to the bar while they stand on
--- another side. Its gap lets the edges of the cells, which reach 3 pixels out in the Blizzard theme, at most touch the
+-- (1) and before the Sap slot (3), whose empty slot would leave a gap (2026-12-21). As tall as an icon, so the icons
+-- sit level with the bar and the labels hang under it. Its gap lets the edges of the cells, which reach 3 pixels out in the Blizzard theme, at most touch the
 -- mark before it.
-local ORDER, GAP = 4, 6
+local ORDER, GAP = 2, 6
 
 local DR = platform.Feature("dr", {
     title = "Diminishing Returns",
@@ -99,11 +101,16 @@ local function fill(row, key, now)
             cell.icon:SetCrossed(count == #LEVELS)
             cell.time:SetText(tostring(math.ceil(tracker:ResetAt(key, category, now) - now)))
             cell:ClearAllPoints()
-            cell:SetPoint("TOPLEFT", shown * COLUMN, 0)
+            local onPlate = row ~= targetRow or settings.anchor == "nameplate"
+            cell:SetPoint("TOPLEFT", shown * COLUMN - (onPlate and PAD or 0), 0)
             shown = shown + 1
         end
     end
-    if row ~= targetRow or settings.anchor == "nameplate" then row:SetWidth(math.max(shown, 1) * COLUMN) end
+    if row ~= targetRow or settings.anchor == "nameplate" then
+        row:SetSize(math.max(shown, 1) * COLUMN - 2 * PAD, ICON)
+    else
+        row:SetSize(#CATEGORIES * COLUMN, ICON + LABEL_HEIGHT)
+    end
     return shown
 end
 

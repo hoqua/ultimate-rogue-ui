@@ -41,13 +41,17 @@ local function plateFor(token, unit, make)
     wow.fire("NAME_PLATE_UNIT_ADDED", token)
     return wow.plates[token]
 end
--- Whether row stands in the row of marks left of plate's health bar, past Sap Helper's mark: its right edge on the left
--- edge of a mark the plate holds, never on the bar or under the cast bar.
+-- Whether row stands left of plate's health bar, next to it, as tall as an icon so the icons sit level with the bar,
+-- and Sap Helper's slot stands past it, so an empty slot leaves no gap (2026-12-21).
 local function besideSap(row, plate)
     local point = row._points[1]
-    local mark = point and point[2]
-    return point[1] == "RIGHT" and point[3] == "LEFT" and type(mark) == "table" and mark.parent == plate
-        and rawget(mark, "cells") == nil
+    if not (point and point[1] == "RIGHT" and point[3] == "LEFT" and point[2] ~= nil) then return false end
+    if point[2].parent == plate or row.height ~= 22 then return false end
+    for _, f in ipairs(wow.all()) do
+        local p = f._points and f._points[1]
+        if f.parent == plate and f ~= row and p and p[2] == row and p[1] == "RIGHT" then return true end
+    end
+    return false
 end
 -- RogueUI with the DR row of the target on the screen.
 local function bootOnScreen()
@@ -104,14 +108,14 @@ scenario("dr_every_enemy_plate", function()
     cast(1833)
     local a = rowOn(first)
     check(a and said(a.cells.stun) == "50% 22 normal", "a Cheap Shot shows under the first enemy's plate")
-    check(besideSap(a, first) and a.width == 40, "left of the plate, past the Sap mark, one cell wide")
+    check(besideSap(a, first) and a.width == 22, "left of the plate next to the bar, the Sap slot past it, one icon wide")
     check(not rowOn(second) and shownRows() == 1, "nothing under the other enemy, and no row on the screen")
     retarget(enemy(2))
     cast(2094)
     cast(1776)
     local b = rowOn(second)
     check(b and said(b.cells.disorient) == "50% 28 normal" and said(b.cells.incapacitate) == "50% 24 normal"
-        and b.width == 80, "Blind and Gouge under the second enemy's plate, two cells wide")
+        and b.width == 62, "Blind and Gouge under the second enemy's plate, two cells wide")
     check(rowOn(first) == a and a.cells.stun.shown, "the first keeps his row while you target another")
     retarget(MOB)
     cast(1776)
@@ -267,8 +271,8 @@ scenario("dr_target_nameplate", function()
     check(not row.shown, "target without a plate: hidden")
     wow.target = "nameplate2"
     local plate = plateFor("nameplate2", enemy(1))
-    check(row.shown and row.parent == plate and besideSap(row, plate) and row.width == 40,
-        "on the target's plate, left of it past the Sap mark")
+    check(row.shown and row.parent == plate and besideSap(row, plate) and row.width == 22,
+        "on the target's plate, next to the bar, the Sap slot past it")
     check(row.cells.stun.shown and shownRows() == 1, "with the target's state, and no other row")
     wow.combat = true
     wow.target = nil
