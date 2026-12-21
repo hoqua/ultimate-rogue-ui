@@ -33,9 +33,21 @@ wow.secretMeta = {
     __index = function() deny() end,
     __tostring = function() deny() end,
 }
-function wow.secret(label) return setmetatable({ label = label }, wow.secretMeta) end
+-- value, when given, is what the secret hides: the client reads through its own secrets, as a StatusBar does to draw
+-- its fill, so the stub keeps the value where no addon code reaches it (wow.fill reads it).
+local hidden = setmetatable({}, { __mode = "k" })
+function wow.secret(label, value)
+    local secret = setmetatable({ label = label }, wow.secretMeta)
+    hidden[secret] = value
+    return secret
+end
 issecretvalue = function(v) return getmetatable(v) == wow.secretMeta end
 local function isSecret(v) return issecretvalue(v) end
+-- A value as the client sees it: what a secret hides, or the value itself.
+local function behind(v)
+    if isSecret(v) then return hidden[v] end
+    return v
+end
 -- tostring for the stub's own messages, safe on secrets.
 function wow.describe(v)
     if isSecret(v) then return "<secret " .. tostring(rawget(v, "label")) .. ">" end
@@ -550,7 +562,17 @@ function Object:SetAtlas(name, useAtlasSize)
     self.texture, self.color = "atlas:" .. name, nil
 end
 function Object:SetColorTexture(r, g, b, a) self.texture, self.color = nil, { r, g, b, a } end
-function Object:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
+-- SetMinMaxValues and SetValue take numbers, secret ones too from an addon (SecretArguments = "AllowedWhenTainted",
+-- SimpleStatusBarAPIDocumentation.lua:229-240 and 355-365), and nothing else: a secret that hides another kind of
+-- value is refused like a plain one.
+local function barNumber(v, what)
+    if isSecret(v) and hidden[v] == nil then return end
+    assert(type(behind(v)) == "number", what .. ": a number, got " .. type(behind(v)))
+end
+function Object:SetMinMaxValues(lo, hi)
+    barNumber(lo, "SetMinMaxValues"); barNumber(hi, "SetMinMaxValues")
+    self.min, self.max = lo, hi
+end
 -- interpolation is an Enum.StatusBarInterpolation value or nil; the client never takes it secret. The bar draws
 -- drawn (GetInterpolatedValue): an ease (1) sets out for a new value and reaches it after EASE_SECONDS of frames the
 -- bar is visible in. Immediate draws a new value at once, but one the bar already heads for stops the ease where it
@@ -562,6 +584,7 @@ function Object:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
 local EASE_SECONDS = 0.3
 function Object:SetValue(v, interpolation)
     assert(interpolation == nil or interpolation == 0 or interpolation == 1, "SetValue: interpolation")
+    if self.objType == "StatusBar" then barNumber(v, "SetValue") end
     local same = rawequal(v, self.value)
     self.value, self.interpolation = v, interpolation
     if interpolation == 1 and not same then
@@ -573,6 +596,16 @@ function Object:SetValue(v, interpolation)
     end
 end
 function Object:SetToTargetValue() self.drawn, self.easeLeft = self.value, nil end
+-- The share of a StatusBar the client fills, 0 to 1: (value - min) / (max - min), as the client's own Lua works it out
+-- (Blizzard_FrameXMLBase/AnimatedStatusBar.lua:143), held to the range. The client reads through a secret value or
+-- end of the range; the stub reads what the scenario gave wow.secret. nil where the stub cannot say: no value, a
+-- secret without one, or a range whose top is not above its bottom, which no source describes.
+function wow.fill(bar)
+    assert(bar.objType == "StatusBar", "wow.fill: a StatusBar")
+    local value, low, high = behind(bar.value), behind(bar.min), behind(bar.max)
+    if type(value) ~= "number" or type(low) ~= "number" or type(high) ~= "number" or high <= low then return nil end
+    return math.max(0, math.min(1, (value - low) / (high - low)))
+end
 -- A StatusBar the client runs from a duration object (SimpleStatusBarAPIDocumentation.lua): the stub keeps the object.
 function Object:SetTimerDuration(duration, interpolation, direction)
     assert(self.objType == "StatusBar", "SetTimerDuration: a StatusBar")
@@ -824,11 +857,22 @@ end
 wow.shown = nil
 -- Optional caster information for an aura shown by the client, inaccessible to addon code.
 wow.casters = {}
+-- Whether the client tests an aura's spell ID against a candidate's lists at all
+-- (AuraContainerUtil.CanApplyIdentityCandidateFilters, Blizzard_AuraContainerUtil.lua:52-87): always for a spell that
+-- is never secret; a buff on the player, his pet and his group; else a buff only on a unit the player can assist and
+-- a debuff only on one he cannot. So an enemy's buff, such as a shapeshift form, is never told apart by its spell.
+local function identityFilters(unit, spellID, side)
+    if C_Secrets.GetSpellAuraSecrecy(spellID) == Enum.SecrecyLevel.NeverSecret then return true end
+    if side == "HELPFUL" and UnitIsPlayerControlledOrGroupMember(unit) then return true end
+    return UnitCanAssist("player", unit, true, true) == (side == "HELPFUL")
+end
 local function admits(filter, candidate, unit)
     local words = {}
     for word in filter:gmatch("[^|]+") do words[word] = true end
     for spellID, side in pairs(wow.shown[unit] or {}) do
+        -- With includeSpellIDs, an aura whose spell the client will not test is dropped (lines 94-111).
         local ids = candidate and candidate.includeSpellIDs
+        if ids and not identityFilters(unit, spellID, side) then ids = {} end
         local caster = wow.casters[unit] and wow.casters[unit][spellID]
         -- The filter word PLAYER admits only the player's own auras, !PLAYER only others'; a caster the stub knows says
         -- whose it is.
@@ -1007,6 +1051,21 @@ UnitCanAttack = function(a, b)
     if v == nil then return true end
     return v
 end
+-- "Returns true for 'player', 'pet', 'vehicle', or any of 'partyn', 'partypetn', 'raidn', 'raidpetn'"
+-- (UnitDocumentation.lua:2287-2290): an enemy player's token is none of them.
+UnitIsPlayerControlledOrGroupMember = function(unit)
+    assert(type(unit) == "string", "UnitIsPlayerControlledOrGroupMember: unit")
+    return unit == "player" or unit == "pet" or unit == "vehicle" or unit:find("^party") ~= nil
+        or unit:find("^raid") ~= nil
+end
+-- wow.assistable[token]: whether the player can help the unit; himself and his pet always, any other unit only when
+-- a scenario says so.
+wow.assistable = {}
+UnitCanAssist = function(a, b)
+    assert(type(a) == "string" and type(b) == "string", "UnitCanAssist: units")
+    if b == "player" or b == "pet" then return true end
+    return wow.assistable[b] == true
+end
 -- wow.units[token].dead: the unit is a corpse or a ghost.
 UnitIsDeadOrGhost = function(unit)
     assert(type(unit) == "string", "UnitIsDeadOrGhost: unit")
@@ -1073,7 +1132,15 @@ function wow.removeAura(unit, aura)
     end
 end
 
+-- wow.auraSecrecy[spellID] is the spell's Enum.SecrecyLevel as an aura; ContextuallySecret without one, as the
+-- owner's client answers for every rogue spell probed (RogueUIDB.probe, "aura secret Sap: false, secrecy 2").
+Enum.SecrecyLevel = { NeverSecret = 0, AlwaysSecret = 1, ContextuallySecret = 2 }
+wow.auraSecrecy = {}
 C_Secrets = {
+    GetSpellAuraSecrecy = function(spellID)
+        assert(type(spellID) == "number", "GetSpellAuraSecrecy: a spell ID")
+        return wow.auraSecrecy[spellID] or Enum.SecrecyLevel.ContextuallySecret
+    end,
     ShouldAurasBeSecret = function() return aurasSecret() end,
     ShouldUnitAuraIndexBeSecret = function(unit, index, filter)
         local aura = (wow.auras[unit] or {})[index]

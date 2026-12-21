@@ -80,7 +80,7 @@ shared/
 			Pips.lua         точки комбо: круглые или квадратные, в каждой вертикальный StatusBar с SetMinMaxValues(i-1, i), эффекты на выбор и свечение полного ряда
 			AuraIcon.lua     AuraIcon: ауры через AuraContainer; AuraCover: рамка, видная, только пока клиент показывает такую ауру
 			TimerList.lua    общий список таймеров по имени: строки аур и строки Lua в одном порядке, в колонке, образец строки для картинок
-			Indicator.lua    значок по секретному bool через SetAlphaFromBoolean, по желанию перечёркнутый
+			Indicator.lua    значок по секретному bool через SetAlphaFromBoolean, по желанию перечёркнутый; NumberMark: иконка, пока секретное число не равно заданному
 			ActionButton.lua защищённая кнопка; атрибуты через Gate, и только пока фича включена
 			Menu.lua         контекстное меню клиента, только вне боя
 		anchors/
@@ -93,7 +93,7 @@ features/
 	resources/           здоровье, энергия с метками и светом, комбо-точки, иконки Riposte и Kick и свинг
 	trackers/            SnD, Garrote, Rupture, Expose Armor, Death Mark, Adrenaline Rush, Blade Flurry, Ghostly Strike в списке таймеров
 	sap/                 Sap на двух целях: таймер от каста с диминишингом, слоты по GUID или имени игрока, точное время цели и фокуса от клиента, конец по флагу боя и по урону цели, промах без слота
-	combat-indicator/    Sap Helper: Sap с зелёной рамкой у гуманоида вне боя, перечёркнутый на его месте в бою, череп на существе, которое Sap не берёт
+	combat-indicator/    Sap Helper: Sap с зелёной рамкой у гуманоида вне боя, перечёркнутый на его месте в бою, череп на существе, которое Sap не берёт; при секретном типе череп рисует клиент
 	pick-pocket/         перечёркнутый Pick Pocket под плашкой моба, которого ты уже обокрал
 	cc-portrait/         контроль на теле врагов под их плашками, таймер и имя применившего
 	stealth-guard/       только то, что мешает уйти в стелс: бой, перезарядка Stealth и дебаффы-помехи
@@ -289,6 +289,8 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
   - `indicator:SetIcon(texture)`: другая картинка, путь или FileDataID. `indicator:SetCrossed(crossed)`: есть ли черта, значение обычное.
   - Черта это две линии клиента (`CreateLine`) в своей рамке `cross` над краем значка: `slash` и под ней `slashEdge`, на 2 пикселя толще, чтобы черта читалась на пёстрой иконке. Скин темы задаёт им цвет и точки и долю `slashWidth`: толщина черты это сторона значка на эту долю, поэтому черта одинаково читается при 10 и при 40 пикселях. Blizzard: красная черта с чёрным краем. Minimal: тоньше, ярко-красная. Tech: черта цвета тона `bad` на тёмном крае панели, отступ 2 пикселя, как у иконки.
 - `IconEdge(parent)`: рамка в 2 пикселя поверх значка, отдельно от его края в скине. `edge:SetTone(tone)` красит её цветом тона текущей темы, а смена темы перекрашивает. `SpellChip(parent, texture, size)`: значок заклинания с такой рамкой и полосой перезарядки клиента. `chip:Display(tone, duration)`: тон рамки и объект длительности для полосы, `nil` её убирает.
+- `NumberMark(parent, { icon, except, level })`: иконка, которую клиент рисует, пока целое число не равно `except`. Число может быть секретным, Lua его ни с чем не сравнивает. Внутри два `StatusBar` размером с рамку, у каждого заливка это `icon`. `over` стоит на диапазоне от `except` до `except + 1` и получает число как значение: он полный, когда число больше `except`. `under` получает число как нижний край диапазона, а его значение стоит чуть ниже `except`: он полный, когда число меньше `except`, и пустой при `except`. Заливка это одна текстура, поэтому у иконки нет края темы. `level` задаёт уровень рамки при создании, чтобы она встала поверх соседа. До первого `SetNumber` не рисует ничего.
+  - `mark:SetNumber(number)`: передаёт число клиенту. Если клиент число не принял, вызов бросает ошибку; вызывающий ловит её и прячет рамку. Sap Helper так рисует череп по секретному ID типа существа, `except` это Humanoid.
 - `Label(parent, { size })`: одна строка текста, `size` равен `"normal"` или `"big"`. Шрифт задаёт тема.
   - `label:SetText(text)`, `label:SetTone(tone)`: `tone` это один из `Theme.Tones()`: `normal`, `good`, `warn` или `bad`, цвет для него задаёт тема. Другое имя бросает ошибку в строке вызова, а тон остаётся прежним.
 - `ActionButton(parent, { name })`: защищённая кнопка 36 пикселей. `name` начинается с `RogueUI`, тогда макрос может нажать её через `/click`. Кнопка действует, только пока включена фича, которая её создала.
@@ -452,7 +454,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 | resources | `Bar`, `Pips`, `Icon`, якоря `Column`, `Screen` и `Nameplates` | `Events`, `Secret` |
 | trackers | `TimerList` (строки ауры, `SetColor`, `SoundOf`, `OnSoundChange`), `AuraIcon`, якорь `Column` | `Sound` |
 | sap | `TimerList`: строки Lua и строки ауры на цели и фокусе, `SetColor`, `SoundOf`; `Nameplates.Watch` | `Events`, `Sound`, `Secret`, `Gate`, `Diminish`, `Strikes`, `CastTarget` |
-| combat-indicator | `Indicator`, `IconEdge`, якорь `Nameplates` (`Beside`, `Watch`) | `Events`, `Secret` |
+| combat-indicator | `Indicator`, `IconEdge`, `NumberMark`, якорь `Nameplates` (`Beside`, `Watch`) | `Events`, `Secret` |
 | pick-pocket | `Indicator`, якорь `Nameplates` (`Beside`, `Watch`) | `Events`, `Secret`, `CastTarget` |
 | cc-portrait | `AuraIcon`, якорь `Nameplates` (`Attach` с `CENTER`, `Watch`) | `Events`, `Secret` |
 | stealth-guard | `AuraCover`, `SpellChip`, `IconEdge`, якорь `Column` | `Events`, `Sound`, `Gate`, `Secret` |
