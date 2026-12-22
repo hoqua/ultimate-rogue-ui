@@ -9,12 +9,13 @@ local LOCKED = { { leftText = "Locked", leftColor = WHITE }, { leftText = "Requi
 local OPENS = { { leftText = "<Right Click to Open>", leftColor = WHITE } }
 
 -- Pick Lock known; bag 0 holds junk, a locked box, a clam that opens and was never locked, and another locked box.
-local function world()
+-- boxLines, if given, are the first box's tooltip lines at login instead of Locked.
+local function world(boxLines)
     wow.known[1804] = true
     wow.itemNames[BOX] = "Ornate Bronze Lockbox"
     wow.itemNames[OTHER_BOX] = "Iron Lockbox"
     wow.itemNames[CLAM] = "Small Barnacled Clam"
-    wow.lines[BOX] = LOCKED
+    wow.lines[BOX] = boxLines or LOCKED
     wow.lines[OTHER_BOX] = LOCKED
     wow.lines[CLAM] = OPENS
     wow.bags[0] = { JUNK, BOX, CLAM, OTHER_BOX }
@@ -61,6 +62,38 @@ scenario("lockpick_pick_then_open", function()
     check(not b.shown and kind == nil and next(b.attributes) ~= nil and b.attributes.type == false,
         "nothing to pick or open: hidden and no action, so a key binding does nothing")
     noErrors("pick then open")
+end)
+
+-- In game the box's slot is released before its tooltip loses "Locked", and no bag event follows the unlock. The
+-- button must not stay on Pick Lock for a box picked already: a press would only raise the game's error.
+scenario("lockpick_open_after_the_tooltip_lags", function()
+    world()
+    local b = RogueUILockpick
+    wow.fire("ITEM_LOCK_CHANGED", 0, 2)
+    check(wow.resolve(b, "LeftButton") == "spell", "released, still Locked: Pick Lock")
+    wow.lines[BOX] = OPENS
+    wow.advance(2)
+    local kind, a = wow.resolve(b, "LeftButton")
+    check(kind == "item" and a.item == "0 2", "the unlock shows a moment later: Open, not "
+        .. tostring(kind) .. " " .. tostring(a and (a.item or a.targetSlot)))
+    check(wow.liveTimers("lockpick") == 0, "no recheck left running")
+    noErrors("lag")
+end)
+
+-- A box picked before a reload or a login is open in the bags with no lock seen this session. A box from the list
+-- opens; an item that only opens, such as the clam, is still not the button's business.
+scenario("lockpick_opens_a_box_picked_before_reload", function()
+    world(OPENS)
+    local b = RogueUILockpick
+    local kind, a = wow.resolve(b, "LeftButton")
+    check(kind == "item" and a.item == "0 2", "the picked box opens first: " .. tostring(kind) .. " "
+        .. tostring(a and (a.item or a.targetSlot)))
+    check(hover(b)[1] == "Open: Ornate Bronze Lockbox", "named Open")
+    wow.bags[0][2] = false
+    wow.fire("BAG_UPDATE_DELAYED")
+    kind, a = wow.resolve(b, "LeftButton")
+    check(kind == "spell" and a.targetSlot == 4, "emptied and gone: the next locked box")
+    noErrors("reload")
 end)
 
 scenario("lockpick_open_survives_a_move", function()
