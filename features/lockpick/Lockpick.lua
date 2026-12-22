@@ -57,10 +57,14 @@ local OPEN_TEXT = ITEM_OPENABLE or "<Right Click to Open>"
 
 local db, bagButton, tradeButton, bags, events
 local running, queued, tradeBox = false, false, false
--- What the bag button does now: { bag, slot, itemID, verb } of its box, or nil while it does nothing.
+-- What the bag button does now: { bag, slot, itemID, verb, opens } of its box, or nil while it does nothing.
 local target
 -- GUIDs of the boxes in the bags seen locked this session. Such a box that has lost its lock was picked: open it next.
+-- A box from data.lockboxes opens without one, so a box picked before a reload or a login opens too.
 local wasLocked = {}
+-- The client releases a picked box's slot before the box's tooltip loses "Locked", and no bag event follows the
+-- unlock. LazyLockBoxes/LazyLockBoxes.lua:1010-1026 scans again 0.2, 0.8 and 1.6 seconds later; so does the button.
+local RECHECKS = { 0.2, 0.8, 1.6 }
 -- itemIDs of the boxes in the bags the player cannot pick yet, the lowest requirement first.
 local unmet = {}
 -- itemIDs whose tooltip read as no box at all. An item never becomes a box, so the bag scan reads each such item once
@@ -313,7 +317,8 @@ local function deleteBoxes()
     scanBoxes(platform.Bags.Items())
 end
 
--- The button opens a box it saw locked and that has lost its lock, else picks the first box the player can pick.
+-- The button opens a box from data.lockboxes or one it saw locked that reads open, else picks the first box the
+-- player can pick.
 -- With neither it carries no action: a key binding presses a hidden button too. Boxes the skill does not reach yet
 -- keep it in sight without an action, grey, so its tooltip can list them.
 local function updateBags()
@@ -331,7 +336,7 @@ local function updateBags()
             if state == false and id and not skillOf[id] then notBox[id] = true end
             local guid = state and instance(item)
             if guid and (state ~= "open" or wasLocked[guid]) then locked[guid] = true end
-            if state == "pick" or state == "open" and guid and wasLocked[guid] then
+            if state == "pick" or state == "open" and (skillOf[id] or guid and wasLocked[guid]) then
                 count = count + 1
                 if state == "open" then open = open or item else pick = pick or item end
             elseif state == "locked" and id and not listed[id] then
@@ -358,7 +363,7 @@ local function updateBags()
     end
     bagButton.icon:SetDesaturated(box == nil)
     target = box and { bag = box.bag, slot = box.slot, itemID = box.itemID,
-        verb = open and "Open" or C_Spell.GetSpellName(spell) or "Pick Lock" }
+        verb = open and "Open" or C_Spell.GetSpellName(spell) or "Pick Lock", opens = open ~= nil }
     bagButton:SetCount(box and count or nil)
     bagButton:SetShown(box ~= nil or unmet[1] ~= nil)
     if GameTooltip:IsOwned(bagButton) then
@@ -419,11 +424,15 @@ function Lockpick:OnEnable(saved)
         SPELLS_CHANGED = refreshBags,
         SKILL_LINES_CHANGED = refreshBags,
         -- The client locks and releases the slot a cast targets, so a pick of the button's box ends on this event
-        -- for its slot; the scan then moves the button on. LazyLockBoxes/LazyLockBoxes.lua:1010-1031 and
-        -- GoldGuideRogue/Core.lua:36 refresh on it too, and a bag update still refreshes as before.
+        -- for its slot; the scan then moves the button on, and scans again while the tooltip may still read Locked.
+        -- LazyLockBoxes/LazyLockBoxes.lua:1010-1031 and GoldGuideRogue/Core.lua:36 refresh on it too, and a bag
+        -- update still refreshes as before.
         ITEM_LOCK_CHANGED = function(bag, slot)
             if target and not Secret.Is(bag) and not Secret.Is(slot) and bag == target.bag and slot == target.slot then
                 refreshBags()
+                if not target.opens then
+                    for _, delay in ipairs(RECHECKS) do C_Timer.After(delay, refreshBags) end
+                end
             end
         end,
         TRADE_SHOW = function() updateTrade(false) end,
