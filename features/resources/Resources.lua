@@ -134,11 +134,11 @@ local Resources = platform.Feature("resources", {
     defaults = {
         enabled = true,
         -- The combo points, health and energy on the screen stand at the top of the column under the character, width
-        -- pixels wide. Combo points on their own go left of the energy.
-        comboLayout = { point = { "CENTER", "UIParent", "CENTER", -168, -88 } },
+        -- pixels wide. Combo points on their own go left of the energy, their row as wide, 48 pixels apart.
+        comboLayout = { point = { "CENTER", "UIParent", "CENTER", -(WIDTH + 48), -88 } },
         width = WIDTH,
         health = "screen",
-        healthHeight = 20,
+        healthHeight = 22,
         healthText = true,
         energy = "screen",
         combo = "with-energy",
@@ -156,8 +156,8 @@ local Resources = platform.Feature("resources", {
         rangeDim = true,
         swing = false,
         text = true,
-        height = 20,
-        comboSize = 18,
+        height = 22,
+        comboSize = 22,
         comboEffect = "theme",
         comboFullGlow = true,
         comboFullSound = false,

@@ -644,7 +644,7 @@ scenario("settings_preview_follows_options", function()
     check(top(scene.pips) < bottom(scene.you), "separate: the points on the screen")
     sliderIn(rowIn(page, "Width")):SetValue(300)
     check(scene.bar.width == 300 and scene.health.width == 300, "the bars take the resources' width")
-    check(scene.timers.rupture.width == 120, "the timer rows keep theirs")
+    check(scene.timers.rupture.width == h.defaults.width, "the timer rows keep theirs")
     sliderIn(checkboxIn(page, "Glow at full combo points").parent):SetValue(24)
     check(scene.pips.pipSize == 24, "the points take their size")
     checkboxIn(page, "Show energy value"):Click()
@@ -1524,7 +1524,7 @@ scenario("settings_pictures_stay_inside_and_apart", function()
     fits(scene, "general, animation off")
     local narrow, wide = ns.ui.anchors.Column.Widths()
     local small, big = ns.ui.anchors.Scales()
-    for _, width in ipairs({ narrow, 120, wide }) do
+    for _, width in ipairs({ narrow, h.defaults.width, wide }) do
         for _, scale in ipairs({ small, 1, big }) do
             -- The timers as wide as the resources, then the other way round from them.
             ns.platform.SetOption("resources", "width", width)
@@ -1720,15 +1720,16 @@ scenario("settings_reset_feature_to_defaults", function()
     section.enable:Click()
     check(db.enabled == false, "off")
     section.reset:Click()
-    check(db.enabled == true and db.comboSize == 18 and db.costMarks == false and db.combo == "with-energy"
-        and db.width == 120, "options back, the width too")
-    check(db.comboLayout.point[4] == -168 and db.comboLayout.point[5] == -88, "the place back")
+    check(db.enabled == true and db.comboSize == h.defaults.comboSize and db.costMarks == false
+        and db.combo == "with-energy" and db.width == h.defaults.width, "options back, the width too")
+    check(db.comboLayout.point[4] == h.defaults.soloX and db.comboLayout.point[5] == -88, "the place back")
     check(h.overlayOf(frame).pinned == false and frame.parent ~= UIParent, "the points back with the energy")
     check(section.enable:GetChecked() and not checkboxIn(page, "Energy cost marks"):GetChecked(),
         "the checkboxes show it")
     check(controlIn(rowIn(page, "Combo points"), "DropdownButton").text == "Above the bars", "the dropdown shows it")
-    check(sliderIn(checkboxIn(page, "Glow at full combo points").parent).Labels[2].text == "18", "the slider shows it")
-    check(sceneOf(page).bar.width == 120 and sceneOf(page).bar.shown, "the picture shows it")
+    check(sliderIn(checkboxIn(page, "Glow at full combo points").parent).Labels[2].text == tostring(h.defaults.comboSize),
+        "the slider shows it")
+    check(sceneOf(page).bar.width == h.defaults.width and sceneOf(page).bar.shown, "the picture shows it")
     check(tabFor("Resources").label.fontObject == "GameFontHighlight", "the tab is lit")
     -- Weapons: the warning goes back, the poisons picked for each hand stay.
     local weapons = sectionOf(choose("Bags & Weapons"), "Poisons & Buffs")
@@ -1765,7 +1766,7 @@ scenario("settings_reset_in_combat_applies_at_once", function()
         "the feature starts again at once: " .. table.concat(logs.fake, ","))
     resources = choose("Resources")
     sectionOf(resources, "Resources").reset:Click()
-    check(RogueUIDB.features.resources.comboLayout.point[4] == -168, "the place saved at once")
+    check(RogueUIDB.features.resources.comboLayout.point[4] == h.defaults.soloX, "the place saved at once")
     check(not h.overlayOf(frame).pinned and RogueUIDB.features.resources.combo == "with-energy",
         "the points back with the energy at once")
     noErrors("resetting in combat")
@@ -1842,7 +1843,7 @@ scenario("settings_reset_everything_asks_first", function()
     generalIsDefault("everything reset")
     check(list:Sound() == "alarm3" and RogueUIDB.listSounds.timers == nil, "the timers ring alarm3 again")
     check(RogueUIDB.features.sap.exactTarget == true and RogueUIDB.features.dr.enabled == true
-        and RogueUIDB.features.resources.comboSize == 18, "every feature back to its defaults")
+        and RogueUIDB.features.resources.comboSize == h.defaults.comboSize, "every feature back to its defaults")
     check(tabFor("CC").label.fontObject == "GameFontNormal", "the tabs show it")
     noErrors("resetting everything")
 end)
@@ -1970,11 +1971,11 @@ scenario("settings_scale_and_widths", function()
     end
     for _, id in ipairs({ "resources", "trackers" }) do
         local width = widthIn(id)
-        check(width.Slider.min == 60 and width.Slider.max == 400 and width.Slider.step == 5 and width.Labels[2].text == "120",
-            id .. ": width 60 to 400 by 5, at 120")
+        check(width.Slider.min == 60 and width.Slider.max == 400 and width.Slider.step == 5
+            and width.Labels[2].text == tostring(h.defaults.width), id .. ": width 60 to 400 by 5, at " .. h.defaults.width)
     end
     widthIn("resources"):SetValue(203)
-    check(RogueUIDB.features.resources.width == 205 and docked.resources.width == 205 and list.root.width == 120,
+    check(RogueUIDB.features.resources.width == 205 and docked.resources.width == 205 and list.root.width == h.defaults.width,
         "the resources' width on the step, the timers keep theirs")
     widthIn("trackers"):SetValue(152)
     check(RogueUIDB.features.trackers.width == 150 and list.root.width == 150 and docked.resources.width == 205,
@@ -2102,11 +2103,12 @@ scenario("anchors_reset_layouts", function()
     db.comboLayout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
     ns.platform.SetOption("resources", "comboSize", 16)
     check(frame._points[1][4] == 64, "combo points moved")
-    check(anchors.Reset(db.comboLayout) == true and frame._points[1][4] == -168, "combo points back at their default")
+    check(anchors.Reset(db.comboLayout) == true and frame._points[1][4] == h.defaults.soloX,
+        "combo points back at their default")
     ns.platform.SetOption("resources", "combo", "with-energy")
     db.comboLayout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
     local before = frame._points[1]
-    check(anchors.Reset(db.comboLayout) == true and db.comboLayout.point[4] == -168, "saved point reset")
+    check(anchors.Reset(db.comboLayout) == true and db.comboLayout.point[4] == h.defaults.soloX, "saved point reset")
     check(frame._points[1] == before, "the frame stays with the energy")
     -- A feature that never started: its layout resets all the same.
     local weapons = RogueUIDB.features.weapons

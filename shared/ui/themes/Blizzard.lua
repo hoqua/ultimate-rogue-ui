@@ -88,11 +88,12 @@ local function iconButton(button, big)
 end
 
 -- A timer row as the client's own tracked-buff bar (CooldownViewerBuffBarItemTemplate in Blizzard_CooldownViewer),
--- fitted to the row: the icon in its frame, the bar art with its shadowed backdrop, small number fonts.
+-- fitted to the row: the bar art with its shadowed backdrop edge to edge, the icon in its frame left of the row, small
+-- number fonts.
 local function timerBar(row)
     local h = row.size
     row.icon:ClearAllPoints()
-    row.icon:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    row.icon:SetPoint("TOPRIGHT", row, "TOPLEFT", -4, 0)
     row.icon:SetSize(h, h)
     row.icon:SetTexCoord(0, 1, 0, 1)
     ns.ui.Theme.Extra(row, "iconFrame", function()
@@ -103,7 +104,7 @@ local function timerBar(row)
         return frame
     end)
     row.bar:ClearAllPoints()
-    row.bar:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 3, -3)
+    row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -3)
     row.bar:SetPoint("TOPRIGHT", row, "TOPRIGHT", -3, -3)
     row.bar:SetHeight(h - 6)
     row.bar:SetStatusBarTexture("UI-HUD-CoolDownManager-Bar")

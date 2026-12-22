@@ -341,9 +341,10 @@ scenario("column_parts_keep_their_own_widths", function()
         check(near(box(docked.weapons)[1], 683 + math.max(resources, timers) / 2 + 8),
             what .. ": the poisons right of the wider part")
     end
-    check2(120, 120, "by default")
+    local default = h.defaults.width
+    check2(default, default, "by default")
     p.SetOption("resources", "width", 200)
-    check2(200, 120, "wider bars")
+    check2(200, default, "wider bars")
     p.SetOption("trackers", "width", 300)
     check2(200, 300, "wider timers")
     wow.restrict("PvPMatch", true)
@@ -450,7 +451,8 @@ end)
 
 scenario("column_width_migration_without_a_width", function()
     boot({ version = 14, theme = "blizzard", locked = true, features = {} })
-    check(RogueUIDB.features.resources.width == 120 and RogueUIDB.features.trackers.width == 120
+    local default = h.defaults.width
+    check(RogueUIDB.features.resources.width == default and RogueUIDB.features.trackers.width == default
         and RogueUIDB.columnWidth == nil, "the defaults")
 end)
 

@@ -77,15 +77,16 @@ local function iconButton(button, big)
     button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 2)
 end
 
--- A timer row without a frame: the cropped icon, name and time on one line, and a 3px bar under the text.
+-- A timer row without a frame: the cropped icon left of the row, name and time on one line, and a 3px bar under the
+-- text.
 local function timerBar(row)
     local h = row.size
     row.icon:ClearAllPoints()
-    row.icon:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    row.icon:SetPoint("TOPRIGHT", row, "TOPLEFT", -4, 0)
     row.icon:SetSize(h, h)
     row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     row.bar:ClearAllPoints()
-    row.bar:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 4, 1)
+    row.bar:SetPoint("BOTTOMLEFT", row, "TOPLEFT", 0, 1 - h)
     row.bar:SetPoint("BOTTOMRIGHT", row, "TOPRIGHT", 0, 1 - h)
     row.bar:SetHeight(3)
     row.bar:SetStatusBarTexture(FLAT)

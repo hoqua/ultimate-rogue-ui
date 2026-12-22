@@ -32,7 +32,7 @@ local Store, Gate, Secret = ns.platform.Store, ns.platform.Gate, ns.platform.Sec
 
 local GAP = 8
 -- The widths a middle part may take, in pixels at scale 1: the lowest, the highest, the step and the default.
-local LOW, HIGH, STEP, WIDTH = 60, 400, 5, 120
+local LOW, HIGH, STEP, WIDTH = 60, 400, 5, 160
 -- The size of a slot whose part has shown none yet, such as one whose feature was off since login: one timer row.
 local FALLBACK = { WIDTH, 24 }
 -- Room for the title tab of a mover, in UIParent units: the screen anchor's tab is 16 high on a lift of up to 3, the

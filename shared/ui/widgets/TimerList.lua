@@ -24,6 +24,8 @@
 -- the timers of a fight take. They go at once when test mode ends; the frame shrinks back after combat.
 -- Parts for skins, on every row: size (the height the skin may draw in; the row is GAP taller, the gap below), kind,
 -- icon, bar (a StatusBar that drains from the right towards the icon), back (the bar's background), name and time.
+-- Every skin draws the bar across the row's whole width and the icon left of the row, outside it, as the Riposte and
+-- Kick cues stand left of the energy bar: at the resources' width a timer's bar lines up with theirs.
 local _, ns = ...
 
 local Store, Gate = ns.platform.Store, ns.platform.Gate

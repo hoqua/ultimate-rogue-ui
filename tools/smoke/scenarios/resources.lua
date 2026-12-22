@@ -8,9 +8,10 @@ local THEMES = { "blizzard", "minimal", "tech" }
 local EASE, NOW = Enum.StatusBarInterpolation.ExponentialEaseOut, Enum.StatusBarInterpolation.Immediate
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local COSTS = { 25, 35, 40, 60 }
--- The default sizes: a combo point's side, the health bar's height and the energy bar's, and the stack of all three
--- under the character, two pixels apart.
-local PIP, HEALTH, ENERGY = 18, 20, 20
+-- The default sizes (h.defaults): the width, a combo point's side, the health bar's height and the energy bar's, and
+-- the stack of all three under the character, two pixels apart; the x of the points on their own.
+local WIDTH, PIP, HEALTH, ENERGY = h.defaults.width, h.defaults.comboSize, h.defaults.healthHeight, h.defaults.height
+local SOLO_X = h.defaults.soloX
 local STACK = PIP + 2 + HEALTH + 2 + ENERGY
 
 local function findAll(pred)
@@ -92,19 +93,19 @@ scenario("resources_default", function()
     local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
     local saved = RogueUIDB.features.resources
     check(saved.comboSize == PIP and saved.healthHeight == HEALTH and saved.height == ENERGY, "the default sizes")
-    check(holder.width == 120 and holder.height == STACK, "compact stack")
+    check(holder.width == WIDTH and holder.height == STACK, "compact stack")
     local x, y = wow.rect(holder)
-    check(holder.parent == h.column() and holder.shown and x == 683 - 60 and y + STACK == 384 - 104,
+    check(holder.parent == h.column() and holder.shown and x == 683 - WIDTH / 2 and y + STACK == 384 - 104,
         "the energy's frame at the top of the column, under the character")
     -- From the top: the points, health, the energy; health and energy the same size.
     for _, row in ipairs({ { pips, ENERGY + 2 + HEALTH + 2, PIP }, { health, ENERGY + 2, HEALTH }, { bar, 0, ENERGY } }) do
         local l, b, w, height = wow.rect(row[1])
-        check(row[1].shown and row[1].parent == holder and l == x and b == y + row[2] and w == 120 and height == row[3],
+        check(row[1].shown and row[1].parent == holder and l == x and b == y + row[2] and w == WIDTH and height == row[3],
             "full width rows with two pixel gaps")
     end
     for i, pip in ipairs(pips.pips) do
         local l, _, w = wow.rect(pip)
-        check(l == x + (i - 1) * (120 - PIP) / 4 and w == PIP, "even spacing to the edges, pip " .. i)
+        check(l == x + (i - 1) * (WIDTH - PIP) / 4 and w == PIP, "even spacing to the edges, pip " .. i)
     end
     check(#bar.marks == 0, "no cost marks unless asked for")
     check(bar.text and bar.text.shown and issecretvalue(bar.text.text), "energy number shows the secret energy")
@@ -135,13 +136,13 @@ for _, only in ipairs({ "health", "energy", "combo", "none" }) do
         check(holder.shown == (only ~= "none") and not overlayOf(holder), "no mover of its own")
         check((ns.ui.anchors.Column.Parts().resources == holder) == (only ~= "none"), "an empty stack leaves the column")
         if only ~= "none" then
-            check(holder.width == 120 and holder.height == ({ health = HEALTH, energy = ENERGY, combo = PIP })[only],
+            check(holder.width == WIDTH and holder.height == ({ health = HEALTH, energy = ENERGY, combo = PIP })[only],
                 "no space reserved")
         end
         if only == "combo" then
             ns.platform.SetOption("resources", "comboOffset", { x = 5, y = -10 })
             local x, y = pips:GetCenter()
-            check(x == 683 and y == 384 - 104 - PIP / 2 and holder.height == PIP and holder.width == 120,
+            check(x == 683 and y == 384 - 104 - PIP / 2 and holder.height == PIP and holder.width == WIDTH,
                 "solo points on the screen: a saved offset leaves them in place")
         end
         noErrors("only " .. only)
@@ -176,7 +177,7 @@ end)
 scenario("resources_migrate_defaults", function()
     local old = { width = 180, layout = { point = { "CENTER", "UIParent", "CENTER", 0, -88 } } }
     boot({ version = 5, features = { resources = old } })
-    check(old.width == 120 and old.layout == nil and RogueUIDB.columnWidth == nil and old.health == "screen",
+    check(old.width == WIDTH and old.layout == nil and RogueUIDB.columnWidth == nil and old.health == "screen",
         "compact upgraded defaults, at the top of the column")
 end)
 
@@ -713,7 +714,7 @@ scenario("resources_placements", function()
             local inside = e[4] == "top" or e[4] == "bottom"
             check(holder.height == ENERGY + (inside and 2 + PIP or 0) + (e[3] == "screen" and 2 + HEALTH or 0),
                 name .. ": the frame fits what it holds: " .. holder.height)
-            check(pips.height == PIP and pips.width == 120, name .. ": the pips keep their size")
+            check(pips.height == PIP and pips.width == WIDTH, name .. ": the pips keep their size")
             local pp, bp = pips._points[1], bar._points[1]
             if inside then
                 -- Over the bars on the screen: the points over the health, which stands over the energy.
@@ -724,7 +725,7 @@ scenario("resources_placements", function()
                 check(pips.parent == holder and y == bottom + height + 2, name .. ": rows in order")
                 check(not overlayOf(pips) or not overlayOf(pips).shown, name .. ": no pips overlay")
             elseif e[4] == "screen" then
-                check(pips.parent == UIParent and pp[1] == "CENTER" and pp[4] == -168 and pp[5] == -88,
+                check(pips.parent == UIParent and pp[1] == "CENTER" and pp[4] == SOLO_X and pp[5] == -88,
                     name .. ": pips on their own, left of the energy")
                 check(overlayOf(pips).shown and overlayOf(pips).title.text == "Combo Points", name .. ": pips overlay")
                 check(bp[1] == "TOP" and bp[2] == holder, name .. ": the bar leads its frame")
@@ -820,7 +821,7 @@ for _, theme in ipairs(THEMES) do
         local holder, bar, pips = resourcesWidgets()
         checkBelow(holder, bar, pips, theme)
         local _, bottom = wow.rect(holder)
-        check(holder.width == 120 and holder.height == ENERGY + 2 + PIP and bottom + holder.height == 384 - 104,
+        check(holder.width == WIDTH and holder.height == ENERGY + 2 + PIP and bottom + holder.height == 384 - 104,
             theme .. ": at the top of the column")
         ns.platform.SetOption("resources", "width", 60)
         ns.platform.SetOption("resources", "comboSize", 32)

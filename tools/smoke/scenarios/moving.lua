@@ -137,7 +137,8 @@ scenario("moving_reset_positions_asks_first", function()
     check(type(RogueUIDB.column.free) == "table", "nothing reset before the answer")
     check(wow.acceptPopup("ROGUEUI_RESET_POSITIONS"), "accepted")
     check(RogueUIDB.column.free == nil, "the column's parts back in the column")
-    check(db.comboLayout.point[4] == -168 and h.screenFrame("Combo Points")._points[1][4] == -168,
+    local solo = h.defaults.soloX
+    check(db.comboLayout.point[4] == solo and h.screenFrame("Combo Points")._points[1][4] == solo,
         "the combo points back at their default")
     check(not ns.ui.anchors.IsLocked(), "still unlocked, to go on placing")
     check(ns.ui.anchors.Column.Fade() == 40 and ns.ui.anchors.Column.HidesAway() == false,

@@ -130,17 +130,17 @@ local function edge(owner, box)
     return line
 end
 
--- A timer row in sharp boxes: icon and bar each in a 1px cyan outline, a flat fill on a black panel, Arial Narrow
--- with its even-width digits.
+-- A timer row in sharp boxes: icon and bar each in a 1px cyan outline, the icon left of the row, a flat fill on a
+-- black panel, Arial Narrow with its even-width digits.
 local function timerBar(row)
     local h = row.size
     row.icon:ClearAllPoints()
-    row.icon:SetPoint("TOPLEFT", row, "TOPLEFT", 1, -1)
+    row.icon:SetPoint("TOPRIGHT", row, "TOPLEFT", -3, -1)
     row.icon:SetSize(h - 2, h - 2)
     row.icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
     Theme.Extra(row, "iconEdge", function() return edge(row, row.icon) end)
     row.bar:ClearAllPoints()
-    row.bar:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 4, 0)
+    row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 1, -1)
     row.bar:SetPoint("TOPRIGHT", row, "TOPRIGHT", -1, -1)
     row.bar:SetHeight(h - 2)
     row.bar:SetStatusBarTexture(FLAT)

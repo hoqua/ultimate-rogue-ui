@@ -141,7 +141,8 @@ scenario("timers_aura_rows_hand_their_parts_to_the_client", function()
                 row.key .. ": tenths under 5 s, seconds, then m:ss")
             check(b.collapses and lastCall(b, "SetMouseClickEnabled")[2] == false
                 and lastCall(b, "SetMouseMotionEnabled")[2] == false, row.key .. ": collapses, lets the mouse through")
-            check(b.width == 120 and b.height == ROW and b._points[1][2] == row.foot, row.key .. ": hangs from its foot")
+            check(b.width == h.defaults.width and b.height == ROW and b._points[1][2] == row.foot,
+                row.key .. ": hangs from its foot")
         end
     end
     noErrors("checking the parts")
@@ -373,15 +374,47 @@ scenario("timers_list_in_the_column", function()
     local root, column = timers(ns).root, h.column()
     check(h.screenFrame("Timers") == h.box("timers") and ns.ui.anchors.Column.Parts().timers == root
         and root.parent == column and not h.overlayOf(root), "the list in the column, no mover of its own")
-    check(root.width == 120 and root.height == ROW, "the default width, room for one row")
+    local width = h.defaults.width
+    check(root.width == width and root.height == ROW, "the default width, room for one row")
     local list, resources = box(root), box(ns.ui.anchors.Column.Parts().resources)
     check(math.abs((list[1] + list[3]) / 2 - 683) < 0.01 and math.abs(list[4] - (resources[2] - 8)) < 0.01,
         "centred across the screen, 8 px under the resources")
     for _, row in ipairs(timers(ns).rows) do
-        check(row.frame.width == 120, row.key .. ": as wide as the list")
+        check(row.frame.width == width, row.key .. ": as wide as the list")
     end
     noErrors("the list in the column")
 end)
+
+-- By default a timer's bar is as wide as the energy bar above it and lines up with it, edge for edge, in every theme:
+-- the icon stands left of the row, as the Riposte and Kick cues stand left of the energy bar.
+for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
+    scenario("timers_bars_line_up_with_the_resources_" .. theme, function()
+        local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
+        local energy
+        for _, f in ipairs(wow.all()) do
+            if rawget(f, "kind") == "energy" and f.parent and f.parent == ns.ui.anchors.Column.Parts().resources then
+                energy = box(f)
+            end
+        end
+        check(energy, theme .. ": the energy bar under the character")
+        wow.showAura("player", 6774, "HELPFUL")
+        local shown = 0
+        for _, row in ipairs(timers(ns).rows) do
+            local frame = row.frame
+            if not (frame and frame.shown) then goto next end
+            shown = shown + 1
+            local bar, back, icon, edge = box(frame.bar), box(frame.back), box(frame.icon), box(frame)
+            local left, right = math.min(bar[1], back[1]), math.max(bar[3], back[3])
+            check(math.abs(left - energy[1]) <= 1 and math.abs(right - energy[3]) <= 1,
+                ("%s, %s: the bar %.1f..%.1f under the energy %.1f..%.1f"):format(theme, row.key, left, right,
+                    energy[1], energy[3]))
+            check(icon[3] < edge[1] and icon[3] < left, theme .. ", " .. row.key .. ": the icon left of the row")
+            ::next::
+        end
+        check(shown >= 1, theme .. ": Slice and Dice up, its row shown")
+        noErrors("bars in line in " .. theme)
+    end)
+end
 
 -- The Timers width widens the list and every row in it, Sap's too, and nothing else: the resources keep theirs and
 -- both stay centred under the character. The aura rows wait until their buttons are open to the addon.
@@ -392,7 +425,7 @@ scenario("timers_rows_follow_the_timers_width", function()
     p.SetOption("trackers", "width", 200)
     check(list.root.width == 200 and list.byKey.rupture.frame.width == 200 and list.byKey.sap1.width == 200,
         "every row 200 wide")
-    check(resources.width == 120, "the resources keep their own width: " .. resources.width)
+    check(resources.width == h.defaults.width, "the resources keep their own width: " .. resources.width)
     local rows, bars = box(list.root), box(resources)
     check(math.abs((rows[1] + rows[3]) / 2 - (bars[1] + bars[3]) / 2) < 0.01, "both centred on one axis")
     wow.restrict("PvPMatch", true)

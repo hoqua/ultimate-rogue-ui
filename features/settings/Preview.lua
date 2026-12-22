@@ -34,7 +34,9 @@ local PLATE_WIDTH, HEALTH_HEIGHT, CAST_HEIGHT, GAP = 110, 12, 10, 2
 -- The timer list's rows: 22 pixels tall at scale 1, with a gap of 2 below, as wide as the timers' width. The stage
 -- shows at most ROWS of them.
 local ROW, ROWS = 24, 6
--- The room left of the column: Sap's label left of the list, and as far out the combo points on their own.
+-- How far a timer row's icon reaches left of the row, as in the game: 22 pixels, its gap of 4 and the Blizzard frame.
+local ICON_ROOM = 30
+-- The room left of the column: Sap's label left of the list's icons, and as far out the combo points on their own.
 local APART = 98
 -- The most a part on the target's nameplate spans: from your model's right to the target's middle, twice.
 local PLATE_ROOM = 2 * (TARGET_X - YOU_X - YOU_WIDTH / 2 - 4)
@@ -389,6 +391,8 @@ end
 -- centred; a type chosen in the section's rows shows in colour with a check mark, the others grey. The rows choose, the
 -- picture only shows. grid.cells holds each type's cell by its option's key.
 local BOX, BOX_STEP, BOX_COLUMNS = 22, 26, 7
+-- The queue's bottom and its height, from the stage's top.
+local QUEUE_Y, QUEUE_HEIGHT = -606, 70
 
 local function boxGrid(feature, parent)
     local types = {}
@@ -437,8 +441,8 @@ local function buildBags(scene, features)
     scene:Note("lockpick", "in trades"):SetPoint("BOTTOM", scene.tradePick, "TOP", 0, 4)
     -- While boxes queue: the box types, then the Delete button they go to.
     scene.queue = scene:Own("lockpick", CreateFrame("Frame", nil, world))
-    scene.queue:SetSize(BOX_COLUMNS * BOX_STEP - (BOX_STEP - BOX), 70)
-    scene.queue:SetPoint("BOTTOMLEFT", world, "TOPLEFT", 8, -606)
+    scene.queue:SetSize(BOX_COLUMNS * BOX_STEP - (BOX_STEP - BOX), QUEUE_HEIGHT)
+    scene.queue:SetPoint("BOTTOMLEFT", world, "TOPLEFT", 8, QUEUE_Y)
     scene.boxes = boxGrid(features.lockpick, scene.queue)
     scene.boxes:SetPoint("BOTTOMLEFT")
     scene.delete = atlas(scene.queue, "common-icon-delete", 18, 18)
@@ -579,7 +583,7 @@ local function placeResources(scene, read)
     local width = read("resources", "width") or WIDTH
     local bar, health, pips, swing, cue, kick = scene.bar, scene.health, scene.pips, scene.swing, scene.cue, scene.kick
     local platePips = scene.platePips
-    health:SetSize(width, math.max(read("resources", "healthHeight") or 20, read("resources", "healthText") and 14 or 0))
+    health:SetSize(width, math.max(read("resources", "healthHeight") or 22, read("resources", "healthText") and 14 or 0))
     health:SetTextShown(read("resources", "healthText") == true)
     health:SetShown(on and hp == true)
     local low = (read("resources", "lowHealth") or 0) / 100
@@ -587,7 +591,7 @@ local function placeResources(scene, read)
     health:SetShare(function(curve) return curve:Evaluate(share) end)
     health:SetLow(low > 0 and low or nil)
     health:SetValue(share)
-    bar:SetSize(width, math.max(read("resources", "height") or 20, read("resources", "text") and 14 or 0))
+    bar:SetSize(width, math.max(read("resources", "height") or 22, read("resources", "text") and 14 or 0))
     bar:SetTextShown(read("resources", "text") == true)
     bar:SetMarks(read("resources", "costMarks") and COST_MARKS or {})
     local ready = read("resources", "readyGlow")
@@ -610,7 +614,7 @@ local function placeResources(scene, read)
         kick:SetPoint("RIGHT", host, "LEFT", cue:IsShown() and -CUE_GAP - side - CUE_APART or -CUE_GAP, 0)
     end
     for _, row in ipairs({ pips, platePips }) do
-        row:SetPipSize(read("resources", "comboSize") or 18, width)
+        row:SetPipSize(read("resources", "comboSize") or 22, width)
         row:SetEffect(read("resources", "comboEffect") or "theme")
         row:SetFullGlow(read("resources", "comboFullGlow") == true)
     end
@@ -710,27 +714,31 @@ local function placeTimers(scene, read, above)
     scene.rows:SetPoint("TOP", above, above == scene.column and "TOP" or "BOTTOM", 0, -4)
     scene.exact:SetText(exact and "exact on target" or "from your cast")
     scene.exact:ClearAllPoints()
-    scene.exact:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -6, -6)
+    scene.exact:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -ICON_ROOM - 6, -6)
 end
 
 -- The column's scale: the screen's, as small as it must be for the column and what stands beside it to stay inside the
--- stage, left of the target and above the bags and the note that says a feature is off.
+-- stage, left of the target and above the bags and the note that says a feature is off, and above the box queue while
+-- it shows: the timer rows' icons reach over its right end, their frames a little under the rows.
 local function columnScale(scene, read)
     local width, bars = columnWidth(read), read("resources", "width") or WIDTH
     local rows = #timerRows(scene, read)
-    local side = read("resources", "comboSize") or 18
+    local side = read("resources", "comboSize") or 22
     local apart = read("resources", "combo") == "separate"
-    local left = math.max(width / 2 + APART, bars / 2 + APART + (apart and bars + side or 0))
+    local left = math.max(width / 2 + ICON_ROOM + APART, bars / 2 + APART + (apart and bars + side or 0))
     local right = width / 2 + SIDE_GAP + WEAPONS_WIDTH
     -- What hangs under you: the parts of Resources there and the timer list under them.
     local tall = 4 + math.max(rows, 1) * ROW
     local under = { health = read("resources", "health") == "screen", energy = read("resources", "energy") == "screen",
         combo = read("resources", "combo") == "with-energy" or read("resources", "combo") == "below-energy" }
-    if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 20, 14) end
-    if under.energy then tall = tall + GAP + math.max(read("resources", "height") or 20, 14) end
+    if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 22, 14) end
+    if under.energy then tall = tall + GAP + math.max(read("resources", "height") or 22, 14) end
     if under.combo and under.energy then tall = tall + GAP + side end
     if read("resources", "swing") then tall = tall + GAP + SWING_HEIGHT end
     local room = scene.height + YOU_Y - YOU_HEIGHT - 44
+    if read("lockpick", "enabled") == true and read("lockpick", "autoDelete") == true then
+        room = math.min(room, -QUEUE_Y - QUEUE_HEIGHT + YOU_Y - YOU_HEIGHT - 8)
+    end
     return math.min(ui.anchors.Scale(), (YOU_X - 8) / left, (scene.width - 8 - YOU_X) / right, room / tall)
 end
 

@@ -4,8 +4,11 @@ local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
 
 local RIPOSTE, KICK = 14251, 1766
--- The default stack under the character: the points, 18, health and energy, 20 each, two pixels apart.
-local STACK = 18 + 2 + 20 + 2 + 20
+-- The default stack under the character: the points, health and energy at their default sizes, two pixels apart.
+local function defaultStack()
+    return h.defaults.comboSize + 2 + h.defaults.healthHeight + 2
+        + h.defaults.height
+end
 
 -- The resources' frame at the top of the column and its bars, by kind.
 local function widgets()
@@ -348,13 +351,13 @@ end)
 scenario("resources_swing_timer", function()
     local ns = boot(nil)
     local w = widgets()
-    check(w.holder.height == STACK and not w.duration.shown, "off by default: no row")
+    check(w.holder.height == defaultStack() and not w.duration.shown, "off by default: no row")
     ns.platform.SetOption("resources", "swing", true)
     w = widgets()
     local swing = w.duration
-    check(swing and w.holder.height == STACK + 2 + 8 and swing.shown and swing.alpha == 0, "on: a thin row, unseen")
+    check(swing and w.holder.height == defaultStack() + 2 + 8 and swing.shown and swing.alpha == 0, "on: a thin row, unseen")
     local _, bottom = wow.rect(w.holder)
-    check(select(2, wow.rect(swing)) == bottom and swing.width == 120, "the last row, as wide as the bars")
+    check(select(2, wow.rect(swing)) == bottom and swing.width == w.holder.width, "the last row, as wide as the bars")
     wow.fire("PLAYER_SWING", 2.4, 0)
     check(swing.alpha == 1 and swing.status.max == 2.4 and swing.status.value == 0, "a swing: the bar starts")
     wow.advance(1.2)
@@ -370,7 +373,7 @@ scenario("resources_swing_timer", function()
     wow.fire("PLAYER_SWING", wow.secret("duration"), 0)
     check(swing.alpha == 0, "nothing plain: no swing shown")
     ns.platform.SetOption("resources", "swing", false)
-    check(widgets().holder.height == STACK and not swing.shown, "off: the row goes")
+    check(widgets().holder.height == defaultStack() and not swing.shown, "off: the row goes")
     wow.attackSpeed = 2
     wow.fire("PLAYER_SWING", 2, 0)
     check(swing.alpha == 0, "off: swings unheard")
@@ -383,6 +386,6 @@ scenario("resources_swing_timer_without_the_event", function()
     local ns = boot(nil)
     ns.platform.SetOption("resources", "swing", true)
     local w = widgets()
-    check(w.holder.height == STACK and not (w.duration and w.duration.shown), "no row, nothing shown")
+    check(w.holder.height == defaultStack() and not (w.duration and w.duration.shown), "no row, nothing shown")
     noErrors("swing timer without the event")
 end)
