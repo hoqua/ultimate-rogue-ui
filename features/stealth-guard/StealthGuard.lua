@@ -341,7 +341,7 @@ end
 
 function StealthGuard:OnEnable(db)
     if not frame then build() end
-    -- Right of the column under the character, under the weapon buttons.
+    -- Right of the column under the character, beside the resources, over the weapon buttons.
     ui.anchors.Column.Dock(frame, "stealth")
     frame:Show()
     fighting = InCombatLockdown() or UnitAffectingCombat("player")

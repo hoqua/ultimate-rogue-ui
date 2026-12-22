@@ -42,8 +42,8 @@ local function boxes()
 end
 local function same(a, b) return near(a[1], b[1]) and near(a[2], b[2]) and near(a[3], b[3]) and near(a[4], b[4]) end
 
--- By default every part stands in the column: the resources at its top, the timer list under them, the poisons right
--- of the column's top and Stealth under them. Nothing stands left of the list. The column shows no mover; each part's
+-- By default every part stands in the column: the resources at its top, the timer list under them, Stealth right of
+-- the column's top and the poisons under it. Nothing stands left of the list. The column shows no mover; each part's
 -- box carries one, titled after the part, and none is the part's own.
 scenario("column_holds_the_parts", function()
     local ns = boot(nil)
@@ -61,8 +61,8 @@ scenario("column_holds_the_parts", function()
     local weapons, stealth = box(docked.weapons), box(docked.stealth)
     check(near(res[4], 384 - 104) and near((res[1] + res[3]) / 2, 683), "the resources at the column's top, centred")
     check(near(list[4], res[2] - 8), "the timer list 8 px under them")
-    check(near(weapons[1], math.max(683 + 60, res[3]) + 8) and near(weapons[4], res[4]), "the poisons right of the top")
-    check(near(stealth[1], weapons[1]) and near(stealth[4], weapons[2] - 8), "Stealth under the poisons")
+    check(near(stealth[1], math.max(683 + 60, res[3]) + 8) and near(stealth[4], res[4]), "Stealth right of the top")
+    check(near(weapons[1], stealth[1]) and near(weapons[4], stealth[2] - 8), "the poisons under Stealth")
     noErrors("the column")
 end)
 
@@ -70,7 +70,7 @@ end)
 -- stands 16 lower, and the side stack 16 further right, so every title stands clear of the boxes and titles around it.
 -- A part that is off or hidden keeps its mover, the size its part last had, where the column puts it, and the parts
 -- under it keep their places, so no two movers overlap. Locked again, the column closes up.
-local SHIFT = { resources = { 0, 0 }, timers = { 0, -16 }, weapons = { 16, 0 }, stealth = { 16, -16 } }
+local SHIFT = { resources = { 0, 0 }, timers = { 0, -16 }, stealth = { 16, 0 }, weapons = { 16, -16 } }
 scenario("column_unlocked_every_part_has_a_mover", function()
     local ns = boot(nil)
     local p, docked = ns.platform, parts(ns)
@@ -87,7 +87,7 @@ scenario("column_unlocked_every_part_has_a_mover", function()
             .. shift[1] .. "," .. shift[2] .. " from the column, at " .. show(now))
     end
     p.SetEnabled("resources", false)
-    p.SetEnabled("weapons", false)
+    p.SetEnabled("stealth-guard", false)
     check(parts(ns).resources == nil, "Resources off: out of the column")
     local now = boxes()
     for _, slot in ipairs(SLOTS) do
@@ -97,7 +97,7 @@ scenario("column_unlocked_every_part_has_a_mover", function()
     check(same(box(docked.timers), before.timers), "the timer list stays under the room of the resources")
     ns.ui.anchors.SetLocked(true)
     check(near(box(docked.timers)[4], locked.resources[4]), "locked: the list up at the column's top")
-    check(near(box(docked.stealth)[4], locked.weapons[4]), "locked: Stealth up in the place of the poisons")
+    check(near(box(docked.weapons)[4], locked.stealth[4]), "locked: the poisons up in the place of Stealth")
     check(docked.timers.parent == h.column(), "locked: back in the column")
     noErrors("movers of the parts")
 end)
@@ -187,19 +187,19 @@ scenario("column_part_off_leaves_no_hole", function()
     local ns = boot(nil)
     local p, docked = ns.platform, parts(ns)
     local top = box(docked.resources)[4]
-    local weaponsTop = box(docked.weapons)[4]
+    local stealthTop = box(docked.stealth)[4]
     p.SetEnabled("resources", false)
     check(parts(ns).resources == nil, "Resources off: out of the column")
     local list = box(docked.timers)
     check(near(list[4], top), "the timer list up at the column's top: " .. show(list))
-    check(near(box(docked.weapons)[4], weaponsTop), "the poisons stay at the top")
+    check(near(box(docked.stealth)[4], stealthTop), "Stealth stays at the top")
     p.SetEnabled("resources", true)
     check(near(box(docked.timers)[4], box(docked.resources)[2] - 8), "Resources back: the list under them again")
-    -- The weapons off: Stealth up in their place.
-    p.SetEnabled("weapons", false)
-    check(near(box(docked.stealth)[4], weaponsTop), "Weapons off: Stealth at the top: " .. show(box(docked.stealth)))
-    p.SetEnabled("weapons", true)
-    check(near(box(docked.stealth)[4], box(docked.weapons)[2] - 8), "Weapons back: Stealth under them")
+    -- Stealth off: the poisons up in its place.
+    p.SetEnabled("stealth-guard", false)
+    check(near(box(docked.weapons)[4], stealthTop), "Stealth off: the poisons at the top: " .. show(box(docked.weapons)))
+    p.SetEnabled("stealth-guard", true)
+    check(near(box(docked.weapons)[4], box(docked.stealth)[2] - 8), "Stealth back: the poisons under it")
     -- In combat a hidden part folds away by itself: nothing moves a frame, the client closes the gap. The poisons'
     -- frame holds secure buttons, so the client hides or shows it in combat for no one.
     wow.combat = true
@@ -238,7 +238,7 @@ scenario("column_in_combat_with_secure_parts", function()
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(parts(ns).stealth == docked.stealth and near(box(docked.stealth)[4], stealthTop),
-        "after combat Stealth stands under the poisons again: " .. show(box(docked.stealth)))
+        "after combat Stealth stands right of the resources again: " .. show(box(docked.stealth)))
     noErrors("after combat")
 end)
 

@@ -46,8 +46,8 @@ local TITLE_ROOM = 16
 local SLOTS = {
     resources = { stack = "middle", order = 1, title = "Resources" },
     timers = { stack = "middle", order = 2, title = "Timers" },
-    weapons = { stack = "side", order = 1, title = "Poisons & Buffs" },
-    stealth = { stack = "side", order = 2, title = "Stealth Blockers" },
+    stealth = { stack = "side", order = 1, title = "Stealth Blockers" },
+    weapons = { stack = "side", order = 2, title = "Poisons & Buffs" },
 }
 -- The point a part of each stack hangs by, and the point of the part above it its foot hangs from.
 local HANG = { middle = "TOP", side = "TOPLEFT" }

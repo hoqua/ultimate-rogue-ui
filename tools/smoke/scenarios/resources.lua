@@ -8,6 +8,10 @@ local THEMES = { "blizzard", "minimal", "tech" }
 local EASE, NOW = Enum.StatusBarInterpolation.ExponentialEaseOut, Enum.StatusBarInterpolation.Immediate
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local COSTS = { 25, 35, 40, 60 }
+-- The default sizes: a combo point's side, the health bar's height and the energy bar's, and the stack of all three
+-- under the character, two pixels apart.
+local PIP, HEALTH, ENERGY = 18, 20, 20
+local STACK = PIP + 2 + HEALTH + 2 + ENERGY
 
 local function findAll(pred)
     local list = {}
@@ -86,19 +90,21 @@ scenario("resources_default", function()
     boot(nil)
     local holder, bar, pips = resourcesWidgets()
     local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
-    check(holder.width == 120 and holder.height == 50, "compact stack")
+    local saved = RogueUIDB.features.resources
+    check(saved.comboSize == PIP and saved.healthHeight == HEALTH and saved.height == ENERGY, "the default sizes")
+    check(holder.width == 120 and holder.height == STACK, "compact stack")
     local x, y = wow.rect(holder)
-    check(holder.parent == h.column() and holder.shown and x == 683 - 60 and y + 50 == 384 - 104,
+    check(holder.parent == h.column() and holder.shown and x == 683 - 60 and y + STACK == 384 - 104,
         "the energy's frame at the top of the column, under the character")
     -- From the top: the points, health, the energy; health and energy the same size.
-    for _, row in ipairs({ { pips, 36, 14 }, { health, 18, 16 }, { bar, 0, 16 } }) do
+    for _, row in ipairs({ { pips, ENERGY + 2 + HEALTH + 2, PIP }, { health, ENERGY + 2, HEALTH }, { bar, 0, ENERGY } }) do
         local l, b, w, height = wow.rect(row[1])
         check(row[1].shown and row[1].parent == holder and l == x and b == y + row[2] and w == 120 and height == row[3],
             "full width rows with two pixel gaps")
     end
     for i, pip in ipairs(pips.pips) do
         local l, _, w = wow.rect(pip)
-        check(l == x + (i - 1) * 26.5 and w == 14, "even spacing to the edges, pip " .. i)
+        check(l == x + (i - 1) * (120 - PIP) / 4 and w == PIP, "even spacing to the edges, pip " .. i)
     end
     check(#bar.marks == 0, "no cost marks unless asked for")
     check(bar.text and bar.text.shown and issecretvalue(bar.text.text), "energy number shows the secret energy")
@@ -129,12 +135,13 @@ for _, only in ipairs({ "health", "energy", "combo", "none" }) do
         check(holder.shown == (only ~= "none") and not overlayOf(holder), "no mover of its own")
         check((ns.ui.anchors.Column.Parts().resources == holder) == (only ~= "none"), "an empty stack leaves the column")
         if only ~= "none" then
-            check(holder.width == 120 and holder.height == (only == "combo" and 14 or 16), "no space reserved")
+            check(holder.width == 120 and holder.height == ({ health = HEALTH, energy = ENERGY, combo = PIP })[only],
+                "no space reserved")
         end
         if only == "combo" then
             ns.platform.SetOption("resources", "comboOffset", { x = 5, y = -10 })
             local x, y = pips:GetCenter()
-            check(x == 683 and y == 384 - 104 - 7 and holder.height == 14 and holder.width == 120,
+            check(x == 683 and y == 384 - 104 - PIP / 2 and holder.height == PIP and holder.width == 120,
                 "solo points on the screen: a saved offset leaves them in place")
         end
         noErrors("only " .. only)
@@ -178,7 +185,7 @@ scenario("resources_migrate_custom", function()
         layout = { point = { "CENTER", "UIParent", "CENTER", 48, -88 } }, comboOffset = { x = 0, y = -7 } }
     boot({ version = 5, features = { resources = old } })
     local holder = resourcesWidgets()
-    check(holder.width == 235 and holder.height == 16 and holder.parent == h.column() and old.width == 235
+    check(holder.width == 235 and holder.height == HEALTH and holder.parent == h.column() and old.width == 235
         and RogueUIDB.features.trackers.width == 235 and RogueUIDB.columnWidth == nil,
         "health stays at the top of the column, the old width the resources' and the timers'")
     check(old.height == 22 and old.comboSize == 20 and not old.text and old.comboOffset.y == -7
@@ -212,7 +219,7 @@ for _, theme in ipairs(THEMES) do
         local p = ns.platform
         local holder, bar = resourcesWidgets()
         check(#bar.marks == 0, "the old marks key shows no marks")
-        check(RogueUIDB.features.resources.comboSize == 14, "the pip size starts from its default")
+        check(RogueUIDB.features.resources.comboSize == PIP, "the pip size starts from its default")
         local text = bar.text
         local tp = text._points[1]
         check(#text._points == 1 and tp[1] == "CENTER" and tp[2] == bar and tp[3] == "CENTER" and not tp[4] and not tp[5],
@@ -260,7 +267,7 @@ scenario("resources_pip_shapes", function()
         check(pips.shape == SHAPE[theme], theme .. " draws " .. SHAPE[theme] .. " pips")
         for i, pip in ipairs(pips.pips) do
             local fill = pip.bar:GetStatusBarTexture()
-            check(pip.width == 14 and pip.height == 14, theme .. ": pip " .. i .. " is a 14px square box")
+            check(pip.width == PIP and pip.height == PIP, theme .. ": pip " .. i .. " is a square box, its default size")
             check(lastCall(pip.bar, "SetOrientation")[2] == "VERTICAL", "pip " .. i .. " fills from the bottom")
             if SHAPE[theme] == "round" then
                 check(count(pip.background.masks) == 1 and pip.background.masks[pip.backMask], theme .. ": round socket " .. i)
@@ -704,8 +711,9 @@ scenario("resources_placements", function()
             end
             check(holder.shown and pips.shown, name .. ": both shown")
             local inside = e[4] == "top" or e[4] == "bottom"
-            check(holder.height == (inside and 32 or 16) + (e[3] == "screen" and 18 or 0), name .. ": the frame fits what it holds: " .. holder.height)
-            check(pips.height == 14 and pips.width == 120, name .. ": the pips keep their size")
+            check(holder.height == ENERGY + (inside and 2 + PIP or 0) + (e[3] == "screen" and 2 + HEALTH or 0),
+                name .. ": the frame fits what it holds: " .. holder.height)
+            check(pips.height == PIP and pips.width == 120, name .. ": the pips keep their size")
             local pp, bp = pips._points[1], bar._points[1]
             if inside then
                 -- Over the bars on the screen: the points over the health, which stands over the energy.
@@ -812,7 +820,7 @@ for _, theme in ipairs(THEMES) do
         local holder, bar, pips = resourcesWidgets()
         checkBelow(holder, bar, pips, theme)
         local _, bottom = wow.rect(holder)
-        check(holder.width == 120 and holder.height == 16 + 2 + 14 and bottom + holder.height == 384 - 104,
+        check(holder.width == 120 and holder.height == ENERGY + 2 + PIP and bottom + holder.height == 384 - 104,
             theme .. ": at the top of the column")
         ns.platform.SetOption("resources", "width", 60)
         ns.platform.SetOption("resources", "comboSize", 32)
@@ -834,13 +842,13 @@ scenario("resources_options", function()
     local p = ns.platform
     local holder, bar, pips = resourcesWidgets()
     p.SetOption("resources", "width", 250)
-    p.SetOption("resources", "height", 20)
-    p.SetOption("resources", "comboSize", 18)
-    check(holder.width == 250 and holder.height == 18 + 2 + 16 + 2 + 20, "the frame follows the sizes")
-    check(bar.width == 250 and bar.height == 20, "bar size")
-    check(pips.height == 18 and pips.width == 250 and pips.pips[5].width == 18, "pip size")
+    p.SetOption("resources", "height", 24)
+    p.SetOption("resources", "comboSize", 22)
+    check(holder.width == 250 and holder.height == 22 + 2 + HEALTH + 2 + 24, "the frame follows the sizes")
+    check(bar.width == 250 and bar.height == 24, "bar size")
+    check(pips.height == 22 and pips.width == 250 and pips.pips[5].width == 22, "pip size")
     p.SetOption("resources", "combo", "separate")
-    check(holder.height == 16 + 2 + 20 and pips.height == 18, "separate pips keep their size, the frame holds both bars")
+    check(holder.height == HEALTH + 2 + 24 and pips.height == 22, "separate pips keep their size, the frame holds both bars")
     noErrors("options")
 end)
 
@@ -1010,15 +1018,15 @@ scenario("resources_health_number_off_stays_off", function()
     check(RogueUIDB.features.resources.healthText == false, "chosen after the migration: kept")
 end)
 
--- Health and energy are the same height by default, 16. Migration 15 grows a saved 14, the old default, once; a
--- height the player chose stays, and a 14 saved after the migration stays too.
+-- Health and energy are the same height by default; migration 15 made them so at 16, the default then. It grows a saved
+-- 14, the old default, once; a height the player chose stays, and a 14 saved after the migration stays too.
 scenario("resources_health_height_migrates_once", function()
     boot({ version = 14, features = { resources = { healthHeight = 14, height = 16 } } })
     local holder, bar = resourcesWidgets()
     local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
     check(RogueUIDB.features.resources.healthHeight == 16 and health.height == 16 and bar.height == 16
         and health.width == bar.width, "the old default grows to the energy's height and width")
-    check(holder.height == 14 + 2 + 16 + 2 + 16, "the points, health and energy")
+    check(holder.height == PIP + 2 + 16 + 2 + 16, "the points, health and energy")
 end)
 
 scenario("resources_health_height_chosen_stays", function()

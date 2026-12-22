@@ -841,7 +841,7 @@ scenario("settings_cc_picture", function()
 end)
 
 -- The stage puts the frames where they stand on the screen by default: the timer list centred under you, Death Mark
--- one of its rows in the debuff hue, the weapon buttons right of the column's top and the Stealth frame under them,
+-- one of its rows in the debuff hue, the Stealth frame right of the column's top and the weapon buttons under it,
 -- and combo points on their own left of the energy. The Stealth frame goes through its three moments, one at a time.
 scenario("settings_preview_shows_the_default_layout", function()
     local ns = boot(nil)
@@ -874,8 +874,8 @@ scenario("settings_preview_shows_the_default_layout", function()
     ns.platform.SetOption("trackers", "deathMark", true)
     check(mark.shown and not scene.timers.adrenalineRush.shown, "on again")
     local weapons, stealth, bar = box(scene.weapons), box(scene.stealth), box(scene.bar)
-    check(weapons.left > bar.right and weapons.top <= you.bottom and stealth.top < weapons.bottom
-        and math.abs(stealth.left - weapons.left) < 0.01, "the weapons right of the column's top, Stealth under them")
+    check(stealth.left > bar.right and stealth.top <= you.bottom and weapons.top < stealth.bottom
+        and math.abs(stealth.left - weapons.left) < 0.01, "Stealth right of the column's top, the weapons under it")
     local fight, blocked, bleeding = table.unpack(scene.moments)
     local stealthChip, vanishChip = box(fight.stealth), box(fight.vanish)
     check(fight.stealth.edge.tone == "bad" and fight.vanish.edge.tone == "warn" and stealthChip.right < vanishChip.left,
@@ -1720,14 +1720,14 @@ scenario("settings_reset_feature_to_defaults", function()
     section.enable:Click()
     check(db.enabled == false, "off")
     section.reset:Click()
-    check(db.enabled == true and db.comboSize == 14 and db.costMarks == false and db.combo == "with-energy"
+    check(db.enabled == true and db.comboSize == 18 and db.costMarks == false and db.combo == "with-energy"
         and db.width == 120, "options back, the width too")
     check(db.comboLayout.point[4] == -168 and db.comboLayout.point[5] == -88, "the place back")
     check(h.overlayOf(frame).pinned == false and frame.parent ~= UIParent, "the points back with the energy")
     check(section.enable:GetChecked() and not checkboxIn(page, "Energy cost marks"):GetChecked(),
         "the checkboxes show it")
     check(controlIn(rowIn(page, "Combo points"), "DropdownButton").text == "Above the bars", "the dropdown shows it")
-    check(sliderIn(checkboxIn(page, "Glow at full combo points").parent).Labels[2].text == "14", "the slider shows it")
+    check(sliderIn(checkboxIn(page, "Glow at full combo points").parent).Labels[2].text == "18", "the slider shows it")
     check(sceneOf(page).bar.width == 120 and sceneOf(page).bar.shown, "the picture shows it")
     check(tabFor("Resources").label.fontObject == "GameFontHighlight", "the tab is lit")
     -- Weapons: the warning goes back, the poisons picked for each hand stay.
@@ -1842,7 +1842,7 @@ scenario("settings_reset_everything_asks_first", function()
     generalIsDefault("everything reset")
     check(list:Sound() == "alarm3" and RogueUIDB.listSounds.timers == nil, "the timers ring alarm3 again")
     check(RogueUIDB.features.sap.exactTarget == true and RogueUIDB.features.dr.enabled == true
-        and RogueUIDB.features.resources.comboSize == 14, "every feature back to its defaults")
+        and RogueUIDB.features.resources.comboSize == 18, "every feature back to its defaults")
     check(tabFor("CC").label.fontObject == "GameFontNormal", "the tabs show it")
     noErrors("resetting everything")
 end)

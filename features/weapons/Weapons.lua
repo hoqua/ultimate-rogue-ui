@@ -620,7 +620,7 @@ end
 function Weapons:OnEnable(saved)
     db, running = saved, true
     if not frame then build() end
-    -- Right of the column under the character, beside the energy.
+    -- Right of the column under the character, under the Stealth frame.
     ui.anchors.Column.Dock(frame, "weapons")
     frame:Show()
     loading, quietUntil = false, 0

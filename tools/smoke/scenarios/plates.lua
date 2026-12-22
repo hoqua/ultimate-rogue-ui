@@ -112,7 +112,8 @@ for _, kind in ipairs(KINDS) do
         local bar, cast = kind.bar(plate), kind.cast(plate)
         check(hangs(pips, cast, 2) and hangs(holder, pips, 2), "the pips under the cast bar, the energy under the pips")
         check(holder.parent == plate and pips.parent == plate, "both the plate's children")
-        check(holder.height == 16 and holder.width == 120, "the energy's frame holds the bar alone")
+        check(holder.height == RogueUIDB.features.resources.height and holder.width == 120,
+            "the energy's frame holds the bar alone")
         column(kind.name, { bar, cast, pips, holder }, { nil, kind.name == "blizzard" and 2 or 0, 2, 2 })
         -- Another target and back: the same order, whichever the feature placed first.
         target("nameplate2", kind.make({ x = -300 }))

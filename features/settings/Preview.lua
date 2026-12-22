@@ -1,6 +1,6 @@
 -- The stage of the settings window: one picture of every frame RogueUI draws, where it stands in the game, drawn from
 -- what is saved. You stand in the middle with the column under your feet: health, energy and combo points, the timer
--- list, the weapon buttons right of the column's top and the Stealth frame under them.
+-- list, the Stealth frame right of the column's top and the weapon buttons under it.
 -- Two enemies stand above with their nameplates: your target, in combat and stunned by you, and a beast a teammate
 -- blinded. The bag bar and a trade slot stand bottom right, what Restock keeps left of them. The parts RogueUI draws are the theme's own widgets, so the
 -- stage wears the theme in use; around them stand the game's frames from the game's own art. The resources and the
@@ -38,7 +38,7 @@ local ROW, ROWS = 24, 6
 local APART = 98
 -- The most a part on the target's nameplate spans: from your model's right to the target's middle, twice.
 local PLATE_ROOM = 2 * (TARGET_X - YOU_X - YOU_WIDTH / 2 - 4)
--- The weapon buttons right of the column's top, the poison's and, smaller, the stone's or oil's.
+-- The weapon buttons right of the column, under the Stealth frame: the poison's and, smaller, the stone's or oil's.
 local WEAPON, BUFF, WEAPONS_WIDTH, SIDE_GAP = 36, 27, 2 * (36 + 27) + 20, 8
 
 local function spellIcon(spells)
@@ -579,7 +579,7 @@ local function placeResources(scene, read)
     local width = read("resources", "width") or WIDTH
     local bar, health, pips, swing, cue, kick = scene.bar, scene.health, scene.pips, scene.swing, scene.cue, scene.kick
     local platePips = scene.platePips
-    health:SetSize(width, math.max(read("resources", "healthHeight") or 16, read("resources", "healthText") and 14 or 0))
+    health:SetSize(width, math.max(read("resources", "healthHeight") or 20, read("resources", "healthText") and 14 or 0))
     health:SetTextShown(read("resources", "healthText") == true)
     health:SetShown(on and hp == true)
     local low = (read("resources", "lowHealth") or 0) / 100
@@ -587,7 +587,7 @@ local function placeResources(scene, read)
     health:SetShare(function(curve) return curve:Evaluate(share) end)
     health:SetLow(low > 0 and low or nil)
     health:SetValue(share)
-    bar:SetSize(width, math.max(read("resources", "height") or 16, read("resources", "text") and 14 or 0))
+    bar:SetSize(width, math.max(read("resources", "height") or 20, read("resources", "text") and 14 or 0))
     bar:SetTextShown(read("resources", "text") == true)
     bar:SetMarks(read("resources", "costMarks") and COST_MARKS or {})
     local ready = read("resources", "readyGlow")
@@ -610,7 +610,7 @@ local function placeResources(scene, read)
         kick:SetPoint("RIGHT", host, "LEFT", cue:IsShown() and -CUE_GAP - side - CUE_APART or -CUE_GAP, 0)
     end
     for _, row in ipairs({ pips, platePips }) do
-        row:SetPipSize(read("resources", "comboSize") or 14, width)
+        row:SetPipSize(read("resources", "comboSize") or 18, width)
         row:SetEffect(read("resources", "comboEffect") or "theme")
         row:SetFullGlow(read("resources", "comboFullGlow") == true)
     end
@@ -718,7 +718,7 @@ end
 local function columnScale(scene, read)
     local width, bars = columnWidth(read), read("resources", "width") or WIDTH
     local rows = #timerRows(scene, read)
-    local side = read("resources", "comboSize") or 14
+    local side = read("resources", "comboSize") or 18
     local apart = read("resources", "combo") == "separate"
     local left = math.max(width / 2 + APART, bars / 2 + APART + (apart and bars + side or 0))
     local right = width / 2 + SIDE_GAP + WEAPONS_WIDTH
@@ -726,8 +726,8 @@ local function columnScale(scene, read)
     local tall = 4 + math.max(rows, 1) * ROW
     local under = { health = read("resources", "health") == "screen", energy = read("resources", "energy") == "screen",
         combo = read("resources", "combo") == "with-energy" or read("resources", "combo") == "below-energy" }
-    if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 16, 14) end
-    if under.energy then tall = tall + GAP + math.max(read("resources", "height") or 16, 14) end
+    if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 20, 14) end
+    if under.energy then tall = tall + GAP + math.max(read("resources", "height") or 20, 14) end
     if under.combo and under.energy then tall = tall + GAP + side end
     if read("resources", "swing") then tall = tall + GAP + SWING_HEIGHT end
     local room = scene.height + YOU_Y - YOU_HEIGHT - 44
@@ -843,12 +843,18 @@ local function placeDR(scene, read, under)
     return under
 end
 
--- The weapon buttons right of the column's top, the Stealth frame under them. A button whose time is within the
+-- The Stealth frame right of the column's top, the weapon buttons under it. A button whose time is within the
 -- warning shows it in the warn tone.
 local function placeWeaponsAndStealth(scene, read)
     local width = columnWidth(read)
+    scene.stealth:ClearAllPoints()
+    scene.stealth:SetPoint("TOPLEFT", scene.column, "TOP", width / 2 + SIDE_GAP, 0)
+    scene.stealth:SetShown(read("stealth-guard", "enabled") == true)
+    -- Only the sounds are options, and they draw nothing.
+    read("stealth-guard", "sound")
+    read("stealth-guard", "revealSound")
     scene.weapons:ClearAllPoints()
-    scene.weapons:SetPoint("TOPLEFT", scene.column, "TOP", width / 2 + SIDE_GAP, 0)
+    scene.weapons:SetPoint("TOPLEFT", scene.stealth, "BOTTOMLEFT", 0, -SIDE_GAP)
     scene.weapons:SetShown(read("weapons", "enabled") == true)
     local minutes, charges = read("weapons", "warnMinutes") or 0, read("weapons", "warnCharges") or 0
     for _, part in ipairs(scene.weapons.buttons) do
@@ -861,12 +867,6 @@ local function placeWeaponsAndStealth(scene, read)
     if charges > 0 then when[#when + 1] = charges .. " charges" end
     scene.warn:SetText(#when == 0 and "no warning"
         or ("warns at %s%s"):format(table.concat(when, " or "), sound and ", " .. sound or ""))
-    scene.stealth:ClearAllPoints()
-    scene.stealth:SetPoint("TOPLEFT", scene.weapons, "BOTTOMLEFT", 0, -36)
-    scene.stealth:SetShown(read("stealth-guard", "enabled") == true)
-    -- Only the sounds are options, and they draw nothing.
-    read("stealth-guard", "sound")
-    read("stealth-guard", "revealSound")
 end
 
 local function placeLockpick(scene, read)
