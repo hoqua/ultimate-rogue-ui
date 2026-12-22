@@ -513,6 +513,11 @@ function Object:GetBottom()
     local _, b = wow.rect(self)
     return b and b / effectiveScale(self)
 end
+function Object:GetRight()
+    if anchoringSecret(self) then return wow.secret("right") end
+    local l, _, w = wow.rect(self)
+    return l and (l + w) / effectiveScale(self)
+end
 -- BackdropTemplateMixin (Blizzard_SharedXML/Backdrop.lua): SetBackdrop with an edge or a background lays the pieces
 -- out from the frame's width and height, arithmetic on them at Backdrop.lua:226, so a frame whose size reads secret
 -- throws there. nil clears the backdrop without reading the size.
@@ -1820,10 +1825,80 @@ function wow.blizzardPlate(opts)
     plate.secretGeometry = opts.secret
     return plate
 end
+-- hooksecurefunc (FrameXML): runs hook after table[name], or after the global name, with the same arguments.
+function hooksecurefunc(t, name, hook)
+    if type(t) == "string" then t, name, hook = _G, t, name end
+    local original = assert(t[name], "hooksecurefunc: no function " .. tostring(name))
+    t[name] = function(...)
+        local results = table.pack(original(...))
+        hook(...)
+        return table.unpack(results, 1, results.n)
+    end
+end
+
+-- Plater (Plater.lua) as far as it places its icons beside the health bar, with its default profile: the indicators
+-- (Plater.UpdateIndicators, AddIndicator) in a line from the bar's left edge outwards, the first 2 off it and each next
+-- 1 past the one before, and the raid mark (Plater.UpdatePlateRaidMarker), 22 by 22, 1 off the left edge of the unit
+-- frame. Plater.SetAnchor's side 2 puts one on its parent's left, 6 on its right. A scenario sets plate.platerIcons,
+-- the size of each indicator Plater shows (12 for elite, rare and faction, 10 for pet and quest), and
+-- plate.platerRaidMark, whether the unit wears a raid mark, then makes the call Plater makes.
+local function platerAnchor(widget, config)
+    widget:ClearAllPoints()
+    if config.side == 2 then
+        widget:SetPoint("RIGHT", widget.parent, "LEFT", config.x, config.y)
+    else
+        assert(config.side == 6, "the stub's Plater anchors on side 2 or 6")
+        widget:SetPoint("LEFT", widget.parent, "RIGHT", config.x, config.y)
+    end
+end
+local function platerAddon()
+    if Plater then return end
+    Plater = { db = { profile = {
+        indicator_anchor = { side = 2, x = -2, y = 0 }, indicator_scale = 1,
+        indicator_raidmark_anchor = { side = 2, x = -1, y = 0 }, indicator_raidmark_scale = 1,
+    } } }
+    function Plater.UpdateIndicators(plateFrame)
+        local icons, profile = plateFrame.IconIndicators, Plater.db.profile
+        for _, icon in ipairs(icons) do
+            icon:Hide()
+            icon:ClearAllPoints()
+        end
+        icons.Next = 1
+        for _, size in ipairs(plateFrame.platerIcons or {}) do
+            local icon = icons[icons.Next]
+            if not icon then
+                icon = plateFrame.unitFrame.healthBar:CreateTexture()
+                icons[#icons + 1] = icon
+            end
+            icon:Show()
+            icon:SetSize(size, size)
+            icon:SetScale(profile.indicator_scale)
+            if icons.Next == 1 then
+                platerAnchor(icon, profile.indicator_anchor)
+            elseif profile.indicator_anchor.side < 4 then
+                icon:SetPoint("RIGHT", icons[icons.Next - 1], "LEFT", -1, 0)
+            else
+                icon:SetPoint("LEFT", icons[icons.Next - 1], "RIGHT", 1, 0)
+            end
+            icons.Next = icons.Next + 1
+        end
+    end
+    function Plater.UpdatePlateRaidMarker(plateFrame)
+        local mark, profile = plateFrame.unitFrame.PlaterRaidTargetFrame, Plater.db.profile
+        mark.RaidTargetIcon:SetShown(plateFrame.platerRaidMark == true)
+        if plateFrame.platerRaidMark then
+            mark:SetScale(profile.indicator_raidmark_scale)
+            platerAnchor(mark, profile.indicator_raidmark_anchor)
+        end
+    end
+end
+
 -- A Plater plate (Plater.lua, the plate's layout): the client's unit frame hidden under Plater's own, plate.unitFrame,
--- its health bar 112 by 12 in the middle and the cast bar 10 high under it, hidden while no cast.
+-- its health bar 112 by 12 in the middle and the cast bar 10 high under it, hidden while no cast; Plater's indicators,
+-- none shown yet, and its raid mark, hidden, where Plater first puts it. Plater itself is loaded with the first.
 function wow.platerPlate(opts)
     opts = opts or {}
+    platerAddon()
     local plate = wow.blizzardPlate({ x = opts.x, y = opts.y })
     plate.UnitFrame:Hide()
     local unitFrame = new("Button", plate)
@@ -1839,6 +1914,14 @@ function wow.platerPlate(opts)
         unitFrame.castBar:SetHeight(10)
         unitFrame.castBar:Hide()
     end
+    plate.IconIndicators = { Next = 1 }
+    local mark = new("Frame", unitFrame)
+    mark:SetSize(22, 22)
+    mark:SetPoint("RIGHT", unitFrame.healthBar, "LEFT", -15, 0)
+    mark.RaidTargetIcon = mark:CreateTexture()
+    mark.RaidTargetIcon:SetAllPoints()
+    mark.RaidTargetIcon:Hide()
+    unitFrame.PlaterRaidTargetFrame = mark
     -- Exercise the restrictions independently. SetPoint checks forbidden layout inheritance in anchorable;
     -- GetFrameLevel can return a secret even when the bar's size is readable (SecretAspect.FrameLevel).
     plate.refuse = opts.refuse

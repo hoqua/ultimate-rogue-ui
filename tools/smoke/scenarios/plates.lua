@@ -328,3 +328,116 @@ for _, kind in ipairs(KINDS) do
         noErrors("side frames beside the stack")
     end)
 end
+
+-- Plater's icons beside the health bar, with its default profile: the indicators, elite, rare, faction and the like,
+-- and the raid mark, all on the bar's left and drawn over what stands there. The row of marks on that side starts
+-- past the outermost one shown and follows them as Plater shows, hides and moves them; with nothing of Plater's there
+-- it stands next to the bar.
+scenario("plates_row_clear_of_plater_icons", function()
+    local ns = boot(nil)
+    local plates = ns.ui.anchors.Nameplates
+    local plate = wow.platerPlate()
+    wow.plates.nameplate1 = plate
+    wow.units.nameplate1 = { guid = "Creature-0-1-1-1-116-0000000001", name = "Defias Pillager", creature = 7 }
+    local bar, raid = plate.unitFrame.healthBar, plate.unitFrame.PlaterRaidTargetFrame
+    -- Plater handles the new plate before the row is made, as either may come first.
+    plate.platerIcons = { 12, 12 }
+    Plater.UpdateIndicators(plate)
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    local function mark()
+        local f = CreateFrame("Frame", nil, UIParent)
+        f:SetSize(16, 16)
+        return f
+    end
+    local marks = { mark(), mark(), mark() }
+    for order, f in ipairs(marks) do check(plates.Beside(f, "nameplate1", "LEFT", order, 2), "in the row") end
+    -- Plater's icons shown now: its indicators and the raid mark.
+    local function icons()
+        local list = {}
+        for i = 1, plate.IconIndicators.Next - 1 do list[#list + 1] = plate.IconIndicators[i] end
+        if raid.RaidTargetIcon.shown then list[#list + 1] = raid end
+        return list
+    end
+    -- side LEFT or RIGHT: no mark on an icon, the first 2 past the outermost icon or with none 2 off the bar.
+    local function clear(where, side)
+        side = side or "LEFT"
+        local outer = side == "LEFT" and box(bar)[1] or box(bar)[3]
+        for _, icon in ipairs(icons()) do
+            local r = box(icon)
+            for i, f in ipairs(marks) do
+                check(not overlaps(box(f), r), where .. ": mark " .. i .. " at " .. show(box(f)) .. " on Plater's icon at "
+                    .. show(r))
+            end
+            if side == "LEFT" and r[1] < outer and r[3] <= box(bar)[1] then outer = r[1] end
+            if side == "RIGHT" and r[3] > outer and r[1] >= box(bar)[3] then outer = r[3] end
+        end
+        local first = box(marks[1])
+        local off = side == "LEFT" and outer - first[3] or first[1] - outer
+        check(math.abs(off - 2) < 0.01, where .. ": the first mark 2 past " .. outer .. ", not " .. off)
+        local b = box(bar)
+        check(math.abs((first[2] + first[4]) - (b[2] + b[4])) < 0.01, where .. ": centred on the bar")
+    end
+    clear("a rare elite")
+    plate.platerIcons = { 12 }
+    Plater.UpdateIndicators(plate)
+    clear("an elite, after Plater's update")
+    plate.platerIcons = {}
+    Plater.UpdateIndicators(plate)
+    clear("no indicator")
+    plate.platerRaidMark = true
+    Plater.UpdatePlateRaidMarker(plate)
+    clear("a raid mark")
+    plate.platerIcons = { 12, 12, 10 }
+    Plater.UpdateIndicators(plate)
+    clear("a raid mark past three indicators")
+    plate.platerIcons = { 12, 12, 12, 12, 10 }
+    Plater.UpdateIndicators(plate)
+    clear("five indicators past the raid mark")
+    plate.platerRaidMark = false
+    Plater.UpdatePlateRaidMarker(plate)
+    clear("the raid mark gone")
+    Plater.db.profile.indicator_scale = 1.5
+    Plater.UpdateIndicators(plate)
+    clear("indicators at scale 1.5")
+    -- Plater's indicators on the right: the left row next to the bar, a right row past them.
+    Plater.db.profile.indicator_anchor = { side = 6, x = 2, y = 0 }
+    Plater.UpdateIndicators(plate)
+    clear("indicators on the right, the row on the left")
+    for order, f in ipairs(marks) do plates.Beside(f, "nameplate1", "RIGHT", order, 2) end
+    clear("indicators and the row on the right", "RIGHT")
+    -- Secret geometry: no error, the row past the raid mark, which reaches farther by default.
+    Plater.db.profile.indicator_anchor = { side = 2, x = -2, y = 0 }
+    local secret = wow.platerPlate({ secret = true, x = 300 })
+    wow.plates.nameplate2 = secret
+    wow.units.nameplate2 = wow.units.nameplate1
+    secret.platerIcons, secret.platerRaidMark = { 12 }, true
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    Plater.UpdateIndicators(secret)
+    Plater.UpdatePlateRaidMarker(secret)
+    local f = mark()
+    check(plates.Beside(f, "nameplate2", "LEFT", 1, 2) and f.shown, "secret: in the row")
+    for _, icon in ipairs({ secret.IconIndicators[1], secret.unitFrame.PlaterRaidTargetFrame }) do
+        check(not overlaps(box(f), box(icon)), "secret: clear of Plater's icon at " .. show(box(icon)))
+    end
+    noErrors("beside Plater's icons")
+end)
+
+-- Sap Helper's own mark on a Plater plate stands past Plater's elite icon, not under it.
+scenario("plates_sap_helper_clear_of_plater_icons", function()
+    boot(nil)
+    local plate = wow.platerPlate()
+    plate.platerIcons = { 12 }
+    wow.plates.nameplate1 = plate
+    wow.units.nameplate1 = { guid = "Creature-0-1-1-1-116-0000000001", name = "Defias Pillager", creature = 7 }
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    Plater.UpdateIndicators(plate)
+    local slot
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "slash") and f.parent and f.parent.parent == plate then slot = f.parent end
+    end
+    check(slot and slot.shown, "Sap Helper's slot on the plate")
+    local icon = plate.IconIndicators[1]
+    check(not overlaps(box(slot), box(icon)) and box(slot)[3] <= box(icon)[1],
+        "Sap Helper at " .. show(box(slot)) .. " past Plater's icon at " .. show(box(icon)))
+    noErrors("Sap Helper beside Plater's icons")
+end)
