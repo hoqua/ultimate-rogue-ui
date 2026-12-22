@@ -241,6 +241,7 @@ end)
 scenario("screen_mover_right_click_resets", function()
     local ns = boot(nil)
     ns.platform.SetOption("dr", "anchor", "screen")
+    ns.platform.SetEnabled("pvp-coach", true)
     ns.ui.anchors.SetLocked(false)
     local frames = pinned()
     local titles = {}

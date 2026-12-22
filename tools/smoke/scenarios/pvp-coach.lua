@@ -26,6 +26,13 @@ local function target(unit)
     wow.fire("PLAYER_TARGET_CHANGED")
 end
 
+-- Boots a new player and turns the coach on: it starts off.
+local function bootOn()
+    local ns = boot(nil)
+    ns.platform.SetEnabled("pvp-coach", true)
+    return ns
+end
+
 local function fight(on)
     wow.combat = on
     wow.fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
@@ -51,7 +58,7 @@ local function ready()
 end
 
 scenario("pvp_coach_flash_names_the_refused_press", function()
-    local ns = boot(nil)
+    local ns = bootOn()
     wow.gameErrors[INVENTORY_FULL] = "ERR_INV_FULL"
     local frame = flash()
     check(frame and not frame:IsShown(), "nothing until a press fails")
@@ -81,7 +88,7 @@ scenario("pvp_coach_flash_names_the_refused_press", function()
 end)
 
 scenario("pvp_coach_tips_on_enemy_players_out_of_combat", function()
-    local ns = boot(nil)
+    local ns = bootOn()
     local frame = box()
     target({ name = "Jaina", player = true, class = "MAGE" })
     check(frame:IsShown() and said(frame.heading) == "How to beat a Mage", "an enemy Mage: how to beat a Mage")
@@ -112,7 +119,7 @@ scenario("pvp_coach_tips_on_enemy_players_out_of_combat", function()
 end)
 
 scenario("pvp_coach_gate_check_at_the_gates", function()
-    local ns = boot(nil)
+    local ns = bootOn()
     local frame = box()
     wow.instanceType = "pvp"
     wow.restricted = true
@@ -161,7 +168,7 @@ scenario("pvp_coach_gate_check_at_the_gates", function()
 end)
 
 scenario("pvp_coach_gate_check_off_and_in_combat", function()
-    local ns = boot(nil)
+    local ns = bootOn()
     local frame = box()
     wow.instanceType = "pvp"
     fight(true)

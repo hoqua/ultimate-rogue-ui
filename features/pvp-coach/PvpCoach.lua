@@ -144,7 +144,7 @@ local PvpCoach = platform.Feature("pvp-coach", {
     icon = { spell = data.spells.kick[1] },
     description = "Says why a press failed, how to beat a class and what you lack, so you fix it in time.",
     defaults = {
-        enabled = true,
+        enabled = false,
         flash = true,
         tips = true,
         gate = true,
