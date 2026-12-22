@@ -118,6 +118,34 @@ local SIDES = {
     CENTER = { "CENTER", "CENTER", 0, -1 },
 }
 
+-- Plater's icons beside its health bar (Plater.lua): the indicators, elite, rare, faction, pet, quest and the like, 10
+-- to 12 pixels each in a line from the bar's edge outwards (Plater.AddIndicator), and the raid mark, 22 by 22, off the
+-- edge of the unit frame around the bar (Plater.UpdatePlateRaidMarker). Plater's side 2 puts them on the left, 6 on the
+-- right. Its default profile puts both on the left, level with the row's marks and drawn over them.
+local PLATER_SIDE = { LEFT = 2, RIGHT = 6 }
+
+-- How far out on side region's edge is, in screen pixels.
+local function outward(region, side)
+    local edge = side == "LEFT" and -region:GetLeft() or region:GetRight()
+    return edge * region:GetEffectiveScale()
+end
+
+-- The outermost of Plater's icons shown on side of plate, for the row there to start past, or nil: the last indicator,
+-- or the raid mark where it reaches farther. Where their geometry is secret the raid mark wins: Plater hangs it off the
+-- unit frame, which by default is wider than the bar by more than its two or three indicators reach.
+local function platerEnd(plate, side)
+    local profile = PLATER_SIDE[side] and Plater and Plater.db.profile
+    if not profile then return nil end
+    local icons, raid = plate.IconIndicators, plate.unitFrame.PlaterRaidTargetFrame
+    local last = profile.indicator_anchor.side == PLATER_SIDE[side] and icons.Next > 1 and icons[icons.Next - 1]
+    if not (profile.indicator_raidmark_anchor.side == PLATER_SIDE[side] and raid.RaidTargetIcon:IsShown()) then
+        return last or nil
+    end
+    if not last then return raid end
+    local ok, nearer = pcall(function() return outward(raid, side) < outward(last, side) end)
+    return ok and nearer and last or raid
+end
+
 -- The stack under the cast bars and the rows of marks beside the health bars: frame -> { plate, order, gap, x, y,
 -- beside, side } for every frame in one, x and y its nudge. beside is true for a frame in a row, side the row it named
 -- or nil for the row the plate's other marks stand in. rank keeps frames of equal order in the order they first joined.
@@ -157,8 +185,15 @@ local function layout(plate)
         local placed, raised
         if edge and entry.beside then
             local where, last = SIDES[side], rows[side]
-            placed, raised = place(frame, plate, edge, cast, where, last and last.frame or edge,
-                where[3] * entry.gap, where[4] * entry.gap, last and last.raised or 0)
+            local function after(relative)
+                return place(frame, plate, edge, cast, where, relative, where[3] * entry.gap, where[4] * entry.gap,
+                    last and last.raised or 0)
+            end
+            -- The first mark stands past Plater's icons on its side, or next to the bar if it cannot.
+            local ok, start = pcall(platerEnd, plate, side)
+            start = not last and ok and not Secret.Is(start) and start or nil
+            placed, raised = after(last and last.frame or start or edge)
+            if not placed and start then placed, raised = after(edge) end
             if placed then rows[side] = { frame = frame, raised = raised } end
         elseif edge then
             placed = place(frame, plate, edge, cast, BELOW, above, entry.x - shift,
@@ -182,8 +217,24 @@ local function leave(frame)
 end
 ns.ui.anchors.Hold(leave)
 
+-- Plater shows, hides and moves its icons beside the bar when it updates a plate: the rows of that plate follow.
+-- Hooked with the first plate, by which time Plater, if it runs, has loaded.
+local hooked
+local function followPlater()
+    if hooked or not Plater then return end
+    hooked = true
+    local function follow(plate)
+        for _, entry in pairs(stacked) do
+            if entry.plate == plate then return layout(plate) end
+        end
+    end
+    hooksecurefunc(Plater, "UpdateIndicators", follow)
+    hooksecurefunc(Plater, "UpdatePlateRaidMarker", follow)
+end
+
 ns.platform.Events.Listen({
     NAME_PLATE_UNIT_ADDED = function(unit)
+        followPlater()
         local plate = C_NamePlate.GetNamePlateForUnit(unit)
         if not plate then return end
         visible[unit] = plate
