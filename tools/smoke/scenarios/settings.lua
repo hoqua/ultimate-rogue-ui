@@ -580,13 +580,13 @@ scenario("settings_window_fits_1366x768", function()
         local cl, cb, cw = inside(page.column, title .. ": the sections")
         check(cl + cw <= pl and cb >= pb, title .. ": the sections left of the stage, above its bottom")
         -- Every section open with every row it may show: the heads, the rows and the gaps still fit the stage's height,
-        -- so no page needs a scroll bar.
+        -- so no page needs a scroll bar. Two sections stand 20 apart, a rule across the gap.
         local most = 0
-        for _, section in ipairs(page.sections) do
+        for i, section in ipairs(page.sections) do
             local what = title .. ", " .. (section.feature and section.feature.id or "general")
             inside(section.head, what .. ": its head")
             inside(section.reset, what .. ": its reset")
-            most = most + section.head.height + 10
+            most = most + section.head.height + (i > 1 and 20 or 0)
             -- Two half rows, such as the box types of Lockpicking, share a row.
             local halves = 0
             for _, row in ipairs(rowsOf(section)) do

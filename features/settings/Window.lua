@@ -29,8 +29,8 @@ local MARGIN, OPTIONS_X, OPTIONS_WIDTH = 8, 6, 400
 local PICTURE_X = OPTIONS_X + OPTIONS_WIDTH + 14
 local PICTURE_WIDTH, PICTURE_HEIGHT = PAGE_WIDTH - PICTURE_X - MARGIN, PAGE_HEIGHT - 2 * MARGIN
 -- A section's head: the icon and the title on its first line, LINE tall, the sentence of why under them; HEAD in all.
--- Its reset, RESET square, at the first line's right. SECTION_GAP between sections.
-local ICON, LINE, HEAD, RESET, SECTION_GAP = 24, 30, 66, 22, 10
+-- Its reset, RESET square, at the first line's right. SECTION_GAP between sections, a faint rule across its middle.
+local ICON, LINE, HEAD, RESET, SECTION_GAP = 24, 30, 66, 22, 20
 -- What the button in General that moves the frames says, while they are locked and while they move.
 local MOVE, LOCK = "Move frames", "Lock frames"
 -- An option row: its caption from LABEL_X, its control from CONTROL_X.
@@ -451,7 +451,7 @@ end
 -- shown one after the other share a row, the second on the right.
 local function layout(page)
     local y = 0
-    for _, section in ipairs(page.sections) do
+    for i, section in ipairs(page.sections) do
         local top = y
         section.head:ClearAllPoints()
         section.head:SetPoint("TOPLEFT", 0, y)
@@ -477,6 +477,9 @@ local function layout(page)
         section.body:SetPoint("TOPLEFT", 0, y)
         section.body:SetHeight(-rows)
         y = y + rows - SECTION_GAP
+        section.rule:ClearAllPoints()
+        section.rule:SetPoint("TOPLEFT", 6, y + SECTION_GAP / 2)
+        section.rule:SetShown(i < #page.sections)
         -- The gap under the section counts as the section's, so the light does not flicker to the whole tab between two.
         section.box:ClearAllPoints()
         section.box:SetPoint("TOPLEFT", 0, top)
@@ -574,6 +577,9 @@ local function newSection(tab, what)
     about:SetText(what.description)
     section.body = CreateFrame("Frame", nil, page.column)
     section.body:SetWidth(OPTIONS_WIDTH)
+    section.rule = page.column:CreateTexture(nil, "ARTWORK")
+    section.rule:SetSize(OPTIONS_WIDTH - 12, 1)
+    section.rule:SetColorTexture(1, 0.82, 0, 0.25)
     page.sections[#page.sections + 1] = section
     if not feature then
         section.reset = resetButton(head, what.title, function()
