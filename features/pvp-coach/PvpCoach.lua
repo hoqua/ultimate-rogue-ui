@@ -20,7 +20,8 @@ local GATE_DELAY = 5
 -- Seconds the gate check stays on the screen.
 local GATE_SHOWN = 20
 -- The box's lines: a heading, then up to LINES lines, LINE pixels apart.
-local LINES, LINE, BOX_WIDTH = 5, 16, 440
+-- The box hugs its longest line, PAD pixels in from its dark background.
+local LINES, LINE, BOX_WIDTH, PAD = 5, 16, 440, 10
 
 -- The client's errors for a refused press, by the name GetGameMessageInfo gives each (the GlobalStrings key), with the
 -- client's text when the global exists, and the reason shown.
@@ -148,7 +149,7 @@ local PvpCoach = platform.Feature("pvp-coach", {
         tips = true,
         gate = true,
         flashLayout = { point = { "BOTTOM", "UIParent", "CENTER", 0, -64 } },
-        boxLayout = { point = { "TOP", "UIParent", "TOP", 0, -200 } },
+        boxLayout = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 16, -210 } },
     },
     options = {
         { key = "flash", kind = "toggle", label = "Say why a press failed" },
@@ -307,16 +308,22 @@ end
 
 local function newBox()
     local holder = CreateFrame("Frame", nil, UIParent)
-    holder:SetSize(BOX_WIDTH, (LINES + 1) * LINE + 12)
-    holder.heading = ui.Label(holder, { size = "normal" })
-    holder.heading:SetPoint("TOP", 0, -12)
+    holder:SetSize(BOX_WIDTH, (LINES + 1) * LINE + 2 * PAD)
+    holder.back = holder:CreateTexture(nil, "BACKGROUND")
+    holder.back:SetAllPoints()
+    holder.back:SetColorTexture(0, 0, 0, 0.7)
+    -- Each line starts at the box's left edge: the text hangs from the label's point, left-justified.
+    local function row(i)
+        local label = ui.Label(holder, { size = "normal" })
+        label:SetPoint("TOPLEFT", PAD, -PAD - LINE / 2 - i * LINE)
+        label.text:ClearAllPoints()
+        label.text:SetPoint("LEFT")
+        return label
+    end
+    holder.heading = row(0)
     holder.heading:SetTone("warn")
     holder.lines = {}
-    for i = 1, LINES do
-        local line = ui.Label(holder, { size = "normal" })
-        line:SetPoint("TOP", 0, -12 - i * LINE)
-        holder.lines[i] = line
-    end
+    for i = 1, LINES do holder.lines[i] = row(i) end
     holder:Hide()
     return holder
 end
@@ -331,6 +338,13 @@ local function fill(what, heading, lines, tone, seconds)
         line:SetText(lines[i] or "")
         line:SetTone(tone)
     end
+    local width, rows = box.heading.text:GetStringWidth(), 1
+    for i, line in ipairs(box.lines) do
+        if lines[i] then
+            width, rows = math.max(width, line.text:GetStringWidth()), i + 1
+        end
+    end
+    box:SetSize(math.max(width, 120) + 2 * PAD, rows * LINE + 2 * PAD)
     box:Show()
     if seconds then
         C_Timer.After(seconds, function()
