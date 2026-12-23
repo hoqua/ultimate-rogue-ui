@@ -347,6 +347,7 @@ scenario("resources_range_dims_the_bars", function()
     check(bar.alpha == 1 and wow.liveTickers("resources") == 0, "no target: in full, no ticker")
     wow.units.target = { guid = "Creature-2", name = "Defias Mystic" }
     wow.fire("PLAYER_TARGET_CHANGED")
+    ns.platform.SetOption("resources", "distanceFrom", 0)
     ns.platform.SetOption("resources", "rangeDim", false)
     check(bar.alpha == 1 and wow.liveTickers("resources") == 0, "off: in full, no ticker")
     ns.platform.SetOption("resources", "rangeDim", true)
@@ -354,6 +355,44 @@ scenario("resources_range_dims_the_bars", function()
     ns.platform.SetEnabled("resources", false)
     check(bar.alpha == 1 and wow.liveTickers("resources") == 0, "the feature off: in full, no ticker")
     noErrors("range")
+end)
+
+-- The yards to an enemy target past melee stand over the bars as a step, in combat too; nothing in melee, with no
+-- answer, on a friend or while the option is off.
+scenario("resources_yards_to_the_target", function()
+    local ns = boot(nil)
+    local function shown()
+        for _, f in ipairs(wow.all()) do
+            if f.objType == "FontString" and type(f.text) == "string" and f.text:find(" yd$") and f:IsVisible() then
+                return f.text
+            end
+        end
+    end
+    local function at(yards)
+        wow.distance.target = yards
+        wow.tick("resources")
+        return shown()
+    end
+    wow.units.target = { guid = "Creature-1", name = "Defias Pillager" }
+    wow.distance.target = 12
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(shown() == "10-15 yd", "12 yards: " .. tostring(shown()))
+    check(at(4) == nil, "melee: nothing")
+    check(at(7) == "5-10 yd", "7 yards")
+    check(at(60) == "40+ yd", "past the farthest step")
+    check(at("secret") == nil and at(nil) == nil, "secret or no answer: nothing")
+    wow.combat = true
+    check(at(22) == "20-25 yd", "in combat too")
+    wow.combat = false
+    wow.attackable.target = false
+    check(at(22) == nil, "a friend: nothing")
+    wow.attackable.target = nil
+    check(at(22) == "20-25 yd", "an enemy again")
+    ns.platform.SetOption("resources", "distanceFrom", 25)
+    check(shown() == nil and at(27) == "25-30 yd", "from 25 yards: nothing nearer")
+    ns.platform.SetOption("resources", "distanceFrom", 0)
+    check(shown() == nil, "off: nothing")
+    noErrors("yards")
 end)
 
 -- The swing timer: off by default; on, a thin row under the bars that fills from each main-hand swing to the next and

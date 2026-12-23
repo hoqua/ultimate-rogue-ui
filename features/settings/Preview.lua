@@ -233,11 +233,11 @@ end
 
 -- Diminishing Returns: the categories you use, each icon edged in the tone of what the next one of them does, the
 -- seconds to its reset on it and the level under it; the immune one crossed out.
-local CELL, LABEL_HEIGHT, COLUMN = 22, 12, 40
+local CELL, LABEL_HEIGHT, COLUMN = 22, 12, 28
 local CELLS = {
     { spells = data.drCategories.stun, text = "50%", tone = "normal", time = "12" },
     { spells = data.drCategories.kidneyShot, text = "25%", tone = "warn", time = "7" },
-    { spells = data.drCategories.incapacitate, text = "immune", tone = "bad", time = "15", immune = true },
+    { spells = data.drCategories.incapacitate, text = "0%", tone = "bad", time = "15", immune = true },
 }
 
 local function buildDR(scene)
@@ -284,7 +284,6 @@ local function buildTimers(scene, features)
     scene.rows = CreateFrame("Frame", nil, column)
     scene.sap = scene:Own("sap", ui.TimerRowSample(scene.rows, { kind = "sap", icon = spellIcon(data.spells.sap),
         name = "Defias Mystic", time = "31", fill = 0.7 }))
-    scene.exact = scene:Note("sap", "", column)
     scene.timers = {}
     for _, timer in ipairs(TIMERS) do
         scene.timers[timer.key] = scene:Own("trackers", ui.TimerRowSample(scene.rows, { kind = timer.key,
@@ -691,7 +690,6 @@ end
 
 local function placeTimers(scene, read, above)
     local width = read("trackers", "width") or WIDTH
-    local exact = read("sap", "exactTarget") == true
     scene.sap:SetColor(read("sap", "color"))
     scene.sap:SetWidth(width)
     scene.sap:Hide()
@@ -710,9 +708,6 @@ local function placeTimers(scene, read, above)
     scene.rows:SetSize(width, math.max(1, #shown) * ROW)
     scene.rows:ClearAllPoints()
     scene.rows:SetPoint("TOP", above, above == scene.column and "TOP" or "BOTTOM", 0, -ROWS_GAP)
-    scene.exact:SetText(exact and "exact on target" or "from your cast")
-    scene.exact:ClearAllPoints()
-    scene.exact:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -ICON_ROOM - 6, -6)
 end
 
 -- The column's scale: the screen's, as small as it must be for the column and what stands beside it to stay inside the

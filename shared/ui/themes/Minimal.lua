@@ -171,7 +171,7 @@ ns.ui.Theme.Register("minimal", {
 
     -- A dot in a dark ring that fills like paint; a ripple of its color when it comes, a shrinking drop when it goes.
     Pips = function(pips)
-        pips.spacing, pips.shape, pips.inset, pips.flow, pips.cascade = 3, "round", 0.16, true, 0.06
+        pips.spacing, pips.shape, pips.inset, pips.cascade = 3, "round", 0.16, 0.06
         pips.gain, pips.spend, pips.tint = ripple, drain, COLORS.combo
         for i, pip in ipairs(pips.pips) do
             pip.background:SetColorTexture(0.08, 0.08, 0.08, 0.9)

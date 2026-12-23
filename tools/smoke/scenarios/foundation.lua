@@ -555,13 +555,12 @@ local function auraCensus(edge)
     end
     return #containers, buttons, dressed
 end
--- Every feature on by default. Containers: the timer list's 3 (player, target and focus), cc-portrait 1 (on the
--- body), stealth-guard 2 (the covers over Vanish and in Stealth's place). Buttons with an icon: 10 timer rows (8
--- trackers, Sap on the target and on the focus), cc-portrait 1. LIVE_BUTTONS of them are built at once even while
+-- Every feature on by default. Containers: the timer list's 2 (player and target), cc-portrait 1 (on the
+-- body), stealth-guard 2 (the covers over Vanish and in Stealth's place). Buttons with an icon: the 8 trackers'
+-- timer rows, cc-portrait 1. LIVE_BUTTONS of them are built at once even while
 -- auras are locked: cc-portrait's live slot on the target.
-local ALL_WIDGETS, ALL_BUTTONS, LIVE_BUTTONS = 6, 11, 1
--- Whether a fresh Sap cast on a fresh target gets a row of the timer list, hanging in its chain. The slot's own row
--- shows once the target is another: for the target the client's row stands in.
+local ALL_WIDGETS, ALL_BUTTONS, LIVE_BUTTONS = 5, 9, 1
+-- Whether a fresh Sap cast on a fresh target gets a row of the timer list, hanging in its chain.
 local function sapTracks()
     wow.units.target = { guid = "Creature-" .. wow.now, name = "Стражник" }
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-" .. wow.now, 6770)

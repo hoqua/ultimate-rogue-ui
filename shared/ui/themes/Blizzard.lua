@@ -243,7 +243,7 @@ ns.ui.Theme.Register("blizzard", {
     -- The client's rogue combo points: a dark socket, a red gem that pours in from the bottom, and the client's slash
     -- and glow when a point comes, its sparks and frame glow when one goes.
     Pips = function(pips)
-        pips.spacing, pips.shape, pips.inset, pips.flow, pips.cascade = 4, "round", 0.1, true, 0.08
+        pips.spacing, pips.shape, pips.inset, pips.cascade = 4, "round", 0.1, 0.08
         pips.gain, pips.spend = rogueGain, rogueSpend
         -- The red-orange of the gem's own light, for the widget's effects and the full glow.
         pips.tint = { 1, 0.4, 0.15 }

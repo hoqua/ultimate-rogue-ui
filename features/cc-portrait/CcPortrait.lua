@@ -3,7 +3,6 @@ local _, ns = ...
 local ui, platform = ns.ui, ns.platform
 
 local Nameplates = ui.anchors.Nameplates
-local Secret = platform.Secret
 
 -- How far under the centre of the target's health bar the body icon's centre sits before the offset. The client
 -- tells an addon nothing about where a unit's model is on the screen: the nameplate, over the head, is the only point
@@ -58,47 +57,9 @@ local function resize(icon)
     icon.container:SetScale(settings.size / 56)
 end
 
--- The client gives an addon no distance to a unit outside its group (UnitDistanceSquared answers only for party and
--- raid), but tells whether a unit stands within an item's reach, carried or not: C_Item.IsItemInRange, not secret by
--- ItemDocumentation.lua. It answers only for an item it has loaded.
-local loaded = false
-local function load()
-    loaded = true
-    for _, step in ipairs(ns.data.rangeItems) do
-        for _, item in ipairs(step.items) do C_Item.RequestLoadItemDataByID(item) end
-    end
-end
-
--- Whether unit stands within step's reach: the first answer of its items, true, false or secret; nil with none.
-local function within(step, unit)
-    for _, item in ipairs(step.items) do
-        local ok, answer = pcall(C_Item.IsItemInRange, item, unit)
-        if ok and (Secret.Is(answer) or answer ~= nil) then return answer end
-    end
-end
-
--- The yards of the nearest step unit stands within, math.huge past the farthest, nil with no answer. In combat the
--- client blocks the check on a unit you cannot attack (LibRangeCheck-3.0's InCombatLockdownRestriction), so a unit
--- not plainly hostile gets no answer then, and neither does a secret answer.
-local function yardsTo(unit)
-    if not loaded then load() end
-    if InCombatLockdown() then
-        local ok, enemy = pcall(UnitCanAttack, "player", unit)
-        if not ok or Secret.Is(enemy) or enemy ~= true then return nil end
-    end
-    local answered = false
-    for _, step in ipairs(ns.data.rangeItems) do
-        local answer = within(step, unit)
-        if Secret.Is(answer) then return nil end
-        if answer then return step.yards end
-        answered = answered or answer == false
-    end
-    return answered and math.huge or nil
-end
-
 -- The icon's own scale for how far its unit stands. With no answer it keeps the full size.
 local function scaleFor(place)
-    local yards = yardsTo(place == "body" and "target" or place)
+    local yards = platform.Range(place == "body" and "target" or place)
     if not yards then return 1 end
     return math.max(FAR, math.min(1, (CAMERA + NEAR) / (CAMERA + yards)))
 end

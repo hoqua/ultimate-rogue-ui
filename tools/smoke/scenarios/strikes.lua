@@ -17,7 +17,7 @@ local function retarget(unit)
 end
 -- The slots' own rows, without the client's row for the target, in a match, where only DR and words tell anything.
 local function bootSlots()
-    local ns = boot({ version = 2, theme = "blizzard", locked = true, features = { sap = { exactTarget = false } } })
+    local ns = boot({ version = 2, theme = "blizzard", locked = true, features = {} })
     wow.restrict("PvPMatch", true)
     return ns
 end

@@ -267,19 +267,17 @@ local function build(row)
             row.frame = button
         end,
     })
-    local on = row.enabled and not row.suppressed
+    local on = row.enabled
     if not on then container:SetAuraSlotEnabled(row.key, false) end
-    row.slotOn = on
     Theme.Track(row.frame, "TimerBar", "auraFrames")
 end
 
--- The client's slot is on while the row is enabled and not suppressed; it follows now, or after combat.
+-- The client's slot is on while the row is enabled; it follows now, or after combat.
 local function sync(row)
     Gate.When("protected", function()
         if row.frame then
-            local on = row.enabled and not row.suppressed
+            local on = row.enabled
             row.container:SetAuraSlotEnabled(row.key, on)
-            row.slotOn = on
         end
     end)
 end
@@ -291,14 +289,6 @@ function AuraRow:SetEnabled(on)
     sync(self)
 end
 
--- Keeps the row in the list, but with suppressed true the client shows nothing in it: for a row that would repeat
--- another row's timer, such as the focus's aura when the focus is the target. The list keeps its size, so no row moves
--- when it changes. The client's slot follows now, or after combat.
-function AuraRow:SetSuppressed(suppressed)
-    self.suppressed = suppressed and true or false
-    sync(self)
-end
-
 -- Paints the row's bar in color, { r, g, b } from 0 to 1, in place of its kind's color in every theme; nil goes back
 -- to the theme's color. The client's button takes it now, or once aura buttons are open to the addon again.
 function AuraRow:SetColor(color)
@@ -306,22 +296,6 @@ function AuraRow:SetColor(color)
     Gate.When("auraFrames", function()
         if self.frame then paint(self.frame, self.color) end
     end)
-end
-
--- True while the client's slot is built and on: from then on the client shows the row whenever its aura is up, in
--- combat too, and a Lua row timing the same aura would show it twice. False before the slot is built, which waits
--- for auraFrames, and while the slot is off: disabled or suppressed.
-function AuraRow:Live()
-    return self.frame ~= nil and self.slotOn == true
-end
-
--- Whether the client shows an aura in the row now: true or false while its button reads, nil while the client keeps
--- that from the addon (aura buttons deny access while auras are secret) or answers secret. False while not Live.
-function AuraRow:Showing()
-    if not self:Live() then return false end
-    local ok, shown = pcall(self.frame.IsShown, self.frame)
-    if not ok or ns.platform.Secret.Is(shown) then return nil end
-    return shown == true
 end
 
 -- Lua rows --------------------------------------------------------------------------------------------------------

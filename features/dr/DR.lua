@@ -20,7 +20,7 @@ local Nameplates = ui.anchors.Nameplates
 local LEVELS = {
     { text = "50%", tone = "normal" },
     { text = "25%", tone = "warn" },
-    { text = "immune", tone = "bad" },
+    { text = "0%", tone = "bad" },
 }
 local CATEGORIES = { "stun", "kidneyShot", "incapacitate", "disorient" }
 local CONTROLS = {}
@@ -28,8 +28,8 @@ for _, ids in pairs(data.drCategories) do
     for _, id in ipairs(ids) do CONTROLS[id] = true end
 end
 local TICK = 0.25
--- Each cell is a column as wide as its widest label, "immune", so labels of neighbours never run together.
-local ICON, LABEL_HEIGHT, COLUMN = 22, 12, 40
+-- The icons stand 6 apart, as the row does from the mark before it (GAP); the labels are short enough to fit under them.
+local ICON, LABEL_HEIGHT, COLUMN = 22, 12, 28
 -- Space each side of an icon in its column. A plate's row trims it at both ends, so its icons reach its edges.
 local PAD = (COLUMN - ICON) / 2
 -- On a plate the row stands left of the health bar, where the owner wanted it (2026-12-21): past Pick Pocket's mark

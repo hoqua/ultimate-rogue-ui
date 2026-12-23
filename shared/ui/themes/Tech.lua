@@ -251,7 +251,7 @@ Theme.Register("tech", {
     end,
 
     Pips = function(pips)
-        pips.spacing, pips.shape, pips.inset, pips.flow, pips.cascade = 2, "square", 0.18, false, 0.04
+        pips.spacing, pips.shape, pips.inset, pips.cascade = 2, "square", 0.18, 0.04
         pips.gain, pips.spend, pips.tint = scanIn, scanOut, CYAN
         for i, pip in ipairs(pips.pips) do
             pip.background:SetColorTexture(unpack(PANEL))

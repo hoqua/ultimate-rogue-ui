@@ -3,9 +3,9 @@
 -- it: a Sap or Gouge on the same player within the DR window shortens the next Sap to a half, then a quarter, and then
 -- the player is immune (platform.Diminish; mobs have no DR). Whenever auras are readable, the target, the focus or a
 -- nameplate of the slot's target tells the Sap's real end, and a slot whose Sap broke early leaves.
--- For the current target and the focus the client's own aura rows stand in for the slot's row: the exact time in combat
--- and in a match too, where Lua reads no aura. The slot's row hides while one of them does, so one Sap never shows
--- twice; with the focus on the target only the target's row stays.
+-- The slot's row is the only row of its Sap. The client's own aura row once stood in for the target's and the focus's,
+-- but it goes empty when the target is too far for the client to know its auras, and in a match the addon cannot read
+-- that it did: the slot hid behind an empty row and a running Sap showed nothing (2026-12-23).
 -- Where Lua reads no aura, as in a battleground, damage breaks a Sap unseen. But the target's UNIT_COMBAT says WOUND
 -- when it takes damage, and that ends the slot of the target as a break (platform.Strikes). Off the target,
 -- Sap lands only on a unit out of combat, and the damage that breaks it puts the unit in combat: while a unit of the
@@ -21,8 +21,7 @@ local MAX_SLOTS = 2
 -- The aura lands a moment after the cast succeeds, so a younger slot is not checked against it yet.
 local SETTLE = 1
 local TICK = 0.1
--- The timer list puts every Lua row above its aura rows, so the slots' rows lead it; the client's rows for the target
--- and the focus come next, before the trackers' bars (orders 10 and up).
+-- The timer list puts every Lua row above its aura rows, so the slots' rows lead it, before the trackers' bars.
 local ORDER = 1
 local CATEGORY = Diminish.Category(data.spells.sap[1])
 -- The spells that count towards Sap's DR: every rank of Sap and Gouge.
@@ -41,14 +40,11 @@ local Sap = platform.Feature("sap", {
     -- sound and color default to nil: the timer list's sound and the theme's color of Sap.
     defaults = {
         enabled = true,
-        exactTarget = true,
     },
     -- Sap's options show while Sap is on: they do nothing while it is off.
     options = {
         { key = "color", kind = "color", label = "Sap bar color", themeKind = "sap", beside = "enabled", shown = on },
         { key = "sound", kind = "timerSound", label = "Sap sound", beside = "enabled", shown = on },
-        -- The saved key keeps its name from when the option covered the target alone.
-        { key = "exactTarget", kind = "toggle", label = "Exact Sap timer on target and focus", shown = on },
     },
 })
 
@@ -61,9 +57,7 @@ local slots = {}
 -- Units that can show a sapped target: the target, the focus and every nameplate on screen.
 local function newUnits() return { target = true, focus = true } end
 local units = newUnits()
-local settings, rows, targetRow, focusRow, tracker, events, casts, strikes, plates, gate, ticker
--- Whether the focus's row is suppressed now because the focus is the target.
-local focusMuted = false
+local settings, rows, tracker, events, casts, strikes, plates, ticker
 -- Whether this zone already heard that the client hides who a Sap went to.
 local toldHidden = false
 
@@ -143,42 +137,11 @@ local function brokeIntoCombat(slot, unit, now)
     return flag
 end
 
--- Whether the focus is the target: the client's comparison, or the two ids where it keeps that secret.
-local function focusIsTarget()
-    local ok, same = pcall(UnitIsUnit, "focus", "target")
-    if ok and not Secret.Is(same) then return same == true end
-    local focus = idOf("focus")
-    return focus ~= nil and focus == idOf("target")
-end
-
--- A slot's row hides while the client's row for the target or the focus is live and shows that slot's target; a unit
--- the client will not name hides none. Where the client's button reads, out of combat, it must show an aura too: in
--- the game two Saps once showed one row, the client's row for the sapped target empty and the slot's row hidden
--- behind it. In combat the button does not read, and a live row hides the slot as before. The ticker renders every
--- TICK, so a row the client fills a frame later takes the slot's place then. It runs on every target and focus change, and after every gate event: the
--- client's rows turn live once the gate lets them be built, at the end of a match or an encounter, and a focus row
--- suppressed or let go in combat changes after it, and the slot's row must follow in the same moment.
 local function render()
-    local hidden = {}
-    for unit, row in pairs({ target = targetRow, focus = focusRow }) do
-        local id = row:Showing() ~= false and idOf(unit)
-        if id then hidden[id] = true end
-    end
     for i, row in ipairs(rows) do
         local slot = slots[i]
-        if slot and not hidden[slot.id] then row:SetTimer(slot.name, slot.expires, slot.duration) else row:Clear() end
+        if slot then row:SetTimer(slot.name, slot.expires, slot.duration) else row:Clear() end
     end
-end
-
--- With the focus on the target the client would show one Sap in both its rows, so the focus's row is suppressed and
--- the target's stays. The client's slot follows now, or after combat.
-local function unitsChanged()
-    local mute = focusIsTarget()
-    if mute ~= focusMuted then
-        focusMuted = mute
-        focusRow:SetSuppressed(mute)
-    end
-    render()
 end
 
 -- The aura's end corrects the slot, and the DR window with it.
@@ -284,23 +247,12 @@ local function newRows()
     return made
 end
 
--- The client's row for your Sap on unit: the target, or the focus below it.
-local function newClientRow(key, unit, order)
-    return ui.TimerList("timers"):AuraRow(key, {
-        order = order, unit = unit, filter = "HARMFUL|PLAYER", spellIDs = data.spells.sap, kind = "sap",
-    })
-end
-
 function Sap:OnEnable(db)
     rows = rows or newRows()
-    targetRow = targetRow or newClientRow("sapTarget", "target", ORDER)
-    focusRow = focusRow or newClientRow("sapFocus", "focus", ORDER + 1)
     tracker = Diminish.Tracker()
     for _, row in ipairs(rows) do row:SetEnabled(true) end
     self:OnSettings(db)
     events = platform.Events.Listen({
-        PLAYER_TARGET_CHANGED = unitsChanged,
-        PLAYER_FOCUS_CHANGED = unitsChanged,
         PLAYER_ENTERING_WORLD = function() toldHidden = false end,
     })
     casts = platform.CastTarget.Watch(SPELLS, onCast)
@@ -309,17 +261,12 @@ function Sap:OnEnable(db)
         added = function(unit) units[unit] = true end,
         removed = function(unit) units[unit] = nil end,
     })
-    gate = platform.Gate.OnChange(render)
 end
 
 function Sap:OnSettings(db)
     settings = db
-    targetRow:SetEnabled(db.exactTarget)
-    focusRow:SetEnabled(db.exactTarget)
     for _, row in ipairs(rows) do row:SetColor(db.color) end
-    targetRow:SetColor(db.color)
-    focusRow:SetColor(db.color)
-    unitsChanged()
+    render()
 end
 
 function Sap:OnDisable()
@@ -327,14 +274,11 @@ function Sap:OnDisable()
     if casts then casts.Stop() end
     if strikes then strikes.Stop() end
     if plates then plates.Stop() end
-    if gate then gate.Stop() end
     if ticker then
         ticker:Cancel()
         ticker = nil
     end
     slots, units = {}, newUnits()
-    if targetRow then targetRow:SetEnabled(false) end
-    if focusRow then focusRow:SetEnabled(false) end
     if rows then
         render()
         for _, row in ipairs(rows) do row:SetEnabled(false) end

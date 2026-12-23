@@ -1,6 +1,6 @@
 -- Pips: combo points as a row of round or square pips. Each pip holds a StatusBar that spans i-1 to i and fills from
--- the bottom, so a secret point count fills the right pips without Lua comparing it to anything. A flowing pip fills
--- and drains like poured paint, through the client's own easing; with a readable count an effect also plays on each
+-- the bottom, so a secret point count fills the right pips without Lua comparing it to anything. A pip fills
+-- and empties at once; with a readable count an effect plays on each
 -- pip that just filled or emptied, one after another along the change, as the client's rogue bar does. The effect is
 -- the skin's own, or one of the widget's (SetEffect), the same in every theme. A glow over the row while the count
 -- stands at the last pip (SetFullGlow) works the same way as the fill: every pip holds a second StatusBar from
@@ -8,7 +8,7 @@
 -- whole row in the theme's bad tone (Waste).
 -- Parts for skins: pips (frames, each with background (texture), bar (vertical StatusBar) and border (BackdropTemplate
 -- frame over the pip, a level above the bar)). Values a skin sets: spacing (pixels between pips), shape ("round" or "square"), inset (the part
--- of a pip's size between its edge and its fill, 0 to 0.5), flow (true to ease the fill), gain and spend (function(pips,
+-- of a pip's size between its edge and its fill, 0 to 0.5), gain and spend (function(pips,
 -- pip), the effect on a pip that just filled or emptied, or nil), cascade (seconds between the effects of neighbours),
 -- tint ({ r, g, b }, the color of the widget's own effects and of the full glow).
 -- A skin that draws effects puts their regions under the pip as Theme.Extra, so a theme switch hides them.
@@ -28,8 +28,6 @@ local RING = "ArtifactsFX-YellowRing"
 local Interpolation = Enum.StatusBarInterpolation
 -- Waste's flash: in over WASTE_IN seconds to WASTE_ALPHA, out over WASTE_OUT.
 local WASTE_IN, WASTE_OUT, WASTE_ALPHA = 0.05, 0.35, 0.85
--- Seconds after the last eased count when every pip is snapped to it, as the client's ease may stop short.
-local SETTLE = 0.6
 
 local Pips = {}
 
@@ -401,31 +399,19 @@ local function play(self, which, pip, delay)
     if delay > 0 then C_Timer.After(delay, go) else go() end
 end
 
--- points may be secret. instant skips the easing and the effects, for a jump that is no gain or spend, such as a new
+-- points may be secret. instant skips the effects, for a jump that is no gain or spend, such as a new
 -- target: every pip lands on the count at once, and an effect still waiting its turn does not play. The effects play
 -- only while the theme animates and both counts are readable; the full glow follows any.
 function Pips:SetValue(points, instant)
     local before, had = self.points, self.valued
     self.points, self.valued = points, true
     local animated = Theme.Animated()
-    local eased = self.flow and animated and not instant
     for _, pip in ipairs(self.pips) do
-        pip.bar:SetValue(points, eased and Interpolation.ExponentialEaseOut or Interpolation.Immediate)
-        -- An Immediate value alone may not end an ease: after a spend and a lost target the owner's pips stayed three
-        -- quarters full (inferred: an Immediate value the bar already heads for stops its ease where it stands).
-        if not eased then pip.bar:SetToTargetValue() end
+        -- Never eased: the client's ease can stop short and leave a pip part full, which the owner saw three times, the
+        -- last two past a guard that ended it (2026-12-18, 2026-12-20, 2026-12-23). The effects carry the motion.
+        pip.bar:SetValue(points, Interpolation.Immediate)
         pip.full:SetValue(points, Interpolation.Immediate)
         if instant then pip.wave = (pip.wave or 0) + 1 end
-    end
-    -- The same count again stops an ease where it stands: four pips stayed seven tenths full (2026-12-20). The fill
-    -- that is still the latest lands on its count once the ease had time to end.
-    if eased then
-        local settle = (self.settle or 0) + 1
-        self.settle = settle
-        C_Timer.After(SETTLE, function()
-            if self.settle ~= settle then return end
-            for _, pip in ipairs(self.pips) do pip.bar:SetToTargetValue() end
-        end)
     end
     if instant or not animated or not had or Secret.Is(points) or Secret.Is(before) or points == before then return end
     local step = self.cascade or 0

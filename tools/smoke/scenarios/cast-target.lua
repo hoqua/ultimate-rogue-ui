@@ -87,7 +87,7 @@ end)
 -- A Sap through a focus macro takes a slot named after the focus. In the open world the focus's aura keeps it, so the
 -- target, who has no Sap, never ends it as a break with its sound and a false end in DR.
 scenario("cast_target_sap_on_the_focus", function()
-    local ns = boot({ version = 2, theme = "blizzard", locked = true, features = { sap = { exactTarget = false } } })
+    local ns = boot({ version = 2, theme = "blizzard", locked = true, features = {} })
     local rows = sapRows(ns)
     retarget(enemy(1))
     wow.units.focus = enemy(2)
@@ -107,7 +107,7 @@ end)
 -- In a match a mouseover Sap with no target at all takes a slot named after the enemy under the mouse; a Sap at a name
 -- no unit in sight carries takes none.
 scenario("cast_target_sap_mouseover_in_a_match", function()
-    local ns = boot({ version = 2, theme = "blizzard", locked = true, features = { sap = { exactTarget = false } } })
+    local ns = boot({ version = 2, theme = "blizzard", locked = true, features = {} })
     wow.restrict("PvPMatch", true)
     local rows = sapRows(ns)
     plateFor("nameplate4", enemy(4))

@@ -76,35 +76,32 @@ scenario("timers_rows_stack_in_order_without_gaps", function()
     wow.units.target = { guid = "Creature-1", name = "Стражник", auras = { [6770] = true } }
     cast(6770)
     wow.showAura("target", 6770, "HARMFUL")
-    -- The slot hides behind the client's row on the next tick, once the row shows the aura.
-    wow.advance(0.1)
-    -- The client's row for the target's Sap stands in for the slot's own, at the top: Sap leads the list.
-    expect({ "sapTarget", "rupture", "sliceAndDice", "exposeArmor", "adrenalineRush", "bladeFlurry" }, "Sap first")
+    expect({ "sap1", "rupture", "sliceAndDice", "exposeArmor", "adrenalineRush", "bladeFlurry" }, "Sap first")
     wow.showAura("player", 6774, nil)
     wow.showAura("target", 11198, nil)
-    expect({ "sapTarget", "rupture", "adrenalineRush", "bladeFlurry" }, "fallen off: the rest close the gaps")
+    expect({ "sap1", "rupture", "adrenalineRush", "bladeFlurry" }, "fallen off: the rest close the gaps")
     wow.showAura("player", 1784, "HELPFUL")
     wow.showAura("target", 8647, "HELPFUL")
-    expect({ "sapTarget", "rupture", "adrenalineRush", "bladeFlurry" }, "an untracked aura, or a buff on the target: nothing")
+    expect({ "sap1", "rupture", "adrenalineRush", "bladeFlurry" }, "an untracked aura, or a buff on the target: nothing")
     -- In combat the client keeps showing and hiding; Lua touches no aura button.
     wow.fire("PLAYER_REGEN_DISABLED")
     wow.combat = true
     wow.showAura("target", 11290, "HARMFUL")
     wow.showAura("target", 11275, nil)
     wow.showAura("player", 13750, nil)
-    expect({ "sapTarget", "garrote", "bladeFlurry" }, "in combat")
+    expect({ "sap1", "garrote", "bladeFlurry" }, "in combat")
     wow.units.target = { guid = "Creature-2", name = "Маг" }
     wow.showAura("target", 6770, nil)
     wow.fire("PLAYER_TARGET_CHANGED")
     expect({ "sap1", "garrote", "bladeFlurry" }, "another target: the first Sap's own row, in combat too")
     cast(2070)
     wow.showAura("target", 2070, "HARMFUL")
-    expect({ "sap1", "sapTarget", "garrote", "bladeFlurry" }, "a second Sap in combat: the client's row for it")
+    expect({ "sap1", "sap2", "garrote", "bladeFlurry" }, "a second Sap in combat: its own row")
     noErrors("in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     ns.platform.SetOption("trackers", "garrote", false)
-    expect({ "sap1", "sapTarget", "bladeFlurry" }, "Garrote turned off while up: out of the list")
+    expect({ "sap1", "sap2", "bladeFlurry" }, "Garrote turned off while up: out of the list")
     noErrors("with rows coming and going")
 end)
 
@@ -292,7 +289,7 @@ scenario("timers_lua_rows_never_hang_from_aura_buttons", function()
     end
     local keys = {}
     for _, row in ipairs(list.rows) do keys[#keys + 1] = row.key end
-    check(table.concat(keys, ","):find("^sap1,sap2,smokeLate,sapTarget,"), "every Lua row first: " .. table.concat(keys, ","))
+    check(table.concat(keys, ","):find("^sap1,sap2,smokeLate,rupture,"), "every Lua row first: " .. table.concat(keys, ","))
     wow.showAura("player", 6774, "HELPFUL")
     wow.showAura("target", 11275, "HARMFUL")
     wow.fire("PLAYER_REGEN_DISABLED")
@@ -342,13 +339,12 @@ scenario("timers_reload_in_combat", function()
     wow.restrict("Encounter", false)
     wow.advance(0.05)
     noErrors("after the encounter")
-    check(list.byKey.sap1.foot._points[1][2] == list.root and list.byKey.sapTarget.foot._points[1][2] == list.byKey.sap2
-        and list.byKey.rupture.foot._points[1][2] == list.byKey.sapFocus.frame,
+    check(list.byKey.sap1.foot._points[1][2] == list.root and list.byKey.rupture.foot._points[1][2] == list.byKey.sap2,
         "the aura rows hang below the Sap slots now, the slots still from the top")
     wow.showAura("player", 1784, nil)
     wow.showAura("target", 6770, "HARMFUL")
-    local ok, got = packed(ns, { "sapTarget" })
-    check(ok, "the client's row for the target's Sap now, in place of its slot's: " .. got)
+    local ok, got = packed(ns, { "sap1" })
+    check(ok, "the slot's row for the target's Sap: " .. got)
     wow.units.target = nil
     wow.showAura("target", 6770, nil)
     wow.fire("PLAYER_TARGET_CHANGED")
@@ -517,8 +513,7 @@ scenario("timers_row_color_in_every_theme", function()
     local ns = boot(nil)
     local p, Theme = ns.platform, ns.ui.Theme
     local rupture, garrote = timers(ns).byKey.rupture.frame, timers(ns).byKey.garrote.frame
-    local sapRows = { timers(ns).byKey.sap1, timers(ns).byKey.sap2, timers(ns).byKey.sapTarget.frame,
-        timers(ns).byKey.sapFocus.frame }
+    local sapRows = { timers(ns).byKey.sap1, timers(ns).byKey.sap2 }
     local function theme(kind) local c = Theme.Color(kind); return table.concat(c, ",") end
     check(barColor(rupture) == theme("rupture"), "the theme's color at first")
     p.SetOption("trackers", "ruptureColor", { 1, 0.5, 0 })

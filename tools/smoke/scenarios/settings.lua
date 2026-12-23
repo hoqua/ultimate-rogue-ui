@@ -348,6 +348,8 @@ scenario("settings_eight_tabs_every_section_open", function()
                 id .. ": its own Enabled")
             local shown = false
             for _, row in ipairs(rowsOf(section)) do shown = shown or row:IsVisible() end
+            -- Sap keeps its options in its head, beside its checkbox.
+            shown = shown or id == "sap"
             check(section.body:IsVisible() and shown, id .. ": open")
             check(not section.head.scripts.OnClick, id .. ": its head opens nothing")
             local _, headBottom = wow.rect(section.head)
@@ -375,7 +377,7 @@ scenario("settings_sections_act_on_their_own_feature", function()
     local p = ns.platform
     -- One option of each feature off its default, so a reset shows which feature it reached.
     local CHANGE = {
-        resources = { "costMarks", true }, trackers = { "rupture", false }, sap = { "exactTarget", false },
+        resources = { "costMarks", true }, trackers = { "rupture", false }, sap = { "sound", "bell" },
         ["combat-indicator"] = { "side", "TOP" }, ["pick-pocket"] = { "size", 24 }, ["cc-portrait"] = { "caster", false },
         dr = { "anchor", "nameplate" },
         ["stealth-guard"] = { "sound", false }, weapons = { "warnMinutes", 10 }, lockpick = { "autoDelete", true },
@@ -965,7 +967,7 @@ scenario("settings_timer_color_and_sound", function()
     sapSwatch.scripts.OnClick(sapSwatch, "LeftButton")
     wow.pickColor(0, 1, 0)
     wow.colorOkay()
-    check(wears(list.byKey.sap1.bar) == "0,1,0" and wears(list.byKey.sapTarget.frame.bar) == "0,1,0", "Sap's rows wear it")
+    check(wears(list.byKey.sap1.bar) == "0,1,0", "Sap's rows wear it")
     check(wears(sceneOf(page).sap.bar) == "0,1,0", "and Sap's row in the picture")
     timers.reset:Click()
     check(wears(list.byKey.sap1.bar) == "0,1,0", "the Timers reset leaves Sap's color")
@@ -1075,12 +1077,12 @@ scenario("settings_dr_used_categories", function()
     local section = sectionTitled(page, "Diminishing Returns")
     local scene = sceneOf(page)
     check(#rowsOf(section) == 1 and rowIn(section.body, "Position"), "only the position setting remains")
-    check(scene.cells.width == 3 * 40, "three used categories in 40px columns")
+    check(scene.cells.width == 3 * 28, "three used categories in 28px columns")
     local icons = 0
     for _, child in ipairs(scene.cells.children) do
         if child.icon then
             icons = icons + 1
-            check(child._points[1][4] == (icons - 0.5) * 40, "each icon centred in its column")
+            check(child._points[1][4] == (icons - 0.5) * 28, "each icon centred in its column")
         end
     end
     check(icons == 3, "no icon for unused Blind")
@@ -1089,7 +1091,7 @@ scenario("settings_dr_used_categories", function()
     for _, child in ipairs(scene.cells.children) do
         if rawget(child, "tone") then tones[#tones + 1] = child.text.text .. "=" .. child.tone end
     end
-    check(table.concat(tones, ",") == "50%=normal,25%=warn,immune=bad", "the theme's tones: " .. table.concat(tones, ","))
+    check(table.concat(tones, ",") == "50%=normal,25%=warn,0%=bad", "the theme's tones: " .. table.concat(tones, ","))
     -- The immune cell is crossed out, and every cell carries its seconds to the reset.
     local crossed, times = {}, {}
     for _, child in ipairs(scene.cells.children) do
@@ -1595,10 +1597,6 @@ scenario("settings_stage_lights_the_section_under_the_mouse", function()
     -- A label shows next to its part while its feature is lit.
     local page = choose("Timers")
     check(scene.labels.trackers == nil, "Timers lit: no caption, every row names itself")
-    hover(sectionOf(page, "Sap").head)
-    check(scene.exact.shown and scene.exact.text == "exact on target", "Sap's label")
-    ns.platform.SetOption("sap", "exactTarget", false)
-    check(scene.exact.text == "from your cast", "and it follows the option")
     noErrors("lighting the stage")
 end)
 
@@ -1727,7 +1725,7 @@ scenario("settings_reset_feature_to_defaults", function()
     weapons.reset:Click()
     check(wdb.warnMinutes == 3 and wdb.choice[16] == 8928, "the warning back, the chosen poison kept")
     -- Another feature's settings stay as they are.
-    check(RogueUIDB.features.sap.exactTarget == true, "untouched")
+    check(RogueUIDB.features.dr.enabled == true, "untouched")
     noErrors("resetting features")
 end)
 
@@ -1794,7 +1792,7 @@ scenario("settings_reset_everything_asks_first", function()
         wow.advance(0.05)
         mover.scripts.OnDragStop(mover)
         check(type(RogueUIDB.column.free) == "table", "the parts free")
-        ns.platform.SetOption("sap", "exactTarget", false)
+        ns.platform.SetOption("sap", "sound", "bell")
         ns.platform.SetEnabled("dr", false)
     end
     local function generalIsDefault(when)
@@ -1814,7 +1812,7 @@ scenario("settings_reset_everything_asks_first", function()
     mess()
     general.sections[1].reset:Click()
     generalIsDefault("General's reset")
-    check(RogueUIDB.features.sap.exactTarget == false and RogueUIDB.features.dr.enabled == false, "the features keep theirs")
+    check(RogueUIDB.features.sap.sound == "bell" and RogueUIDB.features.dr.enabled == false, "the features keep theirs")
     check(list:Sound() == "bell", "the timers keep their default sound")
 
     mess()
@@ -1823,14 +1821,14 @@ scenario("settings_reset_everything_asks_first", function()
     check(popup and popup.which == "ROGUEUI_RESET_ALL" and popup.shown, "it asks first")
     local dialog = StaticPopupDialogs.ROGUEUI_RESET_ALL
     check(dialog.button1 == "Reset everything" and dialog.button2 == "Cancel" and dialog.hideOnEscape, "yes or cancel")
-    check(RogueUIDB.theme == "tech" and RogueUIDB.features.sap.exactTarget == false, "nothing reset before the answer")
+    check(RogueUIDB.theme == "tech" and RogueUIDB.features.sap.sound == "bell", "nothing reset before the answer")
     popup:Hide()
     check(RogueUIDB.theme == "tech", "cancelled: nothing reset")
     everything:Click()
     check(wow.acceptPopup("ROGUEUI_RESET_ALL"), "accepted")
     generalIsDefault("everything reset")
     check(list:Sound() == "alarm3" and RogueUIDB.listSounds.timers == nil, "the timers ring alarm3 again")
-    check(RogueUIDB.features.sap.exactTarget == true and RogueUIDB.features.dr.enabled == true
+    check(RogueUIDB.features.sap.sound == nil and RogueUIDB.features.dr.enabled == true
         and RogueUIDB.features.resources.comboSize == h.defaults.comboSize, "every feature back to its defaults")
     check(tabFor("CC").label.fontObject == "GameFontNormal", "the tabs show it")
     noErrors("resetting everything")
@@ -2152,12 +2150,11 @@ scenario("probe_reads_auras_only_when_readable", function()
     noErrors("probing")
 end)
 
--- In a battleground the probe tells what the Sap feature can lean on: its client rows, how it knows the target and the
+-- In a battleground the probe tells what the Sap feature can lean on: how it knows the target and the
 -- focus, and whether the nameplates' combat flags read; in the chat too, as no /reload is wanted there.
 scenario("probe_reports_what_sap_leans_on", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { sap = { enabled = false } } })
     SlashCmdList.ROGUEUI("probe")
-    check(probed("rest", "Sap row on focus") == "none: Sap has not been on", "Sap off: no row")
     wow.restrict("PvPMatch", true)
     ns.platform.SetEnabled("sap", true)
     local enemy = { guid = wow.secret("guid"), name = "Враг", realm = "Forever", player = true }
@@ -2173,10 +2170,6 @@ scenario("probe_reports_what_sap_leans_on", function()
     wow.inCombat.nameplate3 = "throw"
     local printed = #wow.printed
     SlashCmdList.ROGUEUI("probe")
-    local built = probed("rest", "Sap focus aura row could be built now")
-    check(built == "false (gate auraFrames)", "the gate's answer: " .. tostring(built))
-    check(probed("rest", "Sap row on focus") == "waiting: built once the gate allows auraFrames", "the focus's row waits: "
-        .. tostring(probed("rest", "Sap row on focus")))
     check(probed("rest", "Sap knows target by") == "name" and probed("rest", "focus GUID") == "secret",
         "a player with a secret GUID: known by name")
     check(probed("rest", "nameplates UnitAffectingCombat")
@@ -2185,17 +2178,7 @@ scenario("probe_reports_what_sap_leans_on", function()
     check(probed("rest", "nameplates GUID") == "players 1 readable, 1 secret, 0 refused; others 1 readable, 0 secret, 0 refused",
         "the GUIDs counted: " .. tostring(probed("rest", "nameplates GUID")))
     local chat = table.concat(wow.printed, "\n", printed + 1)
-    check(chat:find("nameplates UnitAffectingCombat: players 1 readable", 1, true)
-        and chat:find("Sap row on target: waiting", 1, true), "in the chat as well")
-    wow.restrict("PvPMatch", false)
-    wow.advance(0.05)
-    SlashCmdList.ROGUEUI("probe")
-    check(tostring(probed("rest", "Sap row on target")):find("^live, showing ") and probed("rest", "Sap row on focus")
-        == "suppressed: the focus is the target", "out of the match: the target's row live, the focus's suppressed: "
-        .. tostring(probed("rest", "Sap row on target")) .. " / " .. tostring(probed("rest", "Sap row on focus")))
-    ns.platform.SetOption("sap", "exactTarget", false)
-    SlashCmdList.ROGUEUI("probe")
-    check(probed("rest", "Sap row on target") == "off: Sap or its exact timer option is off", "the option off: said so")
+    check(chat:find("nameplates UnitAffectingCombat: players 1 readable", 1, true), "in the chat as well")
     noErrors("probing Sap")
 end)
 
@@ -2280,15 +2263,13 @@ scenario("settings_rows_follow_their_conditions", function()
     rupture:Click()
     check(swatchIn(rupture.parent):IsVisible() and controlIn(rupture.parent, "DropdownButton"):IsVisible(), "on: back")
     section = sectionTitled(page, "Sap")
-    local before = #shownRows(section)
     section.enable:Click()
-    check(not checkboxIn(page, "Exact Sap timer on target and focus"):IsVisible() and #shownRows(section) == before - 1
-        and not swatchIn(section.line):IsVisible(), "Sap off: its options go")
+    check(not swatchIn(section.line):IsVisible(), "Sap off: its options go")
     local list = ns.ui.TimerList("timers")
     check(RogueUIDB.features.sap.enabled == false and not list.byKey.sap1.enabled
         and RogueUIDB.features.trackers.enabled, "Sap off: its rows gone, the trackers on")
     section.enable:Click()
-    check(#shownRows(section) == before and list.byKey.sap1.enabled, "Sap on: back")
+    check(swatchIn(section.line):IsVisible() and list.byKey.sap1.enabled, "Sap on: back")
     -- The warning sound shows with a warning, the deletion sound while boxes queue.
     page = choose("Bags & Weapons")
     section = page.sections[1]

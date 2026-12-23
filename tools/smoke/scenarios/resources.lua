@@ -286,18 +286,17 @@ scenario("resources_pip_shapes", function()
     noErrors("pip shapes")
 end)
 
--- A readable gain plays each new pip's effect along the change, a spend each emptied pip's own; the fill eases in
--- Blizzard and Minimal and switches on in Tech. A new target, a secret count or animations off play nothing.
+-- A readable gain plays each new pip's effect along the change, a spend each emptied pip's own; the fill
+-- switches on, never eased, as the client's ease left pips part full. A new target, a secret count or animations off play nothing.
 for _, theme in ipairs(THEMES) do
     scenario("resources_pip_fill_animation_" .. theme, function()
         local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
         local Theme = ns.ui.Theme
         local _, bar, pips = resourcesWidgets()
-        local eased = theme ~= "tech"
         local taken = snapshot(pips)
         setCombo(1)
         check(which(playedSince(pips, taken)) == "1", "the first point plays at once")
-        check(pips.pips[1].bar.interpolation == (eased and EASE or NOW), "the fill eases like paint, or switches on")
+        check(pips.pips[1].bar.interpolation == NOW, "the fill switches on, never eased")
 
         taken = snapshot(pips)
         setCombo(3)

@@ -144,6 +144,7 @@ local Resources = platform.Feature("resources", {
         kick = true,
         kickSound = false,
         rangeDim = true,
+        distanceFrom = 5,
         swing = false,
         text = true,
         height = 22,
@@ -183,6 +184,8 @@ local Resources = platform.Feature("resources", {
         { key = "rangeDim", kind = "toggle", label = "Dim energy and combo points out of melee range",
             shown = partOnScreen },
         { key = "swing", kind = "toggle", label = "Swing timer under the bars" },
+        { key = "distanceFrom", kind = "range", label = "Show the yards to the target from (0: never)", min = 0, max = 40,
+            step = 5, beside = "swing", shortLabel = "Yards" },
         { key = "combo", kind = "select", label = "Combo points", values = {
             { value = "with-energy", label = "Above the bars" },
             { value = "below-energy", label = "Below the bars" },
@@ -212,7 +215,7 @@ local Resources = platform.Feature("resources", {
 })
 
 -- Only the screen stack owns the saved mover. The plate gets its own holder so health never follows the target.
-local screen, plate, health, bar, pips, platePips, swing, cue, kick, kickSwipe
+local screen, plate, health, bar, pips, platePips, swing, cue, kick, kickSwipe, distance
 -- The settings as last applied, for the sounds and cues that events ring.
 local settings
 local hpHeight, barHeight
@@ -236,6 +239,8 @@ local lastPoints, fullSince
 local gcdOn
 -- Whether the range dims the parts on the screen, as last applied; the look at the range while there is a target.
 local rangeOn, ranging
+-- From how many yards the distance to the target shows over the bars, nil for never, as last applied.
+local distanceFrom
 -- Whether the parts show test mode's samples, in place of the player's values; the subscription to test mode.
 local testing, tests
 
@@ -437,11 +442,26 @@ local function updateRange()
     end
 end
 
--- Looks at the range now, and every RANGE_TICK seconds while there is a target and the range dims.
+-- The yards to an attackable, living target past melee, over the bars, for kiting: a step such as "10-15 yd", as the
+-- client tells no exact distance. Nearer than distanceFrom, and with no answer, nothing.
+local function updateDistance()
+    if testing then return end
+    local yards, nearer
+    if distanceFrom and enemyTarget() then yards, nearer = platform.Range("target") end
+    local far = yards ~= nil and nearer >= distanceFrom
+    if far then distance:SetText(yards == math.huge and nearer .. "+ yd" or nearer .. "-" .. yards .. " yd") end
+    distance:SetShown(far)
+end
+
+-- Looks at the range now, and every RANGE_TICK seconds while there is a target and the range dims or the yards show.
 local function watchRange()
     if ranging then ranging:Cancel() end
-    ranging = rangeOn and UnitExists("target") and C_Timer.NewTicker(RANGE_TICK, updateRange) or nil
-    updateRange()
+    local function look()
+        updateRange()
+        updateDistance()
+    end
+    ranging = (rangeOn or distanceFrom) and UnitExists("target") and C_Timer.NewTicker(RANGE_TICK, look) or nil
+    look()
 end
 
 -- Costs change without SPELLS_CHANGED: on Forever Sinister Strike costs 30 out of combat and 40 in it (/rui probe).
@@ -526,7 +546,10 @@ local function showTest(on)
         swing:SetRange(0, 1)
         swing:SetValue(SAMPLE_SWING)
         swing:SetAlpha(1)
+        distance:SetText("10-15 yd")
+        distance:SetShown(distanceFrom ~= nil)
     else
+        updateDistance()
         health:SetShare(healthShare)
         swingIdle()
         updateAll()
@@ -583,6 +606,9 @@ function Resources:OnEnable(db)
         pips = ui.Pips(screen, { count = 5 })
         platePips = ui.Pips(UIParent, { count = 5 })
         swing = ui.Bar(screen, { kind = "duration" })
+        distance = ui.Label(screen, { size = "big" })
+        distance:SetPoint("BOTTOM", screen, "TOP", 0, 16)
+        distance:Hide()
         cue = ui.Icon(screen, { icon = C_Spell.GetSpellTexture(RIPOSTE) })
         cue:Hide()
         kick = ui.Icon(screen, { icon = C_Spell.GetSpellTexture(data.spells.kick[1]) })
@@ -719,7 +745,8 @@ function Resources:OnSettings(db)
     updateKick()
     gcdOn = db.gcd and db.energy ~= "hidden"
     updateGcd()
-    rangeOn = db.rangeDim
+    rangeOn, distanceFrom = db.rangeDim, db.distanceFrom > 0 and db.distanceFrom or nil
+    if testing then distance:SetShown(distanceFrom ~= nil) end
     watchRange()
     follow()
 end
@@ -740,6 +767,7 @@ function Resources:OnDisable()
         bar:SetAlpha(1)
         pips:SetAlpha(1)
         listenSwing(false)
+        distance:Hide()
         cue:Hide()
         kick:Hide()
         hide(screen)
