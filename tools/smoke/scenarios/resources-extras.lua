@@ -357,72 +357,53 @@ scenario("resources_range_dims_the_bars", function()
     noErrors("range")
 end)
 
--- The yards to an enemy target past melee stand over the bars as a step, in combat too; nothing in melee, with no
--- answer, on a friend or while the option is off.
-scenario("resources_yards_to_the_target", function()
+-- The yards to a warrior, the focus before the target, stand over the bars as a step, in combat too; green where he
+-- cannot charge, 5 to 8 and past 25. Nothing in melee, with no answer, on a friend, on who uses no rage, or while off.
+scenario("resources_yards_to_a_warrior", function()
     local ns = boot(nil)
     local function shown()
         for _, f in ipairs(wow.all()) do
-            if f.objType == "FontString" and type(f.text) == "string" and f.text:find(" yd$") and f:IsVisible() then
-                return f.text
+            local text = rawget(f, "tone") and type(f.text) == "table" and f.text.text
+            if type(text) == "string" and (text:find("^%d+%-%d+$") or text:find("^%d+%+$")) and f:IsVisible() then
+                return text .. " " .. f.tone
             end
         end
     end
-    local function at(yards)
-        wow.distance.target = yards
+    local function at(yards, unit)
+        wow.distance[unit or "target"] = yards
         wow.tick("resources")
         return shown()
     end
-    wow.units.target = { guid = "Creature-1", name = "Defias Pillager" }
+    wow.units.target = { guid = wow.secret("guid"), name = "Воин", player = true, class = wow.secret("class"), power = "RAGE" }
     wow.distance.target = 12
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(shown() == "10-15 yd", "12 yards: " .. tostring(shown()))
+    check(shown() == "10-15 normal", "12 yards: " .. tostring(shown()))
     check(at(4) == nil, "melee: nothing")
-    check(at(7) == "5-10 yd", "7 yards")
-    check(at(60) == "40+ yd", "past the farthest step")
+    check(at(7) == "5-10 normal", "nothing tells 8 yards: no promise")
+    wow.known[2764] = true
+    check(at(7) == "5-8 good" and at(9) == "8-10 normal", "Throw tells 8 yards")
+    wow.known[2764], wow.boomerang = nil, true
+    check(at(7) == "5-8 good" and at(9) == "8-10 normal", "the boomerang does too")
+    check(at(22) == "20-25 normal" and at(27) == "25-30 good" and at(60) == "40+ good", "in his reach, then past it")
     check(at("secret") == nil and at(nil) == nil, "secret or no answer: nothing")
     wow.combat = true
-    check(at(22) == "20-25 yd", "in combat too")
+    check(at(27) == "25-30 good", "in combat too")
     wow.combat = false
-    wow.attackable.target = false
-    check(at(22) == nil, "a friend: nothing")
-    wow.attackable.target = nil
-    check(at(22) == "20-25 yd", "an enemy again")
+    wow.units.focus, wow.units.target = wow.units.target, { guid = "Player-1-2", name = "Маг", player = true }
+    wow.fire("PLAYER_TARGET_CHANGED")
+    wow.fire("PLAYER_FOCUS_CHANGED")
+    check(at(12) == nil and at(7, "focus") == "5-8 good", "a mage in the target: nothing for him, the warrior in the focus")
+    wow.units.target = nil
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(at(12, "focus") == "10-15 normal", "no target: the focus still")
+    wow.attackable.focus = false
+    check(at(12, "focus") == nil, "a friend: nothing")
+    wow.attackable.focus = nil
     ns.platform.SetOption("resources", "distanceFrom", 25)
-    check(shown() == nil and at(27) == "25-30 yd", "from 25 yards: nothing nearer")
+    check(at(12, "focus") == nil and at(27, "focus") == "25-30 good", "from 25 yards: nothing nearer")
     ns.platform.SetOption("resources", "distanceFrom", 0)
     check(shown() == nil, "off: nothing")
     noErrors("yards")
-end)
-
--- The yards turn green where a warrior or a druid cannot charge: 5 to 8, which Throw's minimum range tells, and past 25.
--- A class the client hides may be either; another class gets no green.
-scenario("resources_yards_green_out_of_charge", function()
-    local ns = boot(nil)
-    local label
-    local function at(yards, class)
-        wow.units.target.class = class
-        wow.distance.target = yards
-        wow.tick("resources")
-        for _, f in ipairs(wow.all()) do
-            if rawget(f, "tone") and f.text and type(f.text) == "table" and type(f.text.text) == "string"
-                and f.text.text:find(" yd$") then label = f end
-        end
-        return label.text.text .. " " .. label.tone
-    end
-    wow.units.target = { guid = "Player-1-1", name = "Воин", player = true, class = "WARRIOR" }
-    wow.distance.target = 12
-    wow.fire("PLAYER_TARGET_CHANGED")
-    check(at(7, "WARRIOR") == "5-10 yd normal", "no ranged attack to tell 8 yards: no promise: " .. at(7, "WARRIOR"))
-    wow.known[2764], wow.minRange[2764] = true, 8
-    check(at(7, "WARRIOR") == "5-8 yd good", "too close to charge: " .. at(7, "WARRIOR"))
-    check(at(9, "WARRIOR") == "8-10 yd normal", "he can charge")
-    check(at(22, "WARRIOR") == "20-25 yd normal", "he still can")
-    check(at(27, "WARRIOR") == "25-30 yd good" and at(60, "DRUID") == "40+ yd good", "too far")
-    check(at(27, "MAGE") == "25-30 yd normal", "a mage never charges")
-    wow.combat = true
-    check(at(27, wow.secret("class")) == "25-30 yd good", "a hidden class may")
-    noErrors("charge range")
 end)
 
 -- The swing timer: off by default; on, a thin row under the bars that fills from each main-hand swing to the next and

@@ -191,6 +191,9 @@ data.blindingPowder = { itemID = 5530, recipe = 6510, makes = 3, reagents = { { 
 -- Items of known reach in yards, nearest first: the client tells whether a unit stands within an item's reach, carried
 -- or not, so they measure how far an enemy stands. The lists LibRangeCheck-3.0 keeps for Era and Forever (HarmItems),
 -- two items a step where it has two, in case the client does not know one.
+-- No item on this client reaches 6 or 7 yards; Linken's Boomerang reaches from 8 to 30 (ItemEffect and SpellRange tables,
+-- build 1.60.1.71542), so it tells the 5 to 8 yards.
+data.fromEightItem = 11905
 data.rangeItems = {
     { yards = 5, items = { 8149, 15826 } }, -- Voodoo Charm, Curative Animal Salve
     { yards = 10, items = { 17626, 17689 } }, -- Frostwolf Muzzle, Stormpike Training Collar

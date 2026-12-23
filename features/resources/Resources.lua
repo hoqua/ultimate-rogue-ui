@@ -184,7 +184,7 @@ local Resources = platform.Feature("resources", {
         { key = "rangeDim", kind = "toggle", label = "Dim energy and combo points out of melee range",
             shown = partOnScreen },
         { key = "swing", kind = "toggle", label = "Swing timer under the bars" },
-        { key = "distanceFrom", kind = "range", label = "Show the yards to the target from (0: never)", min = 0, max = 40,
+        { key = "distanceFrom", kind = "range", label = "Yards to a warrior, from (0: never)", min = 0, max = 40,
             step = 5, beside = "swing", shortLabel = "Yards" },
         { key = "combo", kind = "select", label = "Combo points", values = {
             { value = "with-energy", label = "Above the bars" },
@@ -353,9 +353,10 @@ local function updateRiposte()
 end
 
 -- A living target the player can attack. A secret or refused answer counts as attackable, as on the Sap Helper's marks.
-local function enemyTarget()
-    if not UnitExists("target") or UnitIsDeadOrGhost("target") then return false end
-    local ok, enemy = pcall(UnitCanAttack, "player", "target")
+local function enemyTarget(unit)
+    unit = unit or "target"
+    if not UnitExists(unit) or UnitIsDeadOrGhost(unit) then return false end
+    local ok, enemy = pcall(UnitCanAttack, "player", unit)
     return not ok or Secret.Is(enemy) or enemy == true
 end
 
@@ -442,25 +443,28 @@ local function updateRange()
     end
 end
 
--- Whether a warrior or a druid nearer..yards away cannot charge the player: too close for it, or too far. A class the
--- client hides, as in a battleground, may be either; any other class cannot charge at all and gets no green.
-local function safeFromCharge(yards, nearer)
-    local charge = data.charge
-    if yards > charge.min and nearer < charge.max then return false end
-    local ok, _, class = pcall(UnitClass, "target")
-    return not ok or Secret.Is(class) or class == nil or charge.classes[class] == true
+-- The enemy player to kite, or nil: the focus, else the target, if he uses rage, so a warrior or a bear. The client hides
+-- an enemy's class in a battleground, but UnitPowerType is not secret by its docs.
+local function toKite()
+    for _, unit in ipairs({ "focus", "target" }) do
+        if enemyTarget(unit) and UnitIsPlayer(unit) then
+            local ok, _, power = pcall(UnitPowerType, unit)
+            if ok and not Secret.Is(power) and power == "RAGE" then return unit end
+        end
+    end
 end
 
--- The yards to an attackable, living target past melee, over the bars, for kiting: a step such as "10-15 yd", as the
--- client tells no exact distance, green where he cannot charge. Nearer than distanceFrom, and with no answer, nothing.
+-- The yards to him, over the bars: a step such as "10-15", as the client tells no exact distance, green where he cannot
+-- charge, too close for it or too far. Nearer than distanceFrom, and with no answer, nothing.
 local function updateDistance()
     if testing then return end
+    local unit = distanceFrom and toKite()
     local yards, nearer
-    if distanceFrom and enemyTarget() then yards, nearer = platform.Range("target") end
+    if unit then yards, nearer = platform.Range(unit) end
     local far = yards ~= nil and nearer >= distanceFrom
     if far then
-        distance:SetText(yards == math.huge and nearer .. "+ yd" or nearer .. "-" .. yards .. " yd")
-        distance:SetTone(safeFromCharge(yards, nearer) and "good" or "normal")
+        distance:SetText(yards == math.huge and nearer .. "+" or nearer .. "-" .. yards)
+        distance:SetTone((yards <= data.charge.min or nearer >= data.charge.max) and "good" or "normal")
     end
     distance:SetShown(far)
 end
@@ -472,7 +476,8 @@ local function watchRange()
         updateRange()
         updateDistance()
     end
-    ranging = (rangeOn or distanceFrom) and UnitExists("target") and C_Timer.NewTicker(RANGE_TICK, look) or nil
+    ranging = (rangeOn and UnitExists("target") or distanceFrom and (UnitExists("target") or UnitExists("focus")))
+        and C_Timer.NewTicker(RANGE_TICK, look) or nil
     look()
 end
 
@@ -558,8 +563,8 @@ local function showTest(on)
         swing:SetRange(0, 1)
         swing:SetValue(SAMPLE_SWING)
         swing:SetAlpha(1)
-        distance:SetText("10-15 yd")
-        distance:SetTone("normal")
+        distance:SetText("5-8")
+        distance:SetTone("good")
         distance:SetShown(distanceFrom ~= nil)
     else
         updateDistance()
@@ -656,6 +661,7 @@ function Resources:OnEnable(db)
             swingIdle()
         end,
         COMBO_TARGET_CHANGED = function() updateCombo(true) end,
+        PLAYER_FOCUS_CHANGED = watchRange,
         PLAYER_TARGET_CHANGED = function()
             follow()
             updateCombo(true)

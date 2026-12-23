@@ -1470,6 +1470,7 @@ C_Item.IsItemInRange = function(id, unit)
     local yards = wow.distance[unit]
     if yards == nil and unit == "target" and wow.target then yards = wow.distance[wow.target] end
     if yards == "secret" then return wow.secret("inRange") end
+    if id == 11905 and wow.boomerang and yards then return yards >= 8 and yards <= 30 end
     if yards == nil or not itemReach[id] then return nil end
     return yards <= itemReach[id]
 end
@@ -1604,17 +1605,14 @@ C_Spell.GetSpellCooldown = function(id)
         modRate = 1, isOnGCD = active and cd.gcd == true }
 end
 -- wow.inRange: whether the target stands in range of any spell, true, false, nil (no answer) or "secret".
--- wow.minRange[spellID]: where a spell's range starts, in yards; such a spell answers by wow.distance.
-wow.minRange = {}
-C_Spell.GetSpellInfo = C_Spell.GetSpellInfo or function(id)
-    return { name = "Spell " .. tostring(id), spellID = id, minRange = wow.minRange[id] or 0, maxRange = 30 }
-end
+-- Ranged attacks (wow.reachFrom8) answer by wow.distance: 8 to 30 yards.
+wow.reachFrom8 = { [2764] = true }
 C_Spell.IsSpellInRange = function(id, unit)
     assert(type(id) == "number" and (unit == nil or type(unit) == "string"), "IsSpellInRange: a spell ID and a unit")
-    if wow.minRange[id] then
+    if wow.reachFrom8[id] then
         local yards = wow.distance[unit]
         if type(yards) ~= "number" then return nil end
-        return yards >= wow.minRange[id] and yards <= 30
+        return yards >= 8 and yards <= 30
     end
     if wow.inRange == "secret" then return wow.secret("inRange") end
     return wow.inRange
@@ -1647,6 +1645,8 @@ UnitClass = function(unit)
     end
     return wow.class:sub(1, 1) .. wow.class:sub(2):lower(), wow.class, 0
 end
+-- wow.units[token].power is the token of the unit's power, MANA without one.
+UnitPowerType = function(unit) return 0, wow.units[unit] and wow.units[unit].power or "MANA" end
 -- Action bars and key bindings. wow.actions[slot] = { kind, id }, as GetActionInfo gives them; wow.bindings[command]
 -- is the key bound to a binding command such as ACTIONBUTTON1; wow.macroSpells[index] is the spell a macro casts.
 wow.actions, wow.bindings, wow.macroSpells = {}, {}, {}

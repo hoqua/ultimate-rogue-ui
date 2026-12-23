@@ -9,6 +9,7 @@ local Secret = ns.platform.Secret
 local loaded = false
 local function load()
     loaded = true
+    C_Item.RequestLoadItemDataByID(ns.data.fromEightItem)
     for _, step in ipairs(ns.data.rangeItems) do
         for _, item in ipairs(step.items) do C_Item.RequestLoadItemDataByID(item) end
     end
@@ -22,15 +23,14 @@ local function within(step, unit)
     end
 end
 
--- Whether unit stands nearer than 8 yards, by a ranged attack the player knows whose range starts there: out of its
--- range within 10 yards is too close to it. Nil when no such attack answers.
+-- Whether unit, within 10 yards, stands nearer than 8: out of the range of an item or a known ranged attack that reaches
+-- from 8 yards on. Nil when none answers.
 local function within8(unit)
+    local ok, reached = pcall(C_Item.IsItemInRange, ns.data.fromEightItem, unit)
+    if ok and not Secret.Is(reached) and reached ~= nil then return not reached end
     for _, id in ipairs(ns.data.rangedAttacks) do
-        local info = C_SpellBook.IsSpellKnown(id) and C_Spell.GetSpellInfo(id)
-        if info and not Secret.Is(info.minRange) and info.minRange == 8 then
-            local answer = C_Spell.IsSpellInRange(id, unit)
-            if not Secret.Is(answer) and answer ~= nil then return not answer end
-        end
+        local answer = C_SpellBook.IsSpellKnown(id) and C_Spell.IsSpellInRange(id, unit)
+        if not Secret.Is(answer) and type(answer) == "boolean" and C_SpellBook.IsSpellKnown(id) then return not answer end
     end
 end
 

@@ -61,12 +61,12 @@ local spells = {
 }
 data.spells = spells
 
--- Throw, Shoot Bow, Shoot Gun and Shoot Crossbow. Their minimum range tells the 5 to 8 yards no item measures.
+-- Ranges from the client's own tables (SpellRange and SpellMisc, build 1.60.1.71542). Throw, Shoot Bow, Shoot Gun and
+-- Shoot Crossbow reach from 8 yards to 30, so out of their range up close means nearer than 8.
 data.rangedAttacks = { 2764, 2480, 7918, 7919 }
 
--- Who can charge, and from how far, in yards: Charge and Intercept 8 to 25 (PvPBootcamp/Cards.lua, checked on Forever
--- 2026-11-21), Feral Charge 16979 the same in Classic (inferred for Forever; /rui probe reads all three).
-data.charge = { classes = { WARRIOR = true, DRUID = true }, min = 8, max = 25 }
+-- Charge, Intercept and a bear's Feral Charge all reach from 8 yards to 25.
+data.charge = { min = 8, max = 25 }
 
 -- Seconds by rank. The client hides the aura timer in combat, so the Sap timer runs from the cast.
 data.sapDurations = { [6770] = 25, [2070] = 35, [11297] = 45 }
