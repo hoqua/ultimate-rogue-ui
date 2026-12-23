@@ -608,7 +608,7 @@ for _, mark in ipairs({ "swords", "sap" }) do
 end
 
 -- A readable combat flag and a Plater health bar, as in the battleground log. Each optional step may fail alone.
-for _, step in ipairs({ "GetHeight", "GetBottom", "GetFrameLevel", "SetFrameLevel", "SetPoint" }) do
+for _, step in ipairs({ "GetHeight", "GetFrameLevel", "SetFrameLevel", "SetPoint" }) do
     scenario("cant_sap_plater_" .. step, function()
         local plates = boot(nil).ui.anchors.Nameplates
         local token = "nameplate1"
@@ -630,8 +630,6 @@ for _, step in ipairs({ "GetHeight", "GetBottom", "GetFrameLevel", "SetFrameLeve
         test:SetSize(16, 16)
         check(plates.Attach(test, token, "LEFT", 2) and test._points[1][2] == edge, "Attach survives too")
         if step == "SetFrameLevel" then check(plates.Below(test, token, 1, 2), "the stack survives too") end
-        -- The client may allow the call by the time someone targets the unit and runs the probe.
-        if step == "GetBottom" then enemy.unitFrame.healthBar.GetBottom = nil end
         wow.target, wow.units.target = token, wow.units[token]
         SlashCmdList.ROGUEUI("probe")
         local report = table.concat(RogueUIDB.probe.rest, "\n")
@@ -651,10 +649,10 @@ scenario("cant_sap_plater_npc_slot", function()
     wow.fire("UNIT_FLAGS", token)
     check(lit(token), "ordinary Plater NPC: crossed Sap")
     wow.fire("NAME_PLATE_UNIT_REMOVED", token)
-    wow.plates[token] = wow.platerPlate({ refuse = "GetBottom" })
+    wow.plates[token] = wow.platerPlate({ refuse = "GetHeight" })
     wow.units[token].creature = BEAST
     wow.fire("NAME_PLATE_UNIT_ADDED", token)
-    check(lit(token) and #marksOn(token) == 2, "a refused bottom must not drop the NPC slot")
+    check(lit(token) and #marksOn(token) == 2, "a refused height must not drop the NPC slot")
     noErrors("NPC slot reused")
 end)
 
@@ -683,18 +681,37 @@ scenario("cant_sap_plater_failure_log", function()
     wow.units[token] = { guid = "Player-1", player = true, creature = HUMANOID }
     for i = 1, 25 do
         local enemy = wow.platerPlate({ refuse = "SetPoint" })
-        enemy.unitFrame.healthBar.GetBottom = function() error("geometry denied " .. i, 0) end
+        enemy.unitFrame.healthBar.GetHeight = function() error("geometry denied " .. i, 0) end
         wow.plates[token] = enemy
         wow.fire("NAME_PLATE_UNIT_ADDED", token)
         wow.fire("NAME_PLATE_UNIT_REMOVED", token)
     end
     local log = RogueUIDB.probe
-    check(table.concat(log.battleground, "\n"):find("bar:GetBottom: geometry denied 1", 1, true),
+    check(table.concat(log.battleground, "\n"):find("bar:GetHeight: geometry denied 1", 1, true),
         "battleground names the first failing call even on fallback")
     -- Another watcher can attach a body icon before Sap's row and encounter SetPoint first.
     local saved = table.concat(log.placement, "\n")
-    check(#log.placement == 20 and saved:find("bar:GetBottom: geometry denied 1\n", 1, true)
+    check(#log.placement == 20 and saved:find("bar:GetHeight: geometry denied 1\n", 1, true)
         and not saved:find("geometry denied 25", 1, true),
         "bounded, preserving the first refusal")
     noErrors("placement log")
+end)
+
+-- The client's refusal names the plate, NamePlate7PlaterUnitFrameHealthBar: one refusal on every plate is one line.
+scenario("cant_sap_plater_failure_log_drops_the_plate", function()
+    boot(nil)
+    for i = 1, 3 do
+        local token = "nameplate" .. i
+        local enemy = wow.platerPlate()
+        local name = "NamePlate" .. i * 5 .. "PlaterUnitFrameHealthBar:GetHeight()"
+        enemy.unitFrame.healthBar.GetHeight = function()
+            error(name .. ": Action[FrameMeasurement] failed: attempted from: " .. name, 0)
+        end
+        wow.units[token] = { guid = "Player-" .. i, player = true, creature = HUMANOID }
+        wow.plates[token] = enemy
+        wow.fire("NAME_PLATE_UNIT_ADDED", token)
+    end
+    local log = RogueUIDB.probe.placement
+    check(#log == 1 and log[1]:find("GetHeight(): Action[FrameMeasurement] failed", 1, true), table.concat(log, "\n"))
+    noErrors("placement log by plate")
 end)

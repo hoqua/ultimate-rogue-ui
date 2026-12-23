@@ -75,19 +75,15 @@ local function place(frame, plate, bar, cast, where, relative, x, y, previousLif
         return true, value
     end
 
-    -- Leave room for a wide stack below the cast bar. If geometry is unavailable, centre the mark.
+    -- Leave room for a wide stack below the cast bar. If a size is unavailable, centre the mark. Heights alone: the
+    -- client lets no addon measure where a region of a plate stands ("Can't measure restricted regions").
     local function lift()
         local _, height = step(frame, "GetHeight")
         local _, barHeight = step(bar, "GetHeight")
         if type(height) ~= "number" or type(barHeight) ~= "number" or height <= barHeight then return 0 end
-        local room = CAST_RESERVE
-        if cast then
-            local _, bottom = step(bar, "GetBottom")
-            local _, castBottom = step(cast, "GetBottom")
-            if type(bottom) ~= "number" or type(castBottom) ~= "number" then return 0 end
-            room = math.max(bottom - castBottom, 0)
-        end
-        return math.max((height - barHeight) / 2 - room, 0)
+        local castHeight
+        if cast then castHeight = select(2, step(cast, "GetHeight")) end
+        return math.max((height - barHeight) / 2 - (castHeight or CAST_RESERVE), 0)
     end
 
     -- Never keep a recycled slot parented to the previous unit if this plate refuses children.
@@ -124,26 +120,15 @@ local SIDES = {
 -- right. Its default profile puts both on the left, level with the row's marks and drawn over them.
 local PLATER_SIDE = { LEFT = 2, RIGHT = 6 }
 
--- How far out on side region's edge is, in screen pixels.
-local function outward(region, side)
-    local edge = side == "LEFT" and -region:GetLeft() or region:GetRight()
-    return edge * region:GetEffectiveScale()
-end
-
--- The outermost of Plater's icons shown on side of plate, for the row there to start past, or nil: the last indicator,
--- or the raid mark where it reaches farther. Where their geometry is secret the raid mark wins: Plater hangs it off the
--- unit frame, which by default is wider than the bar by more than its two or three indicators reach.
+-- The one of Plater's icons shown on side of plate the row there starts past, or nil: the raid mark while it shows, else
+-- the last indicator. The two cannot be measured against each other; Plater hangs the raid mark off the unit frame, which
+-- by default is wider than the bar by more than its two or three indicators reach.
 local function platerEnd(plate, side)
     local profile = PLATER_SIDE[side] and Plater and Plater.db.profile
     if not profile then return nil end
     local icons, raid = plate.IconIndicators, plate.unitFrame.PlaterRaidTargetFrame
-    local last = profile.indicator_anchor.side == PLATER_SIDE[side] and icons.Next > 1 and icons[icons.Next - 1]
-    if not (profile.indicator_raidmark_anchor.side == PLATER_SIDE[side] and raid.RaidTargetIcon:IsShown()) then
-        return last or nil
-    end
-    if not last then return raid end
-    local ok, nearer = pcall(function() return outward(raid, side) < outward(last, side) end)
-    return ok and nearer and last or raid
+    if profile.indicator_raidmark_anchor.side == PLATER_SIDE[side] and raid.RaidTargetIcon:IsShown() then return raid end
+    return profile.indicator_anchor.side == PLATER_SIDE[side] and icons.Next > 1 and icons[icons.Next - 1] or nil
 end
 
 -- The stack under the cast bars and the rows of marks beside the health bars: frame -> { plate, order, gap, x, y,

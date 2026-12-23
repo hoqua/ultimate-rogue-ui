@@ -147,6 +147,7 @@ scenario("resources_health_share", function()
     p.SetOption("resources", "lowHealth", 30)
     local low = health.low
     check(low and low.shown and low.alpha == 1 and low.loop.playing, "under 30%: the pulse")
+    check(low.loop.parent == low.glow, "the pulse breathes the glow, so the gate's alpha stays the client's")
     at(0.6)
     check(low.alpha == 0, "over it: none")
     wow.combat = true
@@ -244,6 +245,14 @@ scenario("resources_kick_cue", function()
     check(cast("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", { locked = true }) and kick.alpha == 0, "a plain lock: unseen")
     check(cast("UNIT_SPELLCAST_INTERRUPTIBLE", { locked = false }) and kick.alpha == 1, "interruptible again: seen")
     check(not cast("UNIT_SPELLCAST_INTERRUPTED", {}), "kicked: hidden, though the client still reports the cast")
+    -- The end of another cast, told by its castBarID (CastingBarFrame.lua), leaves the cue.
+    cast("UNIT_SPELLCAST_START", { id = 7 })
+    wow.fire("UNIT_SPELLCAST_FAILED", "target", "Cast-0", 686, 6)
+    check(kick.shown, "another cast failed: still shown")
+    wow.fire("UNIT_SPELLCAST_INTERRUPTED", "target", "Cast-0", 686, "Player-1", 6)
+    check(kick.shown, "another cast interrupted: still shown")
+    wow.fire("UNIT_SPELLCAST_INTERRUPTED", "target", "Cast-1", 686, "Player-1", 7)
+    check(not kick.shown, "this cast interrupted: hidden")
     check(cast("UNIT_SPELLCAST_CHANNEL_START", { channel = true }), "a channel: shown")
     check(not cast("UNIT_SPELLCAST_CHANNEL_STOP", nil), "the channel over: hidden")
     wow.casts.player = {}

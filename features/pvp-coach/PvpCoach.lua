@@ -50,10 +50,25 @@ local REASONS = {
     { "ERR_GENERIC_NO_TARGET", ERR_GENERIC_NO_TARGET, "No target" },
     { "SPELL_FAILED_EQUIPPED_ITEM_CLASS", SPELL_FAILED_EQUIPPED_ITEM_CLASS, "Wrong weapon" },
 }
-local reasonByName, reasonByText = {}, {}
+-- A text with a name filled in, "Missing reagent: %s", is known by what comes before it.
+local reasonByName, reasonByText, reasonByStart = {}, {}, {}
 for _, reason in ipairs(REASONS) do
     reasonByName[reason[1]] = reason[3]
-    if type(reason[2]) == "string" then reasonByText[reason[2]] = reason[3] end
+    if type(reason[2]) == "string" then
+        local start = reason[2]:match("^(.-)%%[%d$]*s")
+        if not start then
+            reasonByText[reason[2]] = reason[3]
+        elseif start ~= "" then
+            reasonByStart[start] = reason[3]
+        end
+    end
+end
+
+local function reasonOf(message)
+    if reasonByText[message] then return reasonByText[message] end
+    for start, reason in pairs(reasonByStart) do
+        if message:sub(1, #start) == start then return reason end
+    end
 end
 
 -- How a rogue beats each class, by the class's file name; adapted from PvPBootcamp's Cards.lua.
@@ -77,7 +92,7 @@ local TIPS = {
         "Hunter's Mark sees you through Vanish for 2 min",
         "Scatter Shot brings a trap: keep off the spot he stood on",
         "Deterrence: stop swinging, pool Energy, stun as it ends",
-        "Wing Clipped? Sprint and get back inside 8 yards",
+        "Wing Clipped? Improved Sprint gets you back inside 8 yards",
     } },
     ROGUE = { "Rogue", {
         "Open first: the first stun usually wins",
@@ -96,14 +111,14 @@ local TIPS = {
         "Evasion through his Windfury burst: it is all melee",
         "Kill Poison Cleansing Totem or your poisons fall off",
         "Kick Healing Wave or Lightning Bolt: 5 s without Nature",
-        "Frost Shock or Earthbind slows you: Sprint clears it",
+        "Frost Shock or Earthbind slows you: Improved Sprint clears it",
         "He has no fear, charm or Polymorph: do not hold your trinket",
     } },
     MAGE = { "Mage", {
         "Sap him first, then open at full Energy",
         "Kick Polymorph: its school is locked for 5 s",
         "Polymorphed? Trinket at once",
-        "Frost Nova roots you: Sprint or Vanish frees you",
+        "Frost Nova roots you: Improved Sprint or Vanish frees you",
         "Ice Block: stay on him, pool Energy, stun as it breaks",
     } },
     WARLOCK = { "Warlock", {
@@ -377,7 +392,7 @@ local function onError(errorType, message)
     local name = plain(pcall(GetGameMessageInfo, errorType))
     local reason = name and reasonByName[name]
     if not reason and Secret.Is(message) then return showFlash(message) end
-    if not reason and type(message) == "string" then reason = reasonByText[message] end
+    if not reason and type(message) == "string" then reason = reasonOf(message) end
     if reason then showFlash(reason) end
 end
 

@@ -208,18 +208,22 @@ local KINDS = {
     AnimationGroup = { AnimationGroup = true },
     Animation = { Animation = true },
 }
--- Whether obj is protected: explicitly, as a frame made from a secure template, or implicitly, as the parent of one at
--- any depth. Returns isProtected, isProtectedExplicitly, as Frame:IsProtected does.
+-- Whether obj is protected: explicitly, as a frame made from a secure template, or implicitly, as the parent or the
+-- anchor of a protected frame, at any depth. Returns isProtected, isProtectedExplicitly, as Frame:IsProtected does.
 local function protection(obj)
     if rawget(obj, "protected") then return true, true end
-    for _, other in ipairs(wow.everything) do
-        if rawget(other, "protected") then
-            local up = rawget(other, "parent")
-            while up do
-                if up == obj then return true, false end
-                up = rawget(up, "parent")
-            end
+    local seen = {}
+    local function leadsTo(other)
+        if type(other) ~= "table" or seen[other] then return false end
+        seen[other] = true
+        if other == obj or leadsTo(rawget(other, "parent")) then return true end
+        for _, p in ipairs(rawget(other, "_points") or {}) do
+            if leadsTo(p[2]) then return true end
         end
+        return false
+    end
+    for _, other in ipairs(wow.everything) do
+        if rawget(other, "protected") and leadsTo(other) then return true, false end
     end
     return false, false
 end
@@ -1120,7 +1124,7 @@ UnitIsDeadOrGhost = function(unit)
     return u ~= nil and u.dead == true
 end
 -- wow.casts[token] = { channel, locked }: the unit casts, or channels with channel true. locked is notInterruptible:
--- true, false, nil or "secret". The payload reads secret for every unit but the player
+-- true, false, nil or "secret". id is the cast's castBarID, never secret, or nil. The payload reads secret for every unit but the player
 -- (SecretWhenUnitSpellCastRestricted), except isTradeskill, which never does; with no cast both return nothing.
 wow.casts = {}
 local function castInfo(unit, channel)
@@ -1134,8 +1138,9 @@ local function castInfo(unit, channel)
     local locked = cast.locked
     if locked == "secret" then locked = wow.secret("notInterruptible") end
     local name, start, stop = hidden("Shadow Bolt", "name"), hidden(1000, "start"), hidden(4000, "end")
-    if channel then return name, name, 136197, start, stop, false, locked, hidden(686, "spellID") end
-    return name, name, 136197, start, stop, false, hidden("Cast-1", "castID"), locked, hidden(686, "spellID")
+    if channel then return name, name, 136197, start, stop, false, locked, hidden(686, "spellID"), false, 0, cast.id end
+    return name, name, 136197, start, stop, false, hidden("Cast-1", "castID"), locked, hidden(686, "spellID"),
+        cast.id
 end
 UnitCastingInfo = function(unit) return castInfo(unit, false) end
 UnitChannelInfo = function(unit) return castInfo(unit, true) end
@@ -1148,6 +1153,8 @@ wow.gameErrors = { [1] = "ERR_ALREADY_PICKPOCKETED", [2] = "SPELL_FAILED_TARGET_
 ERR_ALREADY_PICKPOCKETED = "Your target has already had its pockets picked"
 SPELL_FAILED_TARGET_NO_POCKETS = "No pockets to pick"
 ERR_OUT_OF_ENERGY = "Not enough energy"
+SPELL_FAILED_REAGENTS = "Missing reagent: %s"
+SPELL_FAILED_EQUIPPED_ITEM_CLASS = "Must have a %s equipped"
 GetGameMessageInfo = function(index) return wow.gameErrors[index] end
 wow.lootSources = {}
 GetNumLootItems = function() return #wow.lootSources end
@@ -1851,6 +1858,13 @@ local function platerAnchor(widget, config)
         widget:SetPoint("LEFT", widget.parent, "RIGHT", config.x, config.y)
     end
 end
+-- The client lets no addon measure where a region of a nameplate stands (FrameMeasurement, "Can't measure restricted
+-- regions" in the owner's log for GetBottom; GetLeft and GetRight assumed the same).
+local function unmeasured(region)
+    for _, method in ipairs({ "GetLeft", "GetRight", "GetBottom" }) do
+        region[method] = function() error(method .. "(): Can't measure restricted regions", 0) end
+    end
+end
 local function platerAddon()
     if Plater then return end
     Plater = { db = { profile = {
@@ -1868,6 +1882,7 @@ local function platerAddon()
             local icon = icons[icons.Next]
             if not icon then
                 icon = plateFrame.unitFrame.healthBar:CreateTexture()
+                unmeasured(icon)
                 icons[#icons + 1] = icon
             end
             icon:Show()
@@ -1907,12 +1922,14 @@ function wow.platerPlate(opts)
     unitFrame.healthBar = new("StatusBar", unitFrame)
     unitFrame.healthBar:SetPoint("CENTER", unitFrame, "CENTER", 0, 0)
     unitFrame.healthBar:SetSize(112, 12)
+    unmeasured(unitFrame.healthBar)
     if opts.castBar ~= false then
         unitFrame.castBar = new("StatusBar", unitFrame)
         unitFrame.castBar:SetPoint("TOPLEFT", unitFrame.healthBar, "BOTTOMLEFT", 0, 0)
         unitFrame.castBar:SetPoint("TOPRIGHT", unitFrame.healthBar, "BOTTOMRIGHT", 0, 0)
         unitFrame.castBar:SetHeight(10)
         unitFrame.castBar:Hide()
+        unmeasured(unitFrame.castBar)
     end
     plate.IconIndicators = { Next = 1 }
     local mark = new("Frame", unitFrame)
@@ -1922,15 +1939,14 @@ function wow.platerPlate(opts)
     mark.RaidTargetIcon:SetAllPoints()
     mark.RaidTargetIcon:Hide()
     unitFrame.PlaterRaidTargetFrame = mark
+    unmeasured(mark)
     -- Exercise the restrictions independently. SetPoint checks forbidden layout inheritance in anchorable;
     -- GetFrameLevel can return a secret even when the bar's size is readable (SecretAspect.FrameLevel).
     plate.refuse = opts.refuse
     local bar = unitFrame.healthBar
     if opts.refuse == "SetPoint" then bar.layoutForbidden = true end
     if opts.refuse == "GetFrameLevel" then bar.level = wow.secret("level") end
-    if opts.refuse == "GetBottom" or opts.refuse == "GetHeight" then
-        bar[opts.refuse] = function() error("geometry denied", 0) end
-    end
+    if opts.refuse == "GetHeight" then bar.GetHeight = function() error("geometry denied", 0) end end
     plate.secretGeometry = opts.secret
     return plate
 end

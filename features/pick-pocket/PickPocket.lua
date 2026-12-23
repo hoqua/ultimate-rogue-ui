@@ -3,8 +3,8 @@
 -- forgotten after FORGET seconds, so the table stays small.
 -- A pick is known three ways: your Pick Pocket succeeds on the mob it went to, through a mouseover macro too
 -- (platform.CastTarget); the loot window it opens names the mob it came from, which corrects a mob that shares its name
--- with the target; and the client's error for a mob picked already or with no pockets marks your target, mobs picked
--- before a /reload too.
+-- with the target; and the client's error for a mob picked already or with no pockets marks the mob the refused
+-- Pick Pocket was sent at, mobs picked before a /reload too.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
@@ -114,7 +114,10 @@ local function onError(errorType, message)
     if not empty and type(message) == "string" then
         empty = message == ERR_ALREADY_PICKPOCKETED or message == SPELL_FAILED_TARGET_NO_POCKETS
     end
-    if empty then mark(guidOf("target")) end
+    if not empty then return end
+    -- An error after the cast succeeded is of a mob onCast marked. No cast, or no unit in sight it went to: nobody.
+    local unit = casts and casts.Pending(data.spells.pickPocket[1])
+    if unit then mark(guidOf(unit)) end
 end
 
 function PickPocket:OnEnable(db)

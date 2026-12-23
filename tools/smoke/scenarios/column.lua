@@ -468,3 +468,29 @@ scenario("column_dragged_place_stays", function()
     boot({ version = 15, column = { point = { "TOP", "UIParent", "CENTER", 40, -56 } } })
     check(RogueUIDB.column.point[4] == 40 and RogueUIDB.column.point[5] == -56, "a dragged place stays")
 end)
+
+-- The weapons' secure buttons hang under Stealth Blockers, so the client protects its frame as well: turned off or on in
+-- combat the blockers go or stay unseen at once, and the frame follows the last wish after combat.
+scenario("column_stealth_toggled_in_combat", function()
+    local ns = boot(nil)
+    local stealth = ns.ui.anchors.Column.Parts().stealth
+    check(stealth:IsProtected(), "the weapons' anchor is protected")
+    local function fight(on)
+        wow.combat = on
+        wow.fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+    end
+    local function toggle(on) ns.platform.SetEnabled("stealth-guard", on) end
+    fight(true)
+    toggle(false)
+    check(not stealth:IsVisible() or stealth:GetAlpha() == 0, "off in combat: unseen at once")
+    toggle(true)
+    check(stealth:IsVisible() and stealth:GetAlpha() == 1, "on again in the same fight: seen")
+    toggle(false)
+    fight(false)
+    check(not stealth.shown, "after combat: hidden, so the weapons move up")
+    fight(true)
+    toggle(true)
+    fight(false)
+    check(stealth:IsVisible() and stealth:GetAlpha() == 1, "turned on in combat: shown after it")
+    noErrors("Stealth toggled in combat")
+end)

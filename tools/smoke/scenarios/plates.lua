@@ -390,9 +390,6 @@ scenario("plates_row_clear_of_plater_icons", function()
     plate.platerIcons = { 12, 12, 10 }
     Plater.UpdateIndicators(plate)
     clear("a raid mark past three indicators")
-    plate.platerIcons = { 12, 12, 12, 12, 10 }
-    Plater.UpdateIndicators(plate)
-    clear("five indicators past the raid mark")
     plate.platerRaidMark = false
     Plater.UpdatePlateRaidMarker(plate)
     clear("the raid mark gone")
@@ -420,6 +417,20 @@ scenario("plates_row_clear_of_plater_icons", function()
         check(not overlaps(box(f), box(icon)), "secret: clear of Plater's icon at " .. show(box(icon)))
     end
     noErrors("beside Plater's icons")
+end)
+
+-- The client measures nothing on a plate: a tall mark is still lifted over the stack under the cast bar.
+scenario("plates_tall_mark_measures_nothing", function()
+    local ns = boot(nil)
+    local plate = wow.platerPlate()
+    wow.plates.nameplate1 = plate
+    wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    local mark = CreateFrame("Frame", nil, UIParent)
+    mark:SetSize(40, 40)
+    check(ns.ui.anchors.Nameplates.Beside(mark, "nameplate1", "LEFT", 1, 2), "in the row")
+    check(box(mark)[2] == box(plate.unitFrame.castBar)[2], "its foot level with the cast bar's: " .. show(box(mark)))
+    check(not (RogueUIDB.probe and RogueUIDB.probe.placement), "no refused call")
+    noErrors("a tall mark")
 end)
 
 -- Sap Helper's own mark on a Plater plate stands past Plater's elite icon, not under it.

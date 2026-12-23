@@ -48,7 +48,9 @@ local commands = {
         end
     end,
     unlock = function()
-        if ui.anchors.SetLocked(false) then
+        if not ns.platform.Running() then
+            say("RogueUI is for rogues: on this character it shows no frames to unlock")
+        elseif ui.anchors.SetLocked(false) then
             say("frames unlocked: drag them with the mouse. To lock: Lock on the bar at the top, Escape or /rui lock")
         else
             say("in combat frames do not move: unlock after combat")

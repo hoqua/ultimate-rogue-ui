@@ -39,7 +39,8 @@ end
 
 -- Watches the player's casts of the plain spell IDs in spells, a set { [spellID] = true }. onCast(spellID, unit) runs
 -- on each one that succeeds, unit the token of who it went to now, or nil when no unit in sight is them. Returns
--- { Stop }.
+-- { Stop, Pending }: Pending(spellID) is the token of who the spell's last SENT, not yet succeeded, went to, or nil; for
+-- a cast the client refused.
 function CastTarget.Watch(spells, onCast)
     -- The last SENT of each watched spell, { castGUID, name }: one cast of a spell is in flight at a time, and a SENT
     -- whose cast failed gives way to the next SENT of the spell.
@@ -60,5 +61,11 @@ function CastTarget.Watch(spells, onCast)
             onCast(spellID, unitCalled(last and last.name))
         end,
     }, "player")
-    return { Stop = events.Stop }
+    return {
+        Stop = events.Stop,
+        Pending = function(spellID)
+            local last = sent[spellID]
+            return last and unitCalled(last.name)
+        end,
+    }
 end

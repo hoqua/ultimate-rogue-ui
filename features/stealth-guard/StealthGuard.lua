@@ -339,11 +339,21 @@ local function build()
     frame = box
 end
 
+-- Shows or hides the part. The weapons' secure buttons hang under it in the column, so the client protects the frame too
+-- and in combat it shows or hides only after the fight, by the last wish; its alpha answers at once.
+local wanted
+local function showPart(on)
+    wanted = on
+    frame:SetAlpha(on and 1 or 0)
+    local function follow() frame:SetShown(wanted) end
+    if ui.anchors.Movable(frame) then follow() else platform.Gate.When("protected", follow) end
+end
+
 function StealthGuard:OnEnable(db)
     if not frame then build() end
     -- Right of the column under the character, beside the resources, over the weapon buttons.
     ui.anchors.Column.Dock(frame, "stealth")
-    frame:Show()
+    showPart(true)
     fighting = InCombatLockdown() or UnitAffectingCombat("player")
     -- A fight already on when RogueUI loads counts from now.
     lastAt = fighting and GetTime() or nil
@@ -387,5 +397,5 @@ function StealthGuard:OnDisable()
     stopTicker()
     stopClock()
     settings, problems, lastAt = nil, nil, nil
-    if frame then frame:Hide() end
+    if frame then showPart(false) end
 end

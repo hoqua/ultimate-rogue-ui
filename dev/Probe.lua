@@ -451,6 +451,8 @@ end
 local Nameplates = ns.ui.anchors.Nameplates
 EventRegistry:RegisterCallback("RogueUI.PlateFailure", function(_, line)
     if not RogueUIDB then return end
+    -- The client's refusal names the plate's own frame, twice: without it, one refusal on every plate is one line.
+    line = line:gsub("NamePlate%d+", "NamePlate"):gsub(":? attempted from:.*", "")
     RogueUIDB.probe = RogueUIDB.probe or {}
     local log = RogueUIDB.probe
     log.placement = log.placement or {}

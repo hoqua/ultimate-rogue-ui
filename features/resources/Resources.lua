@@ -364,26 +364,30 @@ local function enemyTarget()
     return not ok or Secret.Is(enemy) or enemy == true
 end
 
--- Whether the target casts or channels now, and that cast's notInterruptible. isTradeskill never reads secret
--- (UnitDocumentation.lua), so it tells plainly whether a cast runs; notInterruptible reads secret for every unit but
+-- Whether the target casts or channels now, that cast's notInterruptible and its castBarID, which may be nil.
+-- isTradeskill never reads secret (UnitDocumentation.lua), so it tells plainly whether a cast runs; notInterruptible reads secret for every unit but
 -- the player and the pet (SecretWhenUnitSpellCastRestricted) and may be nil. The calls run protected: their unit is a
 -- UnitTokenPvPRestrictedForAddOns, which the client may refuse in a PvP match.
 local function targetCast()
-    local ok, _, _, _, _, _, trade, _, locked = pcall(UnitCastingInfo, "target")
-    if ok and (Secret.Is(trade) or trade ~= nil) then return true, locked end
-    ok, _, _, _, _, _, trade, locked = pcall(UnitChannelInfo, "target")
-    if ok and (Secret.Is(trade) or trade ~= nil) then return true, locked end
+    local ok, _, _, _, _, _, trade, _, locked, _, id = pcall(UnitCastingInfo, "target")
+    if ok and (Secret.Is(trade) or trade ~= nil) then return true, locked, id end
+    ok, _, _, _, _, _, trade, locked, _, _, _, id = pcall(UnitChannelInfo, "target")
+    if ok and (Secret.Is(trade) or trade ~= nil) then return true, locked, id end
     return false
 end
 
 -- The Kick cue shows while an attackable target casts or channels and the player knows Kick. notInterruptible goes
 -- to its alpha, through the client when it is secret, so a cast Kick cannot stop leaves the cue unseen. Kick's own
 -- cooldown runs on it as the client's swipe, since Lua cannot read it in combat. ended: a stop event, after which the
--- target casts nothing.
-local function updateKick(ended)
+-- target casts nothing, unless endedID, the castBarID it names, plainly differs from the cast's under way
+-- (CastingBarFrame.lua compares the two).
+local function updateKick(ended, endedID)
     local id = kickHost and knownRank("kick")
-    local casting, locked = false, nil
-    if id and not ended and enemyTarget() then casting, locked = targetCast() end
+    local casting, locked, castID = false, nil, nil
+    if id and enemyTarget() then casting, locked, castID = targetCast() end
+    if ended and (Secret.Is(endedID) or Secret.Is(castID) or not endedID or not castID or endedID == castID) then
+        casting = false
+    end
     kick:SetShown(casting)
     if not casting then return end
     if Secret.Is(locked) then kick:SetAlphaFromBoolean(locked, 0, 1) else kick:SetAlpha(locked and 0 or 1) end
@@ -646,16 +650,17 @@ function Resources:OnEnable(db)
         UNIT_SPELLCAST_SUCCEEDED = castDone,
     }, "player")
     local function look() updateKick() end
-    local function ended() updateKick(true) end
+    local function ended(_, _, _, castBarID) updateKick(true, castBarID) end
+    local function broken(_, _, _, _, castBarID) updateKick(true, castBarID) end
     castEvents = platform.Events.Listen({
         UNIT_SPELLCAST_START = look,
         UNIT_SPELLCAST_CHANNEL_START = look,
         UNIT_SPELLCAST_INTERRUPTIBLE = look,
         UNIT_SPELLCAST_NOT_INTERRUPTIBLE = look,
         UNIT_SPELLCAST_STOP = ended,
-        UNIT_SPELLCAST_CHANNEL_STOP = ended,
+        UNIT_SPELLCAST_CHANNEL_STOP = broken,
         UNIT_SPELLCAST_FAILED = ended,
-        UNIT_SPELLCAST_INTERRUPTED = ended,
+        UNIT_SPELLCAST_INTERRUPTED = broken,
     }, "target")
     plates = Nameplates.Watch({ added = follow, removed = follow })
     updateAll()
