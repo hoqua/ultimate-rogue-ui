@@ -83,13 +83,9 @@ end
 
 -- SpellSharedDocumentation: isActive and isOnGCD are never secret. Never inspect the duration.
 local function route(ranks)
-    for i = #ranks, 1, -1 do
-        local id = ranks[i]
-        if C_SpellBook.IsSpellKnown(id) then
-            local info = C_Spell.GetSpellCooldown(id)
-            if info then return { id = id, cooling = info.isActive and not info.isOnGCD } end
-        end
-    end
+    local id = platform.KnownRank(ranks)
+    local info = id and C_Spell.GetSpellCooldown(id)
+    return info and { id = id, cooling = info.isActive and not info.isOnGCD } or nil
 end
 
 -- Pure display decision. nil auras means unknown, distinct from a known empty list; dot is the guess from the beat of

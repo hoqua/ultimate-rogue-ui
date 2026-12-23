@@ -75,12 +75,7 @@ end
 local costs = {}
 
 -- The highest rank of the ability the player knows, or nil.
-local function knownRank(name)
-    local ranks = data.spells[name]
-    for i = #ranks, 1, -1 do
-        if C_SpellBook.IsSpellKnown(ranks[i]) then return ranks[i] end
-    end
-end
+local function knownRank(name) return platform.KnownRank(data.spells[name]) end
 
 -- The energy a spell costs, when the client tells it plainly; nil for a secret answer or no energy cost.
 local function energyCost(id)

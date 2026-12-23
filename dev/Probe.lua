@@ -126,10 +126,7 @@ end
 -- Verify the actual Forever rules and English text on this character's highest known rank.
 local function spellTooltip(ranks)
     return try(function()
-        local id = ranks[1]
-        for i = #ranks, 1, -1 do
-            if C_SpellBook.IsSpellKnown(ranks[i]) then id = ranks[i] break end
-        end
+        local id = ns.platform.KnownRank(ranks) or ranks[1]
         local tooltip = C_TooltipInfo.GetSpellByID(id)
         if not tooltip then return "missing " .. id end
         local lines = { tostring(id) }
@@ -769,8 +766,16 @@ end)
 -- checks at once. ns is sealed, so app/Slash.lua
 -- reaches it through EventRegistry.
 EventRegistry:RegisterCallback("RogueUI.Probe", function(_, arg)
+    if arg == "on" or arg == "off" then
+        RogueUIDB.probe = RogueUIDB.probe or {}
+        RogueUIDB.probe.auto = arg == "on" or nil
+        say(arg == "on" and "battlegrounds are recorded from the next one on. /rui probe off stops it"
+            or "battlegrounds are not recorded")
+        return
+    end
     if arg == "clear" then
-        RogueUIDB.probe = nil
+        -- The results go; the choice to record battlegrounds stays.
+        RogueUIDB.probe = RogueUIDB.probe and RogueUIDB.probe.auto and { auto = true } or nil
         armed:UnregisterEvent("PLAYER_REGEN_DISABLED")
         heard:UnregisterAllEvents()
         fights:UnregisterAllEvents()
@@ -793,7 +798,7 @@ EventRegistry:RegisterCallback("RogueUI.Probe", function(_, arg)
     say("now start a fight with any mob: the probe runs by itself 2 s into combat")
 end)
 
--- Battleground, with no command: from the first enemy player plates of a match, up to 30 lines in
+-- Battleground, once /rui probe on asked for it (RogueUIDB.probe.auto): from the first enemy player plates of a match, up to 30 lines in
 -- RogueUIDB.probe.battleground. They say why Sap Helper's combat mark follows the fight or not: whether the combat flag
 -- and attackability read (a value, "secret" or "error: ..."), which addon drew the plate and whether its health bar is
 -- found, whether Nameplates.Attach puts a frame on it, and whether UNIT_FLAGS comes when the combat flag turns. They
@@ -906,8 +911,7 @@ zones:RegisterEvent("PLAYER_ENTERING_WORLD")
 zones:SetScript("OnEvent", function(_, _, isInitialLogin, isReloadingUi)
     leaveBattleground()
     local _, kind = IsInInstance()
-    if kind ~= "pvp" then return end
-    RogueUIDB.probe = RogueUIDB.probe or {}
+    if kind ~= "pvp" or not (RogueUIDB.probe and RogueUIDB.probe.auto) then return end
     local fresh = not isInitialLogin and not isReloadingUi
     if fresh or not RogueUIDB.probe.battleground then RogueUIDB.probe.battleground = {} end
     bg.start = GetTime()

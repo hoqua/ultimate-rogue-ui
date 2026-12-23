@@ -197,12 +197,6 @@ local function plain(ok, value)
     if ok and not Secret.Is(value) then return value end
 end
 
-local function knownRank(ranks)
-    for i = #ranks, 1, -1 do
-        if C_SpellBook.IsSpellKnown(ranks[i]) then return ranks[i] end
-    end
-end
-
 -- The key binding command of an action slot on the client's bars, or nil for a slot no key presses directly: page 2,
 -- the bonus bars past the stealth bar. Slots 73 to 120 are the stance bars, Stealth's among them, on the main bar's keys.
 local BARS = {
@@ -295,7 +289,7 @@ lack = function()
     local keyed = onKeys()
     local unkeyed, cooldown = {}, {}
     for _, saver in ipairs(SAVERS) do
-        local known = knownRank(saver[2])
+        local known = platform.KnownRank(saver[2])
         if known then
             if not anyOf(saver[2], keyed) then unkeyed[#unkeyed + 1] = saver[1] end
             if cooling(known) then cooldown[#cooldown + 1] = saver[1] end

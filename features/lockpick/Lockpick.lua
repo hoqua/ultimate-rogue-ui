@@ -93,11 +93,7 @@ local function readBox(tooltip)
     return openable and "open" or false
 end
 
-local function knownSpell()
-    for _, id in ipairs(data.spells.pickLock) do
-        if C_SpellBook.IsSpellKnown(id) then return id end
-    end
-end
+local function knownSpell() return platform.KnownRank(data.spells.pickLock) end
 
 -- The Lockpicking rank and its cap now, or nil. C_SkillInfo declares no secret returns; a secret value reads as nil.
 local function skill()

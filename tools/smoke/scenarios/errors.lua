@@ -94,7 +94,7 @@ scenario("probe_records_fight_events", function()
     wow.casts.target = { locked = "secret" }
     wow.fire("UNIT_SPELLCAST_START", "target", wow.secret("castGUID"), wow.secret("spellID"))
     check(events[3] == "UNIT_SPELLCAST_START(target, secret, secret) info(true, secret, secret, n, secret, secret, "
-        .. "false, secret, secret, secret)", "a cast: the payload and the info: " .. tostring(events[3]))
+        .. "false, secret, secret, secret, nil)", "a cast: the payload and the info: " .. tostring(events[3]))
     SlashCmdList.ROGUEUI("probe clear")
     wow.fire("UNIT_COMBAT", "target", "MISS", "", 0, 1)
     check(RogueUIDB.probe == nil, "cleared: nothing heard after")

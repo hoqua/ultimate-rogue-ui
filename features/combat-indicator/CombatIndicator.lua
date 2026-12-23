@@ -97,12 +97,7 @@ local function verdict(unit, pair)
 end
 
 -- Whether the player knows Sap at any rank.
-local function knowsSap()
-    for _, id in ipairs(data.spells.sap) do
-        if C_SpellBook.IsSpellKnown(id) then return true end
-    end
-    return false
-end
+local function knowsSap() return platform.KnownRank(data.spells.sap) ~= nil end
 
 -- A unit whose attackability the client will not say gets the marks.
 local function wanted(unit)

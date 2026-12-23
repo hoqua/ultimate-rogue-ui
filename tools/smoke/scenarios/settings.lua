@@ -127,16 +127,11 @@ end
 -- The row that holds a feature option's control: its own, captioned with its label, or the row of the toggle it stands
 -- beside, the first line of the section's head for "enabled".
 local function optionRow(section, f, option)
-    assert(not option.onPicture, f.id .. "." .. option.key .. " has no row: the picture draws it")
     if not option.beside then return rowIn(section.body, option.label) end
     if option.beside == "enabled" then return section.line end
     for _, other in ipairs(f.options) do
         if other.key == option.beside then return checkboxIn(section.body, other.label).parent end
     end
-end
--- The control the picture draws for an option on the picture.
-local function pictureControl(page, option)
-    return findIn(page.picture, function(o) return rawget(o, "option") == option end)
 end
 -- A color option's swatch in row.
 local function swatchIn(row)
@@ -306,10 +301,7 @@ scenario("settings_every_option_in_exactly_one_section", function()
         local extra = (f.id == "trackers" and 1 or 0) + (f.status and 1 or 0)
         local own = extra
         for _, option in ipairs(f.options) do
-            if option.onPicture then
-                check(not textIn(section.body, option.label) and pictureControl(page, option),
-                    f.id .. "." .. option.key .. ": no row, its control on the picture")
-            elseif option.beside then
+            if option.beside then
                 check(not textIn(page, option.label) and optionRow(section, f, option),
                     f.id .. "." .. option.key .. ": in its toggle's row, without a caption")
             else
@@ -1031,13 +1023,8 @@ local function walkEveryValue(ns, visit)
         seen("turned off")
         section.enable:Click()
         for _, option in ipairs(f.options) do
-            local row = not option.onPicture and optionRow(section, f, option)
-            if option.onPicture then
-                local control = pictureControl(page, option)
-                control.scripts.OnClick(control, "LeftButton")
-                seen(option.key .. " flipped on the picture")
-                control.scripts.OnClick(control, "LeftButton")
-            elseif option.kind == "select" or option.kind == "sound" or option.kind == "timerSound" then
+            local row = optionRow(section, f, option)
+            if option.kind == "select" or option.kind == "sound" or option.kind == "timerSound" then
                 local menu = controlIn(row, "DropdownButton")
                 local was = menu.text
                 for _, choice in ipairs(menu:Choices()) do
@@ -1116,11 +1103,12 @@ scenario("settings_dr_used_categories", function()
     check(table.concat(crossed, ",") == "false,false,true", "only immune crossed: " .. table.concat(crossed, ","))
     check(table.concat(times, ",") == "12,7,15", "seconds on the icons: " .. table.concat(times, ","))
     local position = controlIn(rowIn(page, "Position"), "DropdownButton")
-    check(scene.cells._points[1][2] == scene.sapSlot, "on every plate by default: beside the target's plate, past Sap")
+    check(scene.cells._points[1][2] == scene.picked and scene.sapSlot._points[1][2] == scene.cells,
+        "on every plate by default: past Pick Pocket's mark, Sap Helper's slot last, as in the game")
     position:Pick("On screen")
     check(scene.cells._points[1][2] == scene.world, "on the screen")
     position:Pick("On target nameplate")
-    check(scene.cells._points[1][2] == scene.sapSlot, "cells move back beside the plate")
+    check(scene.cells._points[1][2] == scene.picked, "cells move back beside the plate")
     noErrors("DR preview")
 end)
 
@@ -1139,9 +1127,9 @@ scenario("settings_pick_pocket_picture_beside_sap_helper", function()
     end
     local function past(side)
         local p = fighting._points[1]
-        return fighting.shown and p[2] == picked and p[1] == (side == "LEFT" and "RIGHT" or "LEFT")
+        return fighting.shown and p[2] == (side == "LEFT" and scene.cells or picked) and p[1] == (side == "LEFT" and "RIGHT" or "LEFT")
     end
-    check(nextTo(picked, "LEFT") and past("LEFT"), "by default: Pick Pocket next to the bar, Sap Helper's mark past it")
+    check(nextTo(picked, "LEFT") and past("LEFT"), "by default: Pick Pocket next to the bar, the DR cells, Sap Helper's mark last")
     ns.platform.SetOption("combat-indicator", "side", "RIGHT")
     check(nextTo(picked, "RIGHT") and past("RIGHT"), "Sap Helper on the right: both on the right")
     ns.platform.SetEnabled("combat-indicator", false)
@@ -2319,8 +2307,7 @@ scenario("settings_rows_follow_their_conditions", function()
     noErrors("rows following their conditions")
 end)
 
--- An option's condition is a function of its feature's saved settings, and an option on the picture stands beside
--- nothing.
+-- An option's condition is a function of its feature's saved settings.
 scenario("feature_option_conditions_declared", function()
     bootWith(function(ns)
         local n = 0
@@ -2334,10 +2321,6 @@ scenario("feature_option_conditions_declared", function()
             shown = function(db) return db.on end }), "a condition")
         check(not try({ key = "more", kind = "range", label = "More", min = 0, max = 2, step = 1, shown = true }),
             "a condition that is no function: refused")
-        check(try({ key = "more", kind = "range", label = "More", min = 0, max = 2, step = 1, onPicture = true }),
-            "an option on the picture")
-        check(not try({ key = "more", kind = "range", label = "More", min = 0, max = 2, step = 1, onPicture = true,
-            beside = "on" }), "on the picture and beside a toggle: refused")
     end)
 end)
 
@@ -2550,3 +2533,26 @@ scenario("settings_shots_every_tab", function()
     check(#seen == total, "closing the window ends the tour, reopening does not bring it back")
     noErrors("the tour")
 end)
+
+-- A feature's file can go: the settings open on every tab without it, and the stage draws the rest and misses nothing.
+for raw in io.lines(h.repo .. "/RogueUI.toc") do
+    local file = raw:gsub("\r", ""):gsub("\\", "/")
+    local id = file:match("^features/([%w-]+)/")
+    if id and id ~= "settings" then
+        scenario("settings_open_without_" .. id:gsub("-", "_"), function()
+            RogueUIDB = nil
+            h.ns = wow.load(h.repo, function(name, text) return name == file and "" or text end)
+            wow.fire("ADDON_LOADED", "RogueUI")
+            wow.login()
+            for _, f in ipairs(h.ns.platform.Features()) do check(f.id ~= id, "not there") end
+            open()
+            for _, tab in ipairs(tabButtons()) do
+                tab.scripts.OnClick(tab, "LeftButton")
+                local scene = sceneOf(shownPage())
+                check(not scene or scene.missing.text == "", "the stage without " .. id .. ": "
+                    .. tostring(scene and scene.missing.text))
+            end
+            noErrors("without " .. id)
+        end)
+    end
+end

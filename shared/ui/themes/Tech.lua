@@ -42,12 +42,6 @@ local function font(text, size)
     text:SetTextColor(0.85, 1, 1)
 end
 
-local function inset(region, parent, px)
-    region:ClearAllPoints()
-    region:SetPoint("TOPLEFT", parent, "TOPLEFT", px, -px)
-    region:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -px, px)
-end
-
 local function outline(frame, owner)
     frame:ClearAllPoints()
     frame:SetAllPoints(owner)
@@ -94,20 +88,8 @@ local function chrome(widget, name, owner, border, length)
     glow(widget, name .. "Glow", owner, 2)
 end
 
--- The slash of a crossed indicator, corner to corner px inside the icon, top left to bottom right as on a "no" sign,
--- with its edge under it; width is its thickness as a share of the side.
-local function slash(indicator, px, width, color, edgeColor)
-    for _, line in ipairs({ indicator.slash, indicator.slashEdge }) do
-        line:SetStartPoint("TOPLEFT", indicator, px, -px)
-        line:SetEndPoint("BOTTOMRIGHT", indicator, -px, px)
-    end
-    indicator.slash:SetColorTexture(color[1], color[2], color[3], color[4])
-    indicator.slashEdge:SetColorTexture(edgeColor[1], edgeColor[2], edgeColor[3], edgeColor[4])
-    indicator.slashWidth = width
-end
-
 local function iconButton(widget, name, button, big)
-    inset(button.icon, button, 2)
+    Theme.Inset(button.icon, button, 2)
     button.icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
     button.cooldown:SetAllPoints(button.icon)
     button.cooldown:SetDrawSwipe(false)
@@ -254,7 +236,7 @@ Theme.Register("tech", {
     Mover = mover,
 
     Bar = function(bar)
-        inset(bar.status, bar, 2)
+        Theme.Inset(bar.status, bar, 2)
         bar.status:SetStatusBarTexture(FLAT)
         bar.status:SetStatusBarColor(unpack(COLORS[bar.kind]))
         bar.background:SetColorTexture(unpack(PANEL))
@@ -303,10 +285,10 @@ Theme.Register("tech", {
     end,
 
     Indicator = function(indicator)
-        inset(indicator.icon, indicator, 2)
+        Theme.Inset(indicator.icon, indicator, 2)
         indicator.icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
         chrome(indicator, "indicator", indicator, indicator.border, 5)
-        slash(indicator, 2, 0.1, { TONES.bad[1], TONES.bad[2], TONES.bad[3], 1 }, PANEL)
+        Theme.Slash(indicator, 2, 0.1, { TONES.bad[1], TONES.bad[2], TONES.bad[3], 1 }, PANEL)
     end,
 
     ActionButton = function(button)

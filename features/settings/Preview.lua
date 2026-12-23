@@ -132,8 +132,9 @@ function Scene:Gap(what)
     self.gaps[#self.gaps + 1] = what
 end
 
--- The entry of map for value, or nil with the gap noted under key.
+-- The entry of map for value, or nil with the gap noted under key; nil for no value.
 function Scene:Pick(key, map, value)
+    if value == nil then return nil end
     local entry = map[value]
     if entry == nil then self:Gap(key .. " = " .. tostring(value)) end
     return entry
@@ -154,13 +155,14 @@ function Scene:Note(id, value, parent)
     return label
 end
 
--- read(id, key): the saved value of an option, or of "enabled", of the feature id. A feature that is not there, or a
--- key it does not declare, reads nil and is noted.
+-- read(id, key): the saved value of an option, or of "enabled", of the feature id. A key the feature does not declare
+-- reads nil and is noted; a feature that is not there reads nil, so none of its parts show.
 local function reader(scene, features)
     return function(id, key)
         local feature = features[id]
+        if not feature then return nil end
         local declared = key == "enabled"
-        for _, option in ipairs(feature and feature.options or {}) do
+        for _, option in ipairs(feature.options) do
             if option.key == key then declared = true end
         end
         if not declared then
@@ -354,7 +356,7 @@ end
 -- Vanish warn, as Vanish hides the rogue only until the next tick. As in the game, Stealth and Vanish are one size in
 -- one row from the left edge, and no debuff shows as an icon. With nothing in the way the frame shows nothing, so that
 -- moment has no example.
-local STEALTH_CHIP = 36
+local STEALTH_CHIP, STEALTH_GAP = 44, 8
 
 local function buildStealth(scene)
     local spells = data.spells
@@ -371,7 +373,7 @@ local function buildStealth(scene)
             local sample = ui.SpellChip(group, spec[1], STEALTH_CHIP)
             sample:Display(spec[2])
             if spec[3] then text(sample.edge, "NumberFontNormal", spec[3]):SetPoint("CENTER") end
-            sample:SetPoint("TOPLEFT", (i - 1) * (STEALTH_CHIP + 10), 0)
+            sample:SetPoint("TOPLEFT", (i - 1) * (STEALTH_CHIP + STEALTH_GAP), 0)
             group[spec[4]] = sample
             local note = scene:Note("stealth-guard", spec[5], group)
             note:SetPoint("TOP", sample, "BOTTOM", 0, -6)
@@ -398,7 +400,7 @@ local QUEUE_Y, QUEUE_HEIGHT = -606, 70
 
 local function boxGrid(feature, parent)
     local types = {}
-    for _, option in ipairs(feature.options) do
+    for _, option in ipairs(feature and feature.options or {}) do
         if option.itemID then types[#types + 1] = option end
     end
     local grid = CreateFrame("Frame", nil, parent)
@@ -792,14 +794,23 @@ local function placeMarks(scene, read)
             mark.note:SetPoint("BOTTOM", plate, "TOP", 0, 18)
         end
     end
+end
+
+-- "picked" over the row, over whatever stands past its mark: call it after placeDR.
+local function placePicked(scene)
+    local picked, tallest = scene.picked, scene.picked:GetHeight()
     picked.note:ClearAllPoints()
-    if where == SIDES.TOP then
+    if scene.markSide == SIDES.TOP then
         picked.note:SetPoint("LEFT", picked, "RIGHT", 4, 0)
-    else
-        local edge = where[1] == "RIGHT" and "RIGHT" or "LEFT"
-        local over = scene.sapSlot:IsShown() and math.max(size - own, 0) / 2 or 0
-        picked.note:SetPoint("BOTTOM" .. edge, picked, "TOP" .. edge, 0, 4 + over)
+        return
     end
+    for _, mark in ipairs({ scene.sapSlot, scene.cells }) do
+        if mark:IsShown() and (mark ~= scene.cells or scene.cells.beside == picked) then
+            tallest = math.max(tallest, mark:GetHeight())
+        end
+    end
+    local edge = scene.markSide[1] == "RIGHT" and "RIGHT" or "LEFT"
+    picked.note:SetPoint("BOTTOM" .. edge, picked, "TOP" .. edge, 0, 4 + (tallest - picked:GetHeight()) / 2)
 end
 
 -- The target's body under its plate, lower while parts of Resources hang under the cast bar; the beast's too while
@@ -829,22 +840,23 @@ local function placeCC(scene, read, under)
 end
 
 local DR_PLACES = { plates = true, nameplate = true, screen = true }
--- On a plate the cells stand left of the target's plate, as in the game: past Pick Pocket's mark and Sap Helper's slot
--- when those stand on the left, alone next to the plate when they stand elsewhere. Call it after placeMarks. Returns
--- how far the stack under the cast bar reaches, which the cells leave as it was.
-local function placeDR(scene, read, under)
+-- On a plate the cells stand left of the target's plate, as in the game: past Pick Pocket's mark and before Sap Helper's
+-- slot when those stand on the left, alone next to the plate when they stand elsewhere. Call it after
+-- placeMarks.
+local function placeDR(scene, read)
     local anchor = read("dr", "anchor")
     local cells = scene.cells
     cells:ClearAllPoints()
+    cells.beside = nil
     cells:SetShown(read("dr", "enabled") == true and scene:Pick("anchor", DR_PLACES, anchor) == true)
-    if not cells:IsShown() then return under end
+    if not cells:IsShown() then return end
     if anchor == "screen" then
         cells:SetPoint("TOP", scene.world, "TOPLEFT", YOU_X, -10)
-        return under
+        return
     end
-    local past = scene.markSide == SIDES.LEFT and { scene.picked, scene.sapSlot, cells } or { cells }
-    row(scene.plate, SIDES.LEFT, past)
-    return under
+    local left = scene.markSide == SIDES.LEFT
+    row(scene.plate, SIDES.LEFT, left and { scene.picked, cells, scene.sapSlot } or { cells })
+    cells.beside = left and scene.picked or nil
 end
 
 -- The Stealth frame right of the column's top, the weapon buttons under it. A button whose time is within the
@@ -931,7 +943,9 @@ local function draw(scene, read, lit)
     local last, under = placeResources(scene, read)
     placeTimers(scene, read, last)
     placeMarks(scene, read)
-    placeCC(scene, read, placeDR(scene, read, under))
+    placeDR(scene, read)
+    placeCC(scene, read, under)
+    placePicked(scene)
     placeWeaponsAndStealth(scene, read)
     placeLockpick(scene, read)
     placeRestock(scene, read)

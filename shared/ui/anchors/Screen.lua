@@ -306,8 +306,8 @@ function ns.ui.anchors.Unpin(frame)
     release(frame)
 end
 
--- For anchors only: whether the client lets the addon move frame now, out of combat or as a frame that is not
--- protected.
+-- For anchors, and for a feature whose part the client may protect for what hangs under it: whether the client lets the
+-- addon move, show or hide frame now, out of combat or as a frame that is not protected.
 ns.ui.anchors.Movable = movable
 
 -- For anchors only: an anchor that keeps frames in state of its own hands over let(frame), which lets one go.

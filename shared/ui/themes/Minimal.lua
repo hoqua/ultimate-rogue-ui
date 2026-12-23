@@ -46,26 +46,8 @@ local function blackEdge(frame)
     frame:SetBackdropBorderColor(0, 0, 0, 1)
 end
 
-local function inset(region, parent, px)
-    region:ClearAllPoints()
-    region:SetPoint("TOPLEFT", parent, "TOPLEFT", px, -px)
-    region:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -px, px)
-end
-
--- The slash of a crossed indicator, corner to corner px inside the icon, top left to bottom right as on a "no" sign,
--- with its edge under it; width is its thickness as a share of the side.
-local function slash(indicator, px, width, color, edgeColor)
-    for _, line in ipairs({ indicator.slash, indicator.slashEdge }) do
-        line:SetStartPoint("TOPLEFT", indicator, px, -px)
-        line:SetEndPoint("BOTTOMRIGHT", indicator, -px, px)
-    end
-    indicator.slash:SetColorTexture(color[1], color[2], color[3], color[4])
-    indicator.slashEdge:SetColorTexture(edgeColor[1], edgeColor[2], edgeColor[3], edgeColor[4])
-    indicator.slashWidth = width
-end
-
 local function iconButton(button, big)
-    inset(button.icon, button, 1)
+    Theme.Inset(button.icon, button, 1)
     button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     button.cooldown:SetAllPoints(button.icon)
     button.cooldown:SetDrawSwipe(false)
@@ -174,7 +156,7 @@ ns.ui.Theme.Register("minimal", {
     Mover = mover,
 
     Bar = function(bar)
-        inset(bar.status, bar, 1)
+        Theme.Inset(bar.status, bar, 1)
         bar.status:SetStatusBarTexture(FLAT)
         bar.status:SetStatusBarColor(unpack(COLORS[bar.kind]))
         bar.background:SetColorTexture(0.08, 0.08, 0.08, 0.9)
@@ -225,10 +207,10 @@ ns.ui.Theme.Register("minimal", {
     end,
 
     Indicator = function(indicator)
-        inset(indicator.icon, indicator, 1)
+        Theme.Inset(indicator.icon, indicator, 1)
         indicator.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         blackEdge(indicator.border)
-        slash(indicator, 1, 0.12, { 1, 0.15, 0.15, 1 }, { 0, 0, 0, 0.7 })
+        Theme.Slash(indicator, 1, 0.12, { 1, 0.15, 0.15, 1 }, { 0, 0, 0, 0.7 })
     end,
 
     ActionButton = function(button)

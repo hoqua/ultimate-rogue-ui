@@ -34,10 +34,6 @@ function ActionButton:SetCount(count)
     self.count:SetText(count)
 end
 
-function ActionButton:SetCooldown(start, duration)
-    self.cooldown:SetCooldown(start, duration)
-end
-
 -- Armed, the button carries every attribute the feature set; disarmed, none, so a click does nothing.
 local function arm(button, on)
     Gate.When("protected", function()

@@ -646,7 +646,7 @@ local function newSection(tab, what)
     end
 
     -- option key -> its row, for the options drawn beside a toggle. An option beside a toggle draws in a frame of its
-    -- own over the toggle's row, so it can hide on its own condition. An option on the picture has no row.
+    -- own over the toggle's row, so it can hide on its own condition.
     local rowOf = { enabled = section.line }
     for _, option in ipairs(feature.options) do
         local builder = build[option.kind]
@@ -656,7 +656,7 @@ local function newSection(tab, what)
             control:SetAllPoints()
             section.refreshers[#section.refreshers + 1] = builder(control, feature, option)
             section.parts[#section.parts + 1] = { frame = control, feature = feature, shown = option.shown }
-        elseif not option.onPicture then
+        else
             rowOf[option.key] = addRow(section, function(row) return builder(row, feature, option) end, feature,
                 option.shown, option.half)
         end

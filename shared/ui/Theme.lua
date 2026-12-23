@@ -289,6 +289,25 @@ function Theme.Reset()
     reconcile()
 end
 
+-- For skins: region inside parent, px in from every edge.
+function Theme.Inset(region, parent, px)
+    region:ClearAllPoints()
+    region:SetPoint("TOPLEFT", parent, "TOPLEFT", px, -px)
+    region:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -px, px)
+end
+
+-- For skins: the slash of a crossed indicator, corner to corner px inside the icon, top left to bottom right as
+-- on a "no" sign, with its edge under it; width is its thickness as a share of the side.
+function Theme.Slash(indicator, px, width, color, edgeColor)
+    for _, line in ipairs({ indicator.slash, indicator.slashEdge }) do
+        line:SetStartPoint("TOPLEFT", indicator, px, -px)
+        line:SetEndPoint("BOTTOMRIGHT", indicator, -px, px)
+    end
+    indicator.slash:SetColorTexture(color[1], color[2], color[3], color[4])
+    indicator.slashEdge:SetColorTexture(edgeColor[1], edgeColor[2], edgeColor[3], edgeColor[4])
+    indicator.slashWidth = width
+end
+
 -- For skins, in place of frame:SetBackdrop(info): the backdrop, or none with nil. A backdrop lays its edge out from the
 -- frame's width and height (Blizzard_SharedXML/Backdrop.lua:221-226), and those read secret while the frame hangs from
 -- an aura button with auras secret, as before login in a key or a match, or from a plate with secret geometry; the

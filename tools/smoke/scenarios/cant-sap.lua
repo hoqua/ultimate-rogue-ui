@@ -477,7 +477,7 @@ scenario("cant_sap_probe_records_player_forms", function()
     noErrors("the probe")
 end)
 
--- In a battleground the probe records, with no command, what the next match must tell about the combat mark: for the
+-- In a battleground the probe records, once /rui probe on asked for it, what the next match must tell about the combat mark: for the
 -- first enemy player plates, whether the combat flag and attackability read, which addon drew the plate and which bar
 -- the anchor finds, whether a frame attaches, and whether UNIT_FLAGS comes when the flag turns.
 scenario("cant_sap_battleground_probe_records_enemy_plates", function()
@@ -487,6 +487,10 @@ scenario("cant_sap_battleground_probe_records_enemy_plates", function()
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
     wow.instanceType, wow.zone = "pvp", "Warsong Gulch"
     wow.restrict("PvPMatch", true)
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    check(not (RogueUIDB.probe and RogueUIDB.probe.battleground), "not asked for: nothing recorded")
+    SlashCmdList.ROGUEUI("probe on")
+    SlashCmdList.ROGUEUI("probe clear")
     wow.fire("PLAYER_ENTERING_WORLD", false, false)
     local lines = RogueUIDB.probe.battleground
     check(lines[1]:find("entered Warsong Gulch: restriction PvPMatch 2, Sap Helper on, only attackable true, side LEFT",
@@ -540,6 +544,9 @@ scenario("cant_sap_battleground_probe_records_enemy_plates", function()
     wow.fire("PLAYER_ENTERING_WORLD", false, false)
     check(RogueUIDB.probe.battleground ~= lines and #RogueUIDB.probe.battleground == 1, "the next match starts again: "
         .. table.concat(RogueUIDB.probe.battleground, " | "))
+    SlashCmdList.ROGUEUI("probe off")
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    check(#RogueUIDB.probe.battleground == 1, "off: nothing more")
     noErrors("the battleground probe")
 end)
 
@@ -705,7 +712,7 @@ end)
 
 scenario("cant_sap_plater_failure_log", function()
     wow.instanceType = "pvp"
-    boot(nil)
+    boot({ version = 1, probe = { auto = true } })
     wow.fire("PLAYER_ENTERING_WORLD", false, false)
     local token = "nameplate1"
     wow.units[token] = { guid = "Player-1", player = true, creature = HUMANOID }
