@@ -168,10 +168,14 @@ scenario("visibility_fade_and_range_dim_multiply", function()
     local ns = boot(nil)
     ns.ui.anchors.Column.SetFade(40)
     local part = ns.ui.anchors.Column.Parts().resources
+    local energy
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "kind") == "energy" and f.parent == part then energy = f end
+    end
     wow.known[1752], wow.inRange = true, false
     wow.units.target = { guid = "Creature-1", name = "Kobold" }
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(part.alpha == 0.4 and near(looks().resources, 0.4), "an enemy out of reach: the fade lifts, the dim shows")
+    check(energy.alpha == 0.4 and part.alpha == 1 and near(looks().resources, 1), "an enemy out of reach: the fade lifts, the energy dims")
     wow.inRange = true
     wow.tick("resources")
     check(near(looks().resources, 1), "in reach: in full")

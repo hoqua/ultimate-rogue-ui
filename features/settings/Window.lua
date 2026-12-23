@@ -701,7 +701,7 @@ local function newGeneralPage(tab)
     if not platform.Running() then tab.description = NOT_RUNNING end
     local section = newSection(tab, tab)
     local themes = {}
-    for i, name in ipairs(ui.Theme.Names()) do themes[i] = { value = name, label = name } end
+    for i, name in ipairs(ui.Theme.Names()) do themes[i] = { value = name, label = (name:gsub("^%l", string.upper)) } end
     local animate
     addRow(section, function(row)
         caption(row, "Theme")

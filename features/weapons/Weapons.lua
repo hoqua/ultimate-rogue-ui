@@ -24,7 +24,7 @@ local Weapons = platform.Feature("weapons", {
         buffApplied = {},
     },
     options = {
-        { key = "warnMinutes", kind = "range", label = "Warn minutes before it ends (0: never)",
+        { key = "warnMinutes", kind = "range", label = "Warn before it ends (min, 0: never)",
             min = 0, max = 15, step = 1 },
         { key = "warnCharges", kind = "range", label = "Warn at charges left (0: never)", min = 0, max = 50, step = 5 },
         { key = "sound", kind = "sound", label = "Warning sound",

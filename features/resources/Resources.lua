@@ -1,7 +1,7 @@
 -- Resources: health, energy and combo points, on the screen or on the target's nameplate; with them, as the player
 -- chooses, the real costs of the main abilities on the energy bar, a light once energy covers one of them, health
 -- colored by its share with a pulse when low, a Riposte cue after a parry, a Kick cue while the target casts, a
--- swing timer, the global cooldown on the energy bar, and a dimmer look while the target stands out of melee range;
+-- swing timer, the global cooldown on the energy bar, and dimmer energy and points while the target is out of melee range;
 -- and sounds when the Riposte cue lights, when Kick comes back during a cast and when the combo points fill.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
@@ -27,12 +27,6 @@ local SWING_HEIGHT, MAIN_HAND = 8, 0
 -- Riposte is usable for about five seconds after a parry (RogueResources/Extras.lua counts it spent after 5 s); the
 -- cue looks again then, in case the client sends no event when the window shuts.
 local RIPOSTE, RIPOSTE_WINDOW = data.spells.riposte[1], 5.2
--- The Riposte cue's icon stands CUE_GAP pixels left of its bar, CUE_FRAME pixels shorter at each end than the bar, so
--- the theme's frame round the icon, up to 3 pixels, keeps to the bar's own band and off the column. The Kick cue's
--- stands CUE_APART pixels further left, so the two frames keep 2 pixels apart; the right of the bars is the weapon
--- buttons' (anchors.Column).
-local CUE_GAP, CUE_FRAME = 4, 3
-local CUE_APART = 2 * CUE_FRAME + 2
 -- The combo points a row holds; at FULL a builder's point is lost. A builder that lands within WASTE_GRACE seconds of
 -- the row filling is the one that filled it, its cast and its point heard in either order (ThousandKnives/FX.lua:374).
 local FULL, WASTE_GRACE = 5, 0.25
@@ -42,7 +36,7 @@ local BUILDERS = data.Set(data.spells.sinisterStrike, data.spells.backstab, data
     data.spells.cheapShot)
 -- The client's stand-in spell for the global cooldown (ThousandKnives/Cooldowns.lua:434, SwedgeTimer/compat.lua:127).
 local GCD = 61304
--- Out of melee range the parts on the screen show at DIM alpha. The range is Sinister Strike's, a rogue's from level 1,
+-- Out of melee range the energy and the combo points on the screen show at DIM alpha. The range is Sinister Strike's, a rogue's from level 1,
 -- looked at every RANGE_TICK seconds while there is a target.
 local DIM, RANGE_TICK = 0.4, 0.2
 -- What the parts on the screen show in test mode, while the player places the frames: health at a share, energy out
@@ -70,10 +64,10 @@ local function barShown(db) return healthShown(db) or energyShown(db) end
 local function energyOnPlate(db) return db.energy == "plate" end
 local function comboOnPlate(db) return db.comboPlate ~= "none" end
 local function comboShown(db) return db.combo ~= "hidden" or comboOnPlate(db) end
--- Whether a part stands on the screen, where the range dims it: the points the energy holds stand there unless the
+-- Whether a part the range dims stands on the screen: the points the energy holds stand there unless the
 -- energy is on the plate.
 local function partOnScreen(db)
-    return db.health == "screen" or db.energy == "screen" or db.combo == "separate"
+    return db.energy == "screen" or db.combo == "separate"
         or db.combo ~= "hidden" and db.energy ~= "plate"
 end
 
@@ -134,8 +128,9 @@ local Resources = platform.Feature("resources", {
     defaults = {
         enabled = true,
         -- The combo points, health and energy on the screen stand at the top of the column under the character, width
-        -- pixels wide. Combo points on their own go left of the energy, their row as wide, 48 pixels apart.
-        comboLayout = { point = { "CENTER", "UIParent", "CENTER", -(WIDTH + 48), -88 } },
+        -- pixels wide. Combo points on their own go left of the energy, their row as wide, 96 pixels apart,
+        -- the room of the two cues (Column.Cue).
+        comboLayout = { point = { "CENTER", "UIParent", "CENTER", -(WIDTH + 96), -88 } },
         width = WIDTH,
         health = "screen",
         healthHeight = 22,
@@ -190,7 +185,7 @@ local Resources = platform.Feature("resources", {
         { key = "riposteSound", kind = "sound", label = "Sound when the Riposte cue lights", beside = "riposte" },
         { key = "kick", kind = "toggle", label = "Kick cue when the target casts", shown = barShown },
         { key = "kickSound", kind = "sound", label = "Sound when Kick is ready again during a cast", beside = "kick" },
-        { key = "rangeDim", kind = "toggle", label = "Dim the bars when the target is out of melee range",
+        { key = "rangeDim", kind = "toggle", label = "Dim energy and combo points out of melee range",
             shown = partOnScreen },
         { key = "swing", kind = "toggle", label = "Swing timer under the bars" },
         { key = "combo", kind = "select", label = "Combo points", values = {
@@ -427,8 +422,8 @@ local function updateGcd()
     bar:SetSweep(cooldown and cooldown.isActive and C_Spell.GetSpellCooldownDuration(GCD) or nil)
 end
 
--- The parts on the screen, the stack under the character and the combo points on their own, dim while an attackable,
--- living target stands out of Sinister Strike's reach. IsSpellInRange is not secret by the API docs; a secret answer
+-- The energy and the combo points on the screen dim while an attackable, living target stands out of Sinister Strike's
+-- reach; health, which matters at any range, does not. IsSpellInRange is not secret by the API docs; a secret answer
 -- goes to the alpha through the client, so Lua never reads it. No answer (nil), no dimming. Parts on the target's plate
 -- keep the plate's own look: the nameplate addon fades the plate with range itself.
 local function updateRange()
@@ -438,8 +433,7 @@ local function updateRange()
         local answer = C_Spell.IsSpellInRange(reach, "target")
         if Secret.Is(answer) or answer == false then inRange = answer end
     end
-    for _, frame in ipairs({ screen, pips }) do
-        local dims = frame == screen or where == "screen"
+    for frame, dims in pairs({ [bar] = not onPlate, [pips] = where == "screen" or not onPlate }) do
         if dims and Secret.Is(inRange) then
             frame:SetAlphaFromBoolean(inRange, 1, DIM)
         else
@@ -711,20 +705,20 @@ function Resources:OnSettings(db)
         ui.anchors.Screen(pips, db.comboLayout, "Combo Points")
         pips:Show()
     end
-    -- The cues stand left of the energy bar, or of the health bar while the energy is hidden, as tall as it: Riposte's
-    -- next to the bar, Kick's left of Riposte's, or in its place while the Riposte cue is off. The settings alone place
-    -- them, so a cue never moves in a fight.
+    -- The cues stand left of the bars, centred on health and energy together (Column.Cue): Riposte's next to them, Kick's
+    -- left of Riposte's, or in its place while the Riposte cue is off. The settings alone place them, so a cue never
+    -- moves in a fight.
     local host = db.energy ~= "hidden" and bar or db.health == "screen" and health or nil
     cueHost, kickHost = db.riposte and host or nil, db.kick and host or nil
     if host then
-        local size = math.max((host == bar and barHeight or hpHeight) - 2 * CUE_FRAME, 8)
-        for _, icon in ipairs({ cue, kick }) do
+        local above = host == bar and not onPlate and db.health == "screen" and hpHeight or 0
+        for icon, n in pairs({ [cue] = 1, [kick] = db.riposte and 2 or 1 }) do
+            local size, x, y = Column.Cue(n, host == bar and barHeight or hpHeight, above, GAP, onPlate)
             icon:SetParent(host)
             icon:SetSize(size, size)
             icon:ClearAllPoints()
+            icon:SetPoint("RIGHT", host, "LEFT", x, y)
         end
-        cue:SetPoint("RIGHT", host, "LEFT", -CUE_GAP, 0)
-        kick:SetPoint("RIGHT", host, "LEFT", db.riposte and -CUE_GAP - size - CUE_APART or -CUE_GAP, 0)
     end
     updateRiposte()
     updateKick()
@@ -748,7 +742,7 @@ function Resources:OnDisable()
     if screen then
         kickTracker:Clear()
         bar:SetSweep(nil)
-        screen:SetAlpha(1)
+        bar:SetAlpha(1)
         pips:SetAlpha(1)
         listenSwing(false)
         cue:Hide()

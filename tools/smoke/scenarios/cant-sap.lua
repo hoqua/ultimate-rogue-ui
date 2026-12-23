@@ -152,6 +152,36 @@ scenario("cant_sap_can_mark_on_a_humanoid_out_of_combat", function()
     noErrors("the can-Sap mark")
 end)
 
+-- While the rogue himself fights, no plate wears the crossed-out Sap, Lua's or the client's; the green one may stay. After
+-- the fight they return, and so does one for a plate that came during it.
+scenario("cant_sap_crossed_hides_while_the_rogue_fights", function()
+    boot(nil)
+    plate("nameplate1", { guid = "Creature-1", name = "Bandit", creature = HUMANOID })
+    plate("nameplate2", { guid = "Creature-2", name = "Wolf", creature = BEAST })
+    plate("nameplate3", { guid = "Creature-3", name = "Alterac Ram", creature = wow.secret("creature", BEAST) })
+    plate("nameplate4", { guid = "Creature-4", name = "Thug", creature = HUMANOID })
+    wow.inCombat.nameplate1 = true
+    wow.advance(0.3)
+    local function crossed(when, want)
+        check(lit("nameplate1") == want and lit("nameplate2") == want and (crossedByClient("nameplate3") ~= nil) == want, when)
+    end
+    crossed("out of combat: crossed on all three", true)
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    crossed("in combat: on none", false)
+    check(canLit("nameplate4"), "the green Sap stays")
+    wow.advance(0.6)
+    wow.fire("UNIT_FLAGS", "nameplate3")
+    crossed("read again in combat: on none", false)
+    plate("nameplate5", { guid = "Creature-5", name = "Boar", creature = BEAST })
+    check(not lit("nameplate5"), "a plate that comes in combat: none")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    crossed("after combat: back", true)
+    check(lit("nameplate5"), "on the new plate too")
+    noErrors("the rogue's own combat")
+end)
+
 -- /rui probe says, for the target, every step from Sap learned to the crossed-out Sap on the plate, so one probe on a
 -- beast in the game shows where the mark is lost.
 scenario("cant_sap_probe_explains_the_target", function()

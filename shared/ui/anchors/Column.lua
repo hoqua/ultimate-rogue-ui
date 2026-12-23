@@ -359,6 +359,23 @@ function Column.Widths()
     return LOW, HIGH, STEP, WIDTH
 end
 
+-- A cue is an icon CUE pixels wide left of the resources' bars, centred on their band: the first CUE_GAP off the bars, the
+-- next CUE_APART past it, so the theme's frames, up to CUE_FRAME out of each icon, keep 2 apart. The frame keeps to the
+-- band, or in the column reaches CUE_OVER past it: the timers' icons, their own frames counted, start 5 under the bars.
+-- The combo points on their own stand 96 off the bars by default, past two cues.
+local CUE, CUE_GAP, CUE_FRAME, CUE_OVER = 40, 4, 3, 4
+local CUE_APART = 2 * CUE_FRAME + 2
+
+-- Where the nth cue stands by a bar height pixels tall: its side, and the x and y of its RIGHT from the bar's LEFT. above
+-- is the height of the bar gap pixels over it that shares the band, or 0. onPlate is true for a bar in the stack under a
+-- nameplate's cast bar, where the cue keeps to the band.
+function Column.Cue(n, height, above, gap, onPlate)
+    local rise = above > 0 and above + gap or 0
+    local room = height + rise - 2 * CUE_FRAME + (onPlate and 0 or 2 * CUE_OVER)
+    local side = math.max(math.min(CUE, room), 8)
+    return side, -CUE_GAP - (n - 1) * (side + CUE_APART), rise / 2
+end
+
 -- Puts one slot's box back where the column puts it, as a right click on its mover does, now or after combat; the
 -- layout turns Column again once no box stands elsewhere. For a feature's reset, whose part stands in that slot.
 function Column.ResetSlot(slot)

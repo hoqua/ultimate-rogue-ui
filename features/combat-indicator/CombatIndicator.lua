@@ -4,7 +4,8 @@
 -- player in an animal form, so Sap fails in combat or not. An enemy whose type the client keeps secret, as a player or
 -- an NPC in a battleground or a dungeon may be, gets no green mark, as Lua cannot tell and no mark is a guess; the
 -- client crosses Sap out there itself, from the secret type, in the same spot. A rogue who has not learned Sap yet sees
--- none.
+-- none. While the rogue himself fights, Sap is out of the question and the crossed-out Sap, the client's too, hides on
+-- every plate; the green one may stay.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
@@ -25,7 +26,7 @@ local CombatIndicator = platform.Feature("combat-indicator", {
     title = "Sap Helper",
     tab = "on-enemies",
     icon = { spell = data.spells.sap[1] },
-    description = "Marks enemies you can Sap now, cannot now, or can never, so you do not open in vain.",
+    description = "Marks who you can Sap now and crosses out the rest, so you do not open in vain.",
     defaults = {
         enabled = true,
         side = "LEFT",
@@ -50,6 +51,8 @@ local CombatIndicator = platform.Feature("combat-indicator", {
 -- client's error when it did not take the last one.
 local marks, onScreen = {}, {}
 local settings, events, plates, gate, ticker
+-- Whether the rogue himself is in combat.
+local fighting = false
 
 -- Whether Sap takes unit's creature type: by its ID, or by its name where the client gives a name alone. nil for a
 -- secret, refused or empty answer, which says nothing to Lua; a secret ID comes second, for the client to draw from.
@@ -131,7 +134,7 @@ end
 
 -- Sap crossed out by the client for a type it keeps secret, as an enemy's in a battleground. Lua cannot tell such a
 -- type from Humanoid, so the client shows the crossed-out Sap from its ID, over the slot and its slash, while the type
--- is not Humanoid's. A player in an animal form gets it if the client types him by his form, which no probe has read
+-- is not Humanoid's and the rogue does not fight. A player in an animal form gets it if the client types him by his form, which no probe has read
 -- yet. With a type Lua reads, or an ID the client does not take, the client shows none.
 local function crossByClient(pair, id)
     pair.refusal = nil
@@ -146,7 +149,7 @@ local function crossByClient(pair, id)
     end
     local ok, refusal = pcall(pair.byClient.SetNumber, pair.byClient, id)
     if not ok then pair.refusal = tostring(refusal) end
-    pair.byClient:SetShown(ok)
+    pair.byClient:SetShown(ok and not fighting)
 end
 
 local function newPair()
@@ -165,9 +168,9 @@ end
 -- green Sap while it is false. A refused read lights neither. A unit Sap never takes keeps Sap crossed out, its flag
 -- unread.
 local function readCombat(unit, pair)
-    if pair.never then return pair.combat:SetActive(true) end
+    if pair.never then return pair.combat:SetActive(not fighting) end
     local ok, flag = pcall(UnitAffectingCombat, unit)
-    pair.combat:SetActive(ok and flag)
+    if fighting then pair.combat:SetActive(false) else pair.combat:SetActive(ok and flag) end
     if ok then pair.can:SetActiveUnless(flag) else pair.can:SetActive(false) end
 end
 
@@ -264,7 +267,13 @@ end
 
 EventRegistry:RegisterCallback("RogueUI.ExplainSap", function(_, unit, report) report.text = explain(unit) end)
 
+local function fight(on)
+    fighting = on
+    CombatIndicator:OnSettings(settings)
+end
+
 function CombatIndicator:OnEnable(db)
+    fighting = InCombatLockdown() or UnitAffectingCombat("player")
     self:OnSettings(db)
     plates = Nameplates.Watch({
         added = function(unit)
@@ -283,7 +292,8 @@ function CombatIndicator:OnEnable(db)
     -- combat ends. A shaman who took Ghost Wolf with his plate on screen kept no mark while only the model was heard
     -- (2026-12-20). Sap learned at the trainer shows the marks.
     events = platform.Events.Listen({ UNIT_FLAGS = changed, UNIT_FACTION = changed, UNIT_MODEL_CHANGED = changed,
-        UNIT_AURA = changed, SPELLS_CHANGED = function() CombatIndicator:OnSettings(settings) end })
+        UNIT_AURA = changed, PLAYER_REGEN_DISABLED = function() fight(true) end,
+        PLAYER_REGEN_ENABLED = function() fight(false) end, SPELLS_CHANGED = function() CombatIndicator:OnSettings(settings) end })
     gate = platform.Gate.OnChange(function() CombatIndicator:OnSettings(settings) end)
 end
 

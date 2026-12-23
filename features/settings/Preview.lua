@@ -34,6 +34,8 @@ local PLATE_WIDTH, HEALTH_HEIGHT, CAST_HEIGHT, GAP = 110, 12, 10, 2
 -- The timer list's rows: 22 pixels tall at scale 1, with a gap of 2 below, as wide as the timers' width. The stage
 -- shows at most ROWS of them.
 local ROW, ROWS = 24, 6
+-- How far under the part above it the timer list stands, as in the column.
+local ROWS_GAP = 8
 -- How far a timer row's icon reaches left of the row, as in the game: 22 pixels, its gap of 4 and the Blizzard frame.
 local ICON_ROOM = 30
 -- The room left of the column: Sap's label left of the list's icons, and as far out the combo points on their own.
@@ -213,7 +215,7 @@ local function buildPicked(scene)
     scene.picked.note = scene:Note("pick-pocket", "picked", scene.pickedLabel)
 end
 
--- CC on Target: the icon big on the middle of a body, its time on it and the caster under it.
+-- Crowd control on enemies: the icon big on the middle of a body, its time on it and the caster under it.
 local CC_ICON = 56
 local function ccIcon(scene, spell, time, caster)
     local cc = scene:Own("cc-portrait", icon(scene.world, spellIcon(spell), CC_ICON))
@@ -567,11 +569,6 @@ local READY = { sinisterStrike = 40, backstab = 60, eviscerate = 35, sliceAndDic
 local READY_ANY = 40
 -- Health on the stage: most of it, or with the pulse on a little under where it pulses.
 local HEALTHY, SWING_HEIGHT = 0.83, 8
--- The cues left of their bar as in the game: the gap, how much shorter than the bar each is at each end, and how far
--- apart the two stand.
-local CUE_GAP, CUE_FRAME = 4, 3
-local CUE_APART = 2 * CUE_FRAME + 2
-
 -- Health, energy and combo points under you, or under or over the target's nameplate. Returns the last part under
 -- you, for the timer list to hang under, and the height of what hangs under the target's cast bar.
 local function placeResources(scene, read)
@@ -599,19 +596,21 @@ local function placeResources(scene, read)
     bar:SetShown(on and energy ~= nil and energy ~= "hidden")
     swing:SetSize(width, SWING_HEIGHT)
     swing:SetShown(on and read("resources", "swing") == true)
-    -- The cues left of the energy bar, or of the health bar while the energy is hidden, as tall as it: Riposte's next
-    -- to the bar, Kick's left of Riposte's, or in its place while the Riposte cue is off.
+    -- The cues left of the bars, placed as in the game (Column.Cue): Riposte's next to the bars, Kick's left of it or in
+    -- its place. cues is how far they reach.
     local host = bar:IsShown() and bar or health:IsShown() and health or nil
     cue:SetShown(host ~= nil and read("resources", "riposte") == true)
     kick:SetShown(host ~= nil and read("resources", "kick") == true)
-    local side = host and math.max(host:GetHeight() - 2 * CUE_FRAME, 8) or 0
+    local cues, tight = 0, host == bar and energy == "plate"
     if host then
-        for _, icon in ipairs({ cue, kick }) do
+        local above = host == bar and not tight and health:IsShown() and health:GetHeight() or 0
+        for icon, n in pairs({ [cue] = 1, [kick] = cue:IsShown() and 2 or 1 }) do
+            local side, x, y = ui.anchors.Column.Cue(n, host:GetHeight(), above, GAP, tight)
             icon:SetSize(side, side)
             icon:ClearAllPoints()
+            icon:SetPoint("RIGHT", host, "LEFT", x, y)
+            if icon:IsShown() then cues = math.max(cues, side - x) end
         end
-        cue:SetPoint("RIGHT", host, "LEFT", -CUE_GAP, 0)
-        kick:SetPoint("RIGHT", host, "LEFT", cue:IsShown() and -CUE_GAP - side - CUE_APART or -CUE_GAP, 0)
     end
     for _, row in ipairs({ pips, platePips }) do
         row:SetPipSize(read("resources", "comboSize") or 22, width)
@@ -625,10 +624,7 @@ local function placeResources(scene, read)
     local c = read("resources", "comboOffset") or STILL
     -- A part on the target's nameplate takes a scale of its own, as small as it must be to stay between you and the
     -- stage's edge; offsets and gaps scale with it.
-    local cues = host == bar and energy == "plate" and cue:IsShown() and kick:IsShown() and CUE_GAP + 2 * side + CUE_APART
-        or host == bar and energy == "plate" and (cue:IsShown() or kick:IsShown()) and CUE_GAP + side or 0
-    local cueRoom = 2 * cues
-    local plateScale = math.min(scene.columnScale, PLATE_ROOM / (width + cueRoom))
+    local plateScale = math.min(scene.columnScale, PLATE_ROOM / (width + (tight and 2 * cues or 0)))
     local screen, plate, moved = {}, {}, {}
     local group = energy == "plate" and plate or screen
     moved[health] = energy == "screen" and e or STILL
@@ -711,7 +707,7 @@ local function placeTimers(scene, read, above)
     end
     scene.rows:SetSize(width, math.max(1, #shown) * ROW)
     scene.rows:ClearAllPoints()
-    scene.rows:SetPoint("TOP", above, above == scene.column and "TOP" or "BOTTOM", 0, -4)
+    scene.rows:SetPoint("TOP", above, above == scene.column and "TOP" or "BOTTOM", 0, -ROWS_GAP)
     scene.exact:SetText(exact and "exact on target" or "from your cast")
     scene.exact:ClearAllPoints()
     scene.exact:SetPoint("TOPRIGHT", scene.rows, "TOPLEFT", -ICON_ROOM - 6, -6)
@@ -728,7 +724,7 @@ local function columnScale(scene, read)
     local left = math.max(width / 2 + ICON_ROOM + APART, bars / 2 + APART + (apart and bars + side or 0))
     local right = width / 2 + SIDE_GAP + WEAPONS_WIDTH
     -- What hangs under you: the parts of Resources there and the timer list under them.
-    local tall = 4 + math.max(rows, 1) * ROW
+    local tall = ROWS_GAP + math.max(rows, 1) * ROW
     local under = { health = read("resources", "health") == "screen", energy = read("resources", "energy") == "screen",
         combo = read("resources", "combo") == "with-energy" or read("resources", "combo") == "below-energy" }
     if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 22, 14) end

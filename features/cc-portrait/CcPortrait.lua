@@ -20,7 +20,7 @@ local BODY = 100
 local CAMERA, NEAR, FAR, TICK = 10, 5, 0.35, 0.25
 
 local CcPortrait = platform.Feature("cc-portrait", {
-    title = "CC on Target",
+    title = "Crowd control on enemies",
     tab = "on-enemies",
     icon = { spell = ns.data.spells.kidneyShot[1] },
     description = "Shows crowd control on enemies' bodies, so you do not break it with a hit.",

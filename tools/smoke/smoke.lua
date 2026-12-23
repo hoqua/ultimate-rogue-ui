@@ -58,8 +58,8 @@ function h.overlayOf(frame)
 end
 -- The defaults the checks hold the features to, in one place: the width of the resources and of the timers, the
 -- health and energy bars' heights, a combo point's side, and the x of the centre of the combo points on their own,
--- 48 pixels left of the column.
-h.defaults = { width = 160, healthHeight = 22, height = 22, comboSize = 22, soloX = -(160 + 48) }
+-- 96 pixels left of the column.
+h.defaults = { width = 160, healthHeight = 22, height = 22, comboSize = 22, soloX = -(160 + 96) }
 -- The column under the character (anchors.Column): its frame on the screen, which shows no mover.
 function h.column() return (h.ns.ui.anchors.Column.Frames()) end
 -- The box of a slot of the column, which carries the slot's mover.

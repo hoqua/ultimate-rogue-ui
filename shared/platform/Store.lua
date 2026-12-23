@@ -6,7 +6,7 @@ local Store = {}
 ns.platform.Store = Store
 
 -- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
-local LATEST = 19
+local LATEST = 20
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
     local features = type(db.features) == "table" and db.features
@@ -212,6 +212,16 @@ local MIGRATIONS = {
     [19] = function(db)
         local restock = featureIn(db, "restock")
         if restock then restock.enabled = false end
+    end,
+    -- 20: the combo points on their own stand 96 pixels left of the bars by default, not 48: the bigger cues take that
+    -- room. A place saved at the old default moves too.
+    [20] = function(db)
+        local resources = featureIn(db, "resources")
+        local point = resources and type(resources.comboLayout) == "table" and resources.comboLayout.point
+        if type(point) == "table" and point[1] == "CENTER" and point[2] == "UIParent" and point[3] == "CENTER"
+            and point[4] == -208 and point[5] == -88 then
+            point[4] = -256
+        end
     end,
 }
 

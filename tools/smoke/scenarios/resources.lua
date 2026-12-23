@@ -1039,3 +1039,15 @@ scenario("resources_health_height_after_the_migration_stays", function()
     boot({ version = 15, features = { resources = { healthHeight = 14 } } })
     check(RogueUIDB.features.resources.healthHeight == 14, "chosen after the migration: kept")
 end)
+
+-- The combo points on their own, saved at the old default 48 pixels left of the bars, make room for the cues; a place the
+-- player chose stays.
+scenario("resources_solo_points_make_room_for_the_cues", function()
+    local function placed(x)
+        return { version = 19, features = { resources = { comboLayout = { point = { "CENTER", "UIParent", "CENTER", x, -88 } } } } }
+    end
+    boot(placed(-208))
+    check(RogueUIDB.features.resources.comboLayout.point[4] == SOLO_X, "the old default moves")
+    boot(placed(-200))
+    check(RogueUIDB.features.resources.comboLayout.point[4] == -200, "a dragged place stays")
+end)

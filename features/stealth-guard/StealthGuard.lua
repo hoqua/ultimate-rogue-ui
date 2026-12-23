@@ -13,7 +13,7 @@ local StealthGuard = platform.Feature("stealth-guard", {
     },
     options = {
         { key = "sound", kind = "sound", label = "Stealth back after combat or a debuff" },
-        { key = "revealSound", kind = "sound", label = "Mark applied or removed" },
+        { key = "revealSound", kind = "sound", label = "Hunter's Mark sound" },
     },
 })
 

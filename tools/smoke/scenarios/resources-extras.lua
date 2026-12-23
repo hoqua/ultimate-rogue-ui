@@ -181,7 +181,7 @@ scenario("resources_riposte_cue", function()
     check(usable(true), "after a parry: shown")
     local pt = icon._points[1]
     check(icon.parent == w.energy and pt[1] == "RIGHT" and pt[2] == w.energy and pt[3] == "LEFT" and pt[4] == -4
-        and icon.width == w.energy.height - 6, "left of the energy bar, its frame as tall as the bar")
+        and pt[5] == 12 and icon.width == 40, "left of the bars, 40 pixels, centred on health and energy")
     check(usable("noPower"), "short of energy: still shown")
     check(not usable(nil), "the window over: hidden")
     check(usable("secret") and issecretvalue(icon.alphaFrom[1]) and icon.alphaFrom[2] == 1 and icon.alphaFrom[3] == 0,
@@ -233,10 +233,9 @@ scenario("resources_kick_cue", function()
     check(kick.shown and kick.alpha == 1, "a cast already under way when Kick is learned: shown")
     check(not cast("UNIT_SPELLCAST_STOP", nil), "the cast over: hidden")
     check(cast("UNIT_SPELLCAST_START", {}), "a cast: shown")
-    local side = w.energy.height - 6
     local pt = kick._points[1]
     check(kick.parent == w.energy and pt[1] == "RIGHT" and pt[2] == w.energy and pt[3] == "LEFT"
-        and pt[4] == -4 - side - 8 and kick.width == side, "left of the Riposte cue's place, its frame as tall as the bar")
+        and pt[4] == -4 - 40 - 8 and pt[5] == 12 and kick.width == 40, "left of the Riposte cue's place, as big")
     local call = swipe.calls[#swipe.calls]
     check(swipe.objType == "Cooldown" and call[1] == "SetCooldownFromDurationObject" and call[2].spell == KICK
         and call[2].ignoreGCD == true, "Kick's own cooldown on it, as the client's swipe")
@@ -293,7 +292,7 @@ scenario("resources_kick_cue", function()
     noErrors("Kick cue")
 end)
 
--- Out of melee range, by Sinister Strike's reach, the parts on the screen dim while the target is attackable and alive;
+-- Out of melee range, by Sinister Strike's reach, the energy and the points on the screen dim while the target is attackable and alive;
 -- a secret answer reaches the client untouched. A ticker looks again while there is a target, and only then.
 scenario("resources_range_dims_the_bars", function()
     local ns = boot(nil)
@@ -305,21 +304,22 @@ scenario("resources_range_dims_the_bars", function()
     local function look(answer)
         wow.inRange = answer
         wow.tick("resources")
-        return holder.alpha
+        check(holder.alpha == 1 and w.health.alpha == 1, "health never dims")
+        return bar.alpha
     end
     wow.known[1752], wow.inRange = true, false
     wow.units.target = { guid = "Creature-1", name = "Defias Pillager" }
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(holder.alpha == 0.4 and wow.liveTickers("resources") == 1, "a target out of reach: dimmed, a ticker looks")
+    check(bar.alpha == 0.4 and wow.liveTickers("resources") == 1, "a target out of reach: dimmed, a ticker looks")
     check(look(true) == 1, "in reach: in full")
     check(look(false) == 0.4, "out again: dimmed")
     check(look(nil) == 1, "no answer: in full")
     wow.combat = true
     look("secret")
-    check(issecretvalue(holder.alphaFrom[1]) and holder.alphaFrom[2] == 1 and holder.alphaFrom[3] == 0.4,
+    check(issecretvalue(bar.alphaFrom[1]) and bar.alphaFrom[2] == 1 and bar.alphaFrom[3] == 0.4,
         "a secret answer reaches the client untouched")
     wow.combat = false
-    check(pips.parent == holder and pips.alpha == 1, "the points the bars hold dim with them, not twice")
+    check(pips.parent == holder and pips.alphaFrom[3] == 0.4, "the points over the bars dim too")
     wow.attackable.target = false
     check(look(false) == 1, "a friendly target: in full")
     wow.attackable.target = nil
@@ -340,18 +340,19 @@ scenario("resources_range_dims_the_bars", function()
     check(pips.alpha == 0.4 and platePips.parent ~= holder and platePips.alpha == 1,
         "the points on the plate keep the plate's look")
     ns.platform.SetOption("resources", "energy", "plate")
-    check(bar.parent ~= holder and bar.parent.alpha == 1, "the energy on the plate keeps the plate's look")
+    check(bar.parent ~= holder and bar.parent.alpha == 1 and bar.alpha == 1, "the energy on the plate keeps the plate's look")
     wow.units.target = nil
     wow.fire("PLAYER_TARGET_CHANGED")
-    check(holder.alpha == 1 and wow.liveTickers("resources") == 0, "no target: in full, no ticker")
+    ns.platform.SetOption("resources", "energy", "screen")
+    check(bar.alpha == 1 and wow.liveTickers("resources") == 0, "no target: in full, no ticker")
     wow.units.target = { guid = "Creature-2", name = "Defias Mystic" }
     wow.fire("PLAYER_TARGET_CHANGED")
     ns.platform.SetOption("resources", "rangeDim", false)
-    check(holder.alpha == 1 and wow.liveTickers("resources") == 0, "off: in full, no ticker")
+    check(bar.alpha == 1 and wow.liveTickers("resources") == 0, "off: in full, no ticker")
     ns.platform.SetOption("resources", "rangeDim", true)
-    check(holder.alpha == 0.4 and wow.liveTickers("resources") == 1, "on again: dimmed")
+    check(bar.alpha == 0.4 and wow.liveTickers("resources") == 1, "on again: dimmed")
     ns.platform.SetEnabled("resources", false)
-    check(holder.alpha == 1 and wow.liveTickers("resources") == 0, "the feature off: in full, no ticker")
+    check(bar.alpha == 1 and wow.liveTickers("resources") == 0, "the feature off: in full, no ticker")
     noErrors("range")
 end)
 
@@ -397,4 +398,56 @@ scenario("resources_swing_timer_without_the_event", function()
     local w = widgets()
     check(w.holder.height == defaultStack() and not (w.duration and w.duration.shown), "no row, nothing shown")
     noErrors("swing timer without the event")
+end)
+
+-- The cues beside the bars stand clear of the bars, the points, the timer rows' icons and frames, the Stealth and weapon
+-- parts, and of the points on their own at their default place, whatever shows and at any scale.
+scenario("resources_cues_clear_of_everything", function()
+    local ns = boot(nil)
+    local p = ns.platform
+    local w = widgets()
+    local cues = { [cue()] = "Riposte" }
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "icon") and f.icon.texture == C_Spell.GetSpellTexture(KICK) then cues[f] = "Kick" end
+    end
+    local pips
+    for _, f in ipairs(wow.all()) do
+        if rawget(f, "pipSize") and f.parent == w.holder then pips = f end
+    end
+    local function box(f, frame)
+        local l, b, wide, tall = wow.rect(f)
+        return { l - frame, b - frame, l + wide + frame, b + tall + frame }
+    end
+    local function look(where, scale, solo)
+        local parts = ns.ui.anchors.Column.Parts()
+        local list = wow.rect(parts.timers)
+        for icon, name in pairs(cues) do
+            local c = box(icon, 3 * scale)
+            local others = { bar = box(w.energy, 0), stealth = box(parts.stealth, 0), weapons = box(parts.weapons, 0) }
+            if w.health.shown then others.health = box(w.health, 0) end
+            if pips.shown and (not solo or scale == 1) then others.points = box(pips, 0) end
+            -- A timer's icon: 22 wide, 4 left of the rows, its frame 3 round it.
+            local rows = box(parts.timers, 0)
+            others.timers = { list - 29 * scale, rows[2], rows[3], rows[4] + 3 * scale }
+            for other, o in pairs(others) do
+                check(c[3] <= o[1] or o[3] <= c[1] or c[4] <= o[2] or o[4] <= c[2],
+                    ("%s: %s's cue %.1f..%.1f x %.1f..%.1f on the %s"):format(where, name, c[1], c[3], c[2], c[4], other))
+            end
+        end
+    end
+    for _, scale in ipairs({ 0.5, 1, 1.5 }) do
+        ns.ui.anchors.SetScale(scale)
+        for _, health in ipairs({ "screen", "hidden" }) do
+            p.SetOption("resources", "health", health)
+            for _, height in ipairs({ 6, 22, 40 }) do
+                p.SetOption("resources", "height", height)
+                for _, combo in ipairs({ "with-energy", "below-energy", "separate", "hidden" }) do
+                    p.SetOption("resources", "combo", combo)
+                    look(("scale %s, health %s, energy %d, combo %s"):format(scale, health, height, combo), scale,
+                        combo == "separate")
+                end
+            end
+        end
+    end
+    noErrors("cues beside the bars")
 end)

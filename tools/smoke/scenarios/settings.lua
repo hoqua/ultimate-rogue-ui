@@ -653,9 +653,9 @@ scenario("settings_preview_follows_options", function()
     check(#scene.bar.marks == 4, "cost marks on the bar")
     -- What the section adds shows only while it is on: by default the Riposte and Kick cues alone.
     local fill = scene.health.status:GetStatusBarTexture()
-    check(scene.cue.shown and scene.cue._points[1][2] == scene.bar and scene.cue.width == scene.bar.height - 6,
-        "the Riposte cue left of the energy bar, its frame as tall as the bar")
-    local side = scene.bar.height - 6
+    check(scene.cue.shown and scene.cue._points[1][2] == scene.bar and scene.cue.width == scene.bar.height - 6
+        and scene.cue._points[1][5] == 0, "energy on the plate: the Riposte cue left of it, within its band")
+    local side = scene.cue.width
     check(scene.kick.shown and scene.kick._points[1][2] == scene.bar and scene.kick._points[1][4] == -4 - side - 8
         and scene.kick.width == side, "the Kick cue left of the Riposte cue")
     check(not scene.swing.shown and not (scene.bar.ready and scene.bar.ready.clip.shown)
@@ -754,7 +754,7 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     check(icon and icon.shown and select(2, at()) == -100, "on the target's body")
     open()
     local page = choose("CC")
-    local section = sectionTitled(page, "CC on Target")
+    local section = sectionTitled(page, "Crowd control on enemies")
     local scene = sceneOf(page)
     local row = rowIn(section.body, "Offset on the body")
     local arrows = {}
@@ -801,7 +801,7 @@ scenario("settings_cc_picture", function()
     boot(nil)
     open()
     local page = choose("CC")
-    local section = sectionTitled(page, "CC on Target")
+    local section = sectionTitled(page, "Crowd control on enemies")
     local scene = sceneOf(page)
     check(not checkboxIn(page, "On the target's portrait") and not checkboxIn(page, "On the enemy's body"),
         "no portrait or body toggle")
@@ -947,7 +947,7 @@ scenario("settings_timer_color_and_sound", function()
     wow.colorOkay()
     check(shows(db.ruptureColor) == "0.2,0.6,1", "back to the color it opened with: the same value")
     local general = choose("General")
-    controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
+    controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("Tech")
     check(wears(rupture.bar) == "0.2,0.6,1", "tech: the player's color stays")
     page = choose("Timers")
     check(shows(swatch.Color.vertex) == "0.2,0.6,1", "and the swatch shows it")
@@ -1625,7 +1625,7 @@ scenario("settings_preview_wears_the_theme", function()
     local resources = sceneOf(choose("Resources"))
     check(resources == overview and resources.pips.shape == "round", "one stage on every tab")
     choose("General")
-    controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
+    controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("Tech")
     check(overview.pips.shape == "square" and resources.pips.shape == "square", "square points in tech")
     check(ns.ui.Theme.Applied(resources.bar) == "tech", "the bar wears tech")
     check(overview.motion.text:find("^Animation on"), "animation on")
@@ -1735,7 +1735,7 @@ scenario("settings_reset_feature_to_defaults", function()
     local weapons = sectionOf(choose("Bags & Weapons"), "Poisons & Buffs")
     local wdb = RogueUIDB.features.weapons
     wdb.choice[16] = 8928
-    sliderIn(rowIn(weapons.body, "Warn minutes before it ends (0: never)")):SetValue(10)
+    sliderIn(rowIn(weapons.body, "Warn before it ends (min, 0: never)")):SetValue(10)
     weapons.reset:Click()
     check(wdb.warnMinutes == 3 and wdb.choice[16] == 8928, "the warning back, the chosen poison kept")
     -- Another feature's settings stay as they are.
@@ -1793,7 +1793,7 @@ scenario("settings_reset_everything_asks_first", function()
     end
     check(not buttonIn(w, "Reset to defaults"), "no reset button with that text anywhere")
     local function mess()
-        controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
+        controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("Tech")
         checkboxIn(general, "Animation"):Click()
         buttonIn(general, "Move frames"):Click()
         sliderIn(rowIn(general, "Scale")):SetValue(1.3)
@@ -1819,7 +1819,7 @@ scenario("settings_reset_everything_asks_first", function()
         check(h.column()._points[1][1] == "TOP" and h.column()._points[1][4] == 0, when .. ": and on the screen there")
         check(RogueUIDB.column.free == nil and ns.ui.anchors.Column.Parts().timers.parent == h.column(),
             when .. ": the parts back in the column")
-        check(controlIn(rowIn(general, "Theme"), "DropdownButton").text == "blizzard"
+        check(controlIn(rowIn(general, "Theme"), "DropdownButton").text == "Blizzard"
             and buttonIn(general, "Move frames") and checkboxIn(general, "Animation"):GetChecked()
             and sliderIn(rowIn(general, "Scale")).Labels[2].text == "1.0", when .. ": the page shows it")
     end
@@ -1854,9 +1854,9 @@ scenario("settings_theme_and_lock", function()
     local w = RogueUISettingsFrame
     local general = shownPage()
     local theme = controlIn(rowIn(general, "Theme"), "DropdownButton")
-    check(table.concat(theme:Choices(), ",") == "blizzard,minimal,tech", "themes from Theme.Names")
-    check(theme.text == "blizzard", "current theme shown")
-    theme:Pick("tech")
+    check(table.concat(theme:Choices(), ",") == "Blizzard,Minimal,Tech", "themes from Theme.Names")
+    check(theme.text == "Blizzard", "current theme shown")
+    theme:Pick("Tech")
     check(ns.ui.Theme.Current() == "tech" and RogueUIDB.theme == "tech", "theme set")
     local move = buttonIn(general, "Move frames")
     check(move and ns.ui.anchors.IsLocked(), "locked by default")
@@ -1876,7 +1876,7 @@ scenario("settings_theme_and_lock", function()
     w.CloseButton.scripts.OnClick(w.CloseButton)
     check(not w.shown, "close button hides")
     SlashCmdList.ROGUEUI("")
-    check(move.text == "Move frames" and theme.text == "minimal", "reopen rereads lock and theme")
+    check(move.text == "Move frames" and theme.text == "Minimal", "reopen rereads lock and theme")
     noErrors("theme and lock")
 end)
 
@@ -1890,9 +1890,9 @@ scenario("settings_animation_per_theme", function()
     check(animate and animate:GetChecked() == true and ns.ui.Theme.Animated(), "themes animate by default")
     animate:Click()
     check(not ns.ui.Theme.Animated() and RogueUIDB.animations.blizzard == false, "off for blizzard, saved")
-    theme:Pick("tech")
+    theme:Pick("Tech")
     check(animate:GetChecked() == true and ns.ui.Theme.Animated(), "tech still animates")
-    theme:Pick("blizzard")
+    theme:Pick("Blizzard")
     check(animate:GetChecked() == false, "back to blizzard: off")
     animate:Click()
     check(ns.ui.Theme.Animated() and RogueUIDB.animations.blizzard == nil, "on again")
@@ -1913,7 +1913,7 @@ scenario("settings_in_combat", function()
     check(RogueUIDB.features.fake.enabled == false and RogueUIDB.features.fake.side == "RIGHT", "saved at once")
     check(#logs.fake == 2 and logs.fake[2] == "disable", "the feature stops at once, in combat too")
     local general = choose("General")
-    controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("tech")
+    controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("Tech")
     buttonIn(general, "Move frames"):Click()
     check(ns.ui.anchors.IsLocked() and w.shown and footer.text == "In combat: frames move only out of combat",
         "combat: the frames stay locked, the window stays, and the footer says why")
@@ -2247,7 +2247,7 @@ scenario("settings_rows_follow_their_conditions", function()
     local function pick(label, choice) controlIn(rowIn(page, label), "DropdownButton"):Pick(choice) end
     for _, label in ipairs({ "Show health percent", "Pulse below this health % (0: never)", "Show energy value",
         "Energy cost marks", "Light the energy at the cost of", "Riposte cue after a parry",
-        "Kick cue when the target casts", "Dim the bars when the target is out of melee range",
+        "Kick cue when the target casts", "Dim energy and combo points out of melee range",
         "Swing timer under the bars",
         "Glow at full combo points", "Combo animation" }) do
         check(shows(label), "defaults: " .. label)
@@ -2258,10 +2258,10 @@ scenario("settings_rows_follow_their_conditions", function()
     pick("Health bar", "Hidden")
     check(not shows("Show health percent") and not shows("Pulse below this health % (0: never)")
         and #shownRows(section) == full - 2, "health hidden: its rows go")
-    check(shows("Dim the bars when the target is out of melee range"), "the energy on the screen: the range dims it")
+    check(shows("Dim energy and combo points out of melee range"), "the energy on the screen: the range dims it")
     pick("Energy bar", "Below target nameplate")
     check(energyOffset() and not shows("Combo points offset") and #shownRows(section) == full - 3
-        and not shows("Dim the bars when the target is out of melee range"),
+        and not shows("Dim energy and combo points out of melee range"),
         "energy on the plate: its offset, which moves the points it holds too; nothing on the screen to dim")
     pick("Energy bar", "Hidden")
     check(not shows("Show energy value") and not shows("Energy cost marks") and not shows("Combo points offset")
@@ -2304,7 +2304,7 @@ scenario("settings_rows_follow_their_conditions", function()
     -- The warning sound shows with a warning, the deletion sound while boxes queue.
     page = choose("Bags & Weapons")
     section = page.sections[1]
-    sliderIn(rowIn(page, "Warn minutes before it ends (0: never)")):SetValue(0)
+    sliderIn(rowIn(page, "Warn before it ends (min, 0: never)")):SetValue(0)
     check(rowIn(page, "Warning sound"):IsVisible(), "a charges warning left: the warning sound stays")
     sliderIn(rowIn(page, "Warn at charges left (0: never)")):SetValue(0)
     check(not rowIn(page, "Warning sound"):IsVisible(), "no warning: no warning sound")
