@@ -199,6 +199,15 @@ local function checks()
         -- health, swing speed and the curves the client evaluates itself.
         { "IsSpellUsable Sinister Strike", tryAll(function() return C_Spell.IsSpellUsable("Sinister Strike") end) },
         { "IsSpellUsable Riposte", tryAll(function() return C_Spell.IsSpellUsable("Riposte") end) },
+        { "charge ranges", tryAll(function()
+            local said = {}
+            for _, id in ipairs({ 100, 20252, 16979, unpack(ns.data.rangedAttacks) }) do
+                local info = C_Spell.GetSpellInfo(id)
+                said[#said + 1] = info and ("%s %s-%s"):format(info.name, tostring(info.minRange), tostring(info.maxRange))
+                    or id .. " unknown"
+            end
+            return table.concat(said, ", ")
+        end) },
         { "IsSpellInRange Sinister Strike", tryAll(function() return C_Spell.IsSpellInRange("Sinister Strike", "target") end) },
         { "Sinister Strike cost", try(function() return C_Spell.GetSpellPowerCost("Sinister Strike")[1].cost end) },
         { "Eviscerate cost", try(function() return C_Spell.GetSpellPowerCost("Eviscerate")[1].cost end) },

@@ -395,6 +395,36 @@ scenario("resources_yards_to_the_target", function()
     noErrors("yards")
 end)
 
+-- The yards turn green where a warrior or a druid cannot charge: 5 to 8, which Throw's minimum range tells, and past 25.
+-- A class the client hides may be either; another class gets no green.
+scenario("resources_yards_green_out_of_charge", function()
+    local ns = boot(nil)
+    local label
+    local function at(yards, class)
+        wow.units.target.class = class
+        wow.distance.target = yards
+        wow.tick("resources")
+        for _, f in ipairs(wow.all()) do
+            if rawget(f, "tone") and f.text and type(f.text) == "table" and type(f.text.text) == "string"
+                and f.text.text:find(" yd$") then label = f end
+        end
+        return label.text.text .. " " .. label.tone
+    end
+    wow.units.target = { guid = "Player-1-1", name = "Воин", player = true, class = "WARRIOR" }
+    wow.distance.target = 12
+    wow.fire("PLAYER_TARGET_CHANGED")
+    check(at(7, "WARRIOR") == "5-10 yd normal", "no ranged attack to tell 8 yards: no promise: " .. at(7, "WARRIOR"))
+    wow.known[2764], wow.minRange[2764] = true, 8
+    check(at(7, "WARRIOR") == "5-8 yd good", "too close to charge: " .. at(7, "WARRIOR"))
+    check(at(9, "WARRIOR") == "8-10 yd normal", "he can charge")
+    check(at(22, "WARRIOR") == "20-25 yd normal", "he still can")
+    check(at(27, "WARRIOR") == "25-30 yd good" and at(60, "DRUID") == "40+ yd good", "too far")
+    check(at(27, "MAGE") == "25-30 yd normal", "a mage never charges")
+    wow.combat = true
+    check(at(27, wow.secret("class")) == "25-30 yd good", "a hidden class may")
+    noErrors("charge range")
+end)
+
 -- The swing timer: off by default; on, a thin row under the bars that fills from each main-hand swing to the next and
 -- is unseen between swings.
 scenario("resources_swing_timer", function()

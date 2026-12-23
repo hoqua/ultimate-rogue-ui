@@ -1604,8 +1604,18 @@ C_Spell.GetSpellCooldown = function(id)
         modRate = 1, isOnGCD = active and cd.gcd == true }
 end
 -- wow.inRange: whether the target stands in range of any spell, true, false, nil (no answer) or "secret".
+-- wow.minRange[spellID]: where a spell's range starts, in yards; such a spell answers by wow.distance.
+wow.minRange = {}
+C_Spell.GetSpellInfo = C_Spell.GetSpellInfo or function(id)
+    return { name = "Spell " .. tostring(id), spellID = id, minRange = wow.minRange[id] or 0, maxRange = 30 }
+end
 C_Spell.IsSpellInRange = function(id, unit)
     assert(type(id) == "number" and (unit == nil or type(unit) == "string"), "IsSpellInRange: a spell ID and a unit")
+    if wow.minRange[id] then
+        local yards = wow.distance[unit]
+        if type(yards) ~= "number" then return nil end
+        return yards >= wow.minRange[id] and yards <= 30
+    end
     if wow.inRange == "secret" then return wow.secret("inRange") end
     return wow.inRange
 end

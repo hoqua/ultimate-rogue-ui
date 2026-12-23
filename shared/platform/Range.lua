@@ -22,6 +22,18 @@ local function within(step, unit)
     end
 end
 
+-- Whether unit stands nearer than 8 yards, by a ranged attack the player knows whose range starts there: out of its
+-- range within 10 yards is too close to it. Nil when no such attack answers.
+local function within8(unit)
+    for _, id in ipairs(ns.data.rangedAttacks) do
+        local info = C_SpellBook.IsSpellKnown(id) and C_Spell.GetSpellInfo(id)
+        if info and not Secret.Is(info.minRange) and info.minRange == 8 then
+            local answer = C_Spell.IsSpellInRange(id, unit)
+            if not Secret.Is(answer) and answer ~= nil then return not answer end
+        end
+    end
+end
+
 -- The yards of the nearest step unit stands within and those of the step before it, 0 for the first; math.huge and the
 -- farthest step past them all; nil with no answer. In combat the client blocks the check on a
 -- unit you cannot attack (LibRangeCheck-3.0's InCombatLockdownRestriction), so a unit not plainly hostile gets no
@@ -36,6 +48,10 @@ function ns.platform.Range(unit)
     for _, step in ipairs(ns.data.rangeItems) do
         local answer = within(step, unit)
         if Secret.Is(answer) then return nil end
+        if answer and nearer == 5 then
+            local close = within8(unit)
+            if close ~= nil then return close and 8 or step.yards, close and 5 or 8 end
+        end
         if answer then return step.yards, nearer end
         if answer == false then answered, nearer = true, step.yards end
     end

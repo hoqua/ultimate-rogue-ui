@@ -442,14 +442,26 @@ local function updateRange()
     end
 end
 
+-- Whether a warrior or a druid nearer..yards away cannot charge the player: too close for it, or too far. A class the
+-- client hides, as in a battleground, may be either; any other class cannot charge at all and gets no green.
+local function safeFromCharge(yards, nearer)
+    local charge = data.charge
+    if yards > charge.min and nearer < charge.max then return false end
+    local ok, _, class = pcall(UnitClass, "target")
+    return not ok or Secret.Is(class) or class == nil or charge.classes[class] == true
+end
+
 -- The yards to an attackable, living target past melee, over the bars, for kiting: a step such as "10-15 yd", as the
--- client tells no exact distance. Nearer than distanceFrom, and with no answer, nothing.
+-- client tells no exact distance, green where he cannot charge. Nearer than distanceFrom, and with no answer, nothing.
 local function updateDistance()
     if testing then return end
     local yards, nearer
     if distanceFrom and enemyTarget() then yards, nearer = platform.Range("target") end
     local far = yards ~= nil and nearer >= distanceFrom
-    if far then distance:SetText(yards == math.huge and nearer .. "+ yd" or nearer .. "-" .. yards .. " yd") end
+    if far then
+        distance:SetText(yards == math.huge and nearer .. "+ yd" or nearer .. "-" .. yards .. " yd")
+        distance:SetTone(safeFromCharge(yards, nearer) and "good" or "normal")
+    end
     distance:SetShown(far)
 end
 
@@ -547,6 +559,7 @@ local function showTest(on)
         swing:SetValue(SAMPLE_SWING)
         swing:SetAlpha(1)
         distance:SetText("10-15 yd")
+        distance:SetTone("normal")
         distance:SetShown(distanceFrom ~= nil)
     else
         updateDistance()
