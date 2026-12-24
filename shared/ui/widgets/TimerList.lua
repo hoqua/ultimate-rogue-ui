@@ -26,6 +26,8 @@
 -- icon, bar (a StatusBar that drains from the right towards the icon), back (the bar's background), name and time.
 -- Every skin draws the bar across the row's whole width and the icon left of the row, outside it, as the Riposte and
 -- Kick cues stand left of the energy bar: at the resources' width a timer's bar lines up with theirs.
+-- As icons (List:SetIcons) the rows are square icons in a line from the list's left edge, each with its time in the
+-- middle, without name or bar: the next foot hangs from the row's right side, and a hidden icon collapses the same way.
 local _, ns = ...
 
 local Store, Gate = ns.platform.Store, ns.platform.Gate
@@ -43,6 +45,9 @@ local LISTS = {
 }
 local HEIGHT, GAP = 22, 2
 local ROW = HEIGHT + GAP
+-- An icon's side, the space it takes with the gap to the next one, and the size of its time.
+local ICON, ICON_TEXT = 34, 16
+local CELL = ICON + 4
 -- The most sample rows a list shows in test mode, and the time and fill each shows, top down.
 local SAMPLES = 4
 local SAMPLE_TIMES = { { "18", 0.9 }, { "11", 0.6 }, { "6", 0.35 }, { "2.4", 0.12 } }
@@ -92,9 +97,33 @@ local function paint(frame, color)
     Theme.Refresh(frame)
 end
 
-local function addParts(row, kind, width)
+local function setShape(row, icons, width)
+    row.icons = icons
+    row:SetSize(icons and CELL or width, icons and CELL or ROW)
+end
+
+-- Runs after every skin: turns the row the theme drew into an icon with its time in the middle, or shows the bar's
+-- parts again. The time is the bar's child, so the bar stays, clear, over the icon.
+local function shapeParts(row)
+    local alpha = row.icons and 0 or 1
+    row.name:SetAlpha(alpha)
+    row.back:SetAlpha(alpha)
+    if not row.icons then return end
+    row.icon:ClearAllPoints()
+    row.icon:SetPoint("TOPLEFT", row, "TOPLEFT")
+    row.icon:SetSize(ICON, ICON)
+    row.bar:ClearAllPoints()
+    row.bar:SetPoint("TOPLEFT", row.icon, "TOPLEFT")
+    row.bar:SetPoint("BOTTOMRIGHT", row.icon, "BOTTOMRIGHT")
+    row.bar:SetStatusBarColor(0, 0, 0, 0)
+    row.time:ClearAllPoints()
+    row.time:SetPoint("CENTER", row.icon, "CENTER")
+    row.time:SetFont(STANDARD_TEXT_FONT, ICON_TEXT, "THICKOUTLINE")
+end
+
+local function addParts(row, kind, width, icons)
     row.kind, row.size = kind, HEIGHT
-    row:SetSize(width, ROW)
+    setShape(row, icons, width)
     row:SetCollapsesLayout(true)
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.bar = CreateFrame("StatusBar", nil, row, LAYOUT)
@@ -130,7 +159,7 @@ local function relink(list)
         if row.frame and row.hangsFrom ~= above then
             if open or (own(above) and (row.hangsFrom == nil or own(row.hangsFrom))) then
                 row.foot:ClearAllPoints()
-                row.foot:SetPoint("TOPLEFT", above, above == top and "TOPLEFT" or "BOTTOMLEFT")
+                row.foot:SetPoint("TOPLEFT", above, above == top and "TOPLEFT" or list.icons and "TOPRIGHT" or "BOTTOMLEFT")
                 row.hangsFrom = above
             else
                 blocked = true
@@ -176,7 +205,6 @@ local function showSamples(list)
         if row then
             if not sample then
                 sample = ns.ui.TimerRowSample(list.root, { kind = row.kind })
-                sample:SetPoint("TOPLEFT", list.root, "TOPLEFT", 0, -(i - 1) * ROW)
                 sample:SetFrameLevel(list.root:GetFrameLevel() + 20)
                 sample.time:SetText(SAMPLE_TIMES[i][1])
                 sample.bar:SetValue(SAMPLE_TIMES[i][2])
@@ -185,7 +213,10 @@ local function showSamples(list)
             local spell = row.spellIDs and row.spellIDs[1]
             sample.icon:SetTexture(spell and C_Spell.GetSpellTexture(spell) or row.iconFile)
             sample.name:SetText(spell and C_Spell.GetSpellName(spell) or "")
-            sample:SetWidth(list.width)
+            sample:SetShape(list.icons, list.width)
+            sample:ClearAllPoints()
+            sample:SetPoint("TOPLEFT", list.root, "TOPLEFT", list.icons and (i - 1) * CELL or 0,
+                list.icons and 0 or -(i - 1) * ROW)
             sample.kind = row.kind
             paint(sample, row.color)
             sample:Show()
@@ -203,14 +234,15 @@ local function resize(list)
     for _, row in ipairs(list.rows) do
         any = any or row.enabled
     end
-    list.root:SetSize(list.width, math.max(showSamples(list), 1) * ROW)
+    local samples = showSamples(list)
+    list.root:SetSize(list.width, list.icons and CELL or math.max(samples, 1) * ROW)
     list.root:SetShown(any)
 end
 
--- Every built row at the list's width, with aura buttons open to the addon, since the width reaches them.
-local function widen(list)
+-- Every built row at the list's width, or as an icon, with aura buttons open to the addon, since both reach them.
+local function reshape(list)
     for _, row in ipairs(list.rows) do
-        if row.frame then row.frame:SetWidth(list.width) end
+        if row.frame then setShape(row.frame, list.icons, list.width) end
     end
     resize(list)
 end
@@ -254,7 +286,7 @@ local function build(row)
     container:AddAuraSlot(row.key, row.filter, {
         candidateFilters = { includeSpellIDs = ns.data.Set(row.spellIDs) },
         initializeFrame = function(button)
-            addParts(button, row.kind, row.list.width)
+            addParts(button, row.kind, row.list.width, row.list.icons)
             button.color = row.color
             -- Click-through, as Plater's slots: the list sits beside the character, where the mouse turns the camera.
             button:SetMouseClickEnabled(false)
@@ -269,7 +301,7 @@ local function build(row)
     })
     local on = row.enabled
     if not on then container:SetAuraSlotEnabled(row.key, false) end
-    Theme.Track(row.frame, "TimerBar", "auraFrames")
+    Theme.Track(row.frame, "TimerBar", "auraFrames", shapeParts)
 end
 
 -- The client's slot is on while the row is enabled; it follows now, or after combat.
@@ -382,7 +414,7 @@ function List:Row(key, opts)
     row = CreateFrame("Frame", nil, self.root, LAYOUT)
     Mixin(row, LuaRow)
     row.list, row.rowKind, row.key, row.order = self, "Lua", key, opts.order
-    addParts(row, kind, self.width)
+    addParts(row, kind, self.width, self.icons)
     row.icon:SetTexture(opts.icon)
     row.iconFile = opts.icon
     row:Hide()
@@ -392,7 +424,10 @@ function List:Row(key, opts)
     self.lua[row] = true
     row:SetPoint("TOPLEFT", row.foot, "TOPLEFT")
     relink(self)
-    Theme.Track(row, "TimerBar", nil, function() row.shownColor = nil end)
+    Theme.Track(row, "TimerBar", nil, function()
+        shapeParts(row)
+        row.shownColor = nil
+    end)
     return row
 end
 
@@ -445,8 +480,28 @@ function List:SetWidth(width)
     Gate.When("auraFrames", function()
         if self.width == self.wanted then return end
         self.width = self.wanted
-        widen(self)
+        reshape(self)
     end)
+end
+
+-- Draws every row as an icon in a line, or as a bar under the last: now, or once aura buttons are open to the addon.
+function List:SetIcons(on)
+    self.wantedIcons = on == true
+    Gate.When("auraFrames", function()
+        if self.icons == self.wantedIcons then return end
+        self.icons = self.wantedIcons
+        reshape(self)
+        for _, row in ipairs(self.rows) do
+            row.hangsFrom = nil
+            if row.frame then Theme.Refresh(row.frame) end
+        end
+        relink(self)
+    end)
+end
+
+-- Whether the player chose icons: for options that only a bar shows.
+function List:Icons()
+    return self.wantedIcons
 end
 
 -- Back to the default sound. The list's place is the column's, its width the timers feature's.
@@ -466,16 +521,25 @@ function Sample:SetColor(color)
     paint(self, colorOf(color, "TimerRowSample:SetColor"))
 end
 
+-- An icon in place of a bar with icons true, or a bar of that width.
+function Sample:SetShape(icons, width)
+    setShape(self, icons, width)
+    Theme.Refresh(self)
+end
+
+-- The space one icon takes in the line, gap and all.
+ns.ui.TIMER_CELL = CELL
+
 function ns.ui.TimerRowSample(parent, opts)
     local kind = Theme.Check("kind", opts.kind, "TimerRowSample")
     local row = Mixin(CreateFrame("Frame", nil, parent), Sample)
-    addParts(row, kind, defaultWidth())
+    addParts(row, kind, defaultWidth(), false)
     row.icon:SetTexture(opts.icon)
     row.name:SetText(opts.name)
     row.time:SetText(opts.time)
     row.bar:SetMinMaxValues(0, 1)
     row.bar:SetValue(opts.fill or 1)
-    Theme.Track(row, "TimerBar")
+    Theme.Track(row, "TimerBar", nil, shapeParts)
     return row
 end
 
@@ -496,7 +560,7 @@ function ns.ui.TimerList(name)
     -- width: the list's and its rows' now; wanted: the last SetWidth's, which waits for auraFrames.
     -- samples: the sample rows made so far, top down.
     list = Mixin({ name = name, rows = {}, byKey = {}, containers = {}, lua = {}, soundWatchers = {}, samples = {},
-        width = defaultWidth(), wanted = defaultWidth() }, List)
+        width = defaultWidth(), wanted = defaultWidth(), icons = false, wantedIcons = false }, List)
     list.root = CreateFrame("Frame", nil, UIParent)
     list.root:Hide()
     resize(list)

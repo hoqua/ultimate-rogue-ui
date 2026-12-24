@@ -43,7 +43,8 @@ local Sap = platform.Feature("sap", {
     },
     -- Sap's options show while Sap is on: they do nothing while it is off.
     options = {
-        { key = "color", kind = "color", label = "Sap bar color", themeKind = "sap", beside = "enabled", shown = on },
+        { key = "color", kind = "color", label = "Sap bar color", themeKind = "sap", beside = "enabled",
+            shown = function(db) return on(db) and not ui.TimerList("timers"):Icons() end },
         { key = "sound", kind = "timerSound", label = "Sap sound", beside = "enabled", shown = on },
     },
 })

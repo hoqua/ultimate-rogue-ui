@@ -648,3 +648,45 @@ scenario("timers_countdown_color_refused", function()
     check(timers(ns).byKey.rupture.frame.parts.text == timers(ns).byKey.rupture.frame.time, "the client still draws it")
     noErrors("with the color refused")
 end)
+
+-- As icons: squares in a line from the list's left edge, the time in the middle, a hidden one closing its gap; in
+-- combat the switch waits, and back to bars every row stacks and wears its theme again.
+for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
+    scenario("timers_as_icons_" .. theme, function()
+        local ns = boot({ version = 1, theme = theme, locked = true, features = {} })
+        local list = timers(ns)
+        wow.showAura("player", 1784, nil)
+        wow.showAura("player", 6774, "HELPFUL")
+        wow.showAura("target", 11275, "HARMFUL")
+        wow.showAura("player", 13750, "HELPFUL")
+        ns.platform.SetOption("trackers", "icons", true)
+        wow.units.target = { guid = "Creature-1", name = "Стражник" }
+        cast(6770)
+        local function lefts(keys, what)
+            local x0, _ = wow.rect(list.root)
+            for i, key in ipairs(keys) do
+                local frame = list.byKey[key].frame
+                local x = wow.rect(frame)
+                check(frame.shown and math.abs(x - x0 - (i - 1) * ns.ui.TIMER_CELL) < 0.01, what .. ": " .. key .. " at " .. (x - x0))
+            end
+        end
+        lefts({ "sap1", "rupture", "sliceAndDice", "adrenalineRush" }, "in a line")
+        local snd = list.byKey.sliceAndDice.frame
+        check(snd.name.alpha == 0 and snd.icon.width == snd.icon.height and snd.time._points[1][1] == "CENTER",
+            "an icon, its time in the middle, no name")
+        check(list.root.height == ns.ui.TIMER_CELL, "one icon tall")
+        wow.fire("PLAYER_REGEN_DISABLED")
+        wow.combat = true
+        wow.showAura("target", 11275, nil)
+        lefts({ "sap1", "sliceAndDice", "adrenalineRush" }, "Rupture gone in combat")
+        ns.platform.SetOption("trackers", "icons", false)
+        lefts({ "sap1", "sliceAndDice", "adrenalineRush" }, "the switch waits for the end of combat")
+        noErrors("in combat")
+        wow.combat = false
+        wow.fire("PLAYER_REGEN_ENABLED")
+        local ok, got = packed(ns, { "sap1", "sliceAndDice", "adrenalineRush" })
+        check(ok, "bars again: " .. got)
+        check(snd.name.alpha == 1 and snd.width == h.defaults.width and snd.time._points[1][1] ~= "CENTER", "with name and width")
+        noErrors("as icons in " .. theme)
+    end)
+end

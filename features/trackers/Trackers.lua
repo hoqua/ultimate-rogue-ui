@@ -29,9 +29,10 @@ local LOW, HIGH, STEP, WIDTH = ui.anchors.Column.Widths()
 
 -- A timer's own sound and color default to nil: the timer list's sound and the theme's color of its kind. The width is
 -- the timer list's, Sap's rows too.
-local defaults = { enabled = true, width = WIDTH }
+local defaults = { enabled = true, width = WIDTH, icons = false }
 local options = {
     { key = "width", kind = "range", label = "Width", min = LOW, max = HIGH, step = STEP },
+    { key = "icons", kind = "toggle", label = "Icons instead of bars" },
 }
 -- Each timer's toggle shares a row with its color and sound, which show while the toggle is on.
 for _, entry in ipairs(ENTRIES) do
@@ -39,7 +40,8 @@ for _, entry in ipairs(ENTRIES) do
     local function on(db) return db[entry.id] end
     options[#options + 1] = { key = entry.id, kind = "toggle", label = entry.label }
     options[#options + 1] = { key = entry.id .. "Color", kind = "color", label = entry.label .. " bar color",
-        themeKind = entry.id, beside = entry.id, shown = on }
+        themeKind = entry.id, beside = entry.id,
+        shown = function(db) return db[entry.id] and not db.icons end }
     options[#options + 1] = { key = entry.id .. "Sound", kind = "timerSound", label = entry.label .. " sound", beside = entry.id,
         shown = on }
 end
@@ -62,6 +64,7 @@ local settings, listSound
 local function layout(db)
     local list = ui.TimerList("timers")
     list:SetWidth(db.width)
+    list:SetIcons(db.icons)
     for _, entry in ipairs(ENTRIES) do
         rows[entry.id] = rows[entry.id] or list:AuraRow(entry.id, {
             order = entry.order, unit = entry.unit, filter = entry.filter, spellIDs = entry.spells, kind = entry.id,

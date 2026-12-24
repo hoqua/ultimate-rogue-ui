@@ -680,10 +680,12 @@ end
 -- each tracker on while the trackers are on.
 local function timerRows(scene, read)
     local shown = {}
+    local most = ROWS
+    if read("trackers", "icons") then most = math.floor((read("trackers", "width") or WIDTH) / ui.TIMER_CELL) end
     if read("sap", "enabled") == true then shown[1] = scene.sap end
     for _, timer in ipairs(TIMERS) do
         local on = read("trackers", "enabled") == true and read("trackers", timer.key) == true
-        if on and #shown < ROWS then shown[#shown + 1] = scene.timers[timer.key] end
+        if on and #shown < most then shown[#shown + 1] = scene.timers[timer.key] end
     end
     return shown
 end
@@ -691,21 +693,22 @@ end
 local function placeTimers(scene, read, above)
     local width = read("trackers", "width") or WIDTH
     scene.sap:SetColor(read("sap", "color"))
-    scene.sap:SetWidth(width)
+    local icons = read("trackers", "icons") == true
+    scene.sap:SetShape(icons, width)
     scene.sap:Hide()
     for _, timer in ipairs(TIMERS) do
         local row = scene.timers[timer.key]
         row:SetColor(read("trackers", timer.key .. "Color"))
-        row:SetWidth(width)
+        row:SetShape(icons, width)
         row:Hide()
     end
     local shown = timerRows(scene, read)
     for i, row in ipairs(shown) do
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+        row:SetPoint("TOPLEFT", icons and (i - 1) * ui.TIMER_CELL or 0, icons and 0 or -(i - 1) * ROW)
         row:Show()
     end
-    scene.rows:SetSize(width, math.max(1, #shown) * ROW)
+    scene.rows:SetSize(width, icons and ui.TIMER_CELL or math.max(1, #shown) * ROW)
     scene.rows:ClearAllPoints()
     scene.rows:SetPoint("TOP", above, above == scene.column and "TOP" or "BOTTOM", 0, -ROWS_GAP)
 end
@@ -721,7 +724,7 @@ local function columnScale(scene, read)
     local left = math.max(width / 2 + ICON_ROOM + APART, bars / 2 + APART + (apart and bars + side or 0))
     local right = width / 2 + SIDE_GAP + WEAPONS_WIDTH
     -- What hangs under you: the parts of Resources there and the timer list under them.
-    local tall = ROWS_GAP + math.max(rows, 1) * ROW
+    local tall = ROWS_GAP + (read("trackers", "icons") and ui.TIMER_CELL or math.max(rows, 1) * ROW)
     local under = { health = read("resources", "health") == "screen", energy = read("resources", "energy") == "screen",
         combo = read("resources", "combo") == "with-energy" or read("resources", "combo") == "below-energy" }
     if under.health then tall = tall + GAP + math.max(read("resources", "healthHeight") or 22, 14) end
