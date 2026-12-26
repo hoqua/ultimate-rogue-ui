@@ -1,14 +1,12 @@
--- PvP Coach, a trial the owner tries in the game before any of it joins another feature. Three parts, each its own
+-- PvP Coach, a trial the owner tries in the game before any of it joins another feature. Two parts, each its own
 -- toggle:
 -- Failed press: when the client refuses a press, the reason in a word or two, "No energy", "Not ready", "Get behind",
 -- for a second over the column under the character, in combat too. The reason is the client's own error, named by
 -- GetGameMessageInfo, else its text compared with the client's string; UI_ERROR_MESSAGE's payload carries no secret
 -- flag in SystemDocumentation.lua, and a secret text goes to the label as it is, with no compare.
--- Matchup tips: a target that is an enemy player whose class Lua reads, as in the open world or a duel, gets how a
--- rogue beats that class, out of combat only. In a battleground the class is secret and the box shows nothing.
 -- Gate check: in a battleground's waiting room, and with "Check now" in the settings, what is missing: the PvP trinket
 -- not worn or on cooldown, Vanish, Blind, Sprint, Evasion or Kick on no bound key or on cooldown, no healing potion or
--- healthstone, no bandage. Ideas and tips taken from PvPBootcamp (CooldownRow.lua, Cards.lua, PvPBootcamp.lua).
+-- healthstone, no bandage. Ideas taken from PvPBootcamp (CooldownRow.lua, PvPBootcamp.lua).
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret = platform.Secret
@@ -71,72 +69,6 @@ local function reasonOf(message)
     end
 end
 
--- How a rogue beats each class, by the class's file name; adapted from PvPBootcamp's Cards.lua.
-local TIPS = {
-    WARRIOR = { "Warrior", {
-        "Open with Cheap Shot; he trinkets it, so keep Gouge next",
-        "Berserker Rage breaks Sap and Gouge: wait out its 10 s",
-        "Hit his back during Retaliation: it counters the front only",
-        "Save your trinket for Intimidating Shout, his only fear",
-        "Keep Crippling Poison up: in combat only Intercept catches you",
-    } },
-    PALADIN = { "Paladin", {
-        "Pool Energy through Divine Shield, no Kidney Shot into it",
-        "Evasion against Retribution, not against Holy",
-        "Kick Holy Light or Flash of Light: 5 s without Holy",
-        "Keep your poisons on: every Cleanse costs him mana",
-        "No slow, no interrupt: Vanish, Sap, open again",
-    } },
-    HUNTER = { "Hunter", {
-        "Stay inside 8 yards, where his shots do not work",
-        "Hunter's Mark sees you through Vanish for 2 min",
-        "Scatter Shot brings a trap: keep off the spot he stood on",
-        "Deterrence: stop swinging, pool Energy, stun as it ends",
-        "Wing Clipped? Improved Sprint gets you back inside 8 yards",
-    } },
-    ROGUE = { "Rogue", {
-        "Open first: the first stun usually wins",
-        "A Distract on you means a Rogue is near: turn and look",
-        "Unless he is Human, his trinket cannot break Kidney Shot",
-        "Out of stuns? Blind him and restealth for a second opener",
-        "Death Mark on you: Gouge or Blind him so less is stored",
-    } },
-    PRIEST = { "Priest", {
-        "He cannot cure poisons: keep Mind-numbing and Wound on him",
-        "Your trinket breaks Psychic Scream and Mind Control",
-        "Kick the heal he leaves Shadowform for",
-        "Push him low: a failed Shadow Word: Death costs him 30%",
-    } },
-    SHAMAN = { "Shaman", {
-        "Evasion through his Windfury burst: it is all melee",
-        "Kill Poison Cleansing Totem or your poisons fall off",
-        "Kick Healing Wave or Lightning Bolt: 5 s without Nature",
-        "Frost Shock or Earthbind slows you: Improved Sprint clears it",
-        "He has no fear, charm or Polymorph: do not hold your trinket",
-    } },
-    MAGE = { "Mage", {
-        "Sap him first, then open at full Energy",
-        "Kick Polymorph: its school is locked for 5 s",
-        "Polymorphed? Trinket at once",
-        "Frost Nova roots you: Improved Sprint or Vanish frees you",
-        "Ice Block: stay on him, pool Energy, stun as it breaks",
-    } },
-    WARLOCK = { "Warlock", {
-        "Kick Fear and Howl of Terror; Death Coil has no cast",
-        "Trinket Fear or Seduction, not Death Coil",
-        "Burst inside Cheap Shot and Kidney Shot, before his first Fear",
-        "A Felhunter helps him spot you in Stealth",
-        "His DoTs pull you out of Vanish: plan no reset",
-    } },
-    DRUID = { "Druid", {
-        "Open first: Faerie Fire stops your Stealth",
-        "Kick Regrowth, Healing Touch and Entangling Roots",
-        "Crippling Poison makes him shift, and every shift costs mana",
-        "Do not trade hits with a Bear: Gouge or Blind it and wait",
-        "Wound Poison cuts his HoTs and Regrowth",
-    } },
-}
-
 -- The spells that save a fight, checked at the gates: each by its ranks in data.spells.
 local SAVERS = {
     { "Vanish", data.spells.vanish },
@@ -157,18 +89,16 @@ local lack, showGate
 local PvpCoach = platform.Feature("pvp-coach", {
     title = "PvP Coach",
     icon = { spell = data.spells.kick[1] },
-    description = "Says why a press failed, how to beat a class and what you lack, so you fix it in time.",
+    description = "Says why a press failed and what you lack at the gates, so you fix it in time.",
     defaults = {
         enabled = false,
         flash = true,
-        tips = true,
         gate = true,
         flashLayout = { point = { "BOTTOM", "UIParent", "CENTER", 0, -64 } },
         boxLayout = { point = { "TOPLEFT", "UIParent", "TOPLEFT", 16, -210 } },
     },
     options = {
         { key = "flash", kind = "toggle", label = "Say why a press failed" },
-        { key = "tips", kind = "toggle", label = "Tips on enemy players, out of combat" },
         { key = "gate", kind = "toggle", label = "Gate check in battlegrounds" },
     },
     status = function()
@@ -181,8 +111,8 @@ local PvpCoach = platform.Feature("pvp-coach", {
     end,
 })
 
--- flash: the failed press's holder and label; box: the holder of the tips and the gate check, its heading and lines;
--- shows: what the box shows, "tips", "gate", "example" or nil.
+-- flash: the failed press's holder and label; box: the holder of the gate check, its heading and lines;
+-- shows: what the box shows, "gate", "example" or nil.
 local flash, box, shows
 local settings, events, test
 -- Each flash, box content and battleground entry takes a new number, so a timer of an older one does nothing.
@@ -390,27 +320,6 @@ local function onError(errorType, message)
     if reason then showFlash(reason) end
 end
 
--- Matchup tips ----------------------------------------------------------------------------------------------------
-
--- The class file name of the target if it is an enemy player whose class reads, else nil.
-local function enemyClass()
-    if not UnitExists("target") then return nil end
-    if plain(pcall(UnitIsPlayer, "target")) ~= true then return nil end
-    if plain(pcall(UnitCanAttack, "player", "target")) ~= true then return nil end
-    local ok, _, token = pcall(UnitClass, "target")
-    return plain(ok, token)
-end
-
-local function showTips()
-    if not settings.tips or InCombatLockdown() then return end
-    local tips = TIPS[enemyClass() or ""]
-    if tips then
-        fill("tips", "How to beat a " .. tips[1], tips[2], "normal")
-    elseif shows == "tips" then
-        clearBox()
-    end
-end
-
 -- Gate check ------------------------------------------------------------------------------------------------------
 
 showGate = function()
@@ -442,7 +351,7 @@ local function onTest(on)
     if on then
         flash.label:SetText("Not ready")
         flash:Show()
-        fill("example", "How to beat a Mage", TIPS.MAGE[2], "normal")
+        fill("example", "Gate check", { "PvP trinket not worn", "No bandage" }, "bad")
     else
         flash:Hide()
         if shows == "example" then clearBox() end
@@ -458,10 +367,7 @@ function PvpCoach:OnEnable(db)
     lastKind = nil
     events = platform.Events.Listen({
         UI_ERROR_MESSAGE = onError,
-        PLAYER_TARGET_CHANGED = showTips,
-        PLAYER_REGEN_ENABLED = showTips,
         PLAYER_REGEN_DISABLED = clearBox,
-        UNIT_FACTION = function(unit) if unit == "target" then showTips() end end,
         PLAYER_ENTERING_WORLD = onZone,
         ZONE_CHANGED_NEW_AREA = onZone,
     })
@@ -472,7 +378,6 @@ end
 function PvpCoach:OnSettings(db)
     settings = db
     if not db.flash and flash then flash:Hide() end
-    if not db.tips and shows == "tips" then clearBox() end
 end
 
 function PvpCoach:OnDisable()

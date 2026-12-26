@@ -1,5 +1,5 @@
--- PvP Coach, a trial: the reason of a refused press over the column for a second, in combat too; how to beat an enemy
--- player's class while it reads, out of combat; and at a battleground's gates or on demand, what is missing.
+-- PvP Coach, a trial: the reason of a refused press over the column for a second, in combat too; and at a
+-- battleground's gates or on demand, what is missing.
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
 
@@ -19,11 +19,6 @@ local function lines(frame)
         if said(line) ~= "" then out[#out + 1] = said(line) end
     end
     return out
-end
-
-local function target(unit)
-    wow.units.target = unit
-    wow.fire("PLAYER_TARGET_CHANGED")
 end
 
 -- Boots a new player and turns the coach on: it starts off.
@@ -92,37 +87,6 @@ scenario("pvp_coach_flash_names_the_refused_press", function()
     noErrors("flashing")
 end)
 
-scenario("pvp_coach_tips_on_enemy_players_out_of_combat", function()
-    local ns = bootOn()
-    local frame = box()
-    target({ name = "Jaina", player = true, class = "MAGE" })
-    check(frame:IsShown() and said(frame.heading) == "How to beat a Mage", "an enemy Mage: how to beat a Mage")
-    check(#lines(frame) == 5 and lines(frame)[1]:find("Sap him first", 1, true), "five tips, from the rogue's side")
-    target(nil)
-    check(not frame:IsShown(), "no target: gone")
-    target({ name = "Garrosh", player = true, class = wow.secret("class") })
-    check(not frame:IsShown(), "a secret class, as in a battleground: nothing")
-    target({ name = "Defias Thug", class = "WARRIOR" })
-    check(not frame:IsShown(), "an NPC: nothing")
-    wow.attackable.target = false
-    target({ name = "Friend", player = true, class = "DRUID" })
-    check(not frame:IsShown(), "a player you cannot attack: nothing")
-    wow.attackable.target = nil
-    wow.fire("UNIT_FACTION", "target")
-    check(frame:IsShown() and said(frame.heading) == "How to beat a Druid", "a duel starts: he turns attackable")
-    fight(true)
-    check(not frame:IsShown(), "combat hides the tips")
-    target({ name = "Thrall", player = true, class = "SHAMAN" })
-    check(not frame:IsShown(), "no tips in combat")
-    fight(false)
-    check(frame:IsShown() and said(frame.heading) == "How to beat a Shaman", "after combat, the target's tips")
-    ns.platform.SetOption("pvp-coach", "tips", false)
-    check(not frame:IsShown(), "off: the tips go")
-    target({ name = "Jaina", player = true, class = "MAGE" })
-    check(not frame:IsShown(), "off: no tips")
-    noErrors("tips")
-end)
-
 scenario("pvp_coach_gate_check_at_the_gates", function()
     local ns = bootOn()
     local frame = box()
@@ -189,7 +153,6 @@ scenario("pvp_coach_gate_check_off_and_in_combat", function()
     wow.advance(5)
     check(not frame:IsShown(), "off: no check")
     ns.platform.SetEnabled("pvp-coach", false)
-    target({ name = "Jaina", player = true, class = "MAGE" })
     wow.fire("UI_ERROR_MESSAGE", NO_ENERGY, ERR_OUT_OF_ENERGY)
     check(not frame:IsShown() and not flash():IsShown(), "the feature off: nothing")
     noErrors("off")
