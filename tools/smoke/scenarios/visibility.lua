@@ -1,4 +1,4 @@
--- When RogueUI shows itself: nothing on a class it is not for, the column under the character faded out of combat
+-- When Ultimate Rogue UI shows itself: nothing on a class it is not for, the column under the character faded out of combat
 -- and unseen while something else drives the character, and Sap Helper's marks only once Sap is learned.
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
@@ -21,8 +21,8 @@ local function textIn(root, text)
 end
 local function open()
     wow.cursor = { 1, 1 }
-    SlashCmdList.ROGUEUI("")
-    return RogueUISettingsFrame
+    SlashCmdList.ULTIMATEROGUEUI("")
+    return UltimateRogueUISettingsFrame
 end
 -- The alpha a frame shows at: its own times every parent's.
 local function seen(frame)
@@ -69,7 +69,7 @@ local function fight(on)
     wow.fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
 end
 
--- A mage logs in: no column, no marks on plates, no chat line; /rui opens the settings, whose General says RogueUI is
+-- A mage logs in: no column, no marks on plates, no chat line; /uri opens the settings, whose General says Ultimate Rogue UI is
 -- for rogues, and a feature turned on there stays off.
 scenario("visibility_nothing_on_another_class", function()
     wow.class = "MAGE"
@@ -79,16 +79,16 @@ scenario("visibility_nothing_on_another_class", function()
     check(marksShown("nameplate1") == 0, "no Sap Helper mark on a plate")
     check(#wow.printed == 0, "no chat line at login: " .. table.concat(wow.printed, "; "))
     local w = open()
-    check(w.shown, "/rui opens the settings")
-    check(textIn(w, "RogueUI is for rogues, so it shows nothing on this character. These settings are shared."),
-        "General says RogueUI is for rogues")
+    check(w.shown, "/uri opens the settings")
+    check(textIn(w, "Ultimate Rogue UI is for rogues, so it shows nothing on this character. These settings are shared."),
+        "General says Ultimate Rogue UI is for rogues")
     ns.platform.SetEnabled("resources", false)
     ns.platform.SetEnabled("resources", true)
-    SlashCmdList.ROGUEUI("unlock")
-    check(ns.ui.anchors.IsLocked() and wow.printed[#wow.printed]:find("RogueUI is for rogues", 1, true),
-        "/rui unlock refused, and why")
+    SlashCmdList.ULTIMATEROGUEUI("unlock")
+    check(ns.ui.anchors.IsLocked() and wow.printed[#wow.printed]:find("Ultimate Rogue UI is for rogues", 1, true),
+        "/uri unlock refused, and why")
     check(h.column() == nil, "a feature turned on still starts nothing")
-    check(RogueUIDB.features.resources.enabled == true, "the wish is saved for the rogues")
+    check(UltimateRogueUIDB.features.resources.enabled == true, "the wish is saved for the rogues")
     noErrors("on a mage")
 end)
 
@@ -96,7 +96,7 @@ end)
 scenario("visibility_no_mover_bar_on_another_class", function()
     wow.class = "MAGE"
     boot({ version = 2, theme = "blizzard", locked = false })
-    check(not (RogueUIUnlockedBar and RogueUIUnlockedBar.shown), "no Lock bar on a mage")
+    check(not (UltimateRogueUIUnlockedBar and UltimateRogueUIUnlockedBar.shown), "no Lock bar on a mage")
     noErrors("unlocked on a mage")
 end)
 
@@ -104,7 +104,7 @@ scenario("visibility_a_rogue_says_nothing_of_it", function()
     boot(nil)
     check(h.column() ~= nil, "a rogue gets his column")
     check(#wow.printed == 1 and wow.printed[1]:find("loaded", 1, true), "and the login line")
-    check(not textIn(open(), "RogueUI is for rogues, so it shows nothing on this character. These settings are shared."),
+    check(not textIn(open(), "Ultimate Rogue UI is for rogues, so it shows nothing on this character. These settings are shared."),
         "General keeps its own sentence")
     noErrors("on a rogue")
 end)
@@ -119,7 +119,7 @@ scenario("visibility_column_fades_out_of_combat", function()
     local row = textIn(w, "Out of combat opacity (%)").parent
     local slider = findIn(row, function(o) return rawget(o, "Slider") ~= nil end)
     slider:SetValue(40)
-    check(column.Fade() == 40 and RogueUIDB.fade == 40, "the General slider saves 40")
+    check(column.Fade() == 40 and UltimateRogueUIDB.fade == 40, "the General slider saves 40")
     allAt(0.4, "out of combat")
     fight(true)
     allAt(1, "in combat")
@@ -153,12 +153,12 @@ scenario("visibility_column_fades_out_of_combat", function()
     wow.advance(0.05)
     mover.scripts.OnDragStop(mover)
     ns.ui.anchors.SetLocked(true)
-    check(type(RogueUIDB.column.free) == "table", "the layout is Free")
+    check(type(UltimateRogueUIDB.column.free) == "table", "the layout is Free")
     allAt(0.4, "locked again, Free")
     column.Reset()
     column.ResetVisibility()
     allAt(1, "General's reset: full again")
-    check(RogueUIDB.fade == 100, "and saved")
+    check(UltimateRogueUIDB.fade == 100, "and saved")
     noErrors("fading")
 end)
 
@@ -217,7 +217,7 @@ scenario("visibility_column_hides_when_away", function()
     local away = findIn(w, function(o) return o.objType == "CheckButton" and o.Text.text == "Hide on flight paths and in vehicles" end)
     check(away and away:GetChecked(), "General shows the toggle on")
     away:Click()
-    check(column.HidesAway() == false and RogueUIDB.hideAway == false, "off, and saved")
+    check(column.HidesAway() == false and UltimateRogueUIDB.hideAway == false, "off, and saved")
     allAt(1, "the toggle off: shown in a pet battle")
     away:Click()
     wow.fire("PET_BATTLE_CLOSE")

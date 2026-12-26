@@ -2,7 +2,7 @@
 -- once the player drags it. Each part has a slot and a box: a frame on the screen anchor, the size of the part, with
 -- the part's own mover titled after the slot. A box shows nothing itself and never hides, so a part that is off or
 -- hidden keeps a mover the player can place.
--- Two layouts, in RogueUIDB.column. Column, the default: the boxes stand where the column puts them. Free, once
+-- Two layouts, in UltimateRogueUIDB.column. Column, the default: the boxes stand where the column puts them. Free, once
 -- column.free holds a layout for every slot: each box stands at its own saved point. The first drop of any box turns
 -- Column into Free, every other box saved where it stands, so nothing moves but the dragged one. A right click puts a
 -- box where the column would put it, and so does ResetSlot, a feature's reset; once every box stands where the column

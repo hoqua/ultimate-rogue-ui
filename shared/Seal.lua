@@ -6,7 +6,7 @@ local ADDON, ns = ...
 
 local Events = ns.platform.Events
 
--- Store reads and writes RogueUIDB for the code that took Store before the seal: the registry, the theme and the
+-- Store reads and writes UltimateRogueUIDB for the code that took Store before the seal: the registry, the theme and the
 -- anchors. Above the shared layers Store offers only Init, for app/Init.lua; a feature keeps its settings in db.
 -- Own hands widget parts to the registry; ActionButton took it before the seal, and a feature never needs it.
 local HIDDEN = {

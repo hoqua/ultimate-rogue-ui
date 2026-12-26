@@ -126,11 +126,11 @@ scenario("feature_option_rules", function()
     local p = ns.platform
     check(throws(p.SetOption, "on", "nope", 1), "undeclared option rejected")
     p.SetOption("on", "size", 2)
-    check(RogueUIDB.features.on.size == 2 and logs.on[2] == "settings", "option saved and OnSettings called")
+    check(UltimateRogueUIDB.features.on.size == 2 and logs.on[2] == "settings", "option saved and OnSettings called")
     p.SetEnabled("on", false)
     check(logs.on[3] == "disable", "disabled")
     p.SetOption("on", "size", 3)
-    check(#logs.on == 3 and RogueUIDB.features.on.size == 3, "stopped feature: saved, no OnSettings")
+    check(#logs.on == 3 and UltimateRogueUIDB.features.on.size == 3, "stopped feature: saved, no OnSettings")
     check(throws(p.Feature, "on", { title = "x", defaults = { enabled = true } }), "duplicate id rejected")
     check(throws(p.Feature, "bad", { title = "x", defaults = { enabled = true }, options = { { key = "a", kind = "range", label = "A" } } }),
         "option without default and range bounds rejected")
@@ -185,7 +185,7 @@ scenario("feature_toggle_in_combat", function()
     p.SetEnabled("on", false)
     p.SetOption("on", "size", 5)
     check(#logs.on == 1, "nothing runs in combat")
-    check(RogueUIDB.features.on.enabled == false, "the wish is saved at once")
+    check(UltimateRogueUIDB.features.on.enabled == false, "the wish is saved at once")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(#logs.on == 2 and logs.on[2] == "disable", "after combat: one disable, got " .. table.concat(logs.on, ","))
@@ -288,7 +288,7 @@ local function buildAll(ns)
     w.cc = ui.AuraIcon(UIParent, { unit = "target", filter = "HARMFUL|CROWD_CONTROL", size = "big" })
     w.indicator = ui.Indicator(UIParent, { icon = 132147, size = 14 })
     w.indicator:SetActive(wow.secret("inCombat"))
-    w.button = ui.ActionButton(UIParent, { name = "RogueUISmokeButton" })
+    w.button = ui.ActionButton(UIParent, { name = "UltimateRogueUISmokeButton" })
     w.button:SetIcon(132273)
     w.button:SetCount(wow.secret("charges"))
     return w
@@ -311,9 +311,9 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         checkAuraButtons(w.slot, 1)
         checkAuraButtons(w.row, 10)
         local container = w.slot.container
-        check(container.slots.RogueUI.candidate.includeSpellIDs[6774], "SnD ranks become includeSpellIDs")
-        check(container.unit == "player" and container.slots.RogueUI.filter == "HELPFUL|PLAYER", "unit and filter")
-        check(w.row.container.groups.RogueUI.candidate.maxDuration == 600, "candidate passed to the group")
+        check(container.slots.UltimateRogueUI.candidate.includeSpellIDs[6774], "SnD ranks become includeSpellIDs")
+        check(container.unit == "player" and container.slots.UltimateRogueUI.filter == "HELPFUL|PLAYER", "unit and filter")
+        check(w.row.container.groups.UltimateRogueUI.candidate.maxDuration == 600, "candidate passed to the group")
         check(w.row.container.anchorPoint == "TOPRIGHT" and w.row.container.growth[1] == -1, "LEFT grows from the right")
         check(w.row.width == 6 * 32 + 5 * 2 and w.row.height == 32, "row sized for max icons")
         check(w.big.width == 56, "big size")
@@ -329,7 +329,7 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
             "marks ride their tracks, on the bar's own secret range")
         check(#w.pips.pips == 5 and w.pips.pips[3].bar.min == 2 and w.pips.pips[3].bar.max == 3, "pip i spans i-1..i")
         check(w.pips.pips[5].width and w.pips.pips[5].width > 0, "pips laid out")
-        check(RogueUISmokeButton == w.button and w.button.protected, "named secure button")
+        check(UltimateRogueUISmokeButton == w.button and w.button.protected, "named secure button")
         local clicks = w.button.calls[1]
         check(clicks[1] == "RegisterForClicks" and clicks[2] == "AnyUp" and clicks[3] == "AnyDown", "clicks on up and down")
     end)
@@ -379,7 +379,7 @@ scenario("theme_switch_in_combat", function()
     wow.fire("PLAYER_REGEN_ENABLED")
     check(#wow.errors == 0, "nothing failed after combat: " .. table.concat(wow.errors, "; "))
     check(w.slot.container.unit == "focus", "unit changed after combat")
-    check(w.row.container.groups.RogueUI.candidate.maxDuration == 30, "candidate changed after combat")
+    check(w.row.container.groups.UltimateRogueUI.candidate.maxDuration == 30, "candidate changed after combat")
     check(w.button.attributes["target-slot1"] == 16, "attributes applied after combat")
     local b = w.slot.buttons[1]
     check(b.icon._points[1][4] == 2, "tech skin reached the aura button after combat")
@@ -414,7 +414,7 @@ scenario("screen_unlock", function()
     check(not overlay.shown, "locked: overlay hidden")
     for _, call in ipairs(bar.calls) do check(call[1] ~= "EnableMouse", "the frame's own mouse is left alone") end
     anchors.SetLocked(false)
-    check(overlay.shown and RogueUIDB.locked == false, "unlocked: overlay shown and saved")
+    check(overlay.shown and UltimateRogueUIDB.locked == false, "unlocked: overlay shown and saved")
     check(anchors.IsLocked() == false, "lock state reported")
     -- The cursor drags the frame along; the point it hangs by, its top, lands on the grid, and the drop is saved.
     overlay.scripts.OnDragStart(overlay)
@@ -424,7 +424,7 @@ scenario("screen_unlock", function()
     check(bar._points[1][1] == "TOP" and left + width / 2 == 683 + 40 and bottom + height == 384 - 120,
         "dragging the overlay moves the frame by its top, on the grid")
     overlay.scripts.OnDragStop(overlay)
-    local point = RogueUIDB.column.free.resources.point
+    local point = UltimateRogueUIDB.column.free.resources.point
     check(point[1] == "TOP" and point[2] == "UIParent" and point[3] == "CENTER" and point[4] == 40 and point[5] == -120,
         "drop saved to layout")
     wow.cursor = { 683, 384 }
@@ -437,7 +437,7 @@ scenario("screen_unlock", function()
     wow.cursor = { 683, 384 }
 
     -- A secure button on the screen: placed after combat, and clicks stay enabled while locked.
-    local button = ns.ui.ActionButton(UIParent, { name = "RogueUIScreenButton" })
+    local button = ns.ui.ActionButton(UIParent, { name = "UltimateRogueUIScreenButton" })
     local layout = { point = { "CENTER", "UIParent", "CENTER", 100, 0 } }
     wow.combat = true
     anchors.Screen(button, layout, "Weapons")
@@ -504,8 +504,8 @@ end)
 scenario("bags_trade", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
-    local lockpick = ns.ui.ActionButton(UIParent, { name = "RogueUILockpickBagButton" })
-    local trade = ns.ui.ActionButton(UIParent, { name = "RogueUILockpickTradeButton" })
+    local lockpick = ns.ui.ActionButton(UIParent, { name = "UltimateRogueUILockpickBagButton" })
+    local trade = ns.ui.ActionButton(UIParent, { name = "UltimateRogueUILockpickTradeButton" })
     wow.combat = true
     anchors.Bags(lockpick)
     anchors.Trade(trade)
@@ -629,9 +629,9 @@ end)
 scenario("gate_aura_frames_before_login", function()
     -- A /reload out of combat inside a key: aura buttons made during ADDON_LOADED stay open until PLAYER_ENTERING_WORLD.
     wow.restrict("ChallengeMode", true)
-    RogueUIDB = nil
+    UltimateRogueUIDB = nil
     local ns = wow.load(h.repo)
-    wow.fire("ADDON_LOADED", "RogueUI")
+    wow.fire("ADDON_LOADED", "UltimateRogueUI")
     local Gate = ns.platform.Gate
     check(Gate.Allows("auraFrames") and not Gate.Allows("auraRead"), "before login: aura buttons open, aura data secret")
     local widgets, buttons, dressed = auraCensus(0)
@@ -763,9 +763,9 @@ scenario("aura_widgets_built_while_auras_secret", function()
     noErrors("after the encounter")
     checkAuraButtons(w.slot, 1)
     checkAuraButtons(w.row, 10)
-    check(w.slot.container.unit == "focus" and w.slot.container.slots.RogueUI.candidate.includeSpellIDs[6774],
+    check(w.slot.container.unit == "focus" and w.slot.container.slots.UltimateRogueUI.candidate.includeSpellIDs[6774],
         "built for the unit wished last, with its spellIDs")
-    check(w.cc.container.slots.RogueUI.candidate.isFromPlayerOrPlayerPet == true, "and with the candidate wished last")
+    check(w.cc.container.slots.UltimateRogueUI.candidate.isFromPlayerOrPlayerPet == true, "and with the candidate wished last")
     local b = w.slot.buttons[1]
     check(b._points[1][1] == "ALL" and b._points[1][2] == w.slot, "the slot's button covers its widget")
     check(crop(b) == 0 and crop(w.row.buttons[10]) == 0, "skinned in the current theme")
@@ -794,7 +794,7 @@ scenario("reload_in_combat_in_encounter", function()
         "every aura button built and skinned: " .. widgets .. "/" .. buttons .. "/" .. dressed)
     local cc
     for _, container in ipairs(auraWidgets()) do
-        if container.slots.RogueUI and container.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL"
+        if container.slots.UltimateRogueUI and container.slots.UltimateRogueUI.filter == "HARMFUL|CROWD_CONTROL"
             and container.parent.parent ~= TargetFrame then cc = container.parent end
     end
     check(cc and not cc.shown, "cc-portrait's body icon waits for a target with a plate")
@@ -847,7 +847,7 @@ scenario("reload_in_open_world_combat", function()
     check(sapTracks(), "Sap tracks a cast in combat")
     check(#auraWidgets() == ALL_WIDGETS and select(2, auraCensus(0)) == LIVE_BUTTONS,
         "aura containers are made, their buttons but the live slot's wait for combat to end")
-    check(parts.weapons == nil and RogueUIWeaponsMainHand == nil, "the poison buttons wait for combat to end")
+    check(parts.weapons == nil and UltimateRogueUIWeaponsMainHand == nil, "the poison buttons wait for combat to end")
     check(playerSounds() == 0, "aura sounds wait for combat to end")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
@@ -855,7 +855,7 @@ scenario("reload_in_open_world_combat", function()
     check(widgets == ALL_WIDGETS and buttons == ALL_BUTTONS and dressed == ALL_BUTTONS,
         "every aura button built and skinned after combat: " .. widgets .. "/" .. buttons .. "/" .. dressed)
     parts = ns.ui.anchors.Column.Parts()
-    check(parts.weapons and wow.rect(parts.weapons) ~= nil and RogueUIWeaponsMainHand ~= nil,
+    check(parts.weapons and wow.rect(parts.weapons) ~= nil and UltimateRogueUIWeaponsMainHand ~= nil,
         "the poison buttons stand in the column after combat")
     check(sapTracks() and playerSounds() == 5, "Sap tracks, sounds registered")
     noErrors("after combat")

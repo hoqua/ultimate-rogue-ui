@@ -26,7 +26,7 @@ scenario("seal_reads", function()
     for _ in ipairs(ns.data.poisons) do poisons = poisons + 1 end
     check(poisons == #ns.data.poisons and poisons > 0, "ipairs walks a data list")
     check(getmetatable(ns) == false and getmetatable(ns.ui) == false, "the seal's metatable is hidden")
-    check(EventRegistry:HasRegistrantsForEvent("RogueUI.Probe"), "dev/Probe.lua listens for /rui probe")
+    check(EventRegistry:HasRegistrantsForEvent("UltimateRogueUI.Probe"), "dev/Probe.lua listens for /uri probe")
     noErrors("on a sealed boot")
 end)
 
@@ -64,15 +64,15 @@ scenario("seal_hides_store", function()
     ns.ui.Theme.Set("tech")
     ns.ui.Theme.SetAnimated(false)
     ns.ui.anchors.SetLocked(false)
-    check(RogueUIDB.theme == "tech" and RogueUIDB.locked == false, "the theme and the anchors still write through Store")
-    check(RogueUIDB.animations.tech == false, "so do the theme's animations")
+    check(UltimateRogueUIDB.theme == "tech" and UltimateRogueUIDB.locked == false, "the theme and the anchors still write through Store")
+    check(UltimateRogueUIDB.animations.tech == false, "so do the theme's animations")
     -- The anchors still read the defaults: a right click puts a frame back.
     local frame = h.column()
     local mover = h.overlayOf(frame)
     frame._points = {}
-    RogueUIDB.column.point = { "TOP", "UIParent", "CENTER", 8, 8 }
+    UltimateRogueUIDB.column.point = { "TOP", "UIParent", "CENTER", 8, 8 }
     mover.scripts.OnMouseUp(mover, "RightButton")
-    check(RogueUIDB.column.point[5] == -104 and frame._points[1][5] == -104, "the anchors still find defaults")
+    check(UltimateRogueUIDB.column.point[5] == -104 and frame._points[1][5] == -104, "the anchors still find defaults")
     noErrors("with Store hidden")
 end)
 

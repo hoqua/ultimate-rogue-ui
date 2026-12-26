@@ -7,4 +7,4 @@ local Violation = ns.platform.Feature("violation", { title = "Violation", icon =
 function Violation:OnEnable() end
 function Violation:OnDisable() end
 function Violation:OnSettings() end
-RogueUISapExport = Violation
+UltimateRogueUISapExport = Violation

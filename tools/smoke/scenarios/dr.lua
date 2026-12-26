@@ -53,7 +53,7 @@ local function besideSap(row, plate)
     end
     return false
 end
--- RogueUI with the DR row of the target on the screen.
+-- Ultimate Rogue UI with the DR row of the target on the screen.
 local function bootOnScreen()
     local ns = boot(nil)
     ns.platform.SetOption("dr", "anchor", "screen")
@@ -98,7 +98,7 @@ end)
 -- next plate shows his DR again.
 scenario("dr_every_enemy_plate", function()
     local ns = boot(nil)
-    check(RogueUIDB.features.dr.anchor == "plates", "under every enemy's plate by default")
+    check(UltimateRogueUIDB.features.dr.anchor == "plates", "under every enemy's plate by default")
     local first = plateFor("nameplate1", enemy(1), wow.platerPlate)
     local second = plateFor("nameplate2", enemy(2))
     local wolf = plateFor("nameplate3", MOB)
@@ -325,25 +325,25 @@ end)
 -- target's plate stays. Version 6 still drops the old mob switch.
 scenario("dr_migrations", function()
     boot({ version = 17, features = { dr = { anchor = "screen" } } })
-    check(RogueUIDB.features.dr.anchor == "plates", "the old default screen row: under every plate")
+    check(UltimateRogueUIDB.features.dr.anchor == "plates", "the old default screen row: under every plate")
     boot({ version = 17, features = { dr = { anchor = "nameplate" } } })
-    check(RogueUIDB.features.dr.anchor == "nameplate", "under the target's plate: kept")
+    check(UltimateRogueUIDB.features.dr.anchor == "nameplate", "under the target's plate: kept")
     boot({ version = 5, features = { dr = { npcs = true, anchor = "nameplate" } } })
-    local db = RogueUIDB.features.dr
+    local db = UltimateRogueUIDB.features.dr
     check(db.npcs == nil and db.anchor == "nameplate", "the old mob switch dropped, the position kept")
     noErrors("migrating DR")
 end)
 
--- /rui probe reports what DR leans on: how player plates are keyed, and whether a teammate's control could ever reach
+-- /uri probe reports what DR leans on: how player plates are keyed, and whether a teammate's control could ever reach
 -- Lua, by the client's DR event or a party or raid member's cast, each shape once.
 scenario("dr_probe_lines", function()
     boot(nil)
     plateFor("nameplate1", enemy(1))
     plateFor("nameplate2", { guid = wow.secret("guid"), name = "Другой", player = true })
     plateFor("nameplate3", MOB)
-    SlashCmdList.ROGUEUI("probe")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
     local found
-    for _, line in ipairs(RogueUIDB.probe.rest) do
+    for _, line in ipairs(UltimateRogueUIDB.probe.rest) do
         if line:find("^DR knows player plates by") then found = line end
     end
     check(found == "DR knows player plates by: GUID 1, name 1, none 0", "plates by key: " .. tostring(found))
@@ -354,7 +354,7 @@ scenario("dr_probe_lines", function()
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "party2", "Cast-1", wow.secret("spellID"))
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "raid7", "Cast-2", 118)
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate1", "Cast-3", 118)
-    local lines = table.concat(RogueUIDB.probe.events, " | ")
+    local lines = table.concat(UltimateRogueUIDB.probe.events, " | ")
     check(lines == "UNIT_SPELL_DIMINISH_CATEGORY_STATE_UPDATED(nameplate, info secret) | "
         .. "UNIT_SPELL_DIMINISH_CATEGORY_STATE_UPDATED(target, n, n, n, true, secret) | "
         .. "group cast party spellID secret | group cast raid spellID readable", "the shapes once each: " .. lines)

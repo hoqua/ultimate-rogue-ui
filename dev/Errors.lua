@@ -1,6 +1,6 @@
--- Keeps RogueUI's own Lua errors and blocked actions in RogueUIDB.errors, so they can be read from the saved variables
+-- Keeps Ultimate Rogue UI's own Lua errors and blocked actions in UltimateRogueUIDB.errors, so they can be read from the saved variables
 -- file after a /reload or a logout, without anyone copying them from the screen. The client's handler still runs.
--- /rui errors prints how many there are; /rui errors clear empties the list. An error from before RogueUIDB is loaded,
+-- /uri errors prints how many there are; /uri errors clear empties the list. An error from before UltimateRogueUIDB is loaded,
 -- such as one in app/ while the files load, waits here and joins the list at PLAYER_LOGIN. One raised while the shared
 -- layers and the features load comes before this file, which the TOC loads after them, and is not kept.
 local _, ns = ...
@@ -11,16 +11,16 @@ local LIMIT = 50
 local STACK_LINES = 12
 
 local function say(text)
-    print("|cffffd100RogueUI|r " .. text)
+    print("|cffffd100Ultimate Rogue UI|r " .. text)
 end
 
--- Errors kept before RogueUIDB is loaded.
+-- Errors kept before UltimateRogueUIDB is loaded.
 local early = {}
 
 local function list()
-    if type(RogueUIDB) ~= "table" then return early end
-    RogueUIDB.errors = RogueUIDB.errors or {}
-    local errors = RogueUIDB.errors
+    if type(UltimateRogueUIDB) ~= "table" then return early end
+    UltimateRogueUIDB.errors = UltimateRogueUIDB.errors or {}
+    local errors = UltimateRogueUIDB.errors
     if #early > 0 then
         for _, entry in ipairs(early) do errors[#errors + 1] = entry end
         early = {}
@@ -39,7 +39,7 @@ local function state()
 end
 
 -- The stack without this file's own frames, which sit on top of every error the handler sees: with them every other
--- addon's error would look like RogueUI's.
+-- addon's error would look like Ultimate Rogue UI's.
 local function shorten(stack)
     local lines = {}
     for line in tostring(stack or ""):gmatch("[^\n]+") do
@@ -68,10 +68,10 @@ local function record(message, stack)
     while #errors > LIMIT do table.remove(errors, 1) end
 end
 
--- A path in RogueUI's own folder, such as Interface/AddOns/RogueUI/shared/ui/Theme.lua or one the client shortened to
--- ...RogueUI/shared/ui/Theme.lua: the folder's name whole, so NightmansRogueUI's errors stay out.
+-- A path in Ultimate Rogue UI's own folder, such as Interface/AddOns/UltimateRogueUI/shared/ui/Theme.lua or one the client shortened to
+-- ...UltimateRogueUI/shared/ui/Theme.lua: the folder's name whole, so NightmansRogueUI's errors stay out.
 local function ours(text)
-    return type(text) == "string" and text:find("%f[%w_]RogueUI[/\\]") ~= nil
+    return type(text) == "string" and text:find("%f[%w_]UltimateRogueUI[/\\]") ~= nil
 end
 
 local previous = geterrorhandler()
@@ -85,7 +85,7 @@ seterrorhandler(function(err, ...)
     return previous(err, ...)
 end)
 
--- A protected call the client refused because RogueUI tainted it.
+-- A protected call the client refused because Ultimate Rogue UI tainted it.
 local blocked = CreateFrame("Frame")
 blocked:RegisterEvent("ADDON_ACTION_BLOCKED")
 blocked:RegisterEvent("ADDON_ACTION_FORBIDDEN")
@@ -93,14 +93,14 @@ blocked:RegisterEvent("PLAYER_LOGIN")
 blocked:SetScript("OnEvent", function(_, event, addon, action)
     if event == "PLAYER_LOGIN" then
         list()
-    elseif addon == "RogueUI" then
+    elseif addon == "UltimateRogueUI" then
         record(event .. ": " .. tostring(action), shorten(debugstack and debugstack(2) or ""))
     end
 end)
 
-EventRegistry:RegisterCallback("RogueUI.Errors", function(_, arg)
+EventRegistry:RegisterCallback("UltimateRogueUI.Errors", function(_, arg)
     if arg == "clear" then
-        RogueUIDB.errors = {}
+        UltimateRogueUIDB.errors = {}
         say("errors cleared")
         return
     end

@@ -8,7 +8,7 @@ local function auraWidget(unit, filter)
     local found = {}
     for _, f in ipairs(wow.all()) do
         if f.objType == "AuraContainer" and f.unit == unit then
-            local s = f.slots.RogueUI or f.groups.RogueUI
+            local s = f.slots.UltimateRogueUI or f.groups.UltimateRogueUI
             if s and s.filter == filter then found[#found + 1] = f.parent end
         end
     end
@@ -19,7 +19,7 @@ local function ccIcons()
     local found = {}
     for _, f in ipairs(wow.all()) do
         if f.objType == "AuraContainer" and f.unit == "target" then
-            local s = f.slots.RogueUI
+            local s = f.slots.UltimateRogueUI
             if s and s.filter:find("^HARMFUL|CROWD_CONTROL") then found[#found + 1] = f.parent end
         end
     end
@@ -41,7 +41,7 @@ end
 local function candidates(mine)
     local want = mine and "HARMFUL|CROWD_CONTROL|PLAYER" or "HARMFUL|CROWD_CONTROL"
     for _, icon in ipairs(ccIcons()) do
-        if icon.container.slots.RogueUI.filter ~= want then return false end
+        if icon.container.slots.UltimateRogueUI.filter ~= want then return false end
     end
     return true
 end
@@ -95,8 +95,8 @@ end)
 scenario("cc_portrait_icons_made_on_demand", function()
     local ns = boot({ version = 5, theme = "blizzard", locked = true,
         features = { ["cc-portrait"] = { enabled = true, body = false } } })
-    local db = RogueUIDB.features["cc-portrait"]
-    check(RogueUIDB.version >= 12 and db.body == nil and db.enabled == false, "body off became the feature off")
+    local db = UltimateRogueUIDB.features["cc-portrait"]
+    check(UltimateRogueUIDB.version >= 12 and db.body == nil and db.enabled == false, "body off became the feature off")
     check(#ccIcons() == 0, "off: no icon made")
     ns.platform.SetEnabled("cc-portrait", true)
     check(#ccIcons() == 1, "on: the icon")
@@ -195,7 +195,7 @@ scenario("cc_every_plate", function()
         check(icon._points[1][4] == 4 and icon._points[1][5] == -103, "offset stays in plate pixels")
     end
     p.SetOption("cc-portrait", "onlyMine", true)
-    check(other.container.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL|PLAYER", "filter follows the setting")
+    check(other.container.slots.UltimateRogueUI.filter == "HARMFUL|CROWD_CONTROL|PLAYER", "filter follows the setting")
     filter = "HARMFUL|CROWD_CONTROL|PLAYER"
     wow.target = "nameplate2"
     wow.fire("PLAYER_TARGET_CHANGED")
@@ -510,8 +510,8 @@ for _, from in ipairs({ { 2, "portrait" }, { 2, "screen" }, { 4, "plate" }, { 4,
         boot({ version = from[1], theme = "blizzard", locked = true, features = { ["cc-portrait"] = { enabled = true,
             place = from[2], onlyMine = true, offset = { x = 3, y = -9 },
             layout = { point = { "CENTER", "UIParent", "CENTER", 40, 200 } } } } })
-        local db = RogueUIDB.features["cc-portrait"]
-        check(RogueUIDB.version >= 5, "the version moved on")
+        local db = UltimateRogueUIDB.features["cc-portrait"]
+        check(UltimateRogueUIDB.version >= 5, "the version moved on")
         check(db.enabled == true and db.body == nil and db.portrait == nil, "on, on the body, no toggles")
         check(db.place == nil and db.layout == nil, "the old place and the screen's point gone")
         check(db.onlyMine == true and db.offset.x == 3 and db.offset.y == -9, "the rest kept")
@@ -525,8 +525,8 @@ for _, portrait in ipairs({ true, false }) do
     scenario("cc_target_migrates_v8_portrait_" .. tostring(portrait), function()
         boot({ version = 8, theme = "blizzard", locked = true, features = { ["cc-portrait"] = { enabled = true,
             body = true, portrait = portrait, size = 72, offset = { x = 5, y = 6 } } } })
-        local db = RogueUIDB.features["cc-portrait"]
-        check(RogueUIDB.version >= 9 and db.portrait == nil, "the portrait toggle gone")
+        local db = UltimateRogueUIDB.features["cc-portrait"]
+        check(UltimateRogueUIDB.version >= 9 and db.portrait == nil, "the portrait toggle gone")
         check(db.body == nil and db.enabled == true and db.size == 72 and db.offset.x == 5 and db.offset.y == 6, "the rest kept")
         check(#ccIcons() == 1 and onTargetFrame() == 0, "one icon, nothing on the target frame")
         noErrors("migrating the portrait")
@@ -610,7 +610,7 @@ end
 local function guardContainers()
     local found = {}
     for _, f in ipairs(wow.all()) do
-        if f.objType == "AuraContainer" and f.unit == "player" and f.groups.RogueUI then found[#found + 1] = f end
+        if f.objType == "AuraContainer" and f.unit == "player" and f.groups.UltimateRogueUI then found[#found + 1] = f end
     end
     return found
 end
@@ -775,7 +775,7 @@ scenario("stealth_guard_draws_nothing_when_ready", function()
     check(g.frame.parent == column and left > cl + cw and not h.overlayOf(g.frame),
         "in the column under the character, on its right, moved by the column's mover")
     check(g.frame.shown and nothing(g), "Stealth ready, nothing in the way: nothing drawn, got " .. chipRow(g))
-    check(g.cover.groups.RogueUI.candidate.maxDuration == 300, "the warn over Vanish takes no permanent debuff")
+    check(g.cover.groups.UltimateRogueUI.candidate.maxDuration == 300, "the warn over Vanish takes no permanent debuff")
     check(wow.liveTickers("stealth-guard") == 0 and #wow.sounds == 0, "no ticker, no sound")
     debuff("Hamstring", 20)
     changed()
@@ -1180,8 +1180,8 @@ end)
 scenario("stealth_guard_migrates_v8", function()
     boot({ version = 8, theme = "blizzard", locked = true, features = { ["stealth-guard"] = { enabled = true,
         showStealth = false, showVanish = false, warnReveal = false, sound = "alarm3", revealSound = "bell" } } })
-    local db = RogueUIDB.features["stealth-guard"]
-    check(RogueUIDB.version >= 10, "the version moved on")
+    local db = UltimateRogueUIDB.features["stealth-guard"]
+    check(UltimateRogueUIDB.version >= 10, "the version moved on")
     check(db.showStealth == nil and db.showVanish == nil and db.warnReveal == nil, "the old toggles gone")
     check(db.sound == "alarm3" and db.revealSound == "bell", "the sounds kept")
     noErrors("migrating")
@@ -1203,8 +1203,8 @@ scenario("stealth_guard_tooltip_probe", function()
         return { lines = { { leftText = "Name", rightText = "Rank" }, { leftText = "Description" } } }
     end
     boot(nil)
-    SlashCmdList.ROGUEUI("probe")
-    local lines = table.concat(RogueUIDB.probe.rest, "\n")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
+    local lines = table.concat(UltimateRogueUIDB.probe.rest, "\n")
     for _, row in ipairs({ "Stealth tooltip: 1784", "Vanish tooltip: 1857", "Hunter's Mark tooltip: 1130",
         "Faerie Fire tooltip: 770" }) do
         check(lines:find(row .. " / Name / Rank / Description", 1, true), row)
@@ -1272,7 +1272,7 @@ scenario("stealth_guard_vanish_warns_of_a_dot", function()
     local g = guard()
     fight(true)
     check(g.cover ~= nil, "the client's cover over Vanish")
-    check(g.cover.groups.RogueUI.filter == COMBAT, "the cover asks the client for others' debuffs and no crowd control")
+    check(g.cover.groups.UltimateRogueUI.filter == COMBAT, "the cover asks the client for others' debuffs and no crowd control")
     local BANDAGED, REND = 11196, 11574
     wow.casters.player = { [BANDAGED] = { mine = true }, [REND] = { mine = false } }
     wow.showAura("player", BANDAGED, "HARMFUL")
@@ -1465,7 +1465,7 @@ scenario("stealth_guard_client_draws_stealth", function()
     local g = guard()
     local REND, BANDAGED = 11574, 11196
     wow.casters.player = { [BANDAGED] = { mine = true }, [REND] = { mine = false } }
-    check(g.unread.groups.RogueUI.filter == COMBAT and g.unread.groups.RogueUI.candidate.maxDuration == 300,
+    check(g.unread.groups.UltimateRogueUI.filter == COMBAT and g.unread.groups.UltimateRogueUI.candidate.maxDuration == 300,
         "the client takes others' debuffs with a duration, no crowd control")
     wow.showAura("player", REND, "HARMFUL")
     check(nothing(g), "the debuffs read, none in the way: nothing")

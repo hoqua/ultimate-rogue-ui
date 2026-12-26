@@ -45,7 +45,7 @@ local function report(plate, row, call, value)
     local reason = Secret.Is(value) and "secret" or type(value) == "string" and value or "unknown error"
     local line = call .. ": " .. reason:sub(1, 240)
     if row then failures[plate] = failures[plate] or line end
-    EventRegistry:TriggerEvent("RogueUI.PlateFailure", line)
+    EventRegistry:TriggerEvent("UltimateRogueUI.PlateFailure", line)
     return line
 end
 

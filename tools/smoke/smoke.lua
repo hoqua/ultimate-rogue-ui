@@ -1,6 +1,6 @@
--- Loads RogueUI into the stub client and runs one scenario. Usage: lua smoke.lua <repo> [scenario]
+-- Loads Ultimate Rogue UI into the stub client and runs one scenario. Usage: lua smoke.lua <repo> [scenario]
 -- With no scenario it prints every scenario name, one per line; run.sh runs each in its own process, so every
--- scenario starts from a fresh client and a fresh RogueUIDB.
+-- scenario starts from a fresh client and a fresh UltimateRogueUIDB.
 local repo, only = arg[1], arg[2]
 local here = arg[0]:match("^(.*)/[^/]*$") or "."
 package.path = here .. "/?.lua;" .. package.path
@@ -20,23 +20,23 @@ function h.noErrors(where)
     h.check(#wow.errors == 0, "no errors " .. where .. ": " .. table.concat(wow.errors, "; "))
 end
 
--- Loads the addon with saved as RogueUIDB, fires ADDON_LOADED and logs in. Scenarios that need client state before
+-- Loads the addon with saved as UltimateRogueUIDB, fires ADDON_LOADED and logs in. Scenarios that need client state before
 -- the addon loads (bags, a missing TargetFrame, combat or a restriction) set it on wow first.
 function h.boot(saved)
-    RogueUIDB = saved
+    UltimateRogueUIDB = saved
     local ns = wow.load(repo)
     h.ns = ns
-    wow.fire("ADDON_LOADED", "RogueUI")
+    wow.fire("ADDON_LOADED", "UltimateRogueUI")
     wow.login()
     return ns
 end
 -- Like boot(nil), but register(ns) runs between loading the files and ADDON_LOADED, where a feature file would.
 function h.bootWith(register)
-    RogueUIDB = nil
+    UltimateRogueUIDB = nil
     local ns = wow.load(repo)
     h.ns = ns
     local result = register(ns)
-    wow.fire("ADDON_LOADED", "RogueUI")
+    wow.fire("ADDON_LOADED", "UltimateRogueUI")
     wow.login()
     return ns, result
 end

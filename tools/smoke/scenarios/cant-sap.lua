@@ -182,15 +182,15 @@ scenario("cant_sap_crossed_hides_while_the_rogue_fights", function()
     noErrors("the rogue's own combat")
 end)
 
--- /rui probe says, for the target, every step from Sap learned to the crossed-out Sap on the plate, so one probe on a
+-- /uri probe says, for the target, every step from Sap learned to the crossed-out Sap on the plate, so one probe on a
 -- beast in the game shows where the mark is lost.
 scenario("cant_sap_probe_explains_the_target", function()
     boot(nil)
     plate("nameplate1", { guid = "Creature-1", name = "Alterac Ram", creature = BEAST })
     wow.target = "nameplate1"
     wow.units.target = wow.units.nameplate1
-    SlashCmdList.ROGUEUI("probe")
-    local lines = table.concat(RogueUIDB.probe.rest, "\n")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
+    local lines = table.concat(UltimateRogueUIDB.probe.rest, "\n")
     check(lines:find("Sap Helper on target: nameplate1; knows Sap true; can attack true; wanted true; creature type "
         .. "Beast, 1; Sap takes the type false; verdict never; crossed by the client not asked, the type's ID is no "
         .. "secret; can Sap shown false; crossed Sap shown true, alpha 1, visible true;", 1, true),
@@ -198,14 +198,14 @@ scenario("cant_sap_probe_explains_the_target", function()
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
     plate("nameplate1", { guid = "Creature-1", name = "Alterac Ram", creature = wow.secret("creature") })
     wow.units.target = wow.units.nameplate1
-    SlashCmdList.ROGUEUI("probe")
-    lines = table.concat(RogueUIDB.probe.rest, "\n")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
+    lines = table.concat(UltimateRogueUIDB.probe.rest, "\n")
     check(lines:find("creature type secret, secret; Sap takes the type unknown; verdict unknown; "
         .. "crossed by the client asked, shown true, alpha 1, visible true;", 1, true), "a secret type: " .. lines)
     wow.units.nameplate1.creature = wow.secret("creature", "none")
     wow.fire("UNIT_FLAGS", "nameplate1")
-    SlashCmdList.ROGUEUI("probe")
-    lines = table.concat(RogueUIDB.probe.rest, "\n")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
+    lines = table.concat(UltimateRogueUIDB.probe.rest, "\n")
     check(lines:find("crossed by the client refused: ", 1, true) and lines:find("SetValue: a number", 1, true),
         "an ID the client does not take: " .. lines)
     noErrors("the probe of the target")
@@ -446,7 +446,7 @@ scenario("cant_sap_no_container_shows_an_enemys_form", function()
         local container = ns.ui.AuraCover(over, { unit = unit, filter = "HELPFUL",
             candidate = { includeSpellIDs = { [GHOST_WOLF] = true } } }).parent
         wow.showAura(unit, GHOST_WOLF, "HELPFUL")
-        return container.groups.RogueUI.buttons[1].shown
+        return container.groups.UltimateRogueUI.buttons[1].shown
     end
     plate("nameplate1", { guid = "Player-1", name = "Shaman", player = true, creature = HUMANOID })
     check(not cover("nameplate1"), "an enemy's Ghost Wolf: the client tests no spell ID there")
@@ -459,14 +459,14 @@ scenario("cant_sap_no_container_shows_an_enemys_form", function()
     noErrors("covers by spell ID")
 end)
 
--- /rui probe records what the client says of a player, so a form the code does not know shows in the saved results.
+-- /uri probe records what the client says of a player, so a form the code does not know shows in the saved results.
 scenario("cant_sap_probe_records_player_forms", function()
     boot(nil)
     plate("nameplate1", { guid = "Player-1", name = "Cati Miny", player = true, creature = HUMANOID,
         auras = { [2645] = true } })
     wow.units.target = wow.units.nameplate1
-    SlashCmdList.ROGUEUI("probe")
-    local lines = table.concat(RogueUIDB.probe.rest, "\n")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
+    local lines = table.concat(UltimateRogueUIDB.probe.rest, "\n")
     check(lines:find("target player form: creature type Humanoid, 7; can attack true;", 1, true)
         and lines:find("form auras 2645;", 1, true), "the target's type, attackability and form")
     check(lines:find("nameplates player forms: nameplate1: creature type Humanoid, 7;", 1, true), "each player plate")
@@ -477,22 +477,22 @@ scenario("cant_sap_probe_records_player_forms", function()
     noErrors("the probe")
 end)
 
--- In a battleground the probe records, once /rui probe on asked for it, what the next match must tell about the combat mark: for the
+-- In a battleground the probe records, once /uri probe on asked for it, what the next match must tell about the combat mark: for the
 -- first enemy player plates, whether the combat flag and attackability read, which addon drew the plate and which bar
 -- the anchor finds, whether a frame attaches, and whether UNIT_FLAGS comes when the flag turns.
 scenario("cant_sap_battleground_probe_records_enemy_plates", function()
     boot(nil)
     plate("nameplate1", { guid = "Creature-1", name = "Bandit", player = false, creature = HUMANOID })
-    check(not (RogueUIDB.probe and RogueUIDB.probe.battleground), "open world: nothing recorded")
+    check(not (UltimateRogueUIDB.probe and UltimateRogueUIDB.probe.battleground), "open world: nothing recorded")
     wow.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
     wow.instanceType, wow.zone = "pvp", "Warsong Gulch"
     wow.restrict("PvPMatch", true)
     wow.fire("PLAYER_ENTERING_WORLD", false, false)
-    check(not (RogueUIDB.probe and RogueUIDB.probe.battleground), "not asked for: nothing recorded")
-    SlashCmdList.ROGUEUI("probe on")
-    SlashCmdList.ROGUEUI("probe clear")
+    check(not (UltimateRogueUIDB.probe and UltimateRogueUIDB.probe.battleground), "not asked for: nothing recorded")
+    SlashCmdList.ULTIMATEROGUEUI("probe on")
+    SlashCmdList.ULTIMATEROGUEUI("probe clear")
     wow.fire("PLAYER_ENTERING_WORLD", false, false)
-    local lines = RogueUIDB.probe.battleground
+    local lines = UltimateRogueUIDB.probe.battleground
     check(lines[1]:find("entered Warsong Gulch: restriction PvPMatch 2, Sap Helper on, only attackable true, side LEFT",
         1, true), "the match and Sap Helper's settings: " .. lines[1])
     wow.units.nameplate1 = { guid = wow.secret("guid"), name = "Warrior", player = true, creature = HUMANOID }
@@ -542,11 +542,11 @@ scenario("cant_sap_battleground_probe_records_enemy_plates", function()
     wow.fire("PLAYER_ENTERING_WORLD", false, false)
     wow.instanceType = "pvp"
     wow.fire("PLAYER_ENTERING_WORLD", false, false)
-    check(RogueUIDB.probe.battleground ~= lines and #RogueUIDB.probe.battleground == 1, "the next match starts again: "
-        .. table.concat(RogueUIDB.probe.battleground, " | "))
-    SlashCmdList.ROGUEUI("probe off")
+    check(UltimateRogueUIDB.probe.battleground ~= lines and #UltimateRogueUIDB.probe.battleground == 1, "the next match starts again: "
+        .. table.concat(UltimateRogueUIDB.probe.battleground, " | "))
+    SlashCmdList.ULTIMATEROGUEUI("probe off")
     wow.fire("PLAYER_ENTERING_WORLD", false, false)
-    check(#RogueUIDB.probe.battleground == 1, "off: nothing more")
+    check(#UltimateRogueUIDB.probe.battleground == 1, "off: nothing more")
     noErrors("the battleground probe")
 end)
 
@@ -583,7 +583,7 @@ end)
 scenario("cant_sap_picture_shows_every_mark", function()
     local ns = boot(nil)
     local p = ns.platform
-    SlashCmdList.ROGUEUI("")
+    SlashCmdList.ULTIMATEROGUEUI("")
     local tab, section
     local function walk(obj)
         for _, child in ipairs(obj.children) do
@@ -591,11 +591,11 @@ scenario("cant_sap_picture_shows_every_mark", function()
             walk(child)
         end
     end
-    walk(RogueUISettingsFrame)
+    walk(UltimateRogueUISettingsFrame)
     check(tab, "a tab titled CC")
     tab.scripts.OnClick(tab, "LeftButton")
     local page
-    for _, child in ipairs(RogueUISettingsFrame.Inset.children) do
+    for _, child in ipairs(UltimateRogueUISettingsFrame.Inset.children) do
         if child.shown then page = child end
     end
     section = page.sections[1]
@@ -633,8 +633,8 @@ for _, mark in ipairs({ "swords", "sap" }) do
     scenario("cant_sap_migrates_the_" .. mark .. "_mark", function()
         boot({ version = 8, theme = "blizzard", locked = true, features = { ["combat-indicator"] = { enabled = true,
             mark = mark, side = "TOP", size = 24 } } })
-        local db = RogueUIDB.features["combat-indicator"]
-        check(RogueUIDB.version >= 9 and db.mark == nil, "the choice of icon gone")
+        local db = UltimateRogueUIDB.features["combat-indicator"]
+        check(UltimateRogueUIDB.version >= 9 and db.mark == nil, "the choice of icon gone")
         check(db.side == "TOP" and db.size == 24, "the rest kept")
         wow.inCombat.nameplate1 = true
         plate("nameplate1", { guid = "Creature-1", name = "Bandit", creature = HUMANOID })
@@ -661,15 +661,15 @@ for _, step in ipairs({ "GetHeight", "GetFrameLevel", "SetFrameLevel", "SetPoint
         wow.advance(0.3)
         check(lit(token) and not canLit(token), "crossed in the same slot")
         wow.fire("UNIT_FLAGS", token)
-        local lines = RogueUIDB.probe.placement
+        local lines = UltimateRogueUIDB.probe.placement
         check(#lines == 1 and lines[1]:find(step, 1, true), "automatic first failure, once: " .. table.concat(lines))
         local test = CreateFrame("Frame")
         test:SetSize(16, 16)
         check(plates.Attach(test, token, "LEFT", 2) and test._points[1][2] == edge, "Attach survives too")
         if step == "SetFrameLevel" then check(plates.Below(test, token, 1, 2), "the stack survives too") end
         wow.target, wow.units.target = token, wow.units[token]
-        SlashCmdList.ROGUEUI("probe")
-        local report = table.concat(RogueUIDB.probe.rest, "\n")
+        SlashCmdList.ULTIMATEROGUEUI("probe")
+        local report = table.concat(UltimateRogueUIDB.probe.rest, "\n")
         check(report:find(lines[1], 1, true), "the target line includes the actual refusal")
         noErrors(step)
     end)
@@ -723,7 +723,7 @@ scenario("cant_sap_plater_failure_log", function()
         wow.fire("NAME_PLATE_UNIT_ADDED", token)
         wow.fire("NAME_PLATE_UNIT_REMOVED", token)
     end
-    local log = RogueUIDB.probe
+    local log = UltimateRogueUIDB.probe
     check(table.concat(log.battleground, "\n"):find("bar:GetHeight: geometry denied 1", 1, true),
         "battleground names the first failing call even on fallback")
     -- Another watcher can attach a body icon before Sap's row and encounter SetPoint first.
@@ -748,7 +748,7 @@ scenario("cant_sap_plater_failure_log_drops_the_plate", function()
         wow.plates[token] = enemy
         wow.fire("NAME_PLATE_UNIT_ADDED", token)
     end
-    local log = RogueUIDB.probe.placement
+    local log = UltimateRogueUIDB.probe.placement
     check(#log == 1 and log[1]:find("GetHeight(): Action[FrameMeasurement] failed", 1, true), table.concat(log, "\n"))
     noErrors("placement log by plate")
 end)

@@ -1,4 +1,4 @@
--- The feature registry: features register when their file loads, app/Init.lua starts them once RogueUIDB is loaded,
+-- The feature registry: features register when their file loads, app/Init.lua starts them once UltimateRogueUIDB is loaded,
 -- and the settings window turns them on and off, changes their options and puts them back to their defaults. The
 -- registry brings each feature to what the player wants, at once, or out of combat for a feature that moves secure
 -- frames itself, and tries again after the gate's next event until it gets there. Parts of widgets that act on their
@@ -133,11 +133,11 @@ end
 
 local function get(id)
     local feature = assert(byId[id], "no feature " .. tostring(id))
-    assert(feature.db, "RogueUIDB is not loaded yet")
+    assert(feature.db, "UltimateRogueUIDB is not loaded yet")
     return feature
 end
 
--- Whether features run on this character at all, as EnableAll was told: off on a class RogueUI is not for, where every
+-- Whether features run on this character at all, as EnableAll was told: off on a class Ultimate Rogue UI is not for, where every
 -- feature stays off whatever the player wants, and the settings still load and save.
 local awake = false
 
@@ -235,7 +235,7 @@ local function copy(value)
     return out
 end
 
--- A feature's settings from RogueUIDB. Each option's value is one value, so Store keeps a saved offset or color
+-- A feature's settings from UltimateRogueUIDB. Each option's value is one value, so Store keeps a saved offset or color
 -- whole; one that is no offset, or is out of the option's bounds, and one that is no color start over from the default.
 local function settingsOf(feature)
     local whole = {}

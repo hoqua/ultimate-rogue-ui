@@ -1,8 +1,8 @@
 ## Interface: 16001
-## Title: RogueUI
-## Notes: An interface for the rogue. Settings: /rui
+## Title: Ultimate Rogue UI
+## Notes: An interface for the rogue. Settings: /uri
 ## Version: 0.1.0
-## SavedVariables: RogueUIDB
+## SavedVariables: UltimateRogueUIDB
 
 shared\data\Spells.lua
 shared\data\Items.lua
@@ -36,6 +36,7 @@ shared\ui\anchors\Column.lua
 shared\ui\anchors\Nameplates.lua
 shared\ui\anchors\Bags.lua
 shared\ui\anchors\Trade.lua
+shared\ui\anchors\MinimapButton.lua
 shared\Seal.lua
 features\resources\Resources.lua
 features\trackers\Trackers.lua

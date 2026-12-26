@@ -408,14 +408,14 @@ function ns.ui.anchors.OnTest(fn)
 end
 
 -- The bar at the top of the screen while the frames are unlocked: what to do, Lock, and Reset positions, which asks
--- first. It wears the movers' look, titled RogueUI on its tab. Escape locks too: the bar is one of the client's special
+-- first. It wears the movers' look, titled Ultimate Rogue UI on its tab. Escape locks too: the bar is one of the client's special
 -- frames, which Escape hides; a hide while the whole interface hides (Alt-Z) is not Escape and locks nothing.
 -- The bar is as wide as its hint and buttons with BAR_PAD around and between them, BAR_HEIGHT tall, BAR_TOP under the
 -- screen's top edge, which leaves room for its tab.
-local BAR_NAME, BAR_PAD, BAR_HEIGHT, BAR_TOP = "RogueUIUnlockedBar", 12, 36, 40
+local BAR_NAME, BAR_PAD, BAR_HEIGHT, BAR_TOP = "UltimateRogueUIUnlockedBar", 12, 36, 40
 local LOCK_WIDTH, RESET_WIDTH = 70, 120
 local BAR_HINT = "Drag a frame to move it. Right-click a frame to put it back."
-local RESET_POSITIONS = "ROGUEUI_RESET_POSITIONS"
+local RESET_POSITIONS = "ULTIMATEROGUEUI_RESET_POSITIONS"
 local bar
 -- relock: what to run once at the next lock, given by the unlock, such as reopening the settings window.
 local relock
@@ -427,7 +427,7 @@ local function newBar()
     bar:SetToplevel(true)
     bar:SetClampedToScreen(true)
     local over = addLook(bar)
-    bar.title:SetText("RogueUI")
+    bar.title:SetText("Ultimate Rogue UI")
     local hint = over:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     hint:SetPoint("LEFT", BAR_PAD, 0)
     hint:SetText(BAR_HINT)
@@ -447,7 +447,7 @@ local function newBar()
     end)
     tinsert(UISpecialFrames, BAR_NAME)
     StaticPopupDialogs[RESET_POSITIONS] = {
-        text = "Put every RogueUI frame back in its default place?",
+        text = "Put every Ultimate Rogue UI frame back in its default place?",
         button1 = "Reset positions",
         button2 = "Cancel",
         OnAccept = function() ns.ui.anchors.ResetPositions() end,
@@ -481,7 +481,7 @@ ns.platform.Events.Listen({
 })
 
 -- Locks or unlocks every frame on the screen. Unlocking is refused in combat, where no frame may move: it returns false
--- and changes nothing. back, a function or nil, runs once at the next lock, from the bar's Lock, Escape, /rui lock or a
+-- and changes nothing. back, a function or nil, runs once at the next lock, from the bar's Lock, Escape, /uri lock or a
 -- reset: the settings window comes back through it. Returns true once the lock is as asked.
 function ns.ui.anchors.SetLocked(locked, back)
     if not locked and (fighting or InCombatLockdown()) then return false end

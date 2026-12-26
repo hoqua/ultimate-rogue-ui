@@ -1,5 +1,5 @@
 --------------------------- MODULE FeatureRegistry ---------------------------
-(* A model of how RogueUI's feature registry starts and stops one feature while the player toggles it, combat starts
+(* A model of how Ultimate Rogue UI's feature registry starts and stops one feature while the player toggles it, combat starts
    and ends, OnEnable and OnDisable fail, and the gate drains its queue. Every procedure below names the Lua it stands
    for. The client runs addon Lua on one thread and each event handler runs to the end before the next event, so the
    model is one process: the environment picks the next event only at the top of its loop ("Idle"), and everything a
@@ -30,7 +30,7 @@ variables
     \* The client: InCombatLockdown(), and what app/Init.lua passed to EnableAll (UnitClass is ROGUE).
     combat \in BOOLEAN,
     awake \in BOOLEAN,
-    \* feature.db.enabled, the player's wish, as saved in RogueUIDB.
+    \* feature.db.enabled, the player's wish, as saved in UltimateRogueUIDB.
     wish \in BOOLEAN,
     \* feature.active, feature.dirty, feature.retry ~= nil.
     active = FALSE,
@@ -72,7 +72,7 @@ define {
     \* second set of widgets and event subscriptions on top of the first.
     NoStartOverLeftovers == ~startedOverLeftovers
 
-    \* No feature starts on a class RogueUI is not for.
+    \* No feature starts on a class Ultimate Rogue UI is not for.
     NoStartAsleep == ~startedAsleep
 
     \* Between events, a button carries attributes only while its feature is active (contract: "Пока фича выключена

@@ -426,7 +426,7 @@ scenario("timers_rows_follow_the_timers_width", function()
     check(math.abs((rows[1] + rows[3]) / 2 - (bars[1] + bars[3]) / 2) < 0.01, "both centred on one axis")
     wow.restrict("PvPMatch", true)
     p.SetOption("trackers", "width", 160)
-    check(RogueUIDB.features.trackers.width == 160 and list.byKey.rupture.frame.width == 200,
+    check(UltimateRogueUIDB.features.trackers.width == 160 and list.byKey.rupture.frame.width == 200,
         "in a match: saved now, applied later")
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
@@ -451,7 +451,7 @@ scenario("death_mark_is_a_timer_row", function()
     check(rgb(row.frame.bar) == rgb(list.byKey.rupture.frame.bar), "the debuff hue, as Rupture")
     check(h.screenFrame("Death Mark") == nil and ns.ui.anchors.Column.Parts().deathMark == nil,
         "no mover and no slot of its own")
-    check(RogueUIDB.features.trackers.deathMarkLayout == nil and RogueUIDB.features.trackers.markLayout == nil,
+    check(UltimateRogueUIDB.features.trackers.deathMarkLayout == nil and UltimateRogueUIDB.features.trackers.markLayout == nil,
         "the old places dropped")
     local button = list.containers.target.slots.deathMark.button
     wow.showAura("target", 1784, nil)
@@ -555,7 +555,7 @@ scenario("timers_row_color_saved", function()
         trackers = { garroteColor = { 0.1, 0.2, 0.3 }, ruptureColor = { 2, 0, 0 } }, sap = { color = "red" } } })
     local list = timers(ns)
     check(barColor(list.byKey.garrote.frame) == "0.1,0.2,0.3", "Garrote's color from the saved settings")
-    check(RogueUIDB.features.trackers.ruptureColor == nil and RogueUIDB.features.sap.color == nil,
+    check(UltimateRogueUIDB.features.trackers.ruptureColor == nil and UltimateRogueUIDB.features.sap.color == nil,
         "no color: back to the theme's")
     local minimal = table.concat(ns.ui.Theme.Color("rupture"), ",")
     check(barColor(list.byKey.rupture.frame) == minimal and barColor(list.byKey.sap1) == table.concat(ns.ui.Theme.Color("sap"), ","),

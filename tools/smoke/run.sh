@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the smoke scenarios: the whole addon, loaded in RogueUI.toc order into the stub client in client.lua, one
+# Runs the smoke scenarios: the whole addon, loaded in UltimateRogueUI.toc order into the stub client in client.lua, one
 # Lua process per scenario. Prints each failure and a summary, and exits non-zero if a scenario failed.
 # Usage: tools/smoke/run.sh [scenario ...]   With no names it runs every scenario.
 here=$(cd "$(dirname "$0")" && pwd)

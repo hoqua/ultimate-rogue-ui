@@ -44,9 +44,9 @@ local function arm(button, on)
     end)
 end
 
--- opts.name gives the button a global name starting with RogueUI, so a macro can /click it. 36 pixels square.
+-- opts.name gives the button a global name starting with UltimateRogueUI, so a macro can /click it. 36 pixels square.
 function ns.ui.ActionButton(parent, opts)
-    assert(opts.name == nil or opts.name:find("^RogueUI"), "ActionButton name must start with RogueUI")
+    assert(opts.name == nil or opts.name:find("^UltimateRogueUI"), "ActionButton name must start with UltimateRogueUI")
     local button = Mixin(CreateFrame("Button", opts.name, parent, "SecureActionButtonTemplate"), ActionButton)
     wanted[button], armed[button] = {}, false
     Own({

@@ -38,7 +38,7 @@ end
 
 scenario("lockpick_pick_then_open", function()
     world()
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     local kind, a = wow.resolve(b, "LeftButton")
     check(kind == "spell" and a.spell == 1804 and a.targetBag == 0 and a.targetSlot == 2 and b.count.text == 2,
         "picks the first locked box; two to handle")
@@ -68,7 +68,7 @@ end)
 -- button must not stay on Pick Lock for a box picked already: a press would only raise the game's error.
 scenario("lockpick_open_after_the_tooltip_lags", function()
     world()
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     wow.fire("ITEM_LOCK_CHANGED", 0, 2)
     check(wow.resolve(b, "LeftButton") == "spell", "released, still Locked: Pick Lock")
     wow.lines[BOX] = OPENS
@@ -84,7 +84,7 @@ end)
 -- opens; an item that only opens, such as the clam, is still not the button's business.
 scenario("lockpick_opens_a_box_picked_before_reload", function()
     world(OPENS)
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     local kind, a = wow.resolve(b, "LeftButton")
     check(kind == "item" and a.item == "0 2", "the picked box opens first: " .. tostring(kind) .. " "
         .. tostring(a and (a.item or a.targetSlot)))
@@ -98,7 +98,7 @@ end)
 
 scenario("lockpick_open_survives_a_move", function()
     world()
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     local guids = { ["0:2"] = "box" }
     C_Item.GetItemGUID = function(loc) return guids[loc.bag .. ":" .. loc.slot] or ("other:" .. loc.bag .. loc.slot) end
     wow.fire("BAG_UPDATE_DELAYED")
@@ -117,7 +117,7 @@ end)
 -- review's case: the picked box is moved in combat and Thistle Tea takes its slot; the key binding must use nothing.
 scenario("lockpick_does_nothing_in_combat", function()
     local ns = world()
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     local guids = { ["0:2"] = "box" }
     C_Item.GetItemGUID = function(loc) return guids[loc.bag .. ":" .. loc.slot] or ("other:" .. loc.bag .. loc.slot) end
     wow.fire("BAG_UPDATE_DELAYED")
@@ -147,7 +147,7 @@ end)
 
 scenario("lockpick_refresh_on_release", function()
     world()
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     local reads = wow.reads
     wow.fire("ITEM_LOCK_CHANGED", 0, 3)
     wow.fire("ITEM_LOCK_CHANGED", 1, 2)
@@ -167,7 +167,7 @@ end)
 
 scenario("lockpick_tooltip_skill", function()
     world()
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     wow.skills[633], wow.level = { 240, 300 }, 60
     local lines = hover(b)
     check(lines[1] == "Pick Lock: Ornate Bronze Lockbox" and lines[2] == "Lockpicking 240/300"
@@ -191,7 +191,7 @@ scenario("lockpick_tooltip_skill", function()
     noErrors("tooltip")
 end)
 
--- Every CLICK binding in Bindings.xml presses a button RogueUI made, and the bag button has one.
+-- Every CLICK binding in Bindings.xml presses a button Ultimate Rogue UI made, and the bag button has one.
 scenario("lockpick_bindings_name_real_buttons", function()
     world()
     local file = assert(io.open(h.repo .. "/Bindings.xml"))
@@ -203,7 +203,7 @@ scenario("lockpick_bindings_name_real_buttons", function()
         check(_G[name] ~= nil, name .. " exists")
     end
     local bag = false
-    for _, name in ipairs(names) do bag = bag or name == "RogueUILockpick" end
+    for _, name in ipairs(names) do bag = bag or name == "UltimateRogueUILockpick" end
     check(bag, "the pick button has a binding")
     noErrors("bindings")
 end)
@@ -259,7 +259,7 @@ scenario("lockpick_lists_boxes_it_cannot_pick", function()
     wow.bags[0] = { JUNK, HEAVY, MITHRIL, HEAVY }
     wow.bags[1] = nil
     wow.fire("BAG_UPDATE_DELAYED")
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     check(b.shown and wow.resolve(b, "LeftButton") == nil and b.attributes.type == false,
         "shown, but a press does nothing")
     local grey = nil
@@ -301,7 +301,7 @@ scenario("lockpick_reads_each_item_once", function()
     reads = wow.reads
     wow.fire("BAG_UPDATE_DELAYED")
     check(wow.reads - reads == 1, "the next reads the box only: " .. (wow.reads - reads))
-    check(wow.resolve(RogueUILockpick, "LeftButton") == "spell", "still picks the box")
+    check(wow.resolve(UltimateRogueUILockpick, "LeftButton") == "spell", "still picks the box")
     noErrors("reads")
 end)
 
@@ -309,7 +309,7 @@ end)
 -- side, then the hardest boxes. None at the cap, nor without Pick Lock.
 scenario("lockpick_next_spot", function()
     world()
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     local function spot()
         local lines = hover(b)
         return lines[#lines - 1], lines[#lines]

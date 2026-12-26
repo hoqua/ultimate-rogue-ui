@@ -22,12 +22,12 @@ local KINDS = {
     },
 }
 
--- Loads the addon over saved as RogueUIDB with register(ns) run where a feature file would, then logs in.
+-- Loads the addon over saved as UltimateRogueUIDB with register(ns) run where a feature file would, then logs in.
 local function bootSaved(saved, register)
-    RogueUIDB = saved
+    UltimateRogueUIDB = saved
     local ns = wow.load(h.repo)
     local result = register and register(ns)
-    wow.fire("ADDON_LOADED", "RogueUI")
+    wow.fire("ADDON_LOADED", "UltimateRogueUI")
     wow.login()
     return ns, result
 end
@@ -102,7 +102,7 @@ scenario("offsets_store_keeps_the_value_whole", function()
         resources = { comboOffset = { x = 7 }, energyOffset = "up" },
     } }
     local ns, f = bootSaved(saved, fake)
-    local db = RogueUIDB.features
+    local db = UltimateRogueUIDB.features
     check(db.fake.nudge == kept and kept.x == 4 and kept.y == -6, "a saved offset is kept as it was")
     check(db.fake.layout.point and db.fake.layout.point[1] == "CENTER", "a table that is no option is still filled key by key")
     check(db.resources.comboOffset.x == 0 and db.resources.comboOffset.y == 0, "half an offset starts over at 0, 0, got "
@@ -122,9 +122,9 @@ end)
 scenario("offsets_store_fills_a_copy", function()
     local _, f = bootSaved({ version = 2, theme = "blizzard", locked = true, features = {
         resources = { comboOffset = offset(500, 0) } } }, fake)
-    local nudge = RogueUIDB.features.fake.nudge
+    local nudge = UltimateRogueUIDB.features.fake.nudge
     check(nudge ~= f.defaults.nudge and nudge.x == 0 and nudge.y == 0, "a missing offset is a copy of the default")
-    check(RogueUIDB.features.resources.comboOffset.x == 0, "out of bounds starts over")
+    check(UltimateRogueUIDB.features.resources.comboOffset.x == 0, "out of bounds starts over")
     noErrors("copies")
 end)
 
@@ -175,7 +175,7 @@ scenario("offsets_only_on_the_plate", function()
         p.SetOption("resources", "comboOffset", offset(0, -16))
         same(combo .. " on the screen with offsets saved", was)
     end
-    local saved = RogueUIDB.features.resources
+    local saved = UltimateRogueUIDB.features.resources
     check(saved.energyOffset.x == 5 and saved.energyOffset.y == -7 and saved.comboOffset.y == -16, "both offsets saved")
     -- On the plate they apply: the pips under the cast bar 16 lower, the energy under them 7 more and 5 aside.
     local plate = wow.blizzardPlate()
@@ -315,7 +315,7 @@ scenario("offsets_move_in_combat", function()
     local at = box(pips)
     wow.combat = true
     p.SetOption("resources", "comboOffset", offset(0, -7))
-    check(RogueUIDB.features.resources.comboOffset.y == -7 and moved(box(pips), at, 0, -7), "combat: saved and moved")
+    check(UltimateRogueUIDB.features.resources.comboOffset.y == -7 and moved(box(pips), at, 0, -7), "combat: saved and moved")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     check(moved(box(pips), at, 0, -7), "after combat: where it went")
@@ -334,15 +334,15 @@ local function descendants(obj, out)
 end
 -- Opens the settings window on the Resources tab, whose first section, open, is Resources with the offsets.
 local function openResources()
-    SlashCmdList.ROGUEUI("")
-    for _, o in ipairs(descendants(RogueUISettingsFrame)) do
+    SlashCmdList.ULTIMATEROGUEUI("")
+    for _, o in ipairs(descendants(UltimateRogueUISettingsFrame)) do
         if o.objType == "Button" and o.label and o.label.text == "Resources" then o.scripts.OnClick(o, "LeftButton") end
     end
 end
 -- The row captioned text: its four arrows in order left, right, up, down, its "0" button and its value text.
 local function offsetRow(text)
     local label
-    for _, o in ipairs(descendants(RogueUISettingsFrame)) do
+    for _, o in ipairs(descendants(UltimateRogueUISettingsFrame)) do
         if o.objType == "FontString" and o.text == text then label = o end
     end
     check(label, "caption " .. text)
@@ -385,7 +385,7 @@ scenario("offsets_settings_arrows", function()
         and near(up:GetPushedTexture().rotation, math.pi / 2) and (right:GetNormalTexture().rotation or 0) == 0,
         "up and down: the arrow turned")
 
-    local db = RogueUIDB.features.resources
+    local db = UltimateRogueUIDB.features.resources
     local at = box(pips)
     local function is(x, y, what)
         check(db.comboOffset.x == x and db.comboOffset.y == y, what .. ": saved " .. x .. ", " .. y .. ", got "
@@ -423,13 +423,13 @@ scenario("offsets_settings_arrows", function()
     click(energyArrows[2], true)
     check(db.energyOffset.x == 10 and db.energyOffset.y == 0 and energyValue.text == "10, 0", "the energy row")
     ns.platform.SetOption("resources", "energyOffset", offset(-2, 3))
-    RogueUISettingsFrame:Hide()
-    SlashCmdList.ROGUEUI("")
+    UltimateRogueUISettingsFrame:Hide()
+    SlashCmdList.ULTIMATEROGUEUI("")
     check(energyValue.text == "-2, 3", "opened again: the saved value, got " .. tostring(energyValue.text))
     noErrors("arrows")
 end)
 
--- The offsets are saved as plain { x, y } in RogueUIDB, and a /reload puts the frames and the arrows' value back.
+-- The offsets are saved as plain { x, y } in UltimateRogueUIDB, and a /reload puts the frames and the arrows' value back.
 for _, kind in ipairs(KINDS) do
     scenario("offsets_survive_reload_" .. kind.name, function()
         boot({ version = 2, theme = "blizzard", locked = true, features = { resources = {
@@ -443,7 +443,7 @@ for _, kind in ipairs(KINDS) do
         openResources()
         local _, _, value = offsetRow("Combo points offset")
         check(value.text == "-2, -6", kind.name .. ": the arrows show the saved value")
-        local saved = RogueUIDB.features.resources.comboOffset
+        local saved = UltimateRogueUIDB.features.resources.comboOffset
         local keys = 0
         for k, v in pairs(saved) do
             keys = keys + 1

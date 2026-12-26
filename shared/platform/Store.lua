@@ -1,11 +1,11 @@
--- RogueUIDB: its defaults, its version and migrations, and the table each feature keeps its settings in.
+-- UltimateRogueUIDB: its defaults, its version and migrations, and the table each feature keeps its settings in.
 local _, ns = ...
 ns.platform = ns.platform or {}
 
 local Store = {}
 ns.platform.Store = Store
 
--- The version this Store brings RogueUIDB to, and the step to each version from the one before it.
+-- The version this Store brings UltimateRogueUIDB to, and the step to each version from the one before it.
 local LATEST = 20
 -- A feature's saved settings in db, or nil.
 local function featureIn(db, id)
@@ -246,6 +246,9 @@ local DEFAULTS = {
     -- whose own sound is "same as all timers" rings it. Only TimerList writes it; a list missing here rings its default.
     listSounds = {},
     animations = {},
+    -- The button on the minimap's edge: whether it shows, and its angle in degrees, counterclockwise from the right.
+    -- Only ui.anchors.MinimapButton writes them.
+    minimap = { shown = true, angle = 205 },
 }
 
 local function copy(value)
@@ -277,44 +280,44 @@ local function fill(target, defaults, whole)
 end
 
 function Store.Init()
-    RogueUIDB = RogueUIDB or {}
+    UltimateRogueUIDB = UltimateRogueUIDB or {}
     -- Before version 1 the table held only probe results under "probe"; they stay, the new keys come from fill.
-    if RogueUIDB.version == nil then RogueUIDB.version = 1 end
-    for version = RogueUIDB.version + 1, LATEST do
-        MIGRATIONS[version](RogueUIDB)
-        RogueUIDB.version = version
+    if UltimateRogueUIDB.version == nil then UltimateRogueUIDB.version = 1 end
+    for version = UltimateRogueUIDB.version + 1, LATEST do
+        MIGRATIONS[version](UltimateRogueUIDB)
+        UltimateRogueUIDB.version = version
     end
-    fill(RogueUIDB, DEFAULTS)
+    fill(UltimateRogueUIDB, DEFAULTS)
 end
 
 -- Refuses a key with no default. The message is built only on failure: Get runs on hot paths, such as the theme's
 -- colours on every frame of a timer row.
 local function known(key)
-    if DEFAULTS[key] == nil then error("RogueUIDB has no setting " .. tostring(key), 3) end
+    if DEFAULTS[key] == nil then error("UltimateRogueUIDB has no setting " .. tostring(key), 3) end
 end
 
 function Store.Get(key)
     known(key)
-    return RogueUIDB[key]
+    return UltimateRogueUIDB[key]
 end
 
 function Store.Set(key, value)
     known(key)
-    RogueUIDB[key] = value
+    UltimateRogueUIDB[key] = value
 end
 
 -- Puts one setting back to its default, a copy of it, and returns it.
 function Store.Reset(key)
     known(key)
-    RogueUIDB[key] = copy(DEFAULTS[key])
-    return RogueUIDB[key]
+    UltimateRogueUIDB[key] = copy(DEFAULTS[key])
+    return UltimateRogueUIDB[key]
 end
 
 -- The settings table of a feature, filled from its defaults. whole is a set of keys whose values are each one value,
 -- such as the feature's options, or nil.
 function Store.Feature(id, defaults, whole)
-    RogueUIDB.features[id] = fill(RogueUIDB.features[id] or {}, defaults, whole)
-    return RogueUIDB.features[id]
+    UltimateRogueUIDB.features[id] = fill(UltimateRogueUIDB.features[id] or {}, defaults, whole)
+    return UltimateRogueUIDB.features[id]
 end
 
 -- The defaults table a saved table was filled from, such as the default layout of a feature's db.layout, or nil for

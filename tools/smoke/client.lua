@@ -1,4 +1,4 @@
--- A stub of the WoW Forever client: enough API to load all of RogueUI from its TOC and drive every feature.
+-- A stub of the WoW Forever client: enough API to load all of Ultimate Rogue UI from its TOC and drive every feature.
 -- tools/smoke/smoke.lua loads it once per scenario process. It enforces the client rules the addon must respect:
 --   * secret values throw on arithmetic, comparison (with nil too, see wow.load), concatenation, length, indexing and
 --     tostring;
@@ -68,11 +68,11 @@ seterrorhandler = function(fn)
     errorHandler = fn
 end
 -- The client's debugstack names files as Interface/AddOns/<addon>/<path>; so does the stub's for the addon's own files
--- (shared, features, dev, app), so a stack through the addon reads as RogueUI's. Files under tools/ keep their path.
+-- (shared, features, dev, app), so a stack through the addon reads as Ultimate Rogue UI's. Files under tools/ keep their path.
 debugstack = function()
     local stack = debug.traceback("", 2)
     for _, top in ipairs({ "shared", "features", "dev", "app" }) do
-        stack = stack:gsub("[^%s]*/(" .. top .. "/[%w%-/]+%.lua)", "Interface/AddOns/RogueUI/%1")
+        stack = stack:gsub("[^%s]*/(" .. top .. "/[%w%-/]+%.lua)", "Interface/AddOns/UltimateRogueUI/%1")
     end
     return stack
 end
@@ -628,7 +628,7 @@ end
 -- drawn (GetInterpolatedValue): an ease (1) sets out for a new value and reaches it after EASE_SECONDS of frames the
 -- bar is visible in. Immediate draws a new value at once, but one the bar already heads for stops the ease where it
 -- stands: two combo pips stayed three quarters full with no target on the owner's screen after an eased spend and the
--- Immediate 0 of the target change (2026-12-18; inferred from that screenshot, /rui probe "StatusBar Immediate to its
+-- Immediate 0 of the target change (2026-12-18; inferred from that screenshot, /uri probe "StatusBar Immediate to its
 -- own target" tells). An eased value the bar already heads for stops the ease the same way: four combo pips stayed
 -- seven tenths full on the owner's screen (2026-12-20; inferred, the combo event comes again with the count unchanged).
 -- SetToTargetValue finishes any ease.
@@ -1168,7 +1168,7 @@ GetLootSourceInfo = function(slot) return wow.lootSources[slot], 1 end
 -- index and tooltip reads.
 wow.auras = { player = {} }
 wow.auraReads = 0
-local function denyAura() error("Auras cannot be accessed when secret while tainted by 'RogueUI'", 3) end
+local function denyAura() error("Auras cannot be accessed when secret while tainted by 'UltimateRogueUI'", 3) end
 
 local nextInstance = 0
 function wow.addAura(unit, aura)
@@ -1187,7 +1187,7 @@ function wow.removeAura(unit, aura)
 end
 
 -- wow.auraSecrecy[spellID] is the spell's Enum.SecrecyLevel as an aura; ContextuallySecret without one, as the
--- owner's client answers for every rogue spell probed (RogueUIDB.probe, "aura secret Sap: false, secrecy 2").
+-- owner's client answers for every rogue spell probed (UltimateRogueUIDB.probe, "aura secret Sap: false, secrecy 2").
 Enum.SecrecyLevel = { NeverSecret = 0, AlwaysSecret = 1, ContextuallySecret = 2 }
 wow.auraSecrecy = {}
 C_Secrets = {
@@ -2030,6 +2030,11 @@ for _, kind in ipairs({ "CheckButton", "ScrollFrame", "DropdownButton", "Slider"
 end
 KINDS.CheckButton.Button = true
 tinsert = table.insert
+-- The client runs Lua 5.1, whose math has atan2.
+math.atan2 = math.atan2 or math.atan
+Minimap = new("Frame", UIParent, "Minimap")
+Minimap:SetSize(140, 140)
+Minimap:SetPoint("CENTER", UIParent, "CENTER", 300, 200)
 UISpecialFrames = {}
 SOUNDKIT = { IG_MAINMENU_OPTION_CHECKBOX_ON = 856, IG_MAINMENU_OPTION_CHECKBOX_OFF = 857 }
 wow.uiSounds = {}
@@ -2253,7 +2258,7 @@ function Templates.WowStyle1DropdownTemplate(f)
     end
 end
 
--- LibSharedMedia-3.0 as another addon loads it, through LibStub; RogueUI carries neither. The scenario that wants it
+-- LibSharedMedia-3.0 as another addon loads it, through LibStub; Ultimate Rogue UI carries neither. The scenario that wants it
 -- calls wow.sharedMedia(), which returns the library with its "None" sound, as the library registers it.
 -- Register(kind, name, file), HashTable(kind) and Fetch(kind, name, noDefault) behave as in LibSharedMedia-3.0.
 function wow.sharedMedia()
@@ -2337,12 +2342,12 @@ local function guardNilComparisons(text)
     return rewritten:sub(2)
 end
 
--- Loads every file in RogueUI.toc order. edit(file, text), if given, returns the text to load in place of each file's
--- own; file is its path in RogueUI.toc with forward slashes, such as "shared/ui/themes/Minimal.lua".
+-- Loads every file in UltimateRogueUI.toc order. edit(file, text), if given, returns the text to load in place of each file's
+-- own; file is its path in UltimateRogueUI.toc with forward slashes, such as "shared/ui/themes/Minimal.lua".
 function wow.load(repo, edit)
     local ns = {}
     wow.ns = ns
-    for raw in io.lines(repo .. "/RogueUI.toc") do
+    for raw in io.lines(repo .. "/UltimateRogueUI.toc") do
         local line = raw:gsub("\r", "")
         if not line:match("^#") and line:match("%S") then
             local file = line:gsub("\\", "/")
@@ -2351,7 +2356,7 @@ function wow.load(repo, edit)
             local text = handle:read("a")
             handle:close()
             if edit then text = edit(file, text) end
-            assert(load(guardNilComparisons(text), "@" .. path))("RogueUI", ns)
+            assert(load(guardNilComparisons(text), "@" .. path))("UltimateRogueUI", ns)
         end
     end
     return ns

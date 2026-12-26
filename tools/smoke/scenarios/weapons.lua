@@ -14,7 +14,7 @@ local function weaponsWorld(saved)
     wow.itemSpells[STONE] = 16138
     return boot(saved)
 end
-local function hands() return RogueUIWeaponsMainHand, RogueUIWeaponsOffHand end
+local function hands() return UltimateRogueUIWeaponsMainHand, UltimateRogueUIWeaponsOffHand end
 local function lastMenu() return wow.menus[#wow.menus] end
 
 for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
@@ -37,14 +37,14 @@ for _, theme in ipairs({ "blizzard", "minimal", "tech" }) do
         check(mh.icon.texture == 136518 and mh.count.text == nil,
             "no choice: the hand's empty slot as in the character window, no question mark, no count")
         check(next(mh.attributes) == nil and next(oh.attributes) == nil, "no choice: no attributes")
-        check(not oh.shown and not RogueUIWeaponsOffHandBuff.shown, "no off-hand weapon: no off-hand buttons")
+        check(not oh.shown and not UltimateRogueUIWeaponsOffHandBuff.shown, "no off-hand weapon: no off-hand buttons")
         local buttons = 0
         for _, child in ipairs(frame.children) do
             if child.protected and child.objType == "Button" and child.shown then buttons = buttons + 1 end
             check(not child.container, "no duplicate enchant display")
         end
-        check(buttons == 2 and RogueUIWeaponsMainHandBuff.width == 27 and RogueUIWeaponsOffHandBuff.width == 27
-            and RogueUIWeaponsCoat.parent == frame and not RogueUIWeaponsCoat.shown,
+        check(buttons == 2 and UltimateRogueUIWeaponsMainHandBuff.width == 27 and UltimateRogueUIWeaponsOffHandBuff.width == 27
+            and UltimateRogueUIWeaponsCoat.parent == frame and not UltimateRogueUIWeaponsCoat.shown,
             "a large weapon and a smaller buff per hand, and the hidden coat key")
         check(wow.liveTickers("weapons") == 1, "one warning ticker")
     end)
@@ -78,7 +78,7 @@ scenario("weapons_menu_choose", function()
         "families with counts: " .. root.elements[1].text)
     check(root.elements[1].kind == "radio" and root.elements[1].args[1]() == false, "nothing chosen yet")
     root.elements[2].args[2]()
-    check(RogueUIDB.features.weapons.choice[16] == "deadly", "the family saved by slot")
+    check(UltimateRogueUIDB.features.weapons.choice[16] == "deadly", "the family saved by slot")
     check(mh.attributes.type1 == "item" and mh.attributes.item1 == "item:" .. DEADLY and mh.attributes["target-slot1"] == 16,
         "left click applies the choice to slot 16")
     local leftType, left = wow.resolve(mh, "LeftButton")
@@ -124,8 +124,8 @@ scenario("weapons_applied", function()
     weaponsWorld(nil)
     local mh, oh = hands()
     wow.click(mh, "RightButton"); lastMenu().root.elements[2].args[2]()
-    oh = RogueUIWeaponsOffHandBuff
-    local applied = RogueUIDB.features.weapons.applied
+    oh = UltimateRogueUIWeaponsOffHandBuff
+    local applied = UltimateRogueUIDB.features.weapons.applied
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 11356)
     check(applied[16] == nil, "a cast with no click before it is not ours")
     wow.click(mh, "LeftButton")
@@ -137,7 +137,7 @@ scenario("weapons_applied", function()
     check(applied[16] == DEADLY, "deadly remembered on the main hand")
     wow.click(oh, "LeftButton")
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 16138)
-    check(RogueUIDB.features.weapons.buffApplied[17] == STONE and applied[16] == DEADLY, "the stone's item spell counts for the off hand")
+    check(UltimateRogueUIDB.features.weapons.buffApplied[17] == STONE and applied[16] == DEADLY, "the stone's item spell counts for the off hand")
     noErrors("applied")
 end)
 
@@ -155,7 +155,7 @@ scenario("weapons_warning", function()
     wow.tick("weapons")
     check(#wow.printed == printed + 1 and #wow.sounds == 1, "under 3 min: one line and one sound")
     local line = wow.printed[#wow.printed]
-    check(line == "RogueUI: Deadly Poison IV on your main hand wears off in 3 min.", "line: " .. line)
+    check(line == "Ultimate Rogue UI: Deadly Poison IV on your main hand wears off in 3 min.", "line: " .. line)
     check(wow.sounds[1].file == 567458, "the chosen sound")
     wow.tick("weapons")
     check(#wow.printed == printed + 1, "once per enchantment")
@@ -167,7 +167,7 @@ scenario("weapons_warning", function()
     wow.enchants[16] = nil
     wow.enchants[17] = { ms = 100000, source = "paperdoll" }
     wow.tick("weapons")
-    check(wow.printed[#wow.printed] == "RogueUI: Instant Poison VI on your off hand wears off in 2 min.", "paper doll fallback identifies poison")
+    check(wow.printed[#wow.printed] == "Ultimate Rogue UI: Instant Poison VI on your off hand wears off in 2 min.", "paper doll fallback identifies poison")
     local n = #wow.printed
     wow.enchants[16] = { ms = 60000, source = "item" }
     wow.combat = true
@@ -197,7 +197,7 @@ scenario("weapons_four_live_slots", function()
     wow.weapons[16], wow.weapons[17] = Enum.ItemWeaponSubclass.Dagger, Enum.ItemWeaponSubclass.Sword1H
     weaponsWorld(nil)
     local mh, oh = hands()
-    local small, other = RogueUIWeaponsMainHandBuff, RogueUIWeaponsOffHandBuff
+    local small, other = UltimateRogueUIWeaponsMainHandBuff, UltimateRogueUIWeaponsOffHandBuff
     check(mh.icon.texture == 2000016 and oh.icon.texture == 2000017, "equipped weapon art before application")
     local poison = { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 240, ms = 1800000 }
     local stone = { kind = Enum.ItemEnchantType.Temporary, id = 1, icon = 1000000 + STONE, ms = 60000 }
@@ -239,7 +239,7 @@ scenario("weapons_auto_and_oil", function()
     wow.bags[2] = { weight, elemental, 2862, 3239, oil, 23122 }
     wow.itemNames[oil] = "Frost Oil"
     weaponsWorld(nil)
-    local main, off = RogueUIWeaponsMainHandBuff, RogueUIWeaponsOffHandBuff
+    local main, off = UltimateRogueUIWeaponsMainHandBuff, UltimateRogueUIWeaponsOffHandBuff
     check(main.attributes.item1 == "Dense Sharpening Stone" and off.attributes.item1 == "item:12643",
         "the strongest stone that fits, by name when the client knows it, over Elemental")
     wow.click(main, "RightButton")
@@ -276,7 +276,7 @@ scenario("weapons_old_stone_choice_keeps_a_newer_one", function()
     wow.weapons[16] = Enum.ItemWeaponSubclass.Sword1H
     weaponsWorld({ version = 12, features = { weapons = { choice = { [16] = 2862 }, buffChoice = { [16] = STONE },
         applied = { [16] = 2862 }, buffApplied = { [16] = STONE } } } })
-    local saved = RogueUIDB.features.weapons
+    local saved = UltimateRogueUIDB.features.weapons
     check(saved.buffChoice[16] == STONE and saved.choice[16] == nil, "the newer stone stays, the old one goes")
     check(saved.buffApplied[16] == STONE and saved.applied[16] == nil, "the same for the stone last applied")
     noErrors("a newer stone")
@@ -285,12 +285,12 @@ end)
 scenario("weapons_old_stone_choice", function()
     wow.weapons[16], wow.weapons[17] = Enum.ItemWeaponSubclass.Sword1H, Enum.ItemWeaponSubclass.Dagger
     weaponsWorld({ version = 5, features = { weapons = { choice = { [16] = STONE, [17] = DEADLY } } } })
-    check(not wow.resolve(RogueUIWeaponsMainHand, "LeftButton")
-        and RogueUIWeaponsMainHandBuff.attributes.item1 == "Dense Sharpening Stone", "old stone moves to the smaller button")
-    local saved = RogueUIDB.features.weapons
+    check(not wow.resolve(UltimateRogueUIWeaponsMainHand, "LeftButton")
+        and UltimateRogueUIWeaponsMainHandBuff.attributes.item1 == "Dense Sharpening Stone", "old stone moves to the smaller button")
+    local saved = UltimateRogueUIDB.features.weapons
     check(saved.buffChoice[16] == STONE and saved.choice[16] == nil and saved.choice[17] == "deadly",
         "the saved stone moved, the saved poison became its family")
-    check(RogueUIWeaponsOffHand.attributes.item1 == "item:8985" and RogueUIDB.version >= 13,
+    check(UltimateRogueUIWeaponsOffHand.attributes.item1 == "item:8985" and UltimateRogueUIDB.version >= 13,
         "the family's best rank stays on the large button")
     noErrors("legacy choices")
 end)
@@ -313,7 +313,7 @@ scenario("weapons_lifecycle", function()
     check(not frame.shown and wow.liveTickers("weapons") == 0, "disabled: hidden, ticker stopped")
     wow.click(mh, "LeftButton")
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 11340)
-    check(RogueUIDB.features.weapons.applied[16] == nil, "disabled: casts not watched")
+    check(UltimateRogueUIDB.features.weapons.applied[16] == nil, "disabled: casts not watched")
     wow.combat = true
     p.SetEnabled("weapons", true)
     check(not frame.shown, "enable waits for combat to end")
@@ -321,7 +321,7 @@ scenario("weapons_lifecycle", function()
     wow.fire("PLAYER_REGEN_ENABLED")
     check(frame.shown and wow.liveTickers("weapons") == 1, "enabled after combat, one ticker")
     check(widgets() == objects, "re-enable builds no new widgets")
-    check(RogueUIWeaponsMainHand == mh and mh.attributes.item1 == "item:" .. INSTANT, "same button, choice kept")
+    check(UltimateRogueUIWeaponsMainHand == mh and mh.attributes.item1 == "item:" .. INSTANT, "same button, choice kept")
     check(mh.width == 36 and frame.width == 2 * (36 + 27) + 20, "the same size")
     p.SetEnabled("weapons", true)
     check(wow.liveTickers("weapons") == 1, "enabling twice keeps one ticker")
@@ -334,11 +334,11 @@ scenario("weapons_attributes_in_combat", function()
     local ns = weaponsWorld({ version = 1, theme = "tech", locked = true,
         features = { weapons = { enabled = false, choice = { [17] = DEADLY } } } })
     local p = ns.platform
-    check(RogueUIWeaponsOffHand == nil, "disabled at login: nothing built")
+    check(UltimateRogueUIWeaponsOffHand == nil, "disabled at login: nothing built")
     wow.combat = true
     p.SetEnabled("weapons", true)
     wow.combat = false
-    check(RogueUIWeaponsOffHand == nil, "still nothing before combat ends")
+    check(UltimateRogueUIWeaponsOffHand == nil, "still nothing before combat ends")
     wow.fire("PLAYER_REGEN_ENABLED")
     local _, oh = hands()
     check(oh and oh.attributes.item1 == "item:" .. DEADLY and oh.attributes["target-slot1"] == 17, "attributes after combat")
@@ -372,7 +372,7 @@ scenario("weapons_poison_family", function()
     check(mh.attributes.item1 == "item:" .. DEADLY, "the better rank back: the family uses it")
     wow.click(mh, "RightButton")
     lastMenu().root.elements[4].args[2]()
-    check(RogueUIDB.features.weapons.choice[16] == DEADLY3, "a rank picked on its own")
+    check(UltimateRogueUIDB.features.weapons.choice[16] == DEADLY3, "a rank picked on its own")
     check(mh.attributes.item1 == "item:" .. DEADLY3, "a picked rank stays while a better one is carried")
     wow.click(mh, "RightButton")
     lastMenu().root.elements[1].args[2]()
@@ -409,7 +409,7 @@ scenario("weapons_warn_in_combat", function()
     poison.charges = 9
     wow.tick("weapons")
     check(#wow.printed == printed + 1 and #wow.sounds == sounds + 1
-        and wow.printed[#wow.printed] == "RogueUI: Deadly Poison IV on your main hand has 9 charges left.",
+        and wow.printed[#wow.printed] == "Ultimate Rogue UI: Deadly Poison IV on your main hand has 9 charges left.",
         "low charges warn in combat: " .. tostring(wow.printed[#wow.printed]))
     poison.charges = 5
     wow.tick("weapons")
@@ -423,7 +423,7 @@ scenario("weapons_warn_in_combat", function()
     wow.now = wow.now + 1
     wow.tick("weapons")
     check(#wow.printed == printed + 2 and #wow.sounds == sounds + 1
-        and wow.printed[#wow.printed] == "RogueUI: Deadly Poison IV on your main hand has worn off.",
+        and wow.printed[#wow.printed] == "Ultimate Rogue UI: Deadly Poison IV on your main hand has worn off.",
         "gone after two seconds: " .. tostring(wow.printed[#wow.printed]))
     wow.now = wow.now + 5
     wow.tick("weapons")
@@ -466,7 +466,7 @@ scenario("weapons_quiet_on_loading_and_swap", function()
     noErrors("quiet")
 end)
 
--- Time and charges secret: the client draws them, nothing warns, and RogueUI's own countdown wins while it has one.
+-- Time and charges secret: the client draws them, nothing warns, and Ultimate Rogue UI's own countdown wins while it has one.
 scenario("weapons_secret_time_and_charges", function()
     wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
     wow.enchantSecret = { timeLeft = true, charges = true }
@@ -479,7 +479,7 @@ scenario("weapons_secret_time_and_charges", function()
     local printed = #wow.printed
     wow.tick("weapons")
     check(bar.shown and issecretvalue(bar.status.value) and issecretvalue(mh.count.text) and timeOf(mh) == nil,
-        "a coat first seen secret: the bar and the count from the client, no text of RogueUI's")
+        "a coat first seen secret: the bar and the count from the client, no text of Ultimate Rogue UI's")
     check(mh.icon.texture == 1000000 + DEADLY, "still known by its enchant")
     check(#wow.printed == printed, "nothing warns from secret values")
     wow.enchantSecret = false
@@ -497,13 +497,13 @@ scenario("weapons_secret_time_and_charges", function()
     noErrors("secret")
 end)
 
--- A coat names itself by its enchant ID, with no click of RogueUI's before it.
+-- A coat names itself by its enchant ID, with no click of Ultimate Rogue UI's before it.
 scenario("weapons_coat_known_by_enchant", function()
     local MIND = 5237
     wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
     wow.itemNames[MIND] = "Mind-numbing Poison"
     weaponsWorld(nil)
-    local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    local mh, buff = hands(), UltimateRogueUIWeaponsMainHandBuff
     wow.enchants[16] = { source = "item", rows = {
         { kind = Enum.ItemEnchantType.Imbue, id = 35, ms = 100000 },
         { kind = Enum.ItemEnchantType.Temporary, id = 1643, icon = 999, ms = 100000 },
@@ -517,12 +517,12 @@ scenario("weapons_coat_known_by_enchant", function()
     noErrors("known by enchant")
 end)
 
--- The game's "Replace?" gets a yes only inside RogueUI's own poison click, once, for the poison it chose, and only
+-- The game's "Replace?" gets a yes only inside Ultimate Rogue UI's own poison click, once, for the poison it chose, and only
 -- poison over poison. REPLACE_ENCHANT is synchronous: it fires inside the click that targets the weapon.
 scenario("weapons_replace_prompt", function()
     wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
     weaponsWorld(nil)
-    local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    local mh, buff = hands(), UltimateRogueUIWeaponsMainHandBuff
     local function prompt(existing, replacement)
         return function() wow.fire("REPLACE_ENCHANT", existing, replacement) end
     end
@@ -650,7 +650,7 @@ end)
 
 scenario("weapons_missing_poison_needs_paperdoll", function()
     weaponsWorld(nil)
-    local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    local mh, buff = hands(), UltimateRogueUIWeaponsMainHandBuff
     wow.enchants[16] = { source = "item", ms = 1200000, id = 627, charges = 40 }
     wow.tick("weapons")
     local paper = C_PaperDollInfo.GetTemporaryEnchantmentInfo
@@ -669,7 +669,7 @@ end)
 
 scenario("weapons_unknown_paperdoll_keeps_both_coats", function()
     weaponsWorld(nil)
-    local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    local mh, buff = hands(), UltimateRogueUIWeaponsMainHandBuff
     local poison = { kind = Enum.ItemEnchantType.Imbue, id = 999999, ms = 1200000, charges = 40 }
     wow.enchants[16] = { source = "item", rows = { poison,
         { kind = Enum.ItemEnchantType.Temporary, id = 1643, ms = 600000 } } }
@@ -686,7 +686,7 @@ end)
 scenario("weapons_failed_read_keeps_the_stone", function()
     wow.weapons[16] = Enum.ItemWeaponSubclass.Dagger
     weaponsWorld(nil)
-    local mh, buff = hands(), RogueUIWeaponsMainHandBuff
+    local mh, buff = hands(), UltimateRogueUIWeaponsMainHandBuff
     wow.enchantSecret = false
     local poison = { kind = Enum.ItemEnchantType.Imbue, id = 627, charges = 100, ms = 1200000 }
     local stone = { kind = Enum.ItemEnchantType.Temporary, id = 1643, ms = 1200000 }
@@ -706,7 +706,7 @@ scenario("weapons_failed_read_keeps_the_stone", function()
     wow.now = wow.now + 2
     wow.tick("weapons")
     check(#wow.printed == printed + 1
-        and wow.printed[#wow.printed] == "RogueUI: Dense Sharpening Stone on your main hand has worn off.",
+        and wow.printed[#wow.printed] == "Ultimate Rogue UI: Dense Sharpening Stone on your main hand has worn off.",
         "a full read again: the stone is gone")
     wow.enchants[16].rows, wow.enchants[16].fails = { stone }, true
     wow.tick("weapons")
@@ -738,7 +738,7 @@ end
 
 scenario("lockpick_bags", function()
     lockpickWorld()
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     check(b and b.protected and b.parent == MainMenuBarBackpackButton, "secure button on the backpack")
     check(b.shown and b.count.text == 2 and b.icon.texture == 136058, "shown, two pickable boxes, Pick Lock icon")
     local kind, a = wow.resolve(b, "LeftButton")
@@ -758,7 +758,7 @@ end)
 
 scenario("lockpick_unknown_spell", function()
     lockpickWorld({ unknown = true })
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     check(not b.shown and wow.reads == 0, "no Pick Lock: hidden, no tooltips read")
     wow.known[1804] = true
     wow.fire("SPELLS_CHANGED")
@@ -768,7 +768,7 @@ end)
 
 scenario("lockpick_bags_in_combat", function()
     lockpickWorld()
-    local b = RogueUILockpick
+    local b = UltimateRogueUILockpick
     wow.bags[1] = { JUNK }
     wow.combat = true
     local reads = wow.reads
@@ -792,7 +792,7 @@ end)
 
 scenario("lockpick_trade", function()
     lockpickWorld()
-    local t = RogueUILockpickTrade
+    local t = UltimateRogueUILockpickTrade
     check(t.parent == TradeFrame and t._points[1][2] == TradeRecipientItem7, "beside trade slot 7")
     check(not t.shown, "hidden with no trade")
     local kind, a = wow.resolve(t, "LeftButton")
@@ -829,14 +829,14 @@ scenario("lockpick_trade_sound_removed", function()
     ns.platform.SetEnabled("lockpick", true)
     wow.trade[7] = BOX
     wow.fire("TRADE_SHOW")
-    check(RogueUILockpickTrade.shown and #wow.sounds == 0, "shown, silent")
+    check(UltimateRogueUILockpickTrade.shown and #wow.sounds == 0, "shown, silent")
     noErrors("sound off")
 end)
 
 scenario("lockpick_lifecycle", function()
     local ns = lockpickWorld()
     local p = ns.platform
-    local b, t = RogueUILockpick, RogueUILockpickTrade
+    local b, t = UltimateRogueUILockpick, UltimateRogueUILockpickTrade
     p.SetEnabled("lockpick", false)
     check(not b.shown and not t.shown, "disabled: both hidden")
     wow.fire("BAG_UPDATE_DELAYED")
@@ -844,7 +844,7 @@ scenario("lockpick_lifecycle", function()
     wow.fire("TRADE_SHOW")
     check(not b.shown and not t.shown and #wow.sounds == 0, "disabled: events ignored")
     p.SetEnabled("lockpick", true)
-    check(RogueUILockpick == b and b.shown and t.shown, "re-enabled: same buttons, state read again")
+    check(UltimateRogueUILockpick == b and b.shown and t.shown, "re-enabled: same buttons, state read again")
     wow.trade[7] = nil
     wow.fire("TRADE_CLOSED")
     -- Disabled in combat, then the bags change before the fight ends: the scan queued after the disable must not
@@ -899,12 +899,12 @@ local function deletionWorld(saved)
         wow.bags[0][slot], client.ids["0:" .. slot] = id, guid
     end
     function client.set(key, value) ns.platform.SetOption("lockpick", key, value) end
-    return client, RogueUILockpickDelete, ns.platform
+    return client, UltimateRogueUILockpickDelete, ns.platform
 end
 
 scenario("lockpick_delete_arrivals", function()
     local c, button = deletionWorld()
-    local db = RogueUIDB.features.lockpick
+    local db = UltimateRogueUIDB.features.lockpick
     check(not db.autoDelete and not db.deleteSound and not db.delete4632, "off, silent and nothing selected")
     c.set("delete4632", true)
     c.put(3, BOX, "before")

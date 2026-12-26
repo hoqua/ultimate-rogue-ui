@@ -1,6 +1,6 @@
--- /rui probe: reports which values this client hides from addons, in or out of combat.
--- Each result is "secret", "error: ...", "skipped: ...", or the readable value, and is kept in RogueUIDB.probe.
--- Aura data is read only while the gate allows "auraRead": a read while auras are secret throws and taints RogueUI.
+-- /uri probe: reports which values this client hides from addons, in or out of combat.
+-- Each result is "secret", "error: ...", "skipped: ...", or the readable value, and is kept in UltimateRogueUIDB.probe.
+-- Aura data is read only while the gate allows "auraRead": a read while auras are secret throws and taints Ultimate Rogue UI.
 local _, ns = ...
 
 local isSecret = ns.platform.Secret.Is
@@ -216,7 +216,7 @@ local function checks()
         { "C_CurveUtil.CreateColorCurve", present(C_CurveUtil and C_CurveUtil.CreateColorCurve) },
         { "Enum.DurationTextBindingProperty", present(Enum.DurationTextBindingProperty) },
         -- The Kick cue: the target's cast as Lua sees it, and Kick's cooldown as a duration object for the swipe. A
-        -- cast the target starts after the probe also lands in RogueUIDB.probe.events.
+        -- cast the target starts after the probe also lands in UltimateRogueUIDB.probe.events.
         { "target UnitCastingInfo", tryAll(function() return UnitCastingInfo("target") end) },
         { "target UnitChannelInfo", tryAll(function() return UnitChannelInfo("target") end) },
         { "C_Spell.GetSpellCooldownDuration", present(C_Spell.GetSpellCooldownDuration) },
@@ -297,7 +297,7 @@ local function auraRules()
         table.sort(methods)
         found[#found + 1] = { "AuraContainer methods", table.concat(methods, ", ") }
         found[#found + 1] = { "AuraContainer unknown filter key", Gate.Allows("auraFrames") and try(function()
-            container:AddAuraSlot("RogueUIProbe", "HARMFUL", { candidateFilters = { notAFilterKey = true } })
+            container:AddAuraSlot("UltimateRogueUIProbe", "HARMFUL", { candidateFilters = { notAFilterKey = true } })
             return "accepted"
         end) or SKIPPED }
         container:Hide()
@@ -323,7 +323,7 @@ local function ghostlyAuras()
     return table.concat(parts, "; ")
 end
 
--- The fall-off sounds RogueUI holds now, one row per unit: how many the client took, how many it refused (no
+-- The fall-off sounds Ultimate Rogue UI holds now, one row per unit: how many the client took, how many it refused (no
 -- auraSoundID came back), and their spell IDs. Trackers registers Garrote and Rupture on "target".
 local function auraSounds()
     local found, byUnit = {}, {}
@@ -437,12 +437,12 @@ end
 -- A real placement may fail only on the tick a plate appears. Keep that evidence even outside a battleground,
 -- without requiring a command. Deduplicate across units, relayouts and reloads.
 local Nameplates = ns.ui.anchors.Nameplates
-EventRegistry:RegisterCallback("RogueUI.PlateFailure", function(_, line)
-    if not RogueUIDB then return end
+EventRegistry:RegisterCallback("UltimateRogueUI.PlateFailure", function(_, line)
+    if not UltimateRogueUIDB then return end
     -- The client's refusal names the plate's own frame, twice: without it, one refusal on every plate is one line.
     line = line:gsub("NamePlate%d+", "NamePlate"):gsub(":? attempted from:.*", "")
-    RogueUIDB.probe = RogueUIDB.probe or {}
-    local log = RogueUIDB.probe
+    UltimateRogueUIDB.probe = UltimateRogueUIDB.probe or {}
+    local log = UltimateRogueUIDB.probe
     log.placement = log.placement or {}
     if #log.placement >= 20 then return end
     for _, old in ipairs(log.placement) do
@@ -472,7 +472,7 @@ end
 
 local function sapHelperOn(unit)
     local report = {}
-    EventRegistry:TriggerEvent("RogueUI.ExplainSap", unit, report)
+    EventRegistry:TriggerEvent("UltimateRogueUI.ExplainSap", unit, report)
     return (report.text or "no answer") .. "; plate steps: " .. try(function() return plateSteps(unit) end)
 end
 
@@ -531,8 +531,8 @@ local function snapshot()
         local line = check[1] .. ": " .. check[2]
         lines[#lines + 1] = line
     end
-    RogueUIDB.probe = RogueUIDB.probe or {}
-    RogueUIDB.probe[phase] = lines
+    UltimateRogueUIDB.probe = UltimateRogueUIDB.probe or {}
+    UltimateRogueUIDB.probe[phase] = lines
     return phase, #lines
 end
 
@@ -565,13 +565,13 @@ local function saveApi()
             end
         end
     end
-    RogueUIDB.probe = RogueUIDB.probe or {}
-    RogueUIDB.probe.api = lines
+    UltimateRogueUIDB.probe = UltimateRogueUIDB.probe or {}
+    UltimateRogueUIDB.probe.api = lines
     return #lines
 end
 
 local function say(text)
-    print("|cffffd100RogueUI probe|r " .. text)
+    print("|cffffd100Ultimate Rogue UI probe|r " .. text)
 end
 
 -- Every value described: "secret", numbers as "n", the rest as tostring gives it.
@@ -586,10 +586,10 @@ end
 
 -- Pick Pocket: each error about pockets, by the name GetGameMessageInfo gives it and its text, and the source the loot
 -- window names within 2 s of a Pick Pocket beside the target's GUID at the cast; up to 10 lines in
--- RogueUIDB.probe.pickPocket. They say whether the marks hear the client as the code expects.
+-- UltimateRogueUIDB.probe.pickPocket. They say whether the marks hear the client as the code expects.
 local picked = { at = -100, target = "none" }
 local function pocket(event, first, second)
-    local lines = RogueUIDB.probe and RogueUIDB.probe.pickPocket
+    local lines = UltimateRogueUIDB.probe and UltimateRogueUIDB.probe.pickPocket
     if not lines or #lines >= 10 then return end
     if event == "UI_ERROR_MESSAGE" then
         local name = try(function() return GetGameMessageInfo(first) end)
@@ -604,7 +604,7 @@ local function pocket(event, first, second)
 end
 
 -- Events in a fight: whether UNIT_COMBAT's word (MISS, DODGE, IMMUNE, WOUND) and PLAYER_SWING's payload reach Lua
--- readable. Each distinct shape is kept once in RogueUIDB.probe.events, numbers as "n", up to 40 lines.
+-- readable. Each distinct shape is kept once in UltimateRogueUIDB.probe.events, numbers as "n", up to 40 lines.
 local heard = CreateFrame("Frame")
 heard:SetScript("OnEvent", function(_, event, ...)
     if event == "UI_ERROR_MESSAGE" or event == "LOOT_READY" then return pocket(event, ...) end
@@ -616,13 +616,13 @@ heard:SetScript("OnEvent", function(_, event, ...)
         end
         if isSecret(spell) or spell ~= GHOSTLY[1][2] then return end
         C_Timer.After(0.3, function()
-            if not RogueUIDB.probe then return end
-            RogueUIDB.probe.ghostly = "after Ghostly Strike" .. (InCombatLockdown() and " in combat" or "") .. ": "
+            if not UltimateRogueUIDB.probe then return end
+            UltimateRogueUIDB.probe.ghostly = "after Ghostly Strike" .. (InCombatLockdown() and " in combat" or "") .. ": "
                 .. ghostlyAuras()
         end)
         return
     end
-    local seen = RogueUIDB.probe and RogueUIDB.probe.events
+    local seen = UltimateRogueUIDB.probe and UltimateRogueUIDB.probe.events
     if not seen or #seen >= 40 then return end
     local line = event .. "(" .. shape(...) .. ")"
     -- A target's cast: what UnitCastingInfo or UnitChannelInfo give Lua now. The Kick cue needs isTradeskill (6th)
@@ -642,10 +642,10 @@ end)
 -- Diminishing Returns leans on the player's casts alone. Two other sources would add a teammate's control: the client's
 -- DR event, which needs C_SpellDiminish.IsSystemSupported() (false in the open world), and a party or raid member's
 -- cast, whose spell ID the docs make secret (SecretWhenUnitSpellCastRestricted). Each shape of either that reaches Lua
--- is kept once in RogueUIDB.probe.events, so a battleground tells whether they ever could.
+-- is kept once in UltimateRogueUIDB.probe.events, so a battleground tells whether they ever could.
 local teamCC = CreateFrame("Frame")
 teamCC:SetScript("OnEvent", function(_, event, unit, second, third)
-    local seen = RogueUIDB.probe and RogueUIDB.probe.events
+    local seen = UltimateRogueUIDB.probe and UltimateRogueUIDB.probe.events
     if not seen or #seen >= 40 or isSecret(unit) or type(unit) ~= "string" then return end
     local kind = unit:gsub("%d+$", "")
     local line
@@ -671,7 +671,7 @@ end)
 
 -- Leaving combat: after each fight, how long after the player's last blow, given or taken, and after the last NPC let
 -- go of the player the client ended combat. Stealth Blockers counts 6 s from the last blow while no NPC holds the
--- player; these lines settle that. Up to 20 lines in RogueUIDB.probe.combatDrop.
+-- player; these lines settle that. Up to 20 lines in UltimateRogueUIDB.probe.combatDrop.
 local fight = {}
 local function threat()
     local ok, status = pcall(UnitThreatSituation, "player")
@@ -706,7 +706,7 @@ fights:SetScript("OnEvent", function(_, event, ...)
         if status == nil then fight.freed = fight.freed or now
         elseif type(status) == "number" then fight.freed = nil end
     elseif event == "PLAYER_REGEN_ENABLED" then
-        local lines = RogueUIDB.probe and RogueUIDB.probe.combatDrop
+        local lines = UltimateRogueUIDB.probe and UltimateRogueUIDB.probe.combatDrop
         if lines and #lines < 20 then
             lines[#lines + 1] = string.format("fight of %.1f s: out %s after the last blow (%s), %s after the last NPC "
                 .. "let go; threat at the end %s", now - fight.start, since(fight.blow, now), fight.kind or "none",
@@ -717,7 +717,7 @@ fights:SetScript("OnEvent", function(_, event, ...)
 end)
 
 local function listen()
-    RogueUIDB.probe.combatDrop = RogueUIDB.probe.combatDrop or {}
+    UltimateRogueUIDB.probe.combatDrop = UltimateRogueUIDB.probe.combatDrop or {}
     fights:RegisterEvent("PLAYER_REGEN_DISABLED")
     fights:RegisterEvent("PLAYER_REGEN_ENABLED")
     fights:RegisterUnitEvent("UNIT_COMBAT", "player")
@@ -726,8 +726,8 @@ local function listen()
     pcall(fights.RegisterEvent, fights, "PLAYER_SWING")
     pcall(teamCC.RegisterEvent, teamCC, "UNIT_SPELL_DIMINISH_CATEGORY_STATE_UPDATED")
     teamCC:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
-    RogueUIDB.probe.events = {}
-    RogueUIDB.probe.pickPocket = {}
+    UltimateRogueUIDB.probe.events = {}
+    UltimateRogueUIDB.probe.pickPocket = {}
     heard:RegisterEvent("UI_ERROR_MESSAGE")
     heard:RegisterEvent("LOOT_READY")
     heard:RegisterUnitEvent("UNIT_COMBAT", "target", "player")
@@ -736,7 +736,7 @@ local function listen()
     heard:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "target")
     heard:RegisterUnitEvent("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "target")
     local ok = pcall(heard.RegisterEvent, heard, "PLAYER_SWING")
-    if not ok then RogueUIDB.probe.events[1] = "PLAYER_SWING: no such event" end
+    if not ok then UltimateRogueUIDB.probe.events[1] = "PLAYER_SWING: no such event" end
 end
 
 -- The combat snapshot waits two seconds into the next fight, so the target already carries the player's debuffs.
@@ -749,21 +749,21 @@ armed:SetScript("OnEvent", function(self)
     end)
 end)
 
--- /rui probe: one command for everything. Saves the client's API documentation and the checks out of combat
+-- /uri probe: one command for everything. Saves the client's API documentation and the checks out of combat
 -- now, then saves the checks again on its own two seconds into the next fight. Run in combat, it saves the combat
 -- checks at once. ns is sealed, so app/Slash.lua
 -- reaches it through EventRegistry.
-EventRegistry:RegisterCallback("RogueUI.Probe", function(_, arg)
+EventRegistry:RegisterCallback("UltimateRogueUI.Probe", function(_, arg)
     if arg == "on" or arg == "off" then
-        RogueUIDB.probe = RogueUIDB.probe or {}
-        RogueUIDB.probe.auto = arg == "on" or nil
-        say(arg == "on" and "battlegrounds are recorded from the next one on. /rui probe off stops it"
+        UltimateRogueUIDB.probe = UltimateRogueUIDB.probe or {}
+        UltimateRogueUIDB.probe.auto = arg == "on" or nil
+        say(arg == "on" and "battlegrounds are recorded from the next one on. /uri probe off stops it"
             or "battlegrounds are not recorded")
         return
     end
     if arg == "clear" then
         -- The results go; the choice to record battlegrounds stays.
-        RogueUIDB.probe = RogueUIDB.probe and RogueUIDB.probe.auto and { auto = true } or nil
+        UltimateRogueUIDB.probe = UltimateRogueUIDB.probe and UltimateRogueUIDB.probe.auto and { auto = true } or nil
         armed:UnregisterEvent("PLAYER_REGEN_DISABLED")
         heard:UnregisterAllEvents()
         fights:UnregisterAllEvents()
@@ -777,7 +777,7 @@ EventRegistry:RegisterCallback("RogueUI.Probe", function(_, arg)
     -- The Sap checks go to the chat as well: in a battleground they answer the open questions without a /reload.
     for _, check in ipairs(sapChecks()) do say(check[1] .. ": " .. check[2]) end
     if phase == "combat" then
-        say("in combat: " .. count .. " checks recorded. Run /rui probe again out of combat")
+        say("in combat: " .. count .. " checks recorded. Run /uri probe again out of combat")
         return
     end
     armed:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -786,8 +786,8 @@ EventRegistry:RegisterCallback("RogueUI.Probe", function(_, arg)
     say("now start a fight with any mob: the probe runs by itself 2 s into combat")
 end)
 
--- Battleground, once /rui probe on asked for it (RogueUIDB.probe.auto): from the first enemy player plates of a match, up to 30 lines in
--- RogueUIDB.probe.battleground. They say why Sap Helper's combat mark follows the fight or not: whether the combat flag
+-- Battleground, once /uri probe on asked for it (UltimateRogueUIDB.probe.auto): from the first enemy player plates of a match, up to 30 lines in
+-- UltimateRogueUIDB.probe.battleground. They say why Sap Helper's combat mark follows the fight or not: whether the combat flag
 -- and attackability read (a value, "secret" or "error: ..."), which addon drew the plate and whether its health bar is
 -- found, whether Nameplates.Attach puts a frame on it, and whether UNIT_FLAGS comes when the combat flag turns. They
 -- also say what the client's crossed-out Sap has to go by there: the player's creature type as the client gives it,
@@ -799,7 +799,7 @@ local bg = { tracked = {}, plates = 0, start = 0 }
 local bgEvents = CreateFrame("Frame")
 
 local function note(text)
-    local lines = RogueUIDB.probe and RogueUIDB.probe.battleground
+    local lines = UltimateRogueUIDB.probe and UltimateRogueUIDB.probe.battleground
     if not lines or #lines >= BG_LINES then return end
     lines[#lines + 1] = string.format("%.1f s ", GetTime() - bg.start) .. text
 end
@@ -899,9 +899,9 @@ zones:RegisterEvent("PLAYER_ENTERING_WORLD")
 zones:SetScript("OnEvent", function(_, _, isInitialLogin, isReloadingUi)
     leaveBattleground()
     local _, kind = IsInInstance()
-    if kind ~= "pvp" or not (RogueUIDB.probe and RogueUIDB.probe.auto) then return end
+    if kind ~= "pvp" or not (UltimateRogueUIDB.probe and UltimateRogueUIDB.probe.auto) then return end
     local fresh = not isInitialLogin and not isReloadingUi
-    if fresh or not RogueUIDB.probe.battleground then RogueUIDB.probe.battleground = {} end
+    if fresh or not UltimateRogueUIDB.probe.battleground then UltimateRogueUIDB.probe.battleground = {} end
     bg.start = GetTime()
     local db = sapHelper() or {}
     note((fresh and "entered " or "after a login or /reload in ") .. try(function() return (GetInstanceInfo()) end)

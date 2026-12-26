@@ -454,9 +454,9 @@ end)
 -- widget wears the theme once the match is over.
 scenario("theme_backdrop_waits_for_a_readable_size", function()
     wow.restrict("PvPMatch", true)
-    RogueUIDB = nil
+    UltimateRogueUIDB = nil
     local ns = wow.load(h.repo)
-    wow.fire("ADDON_LOADED", "RogueUI")
+    wow.fire("ADDON_LOADED", "UltimateRogueUI")
     noErrors("skinning aura buttons before login in a match")
     local Theme = ns.ui.Theme
     local icons = {}

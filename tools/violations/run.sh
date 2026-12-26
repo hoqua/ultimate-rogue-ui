@@ -18,7 +18,7 @@ unset SMOKE_FILES
 work=$(mktemp -d "${TMPDIR:-/tmp}/rogueui-violations.XXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT
 
-# Copies the addon into copy with the violation in place, listed in RogueUI.toc after the last file of its folder.
+# Copies the addon into copy with the violation in place, listed in UltimateRogueUI.toc after the last file of its folder.
 # Prints "caught" and what caught it, or why it got through.
 try() {
     fixture=$1
@@ -27,7 +27,7 @@ try() {
     expect=$(sed -n 's/^-- expect: //p' "$fixture")
     needle=$(sed -n 's/^-- smoke: //p' "$fixture")
     mkdir -p "$copy"
-    (cd "$repo" && cp -R RogueUI.toc shared features dev app tools "$copy/")
+    (cd "$repo" && cp -R UltimateRogueUI.toc shared features dev app tools "$copy/")
     mkdir -p "$copy/$(dirname "$at")"
     cp "$fixture" "$copy/$at"
     case $at in
@@ -37,7 +37,7 @@ try() {
     FOLDER=$folder LINE=$(printf '%s' "$at" | tr / '\\') awk '
         { lines[NR] = $0; if (index($0, ENVIRON["FOLDER"]) == 1) last = NR }
         END { for (i = 1; i <= NR; i++) { print lines[i]; if (i == last) print ENVIRON["LINE"] } }
-    ' "$repo/RogueUI.toc" > "$copy/RogueUI.toc"
+    ' "$repo/UltimateRogueUI.toc" > "$copy/UltimateRogueUI.toc"
 
     if out=$(sh "$copy/tools/check.sh" --static 2>&1); then
         echo "check.sh --static passed:"

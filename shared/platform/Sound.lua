@@ -1,5 +1,5 @@
 -- Sounds by id, played now or by the client when an aura ends. An id is a preset from ns.data.sounds, or "lsm:" and
--- the name of a sound another addon shares through LibSharedMedia-3.0. RogueUI does not carry that library: it reads
+-- the name of a sound another addon shares through LibSharedMedia-3.0. Ultimate Rogue UI does not carry that library: it reads
 -- it only while another addon has loaded it, and a shared sound is looked up each time it plays or registers, so a
 -- sound registered late plays, and one whose addon is gone plays nothing.
 local _, ns = ...

@@ -1,5 +1,5 @@
 <Bindings>
-    <Binding name="CLICK RogueUIWeaponsCoat:LeftButton" header="ROGUEUI" category="ADDONS"/>
-    <Binding name="CLICK RogueUILockpick:LeftButton" category="ADDONS"/>
-    <Binding name="CLICK RogueUILockpickDelete:LeftButton" category="ADDONS"/>
+    <Binding name="CLICK UltimateRogueUIWeaponsCoat:LeftButton" header="ULTIMATEROGUEUI" category="ADDONS"/>
+    <Binding name="CLICK UltimateRogueUILockpick:LeftButton" category="ADDONS"/>
+    <Binding name="CLICK UltimateRogueUILockpickDelete:LeftButton" category="ADDONS"/>
 </Bindings>

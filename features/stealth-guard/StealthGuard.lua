@@ -38,7 +38,7 @@ local faerieFire, huntersMark = data.Set(data.spells.faerieFire), data.Set(data.
 -- How long a player no NPC holds stays in combat after the last blow given or taken. Neither the client's UI source
 -- nor an installed addon states it: warcraft.wiki.gg "In combat" says six seconds, TrinityCore's PVP_COMBAT_TIMEOUT
 -- five. The longer one, so the count does not run out while the rule still keeps the player in combat. Assumed until
--- /rui probe measures it (RogueUIDB.probe.combatDrop).
+-- /uri probe measures it (UltimateRogueUIDB.probe.combatDrop).
 local LINGER = 6
 -- UNIT_COMBAT words on the player that are no attack (CombatFeedback.lua:68, 76).
 local PEACEFUL = { HEAL = true, ENERGIZE = true }
@@ -351,7 +351,7 @@ function StealthGuard:OnEnable(db)
     ui.anchors.Column.Dock(frame, "stealth")
     showPart(true)
     fighting = InCombatLockdown() or UnitAffectingCombat("player")
-    -- A fight already on when RogueUI loads counts from now.
+    -- A fight already on when Ultimate Rogue UI loads counts from now.
     lastAt = fighting and GetTime() or nil
     hits = {}
     alarmed, marked = false, nil

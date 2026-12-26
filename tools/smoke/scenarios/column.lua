@@ -114,12 +114,12 @@ scenario("column_first_drag_frees_every_part", function()
     wow.fire("PLAYER_REGEN_DISABLED")
     local mover = h.overlayOf(h.box("timers"))
     mover.scripts.OnDragStart(mover)
-    check(not mover.scripts.OnUpdate and RogueUIDB.column.free == nil, "combat: no drag, still the column")
+    check(not mover.scripts.OnUpdate and UltimateRogueUIDB.column.free == nil, "combat: no drag, still the column")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     local before = boxes()
     drag("timers", 64, -40)
-    local free = RogueUIDB.column.free
+    local free = UltimateRogueUIDB.column.free
     check(type(free) == "table", "Free now")
     local now = boxes()
     for _, slot in ipairs(SLOTS) do
@@ -144,7 +144,7 @@ scenario("column_first_drag_frees_every_part", function()
     docked.weapons:Show()
     -- After a reload, every part where it was: locked, out of test mode, the timer list one row tall again.
     local locked = boxes()
-    local saved = RogueUIDB
+    local saved = UltimateRogueUIDB
     boot(saved)
     for _, slot in ipairs(SLOTS) do
         check(same(box(h.box(slot)), locked[slot]), slot .. ": after a reload at " .. show(locked[slot]) .. ", got "
@@ -169,9 +169,9 @@ scenario("column_right_click_and_reset", function()
     mover.scripts.OnMouseUp(mover, "RightButton")
     check(same(box(h.box("weapons")), home.weapons), "the poisons back where the column puts them: "
         .. show(box(h.box("weapons"))))
-    check(type(RogueUIDB.column.free) == "table" and not same(box(h.box("stealth")), home.stealth), "still Free")
+    check(type(UltimateRogueUIDB.column.free) == "table" and not same(box(h.box("stealth")), home.stealth), "still Free")
     ns.ui.anchors.Column.Reset()
-    check(RogueUIDB.column.free == nil, "reset: no free points")
+    check(UltimateRogueUIDB.column.free == nil, "reset: no free points")
     check(docked.stealth.parent == h.box("stealth") and same(box(h.box("stealth")), home.stealth),
         "reset, unlocked: Stealth back in the column's place, in its box")
     anchors.SetLocked(true)
@@ -257,7 +257,7 @@ scenario("column_scale_applies_to_the_screen", function()
     for _, frame in ipairs({ column, combo, dr }) do before[frame] = box(frame) end
     local list = box(docked.timers)
     anchors.SetScale(1.5)
-    check(RogueUIDB.scale == 1.5 and anchors.Scale() == 1.5, "saved")
+    check(UltimateRogueUIDB.scale == 1.5 and anchors.Scale() == 1.5, "saved")
     for _, frame in ipairs({ column, combo, dr }) do
         local title = h.overlayOf(frame).title.text or "Column"
         check(frame.scale == 1.5 and h.overlayOf(frame).scale == 1 / 1.5, title .. ": scaled, its mover at scale 1")
@@ -274,7 +274,7 @@ scenario("column_scale_applies_to_the_screen", function()
     -- In a match the aura buttons are closed: the scale saves now and applies after.
     wow.restrict("PvPMatch", true)
     anchors.SetScale(0.73)
-    check(RogueUIDB.scale == 0.7 and column.scale == 1.5 and dr.scale == 1.5, "in a match: saved on the step, not applied")
+    check(UltimateRogueUIDB.scale == 0.7 and column.scale == 1.5 and dr.scale == 1.5, "in a match: saved on the step, not applied")
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
     check(column.scale == 0.7 and dr.scale == 0.7 and combo.scale == 0.7, "match over: applied")
@@ -349,7 +349,7 @@ scenario("column_parts_keep_their_own_widths", function()
     check2(200, 300, "wider timers")
     wow.restrict("PvPMatch", true)
     p.SetOption("trackers", "width", 160)
-    check(RogueUIDB.features.trackers.width == 160, "in a match: saved")
+    check(UltimateRogueUIDB.features.trackers.width == 160, "in a match: saved")
     check2(200, 300, "in a match: the rows wait")
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
@@ -408,31 +408,31 @@ scenario("column_migration_from_sizes_and_places", function()
             weapons = { size = 50, layout = { point = { "CENTER", "UIParent", "CENTER", 2, 2 } } },
             ["stealth-guard"] = { layout = { point = { "CENTER", "UIParent", "CENTER", 3, 3 } } },
         } })
-    check(RogueUIDB.version >= 11, "at version 11 or later")
+    check(UltimateRogueUIDB.version >= 11, "at version 11 or later")
     check(ns.ui.anchors.Scale() == 1.5 and h.column().scale == 1.5, "the timer rows' 33 of 22: scale 1.5")
-    local f = RogueUIDB.features
-    check(f.resources.width == 235 and f.trackers.width == 235 and RogueUIDB.columnWidth == nil
+    local f = UltimateRogueUIDB.features
+    check(f.resources.width == 235 and f.trackers.width == 235 and UltimateRogueUIDB.columnWidth == nil
         and h.column().width == 235, "the resources' width the column's, then the resources' and the timers' own")
     check(f.resources.layout == nil and f.trackers.deathMarkSize == nil
         and f.trackers.markLayout == nil and f.weapons.size == nil and f.weapons.layout == nil
-        and f["stealth-guard"].layout == nil and RogueUIDB.rowHeights == nil and RogueUIDB.lists == nil,
+        and f["stealth-guard"].layout == nil and UltimateRogueUIDB.rowHeights == nil and UltimateRogueUIDB.lists == nil,
         "the old keys gone")
-    check(RogueUIDB.column.point[5] == -104, "the column at its default place")
+    check(UltimateRogueUIDB.column.point[5] == -104, "the column at its default place")
     noErrors("migrating")
 end)
 
 scenario("column_migration_from_the_death_mark_size", function()
     boot({ version = 8, theme = "blizzard", locked = true, rowHeights = { timers = 22 },
         features = { trackers = { deathMarkSize = 40 }, weapons = { size = 50 } } })
-    check(RogueUIDB.scale == 40 / 56 and h.column().scale == 0.7, "rows at their default: Death Mark's 40 of 56, 0.7")
+    check(UltimateRogueUIDB.scale == 40 / 56 and h.column().scale == 0.7, "rows at their default: Death Mark's 40 of 56, 0.7")
 end)
 
 scenario("column_migration_from_the_defaults", function()
     local ns = boot({ version = 8, theme = "blizzard", locked = true, rowHeights = { timers = 22 },
         features = { trackers = { deathMarkSize = 56 }, weapons = { size = 36 }, resources = { width = 120 } } })
-    check(ns.ui.anchors.Scale() == 1 and RogueUIDB.features.resources.width == 120 and h.column():GetScale() == 1,
+    check(ns.ui.anchors.Scale() == 1 and UltimateRogueUIDB.features.resources.width == 120 and h.column():GetScale() == 1,
         "sizes at their defaults: scale 1")
-    check(RogueUIDB.features.weapons.size == nil, "the old keys gone all the same")
+    check(UltimateRogueUIDB.features.weapons.size == nil, "the old keys gone all the same")
 end)
 
 -- Version 15: the column's one width becomes the resources' width and the timers' width, each the saved one; a save
@@ -440,8 +440,8 @@ end)
 scenario("column_width_migrates_into_both_widths", function()
     local ns = boot({ version = 14, theme = "blizzard", locked = true, columnWidth = 155,
         features = { resources = { healthText = true } } })
-    local f = RogueUIDB.features
-    check(RogueUIDB.version >= 15 and RogueUIDB.columnWidth == nil, "the shared width gone")
+    local f = UltimateRogueUIDB.features
+    check(UltimateRogueUIDB.version >= 15 and UltimateRogueUIDB.columnWidth == nil, "the shared width gone")
     check(f.resources.width == 155 and f.trackers.width == 155, "both widths the saved 155")
     local docked = parts(ns)
     check(docked.resources.width == 155 and docked.timers.width == 155 and h.column().width == 155,
@@ -452,21 +452,21 @@ end)
 scenario("column_width_migration_without_a_width", function()
     boot({ version = 14, theme = "blizzard", locked = true, features = {} })
     local default = h.defaults.width
-    check(RogueUIDB.features.resources.width == default and RogueUIDB.features.trackers.width == default
-        and RogueUIDB.columnWidth == nil, "the defaults")
+    check(UltimateRogueUIDB.features.resources.width == default and UltimateRogueUIDB.features.trackers.width == default
+        and UltimateRogueUIDB.columnWidth == nil, "the defaults")
 end)
 
 -- The column's default place is under the character's feet, at -104. A save still at the old default, -56, moves there
 -- once; a place the player dragged it to stays.
 scenario("column_default_moves_under_the_feet", function()
     boot({ version = 15, column = { point = { "TOP", "UIParent", "CENTER", 0, -56 } } })
-    check(RogueUIDB.version >= 16 and RogueUIDB.column.point[5] == -104 and h.column()._points[1][5] == -104,
+    check(UltimateRogueUIDB.version >= 16 and UltimateRogueUIDB.column.point[5] == -104 and h.column()._points[1][5] == -104,
         "the old default moves under the feet")
 end)
 
 scenario("column_dragged_place_stays", function()
     boot({ version = 15, column = { point = { "TOP", "UIParent", "CENTER", 40, -56 } } })
-    check(RogueUIDB.column.point[4] == 40 and RogueUIDB.column.point[5] == -56, "a dragged place stays")
+    check(UltimateRogueUIDB.column.point[4] == 40 and UltimateRogueUIDB.column.point[5] == -56, "a dragged place stays")
 end)
 
 -- The weapons' secure buttons hang under Stealth Blockers, so the client protects its frame as well: turned off or on in

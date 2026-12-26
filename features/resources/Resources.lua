@@ -481,7 +481,7 @@ local function watchRange()
     look()
 end
 
--- Costs change without SPELLS_CHANGED: on Forever Sinister Strike costs 30 out of combat and 40 in it (/rui probe).
+-- Costs change without SPELLS_CHANGED: on Forever Sinister Strike costs 30 out of combat and 40 in it (/uri probe).
 local function usableChanged()
     if readCosts() then applyCosts() end
     updateRiposte()

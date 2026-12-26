@@ -1,4 +1,4 @@
--- Scenarios for dev/Errors.lua: RogueUI's own errors land in RogueUIDB.errors, so they can be read from the saved
+-- Scenarios for dev/Errors.lua: Ultimate Rogue UI's own errors land in UltimateRogueUIDB.errors, so they can be read from the saved
 -- variables file; other addons' errors stay out, and the client's handler still sees every error.
 local h = ...
 local wow, scenario, check, boot, noErrors = h.wow, h.scenario, h.check, h.boot, h.noErrors
@@ -7,86 +7,86 @@ scenario("errors_kept_in_saved_variables", function()
     wow.echoErrors = false
     local ns = boot(nil)
     local handler = geterrorhandler()
-    handler("Interface/AddOns/RogueUI/features/sap/Sap.lua:10: attempt to index a nil value")
-    handler("Interface/AddOns/RogueUI/features/sap/Sap.lua:10: attempt to index a nil value")
+    handler("Interface/AddOns/UltimateRogueUI/features/sap/Sap.lua:10: attempt to index a nil value")
+    handler("Interface/AddOns/UltimateRogueUI/features/sap/Sap.lua:10: attempt to index a nil value")
     handler("Interface/AddOns/OtherAddon/Other.lua:1: not ours")
     handler("Interface/AddOns/NightmansRogueUI/Core.lua:7: another rogue addon's")
     handler("...ns/NightmansRogueUI/Core.lua:7: shortened by the client")
     check(#wow.errors == 5, "the client's handler still saw all five, got " .. #wow.errors)
 
-    local saved = RogueUIDB.errors
-    check(#saved == 1, "one RogueUI error kept, NightmansRogueUI's left out, got " .. #saved)
-    handler("...RogueUI/features/combat-indicator/CombatIndicator.lua:3: a path the client shortened")
-    check(#RogueUIDB.errors == 2, "a shortened path in RogueUI's folder is RogueUI's")
-    table.remove(RogueUIDB.errors)
+    local saved = UltimateRogueUIDB.errors
+    check(#saved == 1, "one Ultimate Rogue UI error kept, NightmansRogueUI's left out, got " .. #saved)
+    handler("...UltimateRogueUI/features/combat-indicator/CombatIndicator.lua:3: a path the client shortened")
+    check(#UltimateRogueUIDB.errors == 2, "a shortened path in Ultimate Rogue UI's folder is Ultimate Rogue UI's")
+    table.remove(UltimateRogueUIDB.errors)
     check(saved[1].count == 2 and saved[1].message:find("Sap.lua:10", 1, true), "the repeat counted in place")
     check(saved[1].state:find("combat=false", 1, true) and saved[1].state:find("auraSecret=false", 1, true),
         "the client's state with it: " .. saved[1].state)
 
     wow.combat = true
     wow.fire("PLAYER_REGEN_DISABLED")
-    handler("Interface/AddOns/RogueUI/shared/ui/Theme.lua:5: in combat")
-    check(#RogueUIDB.errors == 2 and RogueUIDB.errors[2].state:find("combat=true", 1, true), "an error in combat")
-    wow.fire("ADDON_ACTION_BLOCKED", "RogueUI", "Button:SetAttribute()")
+    handler("Interface/AddOns/UltimateRogueUI/shared/ui/Theme.lua:5: in combat")
+    check(#UltimateRogueUIDB.errors == 2 and UltimateRogueUIDB.errors[2].state:find("combat=true", 1, true), "an error in combat")
+    wow.fire("ADDON_ACTION_BLOCKED", "UltimateRogueUI", "Button:SetAttribute()")
     wow.fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", "CastSpellByName()")
-    check(#RogueUIDB.errors == 3 and RogueUIDB.errors[3].message == "ADDON_ACTION_BLOCKED: Button:SetAttribute()",
-        "a blocked action of RogueUI kept, another addon's left out")
+    check(#UltimateRogueUIDB.errors == 3 and UltimateRogueUIDB.errors[3].message == "ADDON_ACTION_BLOCKED: Button:SetAttribute()",
+        "a blocked action of Ultimate Rogue UI kept, another addon's left out")
 
-    for i = 1, 60 do handler("Interface/AddOns/RogueUI/x.lua:" .. i .. ": flood") end
-    check(#RogueUIDB.errors == 50 and RogueUIDB.errors[50].message:find("x.lua:60", 1, true), "only the last 50 kept")
+    for i = 1, 60 do handler("Interface/AddOns/UltimateRogueUI/x.lua:" .. i .. ": flood") end
+    check(#UltimateRogueUIDB.errors == 50 and UltimateRogueUIDB.errors[50].message:find("x.lua:60", 1, true), "only the last 50 kept")
 
-    -- An error without a path, raised under RogueUI's code, is RogueUI's by its stack.
-    RogueUIDB.errors = {}
+    -- An error without a path, raised under Ultimate Rogue UI's code, is Ultimate Rogue UI's by its stack.
+    UltimateRogueUIDB.errors = {}
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     ns.platform.Gate.When("protected", function() error("boom without a path", 0) end)
-    check(#RogueUIDB.errors == 1 and RogueUIDB.errors[1].message == "boom without a path"
-        and RogueUIDB.errors[1].stack:find("Interface/AddOns/RogueUI/shared/platform/Gate.lua", 1, true)
-        and not RogueUIDB.errors[1].stack:find("Errors.lua", 1, true), "kept by its stack, without the handler's own lines")
-    for i = 1, 60 do handler("Interface/AddOns/RogueUI/x.lua:" .. i .. ": flood") end
+    check(#UltimateRogueUIDB.errors == 1 and UltimateRogueUIDB.errors[1].message == "boom without a path"
+        and UltimateRogueUIDB.errors[1].stack:find("Interface/AddOns/UltimateRogueUI/shared/platform/Gate.lua", 1, true)
+        and not UltimateRogueUIDB.errors[1].stack:find("Errors.lua", 1, true), "kept by its stack, without the handler's own lines")
+    for i = 1, 60 do handler("Interface/AddOns/UltimateRogueUI/x.lua:" .. i .. ": flood") end
 
     wow.printed = {}
-    SlashCmdList.ROGUEUI("errors")
-    check(table.concat(wow.printed, "\n"):find("50 distinct errors", 1, true), "/rui errors counts them")
-    SlashCmdList.ROGUEUI("errors clear")
-    check(#RogueUIDB.errors == 0, "/rui errors clear empties the list")
+    SlashCmdList.ULTIMATEROGUEUI("errors")
+    check(table.concat(wow.printed, "\n"):find("50 distinct errors", 1, true), "/uri errors counts them")
+    SlashCmdList.ULTIMATEROGUEUI("errors clear")
+    check(#UltimateRogueUIDB.errors == 0, "/uri errors clear empties the list")
     wow.errors = {}
 end)
 
--- An error before RogueUIDB is loaded, as from app/ while the files load, joins the saved list at login.
+-- An error before UltimateRogueUIDB is loaded, as from app/ while the files load, joins the saved list at login.
 scenario("errors_before_the_saved_variables_load", function()
     wow.echoErrors = false
     h.bootWith(function()
-        check(RogueUIDB == nil, "the saved variables are not loaded yet")
-        geterrorhandler()("Interface/AddOns/RogueUI/app/Slash.lua:4: raised while the files load")
+        check(UltimateRogueUIDB == nil, "the saved variables are not loaded yet")
+        geterrorhandler()("Interface/AddOns/UltimateRogueUI/app/Slash.lua:4: raised while the files load")
         return {}
     end)
-    local saved = RogueUIDB.errors
+    local saved = UltimateRogueUIDB.errors
     check(#saved == 1 and saved[1].message:find("Slash.lua:4", 1, true), "kept once the saved variables load")
     wow.errors = {}
 end)
 
 scenario("probe_clear_forgets_results", function()
     boot(nil)
-    RogueUIDB.probe = { rest = { "old" }, combat = { "old" } }
+    UltimateRogueUIDB.probe = { rest = { "old" }, combat = { "old" } }
     wow.printed = {}
-    SlashCmdList.ROGUEUI("probe clear")
-    check(RogueUIDB.probe == nil, "/rui probe clear forgets the saved results")
+    SlashCmdList.ULTIMATEROGUEUI("probe clear")
+    check(UltimateRogueUIDB.probe == nil, "/uri probe clear forgets the saved results")
     check(table.concat(wow.printed, "\n"):find("probe results cleared", 1, true), "and says so")
     wow.fire("PLAYER_REGEN_DISABLED")
     wow.combat = true
     wow.advance(3)
-    check(RogueUIDB.probe == nil, "no armed combat snapshot comes back after it")
+    check(UltimateRogueUIDB.probe == nil, "no armed combat snapshot comes back after it")
 end)
 
--- /rui probe keeps what fight events bring: UNIT_COMBAT's word readable and its amount secret, once per shape.
+-- /uri probe keeps what fight events bring: UNIT_COMBAT's word readable and its amount secret, once per shape.
 scenario("probe_records_fight_events", function()
     boot(nil)
-    SlashCmdList.ROGUEUI("probe")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
     wow.fire("UNIT_COMBAT", "target", "DODGE", "", wow.secret("amount"), 1)
     wow.fire("UNIT_COMBAT", "target", "DODGE", "", wow.secret("amount"), 1)
     wow.fire("UNIT_COMBAT", "target", "WOUND", "", 12, 1)
-    local events = RogueUIDB.probe.events
+    local events = UltimateRogueUIDB.probe.events
     check(#events == 2, "one line per shape: " .. #events)
     check(events[1] == "UNIT_COMBAT(target, DODGE, , secret, n)", "the word and a secret amount: " .. tostring(events[1]))
     check(events[2] == "UNIT_COMBAT(target, WOUND, , n, n)", "a readable amount as n: " .. tostring(events[2]))
@@ -95,17 +95,17 @@ scenario("probe_records_fight_events", function()
     wow.fire("UNIT_SPELLCAST_START", "target", wow.secret("castGUID"), wow.secret("spellID"))
     check(events[3] == "UNIT_SPELLCAST_START(target, secret, secret) info(true, secret, secret, n, secret, secret, "
         .. "false, secret, secret, secret, nil)", "a cast: the payload and the info: " .. tostring(events[3]))
-    SlashCmdList.ROGUEUI("probe clear")
+    SlashCmdList.ULTIMATEROGUEUI("probe clear")
     wow.fire("UNIT_COMBAT", "target", "MISS", "", 0, 1)
-    check(RogueUIDB.probe == nil, "cleared: nothing heard after")
+    check(UltimateRogueUIDB.probe == nil, "cleared: nothing heard after")
     noErrors("probe events")
 end)
 
--- /rui probe logs each fight's end: how long after the player's last blow, given or taken, and after the last NPC let go
+-- /uri probe logs each fight's end: how long after the player's last blow, given or taken, and after the last NPC let go
 -- the client ended combat, so the count Stealth Blockers assumes (6 s) can be checked against the game.
 scenario("probe_records_combat_drop", function()
     boot(nil)
-    SlashCmdList.ROGUEUI("probe")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
     wow.harmful[1752] = true
     wow.combat = true
     wow.fire("PLAYER_REGEN_DISABLED")
@@ -122,29 +122,29 @@ scenario("probe_records_combat_drop", function()
     wow.advance(5)
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
-    local lines = RogueUIDB.probe.combatDrop
+    local lines = UltimateRogueUIDB.probe.combatDrop
     check(#lines == 1 and lines[1] == "fight of 7.5 s: out 5.50 s after the last blow (hit WOUND), 5.00 s after the last "
         .. "NPC let go; threat at the end nil", "one line for the fight: " .. tostring(lines[1]))
-    check(table.concat(RogueUIDB.probe.rest, "\n"):find("player UnitThreatSituation: nil", 1, true),
+    check(table.concat(UltimateRogueUIDB.probe.rest, "\n"):find("player UnitThreatSituation: nil", 1, true),
         "the snapshot reads the player's threat")
     noErrors("combat drop")
 end)
 
--- /rui probe says which of Ghostly Strike's two buffs is on the player, its dodge 14278 or the permit 1329326, when it
+-- /uri probe says which of Ghostly Strike's two buffs is on the player, its dodge 14278 or the permit 1329326, when it
 -- runs and a moment after each Ghostly Strike cast out of combat once it ran.
 scenario("probe_records_ghostly_strike_buffs", function()
     boot(nil)
     wow.units.player = { guid = "Player-1-00000002", name = "Rogue", auras = {} }
-    SlashCmdList.ROGUEUI("probe")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
     local line
-    for _, text in ipairs(RogueUIDB.probe.rest) do
+    for _, text in ipairs(UltimateRogueUIDB.probe.rest) do
         if text:find("^Ghostly Strike buffs on player: ") then line = text end
     end
     check(line == "Ghostly Strike buffs on player: 14278 dodge not on; 1329326 permit not on", tostring(line))
     wow.units.player.auras[1329326] = { duration = 7 }
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 14278)
     wow.advance(0.5)
-    check(RogueUIDB.probe.ghostly == "after Ghostly Strike: 14278 dodge not on; 1329326 permit on, duration 7",
-        tostring(RogueUIDB.probe.ghostly))
+    check(UltimateRogueUIDB.probe.ghostly == "after Ghostly Strike: 14278 dodge not on; 1329326 permit on, duration 7",
+        tostring(UltimateRogueUIDB.probe.ghostly))
     noErrors("probing Ghostly Strike")
 end)

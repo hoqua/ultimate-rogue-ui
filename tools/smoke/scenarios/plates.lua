@@ -112,7 +112,7 @@ for _, kind in ipairs(KINDS) do
         local bar, cast = kind.bar(plate), kind.cast(plate)
         check(hangs(pips, cast, 2) and hangs(holder, pips, 2), "the pips under the cast bar, the energy under the pips")
         check(holder.parent == plate and pips.parent == plate, "both the plate's children")
-        check(holder.height == RogueUIDB.features.resources.height and holder.width == RogueUIDB.features.resources.width,
+        check(holder.height == UltimateRogueUIDB.features.resources.height and holder.width == UltimateRogueUIDB.features.resources.width,
             "the energy's frame holds the bar alone")
         column(kind.name, { bar, cast, pips, holder }, { nil, kind.name == "blizzard" and 2 or 0, 2, 2 })
         -- Another target and back: the same order, whichever the feature placed first.
@@ -429,7 +429,7 @@ scenario("plates_tall_mark_measures_nothing", function()
     mark:SetSize(40, 40)
     check(ns.ui.anchors.Nameplates.Beside(mark, "nameplate1", "LEFT", 1, 2), "in the row")
     check(box(mark)[2] == box(plate.unitFrame.castBar)[2], "its foot level with the cast bar's: " .. show(box(mark)))
-    check(not (RogueUIDB.probe and RogueUIDB.probe.placement), "no refused call")
+    check(not (UltimateRogueUIDB.probe and UltimateRogueUIDB.probe.placement), "no refused call")
     noErrors("a tall mark")
 end)
 

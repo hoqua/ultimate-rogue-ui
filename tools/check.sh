@@ -10,8 +10,9 @@ static=
 
 # Globals the addon may assign, one per line: the name, then why it must be global.
 allowed_globals='
-RogueUIDB       SavedVariables in RogueUI.toc
-SLASH_ROGUEUI1  the client finds /rui through it
+UltimateRogueUIDB       SavedVariables in UltimateRogueUI.toc
+SLASH_ULTIMATEROGUEUI1  the client finds /uri through it
+SLASH_ULTIMATEROGUEUI2  the client finds /rui, the old command, through it
 '
 
 # What a file may reach through ns, by layer: ns.<part> for the parts at or below its own layer. The longest
@@ -48,7 +49,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 else
     lua_files=$(find . -name '*.lua' | sed 's|^\./||' | grep -v '^tools/' | sort)
 fi
-toc_files=$(grep -v '^#' RogueUI.toc | tr -d '\r' | tr '\\' '/' | sed 's/[[:space:]]*$//' | grep -v '^$')
+toc_files=$(grep -v '^#' UltimateRogueUI.toc | tr -d '\r' | tr '\\' '/' | sed 's/[[:space:]]*$//' | grep -v '^$')
 
 # Rule: every file compiles. One luac run for all of them; if it fails, one per file names every broken file.
 if luac -p $lua_files 2>/dev/null; then
@@ -64,15 +65,15 @@ else
     done
 fi
 
-# Rule: RogueUI.toc lists every .lua file, and every file it lists exists.
+# Rule: UltimateRogueUI.toc lists every .lua file, and every file it lists exists.
 for f in $(printf '%s\n' "$lua_files" | grep -vxF "$toc_files"); do
-    fail "[toc] $f is not listed in RogueUI.toc"
+    fail "[toc] $f is not listed in UltimateRogueUI.toc"
 done
 for f in $toc_files; do
-    [ -f "$f" ] || fail "[toc] RogueUI.toc lists $f, which does not exist"
+    [ -f "$f" ] || fail "[toc] UltimateRogueUI.toc lists $f, which does not exist"
 done
 
-# Rule: RogueUI.toc loads the layers bottom up, with the seal between the shared layers and the features.
+# Rule: UltimateRogueUI.toc loads the layers bottom up, with the seal between the shared layers and the features.
 layers="shared/data, shared/platform, shared/ui, shared/Seal.lua, features, dev, app"
 prev=0
 prev_file=
@@ -88,15 +89,15 @@ for f in $toc_files; do
         *) rank=0 ;;
     esac
     if [ "$rank" -eq 0 ]; then
-        fail "[order] RogueUI.toc lists $f, which is in none of the layers: $layers"
+        fail "[order] UltimateRogueUI.toc lists $f, which is in none of the layers: $layers"
     elif [ "$rank" -lt "$prev" ]; then
-        fail "[order] RogueUI.toc loads $f after $prev_file; the order is $layers"
+        fail "[order] UltimateRogueUI.toc loads $f after $prev_file; the order is $layers"
     else
         prev=$rank
         prev_file=$f
     fi
 done
-printf '%s\n' "$toc_files" | grep -qxF shared/Seal.lua || fail "[order] RogueUI.toc does not load shared/Seal.lua"
+printf '%s\n' "$toc_files" | grep -qxF shared/Seal.lua || fail "[order] UltimateRogueUI.toc does not load shared/Seal.lua"
 
 # Rule: a file reaches ns only as ns.<part>, for the parts ns_parts gives its layer. ns as a whole, an alias of it,
 # ns[...] or ns handed to a function such as rawset or setmetatable would hide what the file reaches.
@@ -118,7 +119,7 @@ $hits"
 # every such name and string among a function's constants, so an alias or a bracket does not hide one, and comments
 # never reach the listing. luac writes each byte above 127 as an escape, \128 to \255, and a backslash as \\.
 # Each fact is "set <file> <line> <global>", "use <file> <line> <name>" or "text <file> <line> -".
-facts=$(luac -l -l -p $compiled | WATCHED="$escapes RogueUIDB Store EnableAll" awk '
+facts=$(luac -l -l -p $compiled | WATCHED="$escapes UltimateRogueUIDB Store EnableAll" awk '
     BEGIN { n = split(ENVIRON["WATCHED"], w, " "); for (i = 1; i <= n; i++) watched[w[i]] = 1 }
     /^(main|function) </ { file = $0; sub(/^(main|function) </, "", file); sub(/:[0-9]+,[0-9]+>.*$/, "", file); next }
     /^\t[0-9]+\t\[[0-9]+\]\t/ {
@@ -173,12 +174,12 @@ for fact in $facts; do
                 *) fail "[globals] $at assigns the global $name; make it local, or add it to allowed_globals in tools/check.sh with the reason" ;;
             esac
             ;;
-        # Rule: RogueUIDB belongs to shared/platform/Store.lua. dev/Probe.lua keeps its results in RogueUIDB.probe, dev/Errors.lua
-        # RogueUI's errors in RogueUIDB.errors.
-        use:RogueUIDB)
+        # Rule: UltimateRogueUIDB belongs to shared/platform/Store.lua. dev/Probe.lua keeps its results in UltimateRogueUIDB.probe, dev/Errors.lua
+        # Ultimate Rogue UI's errors in UltimateRogueUIDB.errors.
+        use:UltimateRogueUIDB)
             case $f in
                 shared/platform/Store.lua | dev/*) ;;
-                *) fail "[RogueUIDB] $at uses RogueUIDB; only shared/platform/Store.lua reads and writes it, and a feature gets its own db" ;;
+                *) fail "[UltimateRogueUIDB] $at uses UltimateRogueUIDB; only shared/platform/Store.lua reads and writes it, and a feature gets its own db" ;;
             esac
             ;;
         # Rule: a feature keeps its settings in its db. Store and EnableAll are for app, the registry, the theme and the anchors.

@@ -41,14 +41,14 @@ end
 
 -- What /click does with each named button now, by the feature that made it.
 local function lockpickLive()
-    local kind, a = wow.resolve(RogueUILockpick, "LeftButton")
-    local tradeKind, t = wow.resolve(RogueUILockpickTrade, "LeftButton")
+    local kind, a = wow.resolve(UltimateRogueUILockpick, "LeftButton")
+    local tradeKind, t = wow.resolve(UltimateRogueUILockpickTrade, "LeftButton")
     return kind == "spell" and a.spell == 1804 and a.targetBag == 0 and a.targetSlot == 3
         and tradeKind == "macro" and t.macrotext == "/cast Pick Lock\n/click TradeRecipientItem7ItemButton"
 end
 local function weaponsLive()
-    local mhKind, mh = wow.resolve(RogueUIWeaponsMainHand, "LeftButton")
-    local ohKind, oh = wow.resolve(RogueUIWeaponsOffHand, "LeftButton")
+    local mhKind, mh = wow.resolve(UltimateRogueUIWeaponsMainHand, "LeftButton")
+    local ohKind, oh = wow.resolve(UltimateRogueUIWeaponsOffHand, "LeftButton")
     return mhKind == "item" and mh.item == "item:" .. DEADLY and mh.targetSlot == 16
         and ohKind == "item" and oh.item == "item:" .. INSTANT and oh.targetSlot == 17
 end
@@ -60,9 +60,9 @@ local function outOfCombat(fn)
     wow.combat = was
     return result
 end
-local function lockpickDead() return dead(RogueUILockpick) and dead(RogueUILockpickTrade) end
-local function weaponsDead() return dead(RogueUIWeaponsMainHand) and dead(RogueUIWeaponsOffHand)
-    and dead(RogueUIWeaponsMainHandBuff) and dead(RogueUIWeaponsOffHandBuff) and dead(RogueUIWeaponsCoat) end
+local function lockpickDead() return dead(UltimateRogueUILockpick) and dead(UltimateRogueUILockpickTrade) end
+local function weaponsDead() return dead(UltimateRogueUIWeaponsMainHand) and dead(UltimateRogueUIWeaponsOffHand)
+    and dead(UltimateRogueUIWeaponsMainHandBuff) and dead(UltimateRogueUIWeaponsOffHandBuff) and dead(UltimateRogueUIWeaponsCoat) end
 
 scenario("buttons_disabled_carry_nothing", function()
     local ns = world()
@@ -70,10 +70,10 @@ scenario("buttons_disabled_carry_nothing", function()
     check(#secureButtons() == 7, "two lockpick and four weapons buttons and the coat key, got " .. #secureButtons())
     check(lockpickLive() and weaponsLive(), "enabled: every button acts")
     p.SetEnabled("lockpick", false)
-    check(lockpickDead(), "lockpick disabled: /click RogueUILockpick and RogueUILockpickTrade do nothing")
+    check(lockpickDead(), "lockpick disabled: /click UltimateRogueUILockpick and UltimateRogueUILockpickTrade do nothing")
     check(weaponsLive(), "the other feature's buttons are left alone")
     p.SetEnabled("weapons", false)
-    check(weaponsDead(), "weapons disabled: /click RogueUIWeaponsMainHand and RogueUIWeaponsOffHand do nothing")
+    check(weaponsDead(), "weapons disabled: /click UltimateRogueUIWeaponsMainHand and UltimateRogueUIWeaponsOffHand do nothing")
     wow.fire("BAG_UPDATE_DELAYED")
     wow.fire("TRADE_SHOW")
     check(lockpickDead() and weaponsDead(), "events while disabled arm nothing")
@@ -95,7 +95,7 @@ scenario("buttons_disabled_in_combat", function()
     p.SetEnabled("lockpick", false)
     p.SetEnabled("weapons", false)
     check(outOfCombat(lockpickLive) and weaponsLive(), "in combat the client keeps the attributes as they are")
-    check(wow.resolve(RogueUILockpick, "LeftButton") == nil, "and the bag button does nothing in combat")
+    check(wow.resolve(UltimateRogueUILockpick, "LeftButton") == nil, "and the bag button does nothing in combat")
     noErrors("disabling in combat")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
@@ -144,7 +144,7 @@ scenario("buttons_failed_start_disarmed", function()
         end
     end
     check(weapons > 0 and lockpick > 0 and other == 0, "both starts failed, nothing else: " .. table.concat(wow.errors, "; "))
-    check(RogueUILockpick and RogueUILockpickTrade and RogueUIWeaponsMainHand and RogueUIWeaponsOffHand,
+    check(UltimateRogueUILockpick and UltimateRogueUILockpickTrade and UltimateRogueUIWeaponsMainHand and UltimateRogueUIWeaponsOffHand,
         "the buttons were built before the failure")
     check(lockpickDead() and weaponsDead(), "a failed start leaves its buttons disarmed")
     wow.errors = {}

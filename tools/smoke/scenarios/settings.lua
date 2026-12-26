@@ -1,4 +1,4 @@
--- Scenarios for features/settings: the window, its tabs and pictures, the resets, its entries and /rui.
+-- Scenarios for features/settings: the window, its tabs and pictures, the resets, its entries and /uri.
 local h = ...
 local wow, scenario, check, throws, noErrors, boot = h.wow, h.scenario, h.check, h.throws, h.noErrors, h.boot
 local bootWith, recorder = h.bootWith, h.recorder
@@ -23,13 +23,13 @@ end
 -- Opens the window with the mouse off it, so no section is under the mouse.
 local function open()
     wow.cursor = { 1, 1 }
-    SlashCmdList.ROGUEUI("")
-    return RogueUISettingsFrame
+    SlashCmdList.ULTIMATEROGUEUI("")
+    return UltimateRogueUISettingsFrame
 end
 -- The tab buttons, top down.
 local function tabButtons()
     local list = {}
-    for _, obj in ipairs(descendants(RogueUISettingsFrame)) do
+    for _, obj in ipairs(descendants(UltimateRogueUISettingsFrame)) do
         if obj.objType == "Button" and obj.label and obj.back then list[#list + 1] = obj end
     end
     table.sort(list, function(a, b) return a._points[1][5] > b._points[1][5] end)
@@ -43,7 +43,7 @@ end
 -- The page shown, and the only one.
 local function shownPage()
     local page
-    for _, child in ipairs(RogueUISettingsFrame.Inset.children) do
+    for _, child in ipairs(UltimateRogueUISettingsFrame.Inset.children) do
         if child.shown then
             check(not page, "one page shown")
             page = child
@@ -172,9 +172,9 @@ scenario("settings_window_every_kind", function()
     for k in pairs(_G) do before[k] = true end
     local ns, logs = bootSettings()
     local w = open()
-    check(w and w.shown and w.template == "ButtonFrameTemplate", "/rui opens a ButtonFrameTemplate window")
-    check(w.TitleText.text == "RogueUI" and w.portrait, "titled, with a portrait")
-    check(UISpecialFrames[1] == "RogueUISettingsFrame", "Escape closes it")
+    check(w and w.shown and w.template == "ButtonFrameTemplate", "/uri opens a ButtonFrameTemplate window")
+    check(w.TitleText.text == "Ultimate Rogue UI" and w.portrait, "titled, with a portrait")
+    check(UISpecialFrames[1] == "UltimateRogueUISettingsFrame", "Escape closes it")
     noErrors("opening")
 
     -- General on top, then the places, then a tab for each feature that names no place, in load order.
@@ -198,7 +198,7 @@ scenario("settings_window_every_kind", function()
     local glow = checkboxIn(page, "Glow")
     check(glow and glow:GetChecked() == false, "toggle reads db")
     glow:Click()
-    check(RogueUIDB.features.fake.glow == true and logs.fake[#logs.fake] == "settings", "toggle writes through SetOption")
+    check(UltimateRogueUIDB.features.fake.glow == true and logs.fake[#logs.fake] == "settings", "toggle writes through SetOption")
 
     -- range: value text, rounding to step, no write when the value did not change
     local scale = sliderIn(rowIn(page, "Scale"))
@@ -206,24 +206,24 @@ scenario("settings_window_every_kind", function()
     check(scale.Slider.min == 0.5 and scale.Slider.max == 2 and math.abs(scale.Slider.step - 0.1) < 1e-9, "min, max, step")
     local writes = #logs.fake
     scale:SetValue(1.26)
-    check(math.abs(RogueUIDB.features.fake.scale - 1.3) < 1e-9, "rounded to the step: " .. RogueUIDB.features.fake.scale)
+    check(math.abs(UltimateRogueUIDB.features.fake.scale - 1.3) < 1e-9, "rounded to the step: " .. UltimateRogueUIDB.features.fake.scale)
     check(scale.Labels[2].text == "1.3", "value text follows")
     scale:SetValue(1.28)
     check(#logs.fake == writes + 1, "a drag inside one step writes once")
     local count = sliderIn(rowIn(page, "Targets"))
     check(count.Labels[2].text == "2", "integer step shows no decimals")
     count:SetValue(5)
-    check(RogueUIDB.features.fake.count == 5, "range saved")
+    check(UltimateRogueUIDB.features.fake.count == 5, "range saved")
 
     -- select, keyed and bare values
     local side = controlIn(rowIn(page, "Side"), "DropdownButton")
     check(side.text == "Left", "keyed select shows the label of db's value")
     side:Pick("Right")
-    check(RogueUIDB.features.fake.side == "RIGHT" and side.text == "Right", "keyed select saves value")
+    check(UltimateRogueUIDB.features.fake.side == "RIGHT" and side.text == "Right", "keyed select saves value")
     local mode = controlIn(rowIn(page, "Mode"), "DropdownButton")
     check(mode.text == "big", "bare value is its own label")
     mode:Pick("small")
-    check(RogueUIDB.features.fake.mode == "small", "bare select saved")
+    check(UltimateRogueUIDB.features.fake.mode == "small", "bare select saved")
 
     -- sound: presets plus "No sound"
     local alert = controlIn(rowIn(page, "Sound when it fades"), "DropdownButton")
@@ -231,7 +231,7 @@ scenario("settings_window_every_kind", function()
     check(choices[1] == "No sound" and #choices == #ns.data.sounds + 1, "sound choices: " .. table.concat(choices, ","))
     check(alert.text == "Alarm clock", "sound shows the preset label")
     alert:Pick("Bell")
-    check(RogueUIDB.features.fake.alert == "bell", "sound saved")
+    check(UltimateRogueUIDB.features.fake.alert == "bell", "sound saved")
 
     -- offset: four arrows in the control column, the value and "0", within the option's bounds
     local shiftRow = rowIn(page, "Shift")
@@ -245,21 +245,21 @@ scenario("settings_window_every_kind", function()
     check(arrows[1]._points[1][4] > glowX and arrows[1]._points[1][4] == scale._points[1][4],
         "offset: the arrows start in the control column, like the other controls")
     for _ = 1, 3 do arrows[4].scripts.OnClick(arrows[4], "LeftButton") end
-    check(RogueUIDB.features.fake.shift.x == 0 and RogueUIDB.features.fake.shift.y == -3 and shown.text == "0, -3",
+    check(UltimateRogueUIDB.features.fake.shift.x == 0 and UltimateRogueUIDB.features.fake.shift.y == -3 and shown.text == "0, -3",
         "offset: down three, saved and shown")
     wow.shift = true
     for _ = 1, 3 do arrows[2].scripts.OnClick(arrows[2], "LeftButton") end
     wow.shift = false
-    check(RogueUIDB.features.fake.shift.x == 20 and shown.text == "20, -3", "offset: Shift right stops at max")
+    check(UltimateRogueUIDB.features.fake.shift.x == 20 and shown.text == "20, -3", "offset: Shift right stops at max")
     zero.scripts.OnClick(zero, "LeftButton")
-    check(RogueUIDB.features.fake.shift.x == 0 and RogueUIDB.features.fake.shift.y == 0 and shown.text == "0, 0",
+    check(UltimateRogueUIDB.features.fake.shift.x == 0 and UltimateRogueUIDB.features.fake.shift.y == 0 and shown.text == "0, 0",
         "offset: 0 puts it back")
 
     -- enable checkbox, and the tab greys while the feature is off
     local enabled = checkboxIn(page, "Enabled")
     check(enabled and enabled:GetChecked() == true, "Enabled shows db.enabled")
     enabled:Click()
-    check(RogueUIDB.features.fake.enabled == false and logs.fake[#logs.fake] == "disable", "unchecking disables the feature")
+    check(UltimateRogueUIDB.features.fake.enabled == false and logs.fake[#logs.fake] == "disable", "unchecking disables the feature")
     local fakeTab = tabFor("Test fake")
     check(lastCall(fakeTab.icon, "SetDesaturated")[2] == true, "a feature that is off has a grey icon")
     local laterTab = tabFor("Test later")
@@ -277,25 +277,25 @@ scenario("settings_window_every_kind", function()
     local added = {}
     for k in pairs(_G) do
         local name = tostring(k)
-        if not before[k] and k ~= "RogueUIDB" and k ~= "SLASH_ROGUEUI1" and not name:match("^RogueUISmoke")
-            and not name:match("^RogueUIWeapons") and not name:match("^RogueUILockpick")
-            and not name:match("^BINDING_NAME_CLICK RogueUI") and name ~= "BINDING_HEADER_ROGUEUI" then
+        if not before[k] and k ~= "UltimateRogueUIDB" and not name:match("^SLASH_ULTIMATEROGUEUI[12]$") and not name:match("^UltimateRogueUISmoke")
+            and not name:match("^UltimateRogueUIWeapons") and not name:match("^UltimateRogueUILockpick")
+            and not name:match("^BINDING_NAME_CLICK UltimateRogueUI") and name ~= "BINDING_HEADER_ULTIMATEROGUEUI" then
             added[#added + 1] = name
         end
     end
     table.sort(added)
-    check(table.concat(added, ",") == "RogueUISettingsFrame",
+    check(table.concat(added, ",") == "UltimateRogueUISettingsFrame",
         "only the window's name is new: " .. table.concat(added, ","))
 end)
 
 -- Every option of every feature has its control in the feature's section, once, and nowhere else: a row of its own in
 -- the section's body, captioned with its label; beside a toggle, in that toggle's row without a caption; beside
--- "enabled", in the head's first line; on the picture, no row. General's section holds its six rows, the Timers
+-- "enabled", in the head's first line; on the picture, no row. General's section holds its seven rows, the Timers
 -- section starts with the timer list's default sound, and a feature with a status starts with its status line.
 scenario("settings_every_option_in_exactly_one_section", function()
     local ns = boot(nil)
     local w = open()
-    local rows, options = 0, 6 + 1
+    local rows, options = 0, 7 + 1
     for _, f in ipairs(ns.platform.Features()) do
         local page, section = chooseFeature(ns, f)
         local extra = (f.id == "trackers" and 1 or 0) + (f.status and 1 or 0)
@@ -392,11 +392,11 @@ scenario("settings_sections_act_on_their_own_feature", function()
             local id = section.feature.id
             section.enable:Click()
             for _, other in ipairs(place.features) do
-                check(RogueUIDB.features[other].enabled == (other ~= id), id .. "'s Enabled: " .. other)
+                check(UltimateRogueUIDB.features[other].enabled == (other ~= id), id .. "'s Enabled: " .. other)
             end
             section.reset:Click()
             for _, other in ipairs(place.features) do
-                local db, key = RogueUIDB.features[other], CHANGE[other][1]
+                local db, key = UltimateRogueUIDB.features[other], CHANGE[other][1]
                 check(db.enabled == true, id .. "'s reset: " .. other .. " on")
                 check((db[key] == CHANGE[other][2]) == (other ~= id), id .. "'s reset: " .. other .. "." .. key)
             end
@@ -467,7 +467,7 @@ scenario("settings_default_sound_heads_the_timers", function()
     local menu = controlIn(first, "DropdownButton")
     check(menu.text == "Alarm clock" and menu:Choices()[1] == "No sound", "it shows the list's sound")
     menu:Pick("Bell")
-    check(RogueUIDB.listSounds.timers == "bell" and ns.ui.TimerList("timers"):Sound() == "bell", "the same saved value")
+    check(UltimateRogueUIDB.listSounds.timers == "bell" and ns.ui.TimerList("timers"):Sound() == "bell", "the same saved value")
     local dropdowns = 0
     for _, o in ipairs(descendants(page)) do
         if o.objType == "DropdownButton" and o ~= menu and o:Choices()[1] ~= nil and o.text ~= nil then
@@ -482,9 +482,9 @@ scenario("settings_default_sound_heads_the_timers", function()
     check(not findIn(page, function(o) return o.objType == "FontString" and o.text == "Same as all timers" end),
         "no Same as all timers")
     sap.reset:Click()
-    check(RogueUIDB.listSounds.timers == "bell", "Sap's reset leaves the default sound")
+    check(UltimateRogueUIDB.listSounds.timers == "bell", "Sap's reset leaves the default sound")
     timers.reset:Click()
-    check(RogueUIDB.listSounds.timers == nil and menu.text == "Alarm clock", "the Timers reset brings it back")
+    check(UltimateRogueUIDB.listSounds.timers == nil and menu.text == "Alarm clock", "the Timers reset brings it back")
     noErrors("the default sound")
 end)
 
@@ -563,7 +563,7 @@ scenario("settings_window_fits_1366x768", function()
     local titles = { "General" }
     for _, place in ipairs(PLACES) do titles[#titles + 1] = place.title end
     titles[#titles + 1] = "Restock"
-    local everything = buttonIn(w, "Reset all RogueUI settings...")
+    local everything = buttonIn(w, "Reset all settings...")
     local el, eb, ew, eh = inside(everything, "the reset of everything")
     local _, lastTabBottom = wow.rect(tabButtons()[#tabButtons()])
     check(el + ew <= insetLeft and eb + eh < lastTabBottom, "the reset of everything under the tab list")
@@ -741,8 +741,8 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     wow.fire("PLAYER_TARGET_CHANGED")
     local icon
     for _, f in ipairs(wow.all()) do
-        if f.objType == "AuraContainer" and f.unit == "target" and f.slots.RogueUI
-            and f.slots.RogueUI.filter == "HARMFUL|CROWD_CONTROL" and f.parent.parent == plate then icon = f.parent end
+        if f.objType == "AuraContainer" and f.unit == "target" and f.slots.UltimateRogueUI
+            and f.slots.UltimateRogueUI.filter == "HARMFUL|CROWD_CONTROL" and f.parent.parent == plate then icon = f.parent end
     end
     local function at() local p = icon._points[1]; return p[4], p[5] end
     check(icon and icon.shown and select(2, at()) == -100, "on the target's body")
@@ -776,13 +776,13 @@ scenario("settings_cc_offset_arrows_move_the_icon", function()
     check(px == 9 and py == 19 and scene.cc._points[1][2] == scene.enemy, "the picture follows: " .. px .. ", " .. py)
     check(textIn(row, "9, 19"), "the row shows the offset")
     buttonIn(row, "0"):Click()
-    check(select(2, at()) == -100 and RogueUIDB.features["cc-portrait"].offset.y == 0, "0: back on the body")
+    check(select(2, at()) == -100 and UltimateRogueUIDB.features["cc-portrait"].offset.y == 0, "0: back on the body")
     -- The section's reset turns the feature back on, with no offset.
     section.enable:Click()
     arrows[UP].scripts.OnClick(arrows[UP], "LeftButton")
     check(not icon.shown, "off: hidden")
     section.reset:Click()
-    local db = RogueUIDB.features["cc-portrait"]
+    local db = UltimateRogueUIDB.features["cc-portrait"]
     check(db.enabled and db.offset.x == 0 and db.offset.y == 0, "reset: on, no offset")
     check(icon.parent == plate and select(2, at()) == -100 and icon.shown, "reset: the icon back on the body")
     noErrors("moving the CC icon")
@@ -910,7 +910,7 @@ scenario("settings_timer_color_and_sound", function()
     local page = choose("Timers")
     local timers = sectionTitled(page, "Timers")
     local swatch = swatchIn(checkboxIn(page, "Rupture").parent)
-    local db = RogueUIDB.features.trackers
+    local db = UltimateRogueUIDB.features.trackers
     local list = ns.ui.TimerList("timers")
     local rupture, sample = list.byKey.rupture.frame, sceneOf(page).timers.rupture
     local function shows(c) return c and table.concat(c, ",") end
@@ -972,7 +972,7 @@ scenario("settings_timer_color_and_sound", function()
     timers.reset:Click()
     check(wears(list.byKey.sap1.bar) == "0,1,0", "the Timers reset leaves Sap's color")
     sap.reset:Click()
-    check(RogueUIDB.features.sap.color == nil and wears(list.byKey.sap1.bar) == shows(ns.ui.Theme.Color("sap")),
+    check(UltimateRogueUIDB.features.sap.color == nil and wears(list.byKey.sap1.bar) == shows(ns.ui.Theme.Color("sap")),
         "Sap's reset: Sap's color the theme's")
     noErrors("picking colors")
 end)
@@ -1623,8 +1623,8 @@ scenario("settings_preview_wears_the_theme", function()
     check(overview.lock.text == "Frames locked", "locked")
     buttonIn(general, "Move frames"):Click()
     check(overview.lock.text:find("unlocked"), "the picture says the frames are unlocked")
-    SlashCmdList.ROGUEUI("lock")
-    check(RogueUISettingsFrame.shown and overview.lock.text == "Frames locked", "locked: the window back")
+    SlashCmdList.ULTIMATEROGUEUI("lock")
+    check(UltimateRogueUISettingsFrame.shown and overview.lock.text == "Frames locked", "locked: the window back")
     -- The sample moves while the page shows: the points change as in a fight.
     local points = overview.pips.points
     wow.advance(1.6)
@@ -1659,22 +1659,22 @@ scenario("settings_sound_pick_plays_and_speaker_replays", function()
     menu:Pick("Bell")
     check(#wow.sounds == played + 1 and wow.sounds[#wow.sounds].file == 566558 and wow.sounds[#wow.sounds].channel == "Master",
         "a pick plays the preset once")
-    check(RogueUIDB.features.sap.sound == "bell", "and saves it")
+    check(UltimateRogueUIDB.features.sap.sound == "bell", "and saves it")
     speaker.scripts.OnClick(speaker, "LeftButton")
     check(#wow.sounds == played + 2 and wow.sounds[#wow.sounds].file == 566558, "the speaker plays it again")
     menu:Pick("No sound")
-    check(RogueUIDB.features.sap.sound == false and #wow.sounds == played + 2, "No sound plays nothing")
+    check(UltimateRogueUIDB.features.sap.sound == false and #wow.sounds == played + 2, "No sound plays nothing")
     speaker.scripts.OnClick(speaker, "LeftButton")
     check(#wow.sounds == played + 2, "nor does the speaker")
     -- A timer's own sound follows the timer list's until it gets one: the pick and the speaker play the list's.
     check(menu:Choices()[1] == "Default", "a timer's sound starts with the list's")
     menu:Pick("Default")
-    check(RogueUIDB.features.sap.sound == nil and wow.sounds[#wow.sounds].file == 567458 and #wow.sounds == played + 3,
+    check(UltimateRogueUIDB.features.sap.sound == nil and wow.sounds[#wow.sounds].file == 567458 and #wow.sounds == played + 3,
         "Default saves nil and plays the list's alarm3")
     local listSpeaker, listMenu = speakerOf(rowIn(sectionOf(page, "Timers").body, "Default sound"))
     check(listMenu.text == "Alarm clock" and listMenu:Choices()[1] == "No sound", "Timers: the timer list's sound")
     listMenu:Pick("Flag taken")
-    check(RogueUIDB.listSounds.timers == "flagTaken" and wow.sounds[#wow.sounds].file == 569200, "picked and played")
+    check(UltimateRogueUIDB.listSounds.timers == "flagTaken" and wow.sounds[#wow.sounds].file == 569200, "picked and played")
     listSpeaker.scripts.OnClick(listSpeaker, "LeftButton")
     check(wow.sounds[#wow.sounds].file == 569200 and #wow.sounds == played + 5, "its speaker plays it again")
     page = choose("Timers")
@@ -1694,7 +1694,7 @@ scenario("settings_reset_feature_to_defaults", function()
     open()
     local page = choose("Resources")
     local section = sectionOf(page, "Resources")
-    local db = RogueUIDB.features.resources
+    local db = UltimateRogueUIDB.features.resources
     -- Combo points on their own, and a drag saved another place for them; the next settings change puts them there.
     controlIn(rowIn(page, "Combo points"), "DropdownButton"):Pick("Separate on screen")
     local frame = h.screenFrame("Combo Points")
@@ -1719,13 +1719,13 @@ scenario("settings_reset_feature_to_defaults", function()
     check(tabFor("Resources").label.fontObject == "GameFontHighlight", "the tab is lit")
     -- Weapons: the warning goes back, the poisons picked for each hand stay.
     local weapons = sectionOf(choose("Bags & Weapons"), "Poisons & Buffs")
-    local wdb = RogueUIDB.features.weapons
+    local wdb = UltimateRogueUIDB.features.weapons
     wdb.choice[16] = 8928
     sliderIn(rowIn(weapons.body, "Warn before it ends (min, 0: never)")):SetValue(10)
     weapons.reset:Click()
     check(wdb.warnMinutes == 3 and wdb.choice[16] == 8928, "the warning back, the chosen poison kept")
     -- Another feature's settings stay as they are.
-    check(RogueUIDB.features.dr.enabled == true, "untouched")
+    check(UltimateRogueUIDB.features.dr.enabled == true, "untouched")
     noErrors("resetting features")
 end)
 
@@ -1736,7 +1736,7 @@ scenario("settings_reset_in_combat_applies_at_once", function()
     local resources = choose("Resources")
     controlIn(rowIn(resources, "Combo points"), "DropdownButton"):Pick("Separate on screen")
     local frame = h.screenFrame("Combo Points")
-    RogueUIDB.features.resources.comboLayout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
+    UltimateRogueUIDB.features.resources.comboLayout.point = { "CENTER", "UIParent", "CENTER", 96, 96 }
     sliderIn(checkboxIn(resources, "Glow at full combo points").parent):SetValue(20)
     local page = choose("Test fake")
     controlIn(rowIn(page, "Side"), "DropdownButton"):Pick("Right")
@@ -1745,15 +1745,15 @@ scenario("settings_reset_in_combat_applies_at_once", function()
     wow.combat = true
     wow.fire("PLAYER_REGEN_DISABLED")
     sectionOf(page, "Test fake").reset:Click()
-    check(RogueUIDB.features.fake.side == "LEFT" and RogueUIDB.features.fake.enabled == true, "saved at once")
+    check(UltimateRogueUIDB.features.fake.side == "LEFT" and UltimateRogueUIDB.features.fake.enabled == true, "saved at once")
     check(checkboxIn(page, "Enabled"):GetChecked() and controlIn(rowIn(page, "Side"), "DropdownButton").text == "Left",
         "the page shows the defaults at once")
     check(#logs.fake == heard + 1 and logs.fake[#logs.fake] == "enable",
         "the feature starts again at once: " .. table.concat(logs.fake, ","))
     resources = choose("Resources")
     sectionOf(resources, "Resources").reset:Click()
-    check(RogueUIDB.features.resources.comboLayout.point[4] == h.defaults.soloX, "the place saved at once")
-    check(not h.overlayOf(frame).pinned and RogueUIDB.features.resources.combo == "with-energy",
+    check(UltimateRogueUIDB.features.resources.comboLayout.point[4] == h.defaults.soloX, "the place saved at once")
+    check(not h.overlayOf(frame).pinned and UltimateRogueUIDB.features.resources.combo == "with-energy",
         "the points back with the energy at once")
     noErrors("resetting in combat")
     wow.combat = false
@@ -1764,17 +1764,17 @@ end)
 
 -- General's own reset, in its head, covers the theme, the animation, the lock, the scale, the column's place and the
 -- parts' own places.
--- "Reset all RogueUI settings...", under the tab list and on no page, asks first and then resets the timer list's
+-- "Reset all settings...", under the tab list and on no page, asks first and then resets the timer list's
 -- default sound and the features too.
 scenario("settings_reset_everything_asks_first", function()
     local ns = boot(nil)
     local w = open()
     local general = shownPage()
     local list = ns.ui.TimerList("timers")
-    local everything = buttonIn(w, "Reset all RogueUI settings...")
+    local everything = buttonIn(w, "Reset all settings...")
     check(everything, "one control for the whole window")
     for _, child in ipairs(w.Inset.children) do
-        check(not buttonIn(child, "Reset all RogueUI settings...") and not buttonIn(child, "Reset everything..."),
+        check(not buttonIn(child, "Reset all settings...") and not buttonIn(child, "Reset everything..."),
             "on no page")
     end
     check(not buttonIn(w, "Reset to defaults"), "no reset button with that text anywhere")
@@ -1784,26 +1784,26 @@ scenario("settings_reset_everything_asks_first", function()
         buttonIn(general, "Move frames"):Click()
         sliderIn(rowIn(general, "Scale")):SetValue(1.3)
         list:SetSound("bell")
-        RogueUIDB.column.point = { "TOP", "UIParent", "CENTER", 40, 40 }
+        UltimateRogueUIDB.column.point = { "TOP", "UIParent", "CENTER", 40, 40 }
         local mover = h.overlayOf(h.box("timers"))
         wow.cursor = { 683, 384 }
         mover.scripts.OnDragStart(mover)
         wow.cursor = { 683 + 64, 384 }
         wow.advance(0.05)
         mover.scripts.OnDragStop(mover)
-        check(type(RogueUIDB.column.free) == "table", "the parts free")
+        check(type(UltimateRogueUIDB.column.free) == "table", "the parts free")
         ns.platform.SetOption("sap", "sound", "bell")
         ns.platform.SetEnabled("dr", false)
     end
     local function generalIsDefault(when)
-        check(RogueUIDB.theme == "blizzard" and ns.ui.Theme.Current() == "blizzard", when .. ": the default theme")
-        check(next(RogueUIDB.animations) == nil and ns.ui.Theme.Animated(), when .. ": every theme animates")
-        check(RogueUIDB.locked == true and ns.ui.anchors.IsLocked(), when .. ": locked")
-        check(ns.ui.anchors.Scale() == 1 and RogueUIDB.scale == 1 and h.column().scale == 1, when .. ": scale 1")
-        local point = RogueUIDB.column.point
+        check(UltimateRogueUIDB.theme == "blizzard" and ns.ui.Theme.Current() == "blizzard", when .. ": the default theme")
+        check(next(UltimateRogueUIDB.animations) == nil and ns.ui.Theme.Animated(), when .. ": every theme animates")
+        check(UltimateRogueUIDB.locked == true and ns.ui.anchors.IsLocked(), when .. ": locked")
+        check(ns.ui.anchors.Scale() == 1 and UltimateRogueUIDB.scale == 1 and h.column().scale == 1, when .. ": scale 1")
+        local point = UltimateRogueUIDB.column.point
         check(point[1] == "TOP" and point[4] == 0 and point[5] == -104, when .. ": the column in its place")
         check(h.column()._points[1][1] == "TOP" and h.column()._points[1][4] == 0, when .. ": and on the screen there")
-        check(RogueUIDB.column.free == nil and ns.ui.anchors.Column.Parts().timers.parent == h.column(),
+        check(UltimateRogueUIDB.column.free == nil and ns.ui.anchors.Column.Parts().timers.parent == h.column(),
             when .. ": the parts back in the column")
         check(controlIn(rowIn(general, "Theme"), "DropdownButton").text == "Blizzard"
             and buttonIn(general, "Move frames") and checkboxIn(general, "Animation"):GetChecked()
@@ -1812,56 +1812,56 @@ scenario("settings_reset_everything_asks_first", function()
     mess()
     general.sections[1].reset:Click()
     generalIsDefault("General's reset")
-    check(RogueUIDB.features.sap.sound == "bell" and RogueUIDB.features.dr.enabled == false, "the features keep theirs")
+    check(UltimateRogueUIDB.features.sap.sound == "bell" and UltimateRogueUIDB.features.dr.enabled == false, "the features keep theirs")
     check(list:Sound() == "bell", "the timers keep their default sound")
 
     mess()
     everything:Click()
     local popup = wow.popups[#wow.popups]
-    check(popup and popup.which == "ROGUEUI_RESET_ALL" and popup.shown, "it asks first")
-    local dialog = StaticPopupDialogs.ROGUEUI_RESET_ALL
+    check(popup and popup.which == "ULTIMATEROGUEUI_RESET_ALL" and popup.shown, "it asks first")
+    local dialog = StaticPopupDialogs.ULTIMATEROGUEUI_RESET_ALL
     check(dialog.button1 == "Reset everything" and dialog.button2 == "Cancel" and dialog.hideOnEscape, "yes or cancel")
-    check(RogueUIDB.theme == "tech" and RogueUIDB.features.sap.sound == "bell", "nothing reset before the answer")
+    check(UltimateRogueUIDB.theme == "tech" and UltimateRogueUIDB.features.sap.sound == "bell", "nothing reset before the answer")
     popup:Hide()
-    check(RogueUIDB.theme == "tech", "cancelled: nothing reset")
+    check(UltimateRogueUIDB.theme == "tech", "cancelled: nothing reset")
     everything:Click()
-    check(wow.acceptPopup("ROGUEUI_RESET_ALL"), "accepted")
+    check(wow.acceptPopup("ULTIMATEROGUEUI_RESET_ALL"), "accepted")
     generalIsDefault("everything reset")
-    check(list:Sound() == "alarm3" and RogueUIDB.listSounds.timers == nil, "the timers ring alarm3 again")
-    check(RogueUIDB.features.sap.sound == nil and RogueUIDB.features.dr.enabled == true
-        and RogueUIDB.features.resources.comboSize == h.defaults.comboSize, "every feature back to its defaults")
+    check(list:Sound() == "alarm3" and UltimateRogueUIDB.listSounds.timers == nil, "the timers ring alarm3 again")
+    check(UltimateRogueUIDB.features.sap.sound == nil and UltimateRogueUIDB.features.dr.enabled == true
+        and UltimateRogueUIDB.features.resources.comboSize == h.defaults.comboSize, "every feature back to its defaults")
     check(tabFor("CC").label.fontObject == "GameFontNormal", "the tabs show it")
     noErrors("resetting everything")
 end)
 
 scenario("settings_theme_and_lock", function()
     local ns = bootSettings()
-    SlashCmdList.ROGUEUI("config")
-    local w = RogueUISettingsFrame
+    SlashCmdList.ULTIMATEROGUEUI("config")
+    local w = UltimateRogueUISettingsFrame
     local general = shownPage()
     local theme = controlIn(rowIn(general, "Theme"), "DropdownButton")
     check(table.concat(theme:Choices(), ",") == "Blizzard,Minimal,Tech", "themes from Theme.Names")
     check(theme.text == "Blizzard", "current theme shown")
     theme:Pick("Tech")
-    check(ns.ui.Theme.Current() == "tech" and RogueUIDB.theme == "tech", "theme set")
+    check(ns.ui.Theme.Current() == "tech" and UltimateRogueUIDB.theme == "tech", "theme set")
     local move = buttonIn(general, "Move frames")
     check(move and ns.ui.anchors.IsLocked(), "locked by default")
     move:Click()
     check(ns.ui.anchors.IsLocked() == false, "the button unlocks")
     local overlay = h.overlayOf(h.box("timers"))
     check(overlay.shown and not w.shown, "unlock shows the overlay, and the window steps aside")
-    -- /rui lock, then reopen: the button follows.
-    SlashCmdList.ROGUEUI("lock")
-    check(w.shown and move.text == "Move frames", "/rui lock brings the window back")
-    SlashCmdList.ROGUEUI("unlock")
-    SlashCmdList.ROGUEUI("")
+    -- /uri lock, then reopen: the button follows.
+    SlashCmdList.ULTIMATEROGUEUI("lock")
+    check(w.shown and move.text == "Move frames", "/uri lock brings the window back")
+    SlashCmdList.ULTIMATEROGUEUI("unlock")
+    SlashCmdList.ULTIMATEROGUEUI("")
     check(w.shown and move.text == "Lock frames", "opened while unlocked: the button locks")
     move:Click()
     check(ns.ui.anchors.IsLocked() and w.shown and move.text == "Move frames", "and it does")
-    SlashCmdList.ROGUEUI("theme minimal")
+    SlashCmdList.ULTIMATEROGUEUI("theme minimal")
     w.CloseButton.scripts.OnClick(w.CloseButton)
     check(not w.shown, "close button hides")
-    SlashCmdList.ROGUEUI("")
+    SlashCmdList.ULTIMATEROGUEUI("")
     check(move.text == "Move frames" and theme.text == "Minimal", "reopen rereads lock and theme")
     noErrors("theme and lock")
 end)
@@ -1869,19 +1869,19 @@ end)
 -- The animation checkbox is the current theme's: off in one theme, on in the others, and a theme pick rereads it.
 scenario("settings_animation_per_theme", function()
     local ns = bootSettings()
-    SlashCmdList.ROGUEUI("config")
+    SlashCmdList.ULTIMATEROGUEUI("config")
     local general = shownPage()
     local theme = controlIn(rowIn(general, "Theme"), "DropdownButton")
     local animate = checkboxIn(general, "Animation")
     check(animate and animate:GetChecked() == true and ns.ui.Theme.Animated(), "themes animate by default")
     animate:Click()
-    check(not ns.ui.Theme.Animated() and RogueUIDB.animations.blizzard == false, "off for blizzard, saved")
+    check(not ns.ui.Theme.Animated() and UltimateRogueUIDB.animations.blizzard == false, "off for blizzard, saved")
     theme:Pick("Tech")
     check(animate:GetChecked() == true and ns.ui.Theme.Animated(), "tech still animates")
     theme:Pick("Blizzard")
     check(animate:GetChecked() == false, "back to blizzard: off")
     animate:Click()
-    check(ns.ui.Theme.Animated() and RogueUIDB.animations.blizzard == nil, "on again")
+    check(ns.ui.Theme.Animated() and UltimateRogueUIDB.animations.blizzard == nil, "on again")
     noErrors("animation checkbox")
 end)
 
@@ -1896,7 +1896,7 @@ scenario("settings_in_combat", function()
     checkboxIn(page, "Enabled"):Click()
     checkboxIn(page, "Glow"):Click()
     controlIn(rowIn(page, "Side"), "DropdownButton"):Pick("Right")
-    check(RogueUIDB.features.fake.enabled == false and RogueUIDB.features.fake.side == "RIGHT", "saved at once")
+    check(UltimateRogueUIDB.features.fake.enabled == false and UltimateRogueUIDB.features.fake.side == "RIGHT", "saved at once")
     check(#logs.fake == 2 and logs.fake[2] == "disable", "the feature stops at once, in combat too")
     local general = choose("General")
     controlIn(rowIn(general, "Theme"), "DropdownButton"):Pick("Tech")
@@ -1947,7 +1947,7 @@ scenario("settings_scale_and_widths", function()
         "scale 0.5 to 1.5 by 0.1, at 1")
     check(not textIn(general, "Column width"), "no column width on General")
     scale:SetValue(1.24)
-    check(anchors.Scale() == 1.2 and RogueUIDB.scale == 1.2 and h.column().scale == 1.2, "a move sets the scale on the step")
+    check(anchors.Scale() == 1.2 and UltimateRogueUIDB.scale == 1.2 and h.column().scale == 1.2, "a move sets the scale on the step")
     local byId = {}
     for _, f in ipairs(ns.platform.Features()) do byId[f.id] = f end
     local list, docked = ns.ui.TimerList("timers"), anchors.Column.Parts()
@@ -1961,14 +1961,14 @@ scenario("settings_scale_and_widths", function()
             and width.Labels[2].text == tostring(h.defaults.width), id .. ": width 60 to 400 by 5, at " .. h.defaults.width)
     end
     widthIn("resources"):SetValue(203)
-    check(RogueUIDB.features.resources.width == 205 and docked.resources.width == 205 and list.root.width == h.defaults.width,
+    check(UltimateRogueUIDB.features.resources.width == 205 and docked.resources.width == 205 and list.root.width == h.defaults.width,
         "the resources' width on the step, the timers keep theirs")
     widthIn("trackers"):SetValue(152)
-    check(RogueUIDB.features.trackers.width == 150 and list.root.width == 150 and docked.resources.width == 205,
+    check(UltimateRogueUIDB.features.trackers.width == 150 and list.root.width == 150 and docked.resources.width == 205,
         "the timers' width on the step, the resources keep theirs")
     anchors.SetScale(0.8)
     ns.platform.SetOption("trackers", "width", 300)
-    RogueUISettingsFrame:Hide()
+    UltimateRogueUISettingsFrame:Hide()
     open()
     check(sliderIn(rowIn(choose("General"), "Scale")).Labels[2].text == "0.8" and widthIn("trackers").Labels[2].text == "300",
         "reopening rereads them")
@@ -1978,30 +1978,30 @@ end)
 scenario("settings_entries_and_slash", function()
     local ns = boot(nil)
     local category = wow.addonCategories and wow.addonCategories[1]
-    check(category and category.name == "RogueUI", "AddOns page registered")
+    check(category and category.name == "Ultimate Rogue UI", "AddOns page registered")
     local button = findIn(category.frame, function(o) return o.objType == "Button" end)
     button:Click()
-    check(RogueUISettingsFrame and RogueUISettingsFrame.shown, "the page's button opens the window")
-    RogueUISettingsFrame:Hide()
+    check(UltimateRogueUISettingsFrame and UltimateRogueUISettingsFrame.shown, "the page's button opens the window")
+    UltimateRogueUISettingsFrame:Hide()
     local entry = AddonCompartmentFrame.registeredAddons[1]
-    check(entry and entry.text == "RogueUI", "compartment entry")
+    check(entry and entry.text == "Ultimate Rogue UI", "compartment entry")
     entry.func({}, { buttonName = "LeftButton" }, {})
-    check(RogueUISettingsFrame.shown, "compartment opens the window")
+    check(UltimateRogueUISettingsFrame.shown, "compartment opens the window")
     wow.printed = {}
-    SlashCmdList.ROGUEUI("help")
+    SlashCmdList.ULTIMATEROGUEUI("help")
     local out = table.concat(wow.printed, "\n")
-    check(out:find("/rui config", 1, true) and out:find("/rui probe", 1, true) and out:find("/rui help", 1, true), "help lists commands")
+    check(out:find("/uri config", 1, true) and out:find("/uri probe", 1, true) and out:find("/uri help", 1, true), "help lists commands")
     wow.printed = {}
-    SlashCmdList.ROGUEUI("nonsense")
+    SlashCmdList.ULTIMATEROGUEUI("nonsense")
     check(#wow.printed > 3, "unknown command prints help")
-    SlashCmdList.ROGUEUI("theme tech")
+    SlashCmdList.ULTIMATEROGUEUI("theme tech")
     check(ns.ui.Theme.Current() == "tech", "theme command kept")
-    SlashCmdList.ROGUEUI("unlock")
+    SlashCmdList.ULTIMATEROGUEUI("unlock")
     check(ns.ui.anchors.IsLocked() == false, "unlock kept")
-    -- Without the settings feature /rui falls back to help.
-    EventRegistry.callbacks["RogueUI.OpenSettings"] = nil
+    -- Without the settings feature /uri falls back to help.
+    EventRegistry.callbacks["UltimateRogueUI.OpenSettings"] = nil
     wow.printed = {}
-    SlashCmdList.ROGUEUI("")
+    SlashCmdList.ULTIMATEROGUEUI("")
     check(#wow.printed > 3, "no window: help")
     check(#wow.errors == 0, "no errors: " .. table.concat(wow.errors, "; "))
 end)
@@ -2054,7 +2054,7 @@ scenario("feature_reset_and_watchers", function()
     p.SetEnabled("fake", false)
     check(table.concat(heard, ",") == "fake,fake,fake", "every saved change heard: " .. table.concat(heard, ","))
     check(failing == 3 and #wow.errors == 3, "a failing watcher is reported and stops no other")
-    local db = RogueUIDB.features.fake
+    local db = UltimateRogueUIDB.features.fake
     db.layout.point = { "CENTER", "UIParent", "CENTER", 50, 50 }
     p.Reset("fake")
     check(db.enabled == true and db.glow == false and db.side == "LEFT" and db.alert == "alarm3", "options and enabled back")
@@ -2078,12 +2078,12 @@ scenario("anchors_reset_layouts", function()
     local ns = boot({ version = 16, column = { point = { "TOP", "UIParent", "CENTER", 64, 64 } } })
     local anchors = ns.ui.anchors
     local column = h.column()
-    check(column._points[1][4] == 64 and RogueUIDB.column.point[4] == 64, "the column moved")
-    check(anchors.Reset(RogueUIDB.column) == true, "the column's layout resets")
-    check(RogueUIDB.column.point[4] == 0 and column._points[1][4] == 0 and column._points[1][5] == -104,
+    check(column._points[1][4] == 64 and UltimateRogueUIDB.column.point[4] == 64, "the column moved")
+    check(anchors.Reset(UltimateRogueUIDB.column) == true, "the column's layout resets")
+    check(UltimateRogueUIDB.column.point[4] == 0 and column._points[1][4] == 0 and column._points[1][5] == -104,
         "to its default, frame and all")
     -- Combo points on their own, then back in the energy's frame: only the saved point changes.
-    local db = RogueUIDB.features.resources
+    local db = UltimateRogueUIDB.features.resources
     ns.platform.SetOption("resources", "combo", "separate")
     local frame = h.screenFrame("Combo Points")
     db.comboLayout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
@@ -2097,23 +2097,23 @@ scenario("anchors_reset_layouts", function()
     check(anchors.Reset(db.comboLayout) == true and db.comboLayout.point[4] == h.defaults.soloX, "saved point reset")
     check(frame._points[1] == before, "the frame stays with the energy")
     -- A feature that never started: its layout resets all the same.
-    local weapons = RogueUIDB.features.weapons
+    local weapons = UltimateRogueUIDB.features.weapons
     check(anchors.Reset(weapons.choice) == false, "a table with no default point is no layout")
     -- The lock.
     anchors.SetLocked(false)
     anchors.ResetLock()
-    check(anchors.IsLocked() and RogueUIDB.locked == true, "the lock back on")
+    check(anchors.IsLocked() and UltimateRogueUIDB.locked == true, "the lock back on")
     -- The theme.
     ns.ui.Theme.Set("tech")
     ns.ui.Theme.SetAnimated(false)
     ns.ui.Theme.Reset()
-    check(ns.ui.Theme.Current() == "blizzard" and ns.ui.Theme.Animated() and next(RogueUIDB.animations) == nil, "the theme back")
+    check(ns.ui.Theme.Current() == "blizzard" and ns.ui.Theme.Animated() and next(UltimateRogueUIDB.animations) == nil, "the theme back")
     noErrors("resetting layouts")
 end)
 
--- /rui probe --------------------------------------------------------------------------------------------------
+-- /uri probe --------------------------------------------------------------------------------------------------
 local function probed(phase, name)
-    for _, line in ipairs(RogueUIDB.probe[phase] or {}) do
+    for _, line in ipairs(UltimateRogueUIDB.probe[phase] or {}) do
         if line:find("^" .. name .. ": ") then return line:sub(#name + 3) end
     end
 end
@@ -2124,7 +2124,7 @@ scenario("probe_reads_auras_only_when_readable", function()
     wow.fire("PLAYER_REGEN_DISABLED")
     wow.combat = true
     local reads = wow.auraReads
-    SlashCmdList.ROGUEUI("probe")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
     check(wow.auraReads == reads and (wow.tooltipReads or 0) == 0, "in combat: no aura read")
     check(probed("combat", "player debuffs"):find("^skipped") and probed("combat", "target debuff duration"):find("^skipped"),
         "aura checks say why they were skipped")
@@ -2133,13 +2133,13 @@ scenario("probe_reads_auras_only_when_readable", function()
     wow.fire("PLAYER_REGEN_ENABLED")
     wow.restrict("PvPMatch", true)
     reads = wow.auraReads
-    SlashCmdList.ROGUEUI("probe")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
     check(wow.auraReads == reads, "in a PvP match out of combat: no aura read either")
     check(probed("rest", "filter HARMFUL|PLAYER"):find("^skipped"), "filter checks skipped too")
     check(probed("rest", "restriction PvPMatch") == "2", "the restriction state is recorded")
     wow.restrict("PvPMatch", false)
     wow.advance(0.05)
-    SlashCmdList.ROGUEUI("probe")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
     check(wow.auraReads > reads and probed("rest", "player debuff Hamstring"), "auras readable: read")
     -- The probe arms itself for the next fight; that snapshot runs in combat and reads nothing.
     reads = wow.auraReads
@@ -2154,7 +2154,7 @@ end)
 -- focus, and whether the nameplates' combat flags read; in the chat too, as no /reload is wanted there.
 scenario("probe_reports_what_sap_leans_on", function()
     local ns = boot({ version = 1, theme = "blizzard", locked = true, features = { sap = { enabled = false } } })
-    SlashCmdList.ROGUEUI("probe")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
     wow.restrict("PvPMatch", true)
     ns.platform.SetEnabled("sap", true)
     local enemy = { guid = wow.secret("guid"), name = "Враг", realm = "Forever", player = true }
@@ -2169,7 +2169,7 @@ scenario("probe_reports_what_sap_leans_on", function()
     wow.inCombat.nameplate2 = false
     wow.inCombat.nameplate3 = "throw"
     local printed = #wow.printed
-    SlashCmdList.ROGUEUI("probe")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
     check(probed("rest", "Sap knows target by") == "name" and probed("rest", "focus GUID") == "secret",
         "a player with a secret GUID: known by name")
     check(probed("rest", "nameplates UnitAffectingCombat")
@@ -2266,8 +2266,8 @@ scenario("settings_rows_follow_their_conditions", function()
     section.enable:Click()
     check(not swatchIn(section.line):IsVisible(), "Sap off: its options go")
     local list = ns.ui.TimerList("timers")
-    check(RogueUIDB.features.sap.enabled == false and not list.byKey.sap1.enabled
-        and RogueUIDB.features.trackers.enabled, "Sap off: its rows gone, the trackers on")
+    check(UltimateRogueUIDB.features.sap.enabled == false and not list.byKey.sap1.enabled
+        and UltimateRogueUIDB.features.trackers.enabled, "Sap off: its rows gone, the trackers on")
     section.enable:Click()
     check(swatchIn(section.line):IsVisible() and list.byKey.sap1.enabled, "Sap on: back")
     -- The warning sound shows with a warning, the deletion sound while boxes queue.
@@ -2314,7 +2314,7 @@ scenario("settings_lockpick_box_rows", function()
     local page = choose("Bags & Weapons")
     local section = sectionTitled(page, "Lockpicking")
     local scene = sceneOf(page)
-    local db = RogueUIDB.features.lockpick
+    local db = UltimateRogueUIDB.features.lockpick
     local feature
     for _, f in ipairs(ns.platform.Features()) do if f.id == "lockpick" then feature = f end end
     local types = {}
@@ -2375,7 +2375,7 @@ scenario("settings_lockpick_next_spot", function()
     check(waypoint and waypoint:IsVisible(), "a Waypoint button beside it")
     waypoint.scripts.OnClick(waypoint)
     check(wow.waypoint and wow.waypoint.uiMapID == 1424 and wow.superTracked == true
-        and wow.printed[#wow.printed] == "RogueUI: waypoint set at Durnholde Keep, Hillsbrad Foothills.",
+        and wow.printed[#wow.printed] == "Ultimate Rogue UI: waypoint set at Durnholde Keep, Hillsbrad Foothills.",
         "the waypoint on Hillsbrad's map, tracked")
     checkboxIn(section.line, "Enabled"):Click()
     check(not line:IsVisible(), "lockpicking off: no line")
@@ -2452,18 +2452,18 @@ scenario("settings_ready_light_lists_known_abilities_with_costs", function()
     wow.costs[1758] = 30
     check(choices() == "Nothing, Ambush (60), Eviscerate (35), Sinister Strike (30)", "the cost now: " .. choices())
     menu:Pick("Sinister Strike (30)")
-    check(RogueUIDB.features.resources.readyGlow == "sinisterStrike" and menu.text == "Sinister Strike (30)", "picked")
+    check(UltimateRogueUIDB.features.resources.readyGlow == "sinisterStrike" and menu.text == "Sinister Strike (30)", "picked")
     wow.known[1758] = nil
     check(choices() == "Nothing, Ambush (60), Eviscerate (35), Sinister Strike", "unlearned: the choice stays listed")
     noErrors("the ready menu")
 end)
 
--- /rui shots shows every tab in turn and takes one screenshot of each, the whole tab lit, after the stage has had
+-- /uri shots shows every tab in turn and takes one screenshot of each, the whole tab lit, after the stage has had
 -- time to draw; the mouse resting over a section does not light that one alone. Closing the window ends the tour.
 scenario("settings_shots_every_tab", function()
     boot(nil)
     local seen, lit = {}, nil
-    EventRegistry:RegisterCallback("RogueUI.SettingsPreview", function(_, _, ids) lit = ids end)
+    EventRegistry:RegisterCallback("UltimateRogueUI.SettingsPreview", function(_, _, ids) lit = ids end)
     Screenshot = function()
         local page = shownPage()
         seen[#seen + 1] = page
@@ -2489,14 +2489,14 @@ scenario("settings_shots_every_tab", function()
         check(got == want, "only the tab's features lit")
         wow.cursor = { 1, 1 }
     end
-    SlashCmdList.ROGUEUI("shots")
+    SlashCmdList.ULTIMATEROGUEUI("shots")
     local total = #tabButtons()
     wow.advance(1)
     check(total == 8 and #seen == 0, "the first shot waits for the stage to draw")
     for _ = 1, total * 4 do wow.advance(0.5) end
     check(#seen == total, ("a shot per tab: %d of %d"):format(#seen, total))
     local pages = {}
-    for _, child in ipairs(RogueUISettingsFrame.Inset.children) do
+    for _, child in ipairs(UltimateRogueUISettingsFrame.Inset.children) do
         if child.sections then pages[child] = true end
     end
     for _, page in ipairs(seen) do
@@ -2505,25 +2505,25 @@ scenario("settings_shots_every_tab", function()
     end
     check(next(pages) == nil, "every tab once")
     wow.printed = {}
-    SlashCmdList.ROGUEUI("shots")
+    SlashCmdList.ULTIMATEROGUEUI("shots")
     wow.advance(0.5)
-    RogueUISettingsFrame:Hide()
+    UltimateRogueUISettingsFrame:Hide()
     check(table.concat(wow.printed, "\n"):find("0 taken, the window closed", 1, true), "closed before a shot: none taken")
-    SlashCmdList.ROGUEUI("")
+    SlashCmdList.ULTIMATEROGUEUI("")
     for _ = 1, 10 do wow.advance(0.5) end
     check(#seen == total, "closing the window ends the tour, reopening does not bring it back")
     noErrors("the tour")
 end)
 
 -- A feature's file can go: the settings open on every tab without it, and the stage draws the rest and misses nothing.
-for raw in io.lines(h.repo .. "/RogueUI.toc") do
+for raw in io.lines(h.repo .. "/UltimateRogueUI.toc") do
     local file = raw:gsub("\r", ""):gsub("\\", "/")
     local id = file:match("^features/([%w-]+)/")
     if id and id ~= "settings" then
         scenario("settings_open_without_" .. id:gsub("-", "_"), function()
-            RogueUIDB = nil
+            UltimateRogueUIDB = nil
             h.ns = wow.load(h.repo, function(name, text) return name == file and "" or text end)
-            wow.fire("ADDON_LOADED", "RogueUI")
+            wow.fire("ADDON_LOADED", "UltimateRogueUI")
             wow.login()
             for _, f in ipairs(h.ns.platform.Features()) do check(f.id ~= id, "not there") end
             open()
@@ -2537,3 +2537,30 @@ for raw in io.lines(h.repo .. "/RogueUI.toc") do
         end)
     end
 end
+
+-- The button on the minimap's edge: a click opens the settings, a drag slides it and is saved, General hides it, and
+-- the reset of everything puts it back. The old command still answers.
+scenario("minimap_button", function()
+    local ns = boot(nil)
+    local function find()
+        return findIn(Minimap, function(o) return o.objType == "Button" end)
+    end
+    local button = find()
+    check(button and button.shown, "the button stands on the minimap")
+    button:Click()
+    check(UltimateRogueUISettingsFrame and UltimateRogueUISettingsFrame.shown, "a click opens the settings")
+    local x, y = Minimap:GetCenter()
+    local scale = Minimap:GetEffectiveScale()
+    wow.cursor = { x * scale, (y + 200) * scale }
+    button.scripts.OnDragStart(button)
+    button.scripts.OnUpdate(button, 0.1)
+    button.scripts.OnDragStop(button)
+    check(math.abs(UltimateRogueUIDB.minimap.angle - 90) < 0.01 and not button.scripts.OnUpdate, "dragged to the top")
+    local box = checkboxIn(choose("General"), "Minimap button")
+    box:Click()
+    check(not button.shown and UltimateRogueUIDB.minimap.shown == false, "General hides it")
+    ns.ui.anchors.MinimapButton.Reset()
+    check(button.shown and UltimateRogueUIDB.minimap.angle == 205, "a reset puts it back")
+    check(SLASH_ULTIMATEROGUEUI1 == "/uri" and SLASH_ULTIMATEROGUEUI2 == "/rui", "both commands")
+    noErrors("the minimap button")
+end)

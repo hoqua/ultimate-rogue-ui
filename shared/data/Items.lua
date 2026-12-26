@@ -109,7 +109,7 @@ data.oils = {
     { itemID = 211848, kind = "mana", manual = true }, -- Blackfathom
 }
 
--- Found in the player's bags by /rui probe.
+-- Found in the player's bags by /uri probe.
 data.items = { thistleTea = 7676, flashPowder = 5140 }
 
 -- Boxes Pick Lock opens: itemID, the Lockpicking skill each needs, its English name and kind: "lockbox" and "junkbox"

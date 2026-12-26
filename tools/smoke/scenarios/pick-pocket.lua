@@ -292,14 +292,14 @@ scenario("pick_pocket_off_and_on", function()
     noErrors("off and on")
 end)
 
--- /rui probe records what the marks lean on: the two error texts, GetGameMessageInfo and GetLootSourceInfo; and, once
+-- /uri probe records what the marks lean on: the two error texts, GetGameMessageInfo and GetLootSourceInfo; and, once
 -- it ran, each error about pockets with its name, and the loot's source after a Pick Pocket beside the target then.
 scenario("pick_pocket_probe_records_errors_and_loot", function()
     boot(nil)
     plate("nameplate1", "Creature-1")
     target("nameplate1")
-    SlashCmdList.ROGUEUI("probe")
-    local rest = table.concat(RogueUIDB.probe.rest, "\n")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
+    local rest = table.concat(UltimateRogueUIDB.probe.rest, "\n")
     check(rest:find("ERR_ALREADY_PICKPOCKETED: " .. ERR_ALREADY_PICKPOCKETED, 1, true)
         and rest:find("SPELL_FAILED_TARGET_NO_POCKETS: " .. SPELL_FAILED_TARGET_NO_POCKETS, 1, true)
         and rest:find("GetGameMessageInfo: present", 1, true) and rest:find("GetLootSourceInfo: present", 1, true),
@@ -309,7 +309,7 @@ scenario("pick_pocket_probe_records_errors_and_loot", function()
     wow.lootSources = { "Creature-2" }
     cast(PICK_POCKET)
     wow.fire("LOOT_READY", false)
-    local lines = RogueUIDB.probe.pickPocket
+    local lines = UltimateRogueUIDB.probe.pickPocket
     check(#lines == 2 and lines[1] == "error ERR_ALREADY_PICKPOCKETED: " .. ERR_ALREADY_PICKPOCKETED, tostring(lines[1]))
     check(lines[2] == "loot after Pick Pocket: source Creature-2, target at the cast Creature-1", tostring(lines[2]))
     noErrors("the probe")

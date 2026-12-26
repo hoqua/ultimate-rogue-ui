@@ -59,7 +59,7 @@ scenario("restock_buys_flash_powder_to_the_default_count", function()
     local got = visit()
     check(got[FLASH] == 3 and got[CRYSTAL_VIAL] == nil and got[DUST] == nil,
         "up to the default five Flash Powder, and no poison reagent unasked")
-    check(said() == "RogueUI Restock: bought 3 Flash Powder for 75s.", "one chat line: " .. said())
+    check(said() == "Ultimate Rogue UI Restock: bought 3 Flash Powder for 75s.", "one chat line: " .. said())
     wow.fire("MERCHANT_UPDATE")
     wow.advance(1)
     check(#wow.bought == 1, "one round per visit: the list changing after the purchase buys nothing more")
@@ -85,7 +85,7 @@ scenario("restock_buys_reagents_for_a_poison_count", function()
     local most = 0
     for _, call in ipairs(calls) do most = math.max(most, call.quantity) end
     check(most == 20, "no purchase above a stack")
-    check(said() == "RogueUI Restock: bought 5 Flash Powder, 50 Dust of Deterioration, 15 Crystal Vial for 2g 5s.",
+    check(said() == "Ultimate Rogue UI Restock: bought 5 Flash Powder, 50 Dust of Deterioration, 15 Crystal Vial for 2g 5s.",
         "the chat line: " .. said())
     noErrors("reagents")
 end)
@@ -118,11 +118,11 @@ scenario("restock_stops_at_the_gold_limit_and_full_bags", function()
     ns.platform.SetOption("restock", "goldLimit", 1)
     local got = visit()
     check(got[FLASH] == 4, "four at 25s fit the 1g limit: " .. tostring(got[FLASH]))
-    check(said() == "RogueUI Restock: bought 4 Flash Powder for 1g, stopped by your 1g limit.", said())
+    check(said() == "Ultimate Rogue UI Restock: bought 4 Flash Powder for 1g, stopped by your 1g limit.", said())
     wow.fire("MERCHANT_CLOSED")
     wow.money = 10 * SILVER
     got = visit()
-    check(next(got) == nil and said() == "RogueUI Restock: bought nothing, stopped by not enough gold.", said())
+    check(next(got) == nil and said() == "Ultimate Rogue UI Restock: bought nothing, stopped by not enough gold.", said())
     wow.fire("MERCHANT_CLOSED")
     -- One Flash Powder to a slot: two free slots take two.
     wow.money = 10 * GOLD
@@ -140,7 +140,7 @@ scenario("restock_is_off_until_turned_on", function()
     carry({}, 10)
     vendor()
     local ns = boot(nil)
-    check(RogueUIDB.features.restock.enabled == false, "off by default")
+    check(UltimateRogueUIDB.features.restock.enabled == false, "off by default")
     local got = visit()
     check(next(got) == nil and #wow.printed == 0, "off: nothing bought or said")
     ns.platform.SetEnabled("restock", true)
@@ -160,12 +160,12 @@ end)
 scenario("restock_migrates_the_old_default_off", function()
     boot({ version = 18, theme = "blizzard", locked = true,
         features = { restock = { enabled = true, goldLimit = 5, flashPowder = 5 } } })
-    check(RogueUIDB.features.restock.enabled == false and RogueUIDB.features.restock.flashPowder == 5,
+    check(UltimateRogueUIDB.features.restock.enabled == false and UltimateRogueUIDB.features.restock.flashPowder == 5,
         "the old default turns off, the counts stay")
     boot({ version = 18, theme = "blizzard", locked = true, features = {} })
-    check(RogueUIDB.features.restock.enabled == false, "no saved Restock: off")
+    check(UltimateRogueUIDB.features.restock.enabled == false, "no saved Restock: off")
     boot({ version = 19, theme = "blizzard", locked = true, features = { restock = { enabled = true } } })
-    check(RogueUIDB.features.restock.enabled == true, "turned on after the migration: stays on")
+    check(UltimateRogueUIDB.features.restock.enabled == true, "turned on after the migration: stays on")
     noErrors("migrating")
 end)
 
@@ -247,12 +247,12 @@ scenario("restock_buys_whole_bundles", function()
     local got, calls = visit()
     for _, call in ipairs(calls) do check(call.quantity % 5 == 0, "a whole bundle a purchase: " .. call.quantity) end
     check(got[FLASH] == 5, "one bundle: " .. tostring(got[FLASH]))
-    check(said() == "RogueUI Restock: bought 5 Flash Powder for 60s, stopped by your 1g limit.", said())
+    check(said() == "Ultimate Rogue UI Restock: bought 5 Flash Powder for 60s, stopped by your 1g limit.", said())
     wow.fire("MERCHANT_CLOSED")
     ns.platform.SetOption("restock", "goldLimit", 5)
     carry({ { FLASH, 7 } }, 10)
     got = visit()
-    check(got[FLASH] == 5 and said() == "RogueUI Restock: bought 5 Flash Powder for 60s.",
+    check(got[FLASH] == 5 and said() == "Ultimate Rogue UI Restock: bought 5 Flash Powder for 60s.",
         "three short: a whole bundle: " .. said())
     noErrors("bundles")
 end)

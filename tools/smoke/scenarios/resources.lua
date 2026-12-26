@@ -91,7 +91,7 @@ scenario("resources_default", function()
     boot(nil)
     local holder, bar, pips = resourcesWidgets()
     local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
-    local saved = RogueUIDB.features.resources
+    local saved = UltimateRogueUIDB.features.resources
     check(saved.comboSize == PIP and saved.healthHeight == HEALTH and saved.height == ENERGY, "the default sizes")
     check(holder.width == WIDTH and holder.height == STACK, "compact stack")
     local x, y = wow.rect(holder)
@@ -177,7 +177,7 @@ end)
 scenario("resources_migrate_defaults", function()
     local old = { width = 180, layout = { point = { "CENTER", "UIParent", "CENTER", 0, -88 } } }
     boot({ version = 5, features = { resources = old } })
-    check(old.width == WIDTH and old.layout == nil and RogueUIDB.columnWidth == nil and old.health == "screen",
+    check(old.width == WIDTH and old.layout == nil and UltimateRogueUIDB.columnWidth == nil and old.health == "screen",
         "compact upgraded defaults, at the top of the column")
 end)
 
@@ -187,7 +187,7 @@ scenario("resources_migrate_custom", function()
     boot({ version = 5, features = { resources = old } })
     local holder = resourcesWidgets()
     check(holder.width == 235 and holder.height == HEALTH and holder.parent == h.column() and old.width == 235
-        and RogueUIDB.features.trackers.width == 235 and RogueUIDB.columnWidth == nil,
+        and UltimateRogueUIDB.features.trackers.width == 235 and UltimateRogueUIDB.columnWidth == nil,
         "health stays at the top of the column, the old width the resources' and the timers'")
     check(old.height == 22 and old.comboSize == 20 and not old.text and old.comboOffset.y == -7
         and old.energy == "plate" and old.combo == "hidden" and old.comboPlate == "below",
@@ -202,8 +202,8 @@ for _, case in ipairs({
 }) do
     scenario("resources_migrate_combo_" .. case[1], function()
         boot({ version = 16, features = { resources = { combo = case[1], comboOffset = { x = 3, y = -4 } } } })
-        local saved = RogueUIDB.features.resources
-        check(RogueUIDB.version >= 17 and saved.combo == case[2] and saved.comboPlate == case[3]
+        local saved = UltimateRogueUIDB.features.resources
+        check(UltimateRogueUIDB.version >= 17 and saved.combo == case[2] and saved.comboPlate == case[3]
             and saved.comboOffset.x == 3 and saved.comboOffset.y == -4,
             case[1] .. ": " .. tostring(saved.combo) .. " and " .. tostring(saved.comboPlate))
         noErrors("migrating " .. case[1])
@@ -220,7 +220,7 @@ for _, theme in ipairs(THEMES) do
         local p = ns.platform
         local holder, bar = resourcesWidgets()
         check(#bar.marks == 0, "the old marks key shows no marks")
-        check(RogueUIDB.features.resources.comboSize == PIP, "the pip size starts from its default")
+        check(UltimateRogueUIDB.features.resources.comboSize == PIP, "the pip size starts from its default")
         local text = bar.text
         local tp = text._points[1]
         check(#text._points == 1 and tp[1] == "CENTER" and tp[2] == bar and tp[3] == "CENTER" and not tp[4] and not tp[5],
@@ -327,7 +327,7 @@ for _, theme in ipairs(THEMES) do
         check(which(playedSince(pips, taken)) == "" and pips.pips[5].bar.value == 5, "no effect from or to a secret count")
 
         Theme.SetAnimated(false)
-        check(not Theme.Animated() and RogueUIDB.animations[theme] == false, "animations off, saved for " .. theme)
+        check(not Theme.Animated() and UltimateRogueUIDB.animations[theme] == false, "animations off, saved for " .. theme)
         check(not bar.clip.shown, "animations off: no sheen")
         taken = snapshot(pips)
         setCombo(2)
@@ -342,7 +342,7 @@ for _, theme in ipairs(THEMES) do
         Theme.Set(theme)
         check(not Theme.Animated() and not bar.clip.shown, theme .. " is still off")
         Theme.SetAnimated(true)
-        check(RogueUIDB.animations[theme] == nil and bar.clip.shown, "back on")
+        check(UltimateRogueUIDB.animations[theme] == nil and bar.clip.shown, "back on")
         taken = snapshot(pips)
         setCombo(3)
         check(which(playedSince(pips, taken)) == "3", "back on: effects again")
@@ -449,12 +449,12 @@ for _, theme in ipairs(THEMES) do
     end)
 end
 
--- /rui probe tells whether an Immediate value a bar already eases toward ends the ease on this client, and the combo
+-- /uri probe tells whether an Immediate value a bar already eases toward ends the ease on this client, and the combo
 -- points the player holds apart from the target.
 scenario("resources_probe_tells_how_an_ease_ends", function()
     boot(nil)
-    SlashCmdList.ROGUEUI("probe")
-    local lines = table.concat(RogueUIDB.probe.rest, "\n")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
+    local lines = table.concat(UltimateRogueUIDB.probe.rest, "\n")
     check(lines:find("StatusBar Immediate to its own target: drawn 0, easing false, after SetToTargetValue 1", 1, true),
         "the stub's ease stops where it stands, and SetToTargetValue ends it")
     check(lines:find("combo UnitPower: ", 1, true), "the player's own combo points")
@@ -504,7 +504,7 @@ for _, theme in ipairs(THEMES) do
         local p = ns.platform
         local _, _, pips = resourcesWidgets()
         local choices = comboChoices(ns)
-        check(choices and choices[1] == "theme" and RogueUIDB.features.resources.comboEffect == "theme",
+        check(choices and choices[1] == "theme" and UltimateRogueUIDB.features.resources.comboEffect == "theme",
             "the theme's own animation comes first and by default")
         local seen = {}
         for _, choice in ipairs(choices) do
@@ -571,7 +571,7 @@ scenario("resources_full_combo_glow", function()
     local ns = boot(nil)
     local p = ns.platform
     local _, _, pips = resourcesWidgets()
-    check(RogueUIDB.features.resources.comboFullGlow == true and pips.ready.shown, "the full glow is on by default")
+    check(UltimateRogueUIDB.features.resources.comboFullGlow == true and pips.ready.shown, "the full glow is on by default")
     for _, theme in ipairs(THEMES) do
         ns.ui.Theme.Set(theme)
         setCombo(4)
@@ -1005,17 +1005,17 @@ end)
 -- after it stays.
 scenario("resources_health_number_by_default", function()
     boot(nil)
-    check(RogueUIDB.features.resources.healthText == true, "on by default")
+    check(UltimateRogueUIDB.features.resources.healthText == true, "on by default")
 end)
 
 scenario("resources_health_number_migrates_once", function()
     boot({ version = 13, features = { resources = { healthText = false } } })
-    check(RogueUIDB.features.resources.healthText == true and RogueUIDB.version >= 14, "the old default turned on")
+    check(UltimateRogueUIDB.features.resources.healthText == true and UltimateRogueUIDB.version >= 14, "the old default turned on")
 end)
 
 scenario("resources_health_number_off_stays_off", function()
     boot({ version = 14, features = { resources = { healthText = false } } })
-    check(RogueUIDB.features.resources.healthText == false, "chosen after the migration: kept")
+    check(UltimateRogueUIDB.features.resources.healthText == false, "chosen after the migration: kept")
 end)
 
 -- Health and energy are the same height by default; migration 15 made them so at 16, the default then. It grows a saved
@@ -1024,19 +1024,19 @@ scenario("resources_health_height_migrates_once", function()
     boot({ version = 14, features = { resources = { healthHeight = 14, height = 16 } } })
     local holder, bar = resourcesWidgets()
     local health = findAll(function(f) return rawget(f, "kind") == "health" end)[1]
-    check(RogueUIDB.features.resources.healthHeight == 16 and health.height == 16 and bar.height == 16
+    check(UltimateRogueUIDB.features.resources.healthHeight == 16 and health.height == 16 and bar.height == 16
         and health.width == bar.width, "the old default grows to the energy's height and width")
     check(holder.height == PIP + 2 + 16 + 2 + 16, "the points, health and energy")
 end)
 
 scenario("resources_health_height_chosen_stays", function()
     boot({ version = 14, features = { resources = { healthHeight = 22 } } })
-    check(RogueUIDB.features.resources.healthHeight == 22, "a chosen height stays")
+    check(UltimateRogueUIDB.features.resources.healthHeight == 22, "a chosen height stays")
 end)
 
 scenario("resources_health_height_after_the_migration_stays", function()
     boot({ version = 15, features = { resources = { healthHeight = 14 } } })
-    check(RogueUIDB.features.resources.healthHeight == 14, "chosen after the migration: kept")
+    check(UltimateRogueUIDB.features.resources.healthHeight == 14, "chosen after the migration: kept")
 end)
 
 -- The combo points on their own, saved at the old default 48 pixels left of the bars, make room for the cues; a place the
@@ -1046,7 +1046,7 @@ scenario("resources_solo_points_make_room_for_the_cues", function()
         return { version = 19, features = { resources = { comboLayout = { point = { "CENTER", "UIParent", "CENTER", x, -88 } } } } }
     end
     boot(placed(-208))
-    check(RogueUIDB.features.resources.comboLayout.point[4] == SOLO_X, "the old default moves")
+    check(UltimateRogueUIDB.features.resources.comboLayout.point[4] == SOLO_X, "the old default moves")
     boot(placed(-200))
-    check(RogueUIDB.features.resources.comboLayout.point[4] == -200, "a dragged place stays")
+    check(UltimateRogueUIDB.features.resources.comboLayout.point[4] == -200, "a dragged place stays")
 end)

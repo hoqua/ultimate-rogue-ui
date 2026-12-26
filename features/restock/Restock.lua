@@ -1,6 +1,6 @@
 -- Restock: at a vendor, buys what the player keeps short of the counts he set: Flash Powder, Blinding Powder, ready
 -- poisons and the reagents to brew the rest. With the Poisons window open, a button brews each poison up to its count.
--- The technique is Nightlock's (Restock.lua:143-425 buys, Brewing.lua:67-100 brews); the code is RogueUI's.
+-- The technique is Nightlock's (Restock.lua:143-425 buys, Brewing.lua:67-100 brews); the code is Ultimate Rogue UI's.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
@@ -222,7 +222,7 @@ local function restock()
         why = "full bags"
     end
     if #buys == 0 then
-        print("RogueUI Restock: bought nothing, stopped by " .. why .. ".")
+        print("Ultimate Rogue UI Restock: bought nothing, stopped by " .. why .. ".")
         return
     end
     local parts = {}
@@ -235,7 +235,7 @@ local function restock()
         end
         parts[#parts + 1] = buy.n .. " " .. buy.sold.name
     end
-    print("RogueUI Restock: bought " .. table.concat(parts, ", ") .. " for " .. money(spent)
+    print("Ultimate Rogue UI Restock: bought " .. table.concat(parts, ", ") .. " for " .. money(spent)
         .. (why and (", stopped by " .. why) or "") .. ".")
 end
 

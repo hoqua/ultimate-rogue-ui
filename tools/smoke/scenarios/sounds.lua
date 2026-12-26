@@ -1,5 +1,5 @@
 -- Scenarios for the sounds to pick: the presets in shared/data/Sounds.lua, and the sounds other addons share through
--- LibSharedMedia-3.0, which RogueUI reads only while another addon has loaded it.
+-- LibSharedMedia-3.0, which Ultimate Rogue UI reads only while another addon has loaded it.
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
 
@@ -19,11 +19,11 @@ local function findIn(root, pred)
 end
 -- The page of the tab titled title, chosen.
 local function choose(title)
-    local tab = findIn(RogueUISettingsFrame, function(o)
+    local tab = findIn(UltimateRogueUISettingsFrame, function(o)
         return o.objType == "Button" and o.back and o.label and o.label.text == title
     end)
     tab.scripts.OnClick(tab, "LeftButton")
-    for _, page in ipairs(RogueUISettingsFrame.Inset.children) do
+    for _, page in ipairs(UltimateRogueUISettingsFrame.Inset.children) do
         if page.shown then return page end
     end
 end
@@ -35,8 +35,8 @@ local function menuIn(page, text)
     return findIn(row, function(o) return o.objType == "DropdownButton" end)
 end
 local function open()
-    SlashCmdList.ROGUEUI("")
-    return RogueUISettingsFrame
+    SlashCmdList.ULTIMATEROGUEUI("")
+    return UltimateRogueUISettingsFrame
 end
 -- The fall-off sounds the client holds now on unit.
 local function auraSounds(unit)
@@ -70,7 +70,7 @@ scenario("sounds_new_presets_selectable", function()
         check(choices[i + 1] == preset.label, "in the presets' order: " .. tostring(choices[i + 1]))
     end
     menu:Pick("Map ping")
-    check(RogueUIDB.listSounds.timers == "mapPing" and lastSound().file == 567416, "picked, saved and played")
+    check(UltimateRogueUIDB.listSounds.timers == "mapPing" and lastSound().file == 567416, "picked, saved and played")
     check(menu.text == "Map ping", "the dropdown shows it")
     for _, s in ipairs(auraSounds("player")) do
         check(s.sound.soundFileID == 567416 and s.sound.soundFileName == nil, "the timers ring it, by FileDataID")
@@ -80,7 +80,7 @@ scenario("sounds_new_presets_selectable", function()
 end)
 
 -- With LibSharedMedia-3.0 loaded by another addon, its sounds follow the presets in the menu, in a submenu per addon
--- under a title, read when the menu opens, so one registered after RogueUI loaded shows up. The library's "None" is
+-- under a title, read when the menu opens, so one registered after Ultimate Rogue UI loaded shows up. The library's "None" is
 -- left out. The menu and every submenu scroll past a height. A pick saves the shared sound and plays its file.
 scenario("sounds_shared_media_listed", function()
     local ns = boot(nil)
@@ -108,7 +108,7 @@ scenario("sounds_shared_media_listed", function()
         "the menu and the submenus scroll past " .. tostring(root.scrollExtent))
     local played = #wow.sounds
     menu:Pick("Plater > Plater Hit")
-    check(RogueUIDB.listSounds.timers == "lsm:Plater Hit" and menu.text == "Plater Hit", "picked and saved by name")
+    check(UltimateRogueUIDB.listSounds.timers == "lsm:Plater Hit" and menu.text == "Plater Hit", "picked and saved by name")
     check(#wow.sounds == played + 1 and lastSound().file == PLATER and lastSound().channel == "Master", "played by path")
     check(ns.platform.Sound.Label("lsm:Plater Hit") == "Plater Hit", "named by its name")
     -- Sap's own sound: the same choices after "Default" and "No sound".

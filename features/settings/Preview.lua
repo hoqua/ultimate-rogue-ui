@@ -1,11 +1,11 @@
--- The stage of the settings window: one picture of every frame RogueUI draws, where it stands in the game, drawn from
+-- The stage of the settings window: one picture of every frame Ultimate Rogue UI draws, where it stands in the game, drawn from
 -- what is saved. You stand in the middle with the column under your feet: health, energy and combo points, the timer
 -- list, the Stealth frame right of the column's top and the weapon buttons under it.
 -- Two enemies stand above with their nameplates: your target, in combat and stunned by you, and a beast a teammate
--- blinded. The bag bar and a trade slot stand bottom right, what Restock keeps left of them. The parts RogueUI draws are the theme's own widgets, so the
+-- blinded. The bag bar and a trade slot stand bottom right, what Restock keeps left of them. The parts Ultimate Rogue UI draws are the theme's own widgets, so the
 -- stage wears the theme in use; around them stand the game's frames from the game's own art. The resources and the
 -- timer list each take their own width, centred on the column as in the game.
--- The window sends "RogueUI.SettingsPreview" (the page's picture frame, the lit features or nil) after every change,
+-- The window sends "UltimateRogueUI.SettingsPreview" (the page's picture frame, the lit features or nil) after every change,
 -- and the stage is drawn again in that frame. The lit features are a set of feature ids: the section under the mouse,
 -- else every feature on the tab. Their parts show in full with their short labels, every other feature's parts dimmed;
 -- with nil, on General, every part shows in full and no label.
@@ -964,7 +964,7 @@ end
 
 -- The stage is drawn in the window's picture frame, and the lit features' parts show in full. It says they are off
 -- while every one of them is.
-EventRegistry:RegisterCallback("RogueUI.SettingsPreview", function(_, panel, lit)
+EventRegistry:RegisterCallback("UltimateRogueUI.SettingsPreview", function(_, panel, lit)
     local features = {}
     for _, entry in ipairs(platform.Features()) do features[entry.id] = entry end
     scene = scene or newScene(panel, features)

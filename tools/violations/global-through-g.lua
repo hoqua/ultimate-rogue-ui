@@ -8,4 +8,4 @@ local Violation = ns.platform.Feature("violation", { title = "Violation", icon =
 function Violation:OnEnable() end
 function Violation:OnDisable() end
 function Violation:OnSettings() end
-_G.RogueUISapExport = Violation
+_G.UltimateRogueUISapExport = Violation

@@ -148,9 +148,9 @@ local function waypoint(spot)
     if C_Map.CanSetUserWaypointOnMap(spot.mapID)
         and C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(spot.mapID, spot.x, spot.y)) then
         C_SuperTrack.SetSuperTrackedUserWaypoint(true)
-        print("RogueUI: waypoint set at " .. where .. ".")
+        print("Ultimate Rogue UI: waypoint set at " .. where .. ".")
     else
-        print(("RogueUI: %s, %.0f %.0f. This map takes no waypoint."):format(where, spot.x * 100, spot.y * 100))
+        print(("Ultimate Rogue UI: %s, %.0f %.0f. This map takes no waypoint."):format(where, spot.x * 100, spot.y * 100))
     end
 end
 
@@ -243,7 +243,7 @@ local function confirmDeletes()
     for guid, request in pairs(submitted) do
         if not C_Item.IsItemGUIDInInventory(guid) then
             submitted[guid] = nil
-            print("RogueUI: Deleted " .. request.link)
+            print("Ultimate Rogue UI: Deleted " .. request.link)
             platform.Sound.Play(db.deleteSound)
         end
     end
@@ -382,7 +382,7 @@ end
 
 local function build()
     local spell = data.spells.pickLock[1]
-    bagButton = ui.ActionButton(UIParent, { name = "RogueUILockpick" })
+    bagButton = ui.ActionButton(UIParent, { name = "UltimateRogueUILockpick" })
     bagButton:SetIcon(C_Spell.GetSpellTexture(spell))
     bagButton:SetScript("OnEnter", tip)
     bagButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -393,12 +393,12 @@ local function build()
     -- Nightlock/Coat.lua on this client wraps its button the same way.
     local guard = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
     SecureHandlerWrapScript(bagButton, "OnClick", guard, [[if SecureCmdOptionParse("[combat] 1") then return false end]])
-    deleteButton = CreateFrame("Button", "RogueUILockpickDelete", MainMenuBarBackpackButton, "UIPanelButtonTemplate")
+    deleteButton = CreateFrame("Button", "UltimateRogueUILockpickDelete", MainMenuBarBackpackButton, "UIPanelButtonTemplate")
     deleteButton:SetSize(122, 24)
     deleteButton:SetPoint("BOTTOMRIGHT", MainMenuBarBackpackButton, "TOPRIGHT", 0, 50)
     deleteButton:SetScript("OnClick", deleteBoxes)
     deleteButton:Hide()
-    tradeButton = ui.ActionButton(UIParent, { name = "RogueUILockpickTrade" })
+    tradeButton = ui.ActionButton(UIParent, { name = "UltimateRogueUILockpickTrade" })
     tradeButton:SetIcon(C_Spell.GetSpellTexture(spell))
     tradeButton:SetAttributes({
         type = "macro",

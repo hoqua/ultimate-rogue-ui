@@ -17,7 +17,7 @@ local Weapons = platform.Feature("weapons", {
         sound = "alarm3",
         -- By inventory slot. choice: a poison family, such as "deadly", for the best rank you carry, or an item ID for
         -- that rank only. buffChoice: a stone's or oil's item ID, or nil for the best stone that fits the weapon.
-        -- applied and buffApplied: the item RogueUI last saw applied.
+        -- applied and buffApplied: the item Ultimate Rogue UI last saw applied.
         choice = {},
         applied = {},
         buffChoice = {},
@@ -148,7 +148,7 @@ local function itemIcon(item)
 end
 
 -- Read both rows, even in combat when available: whether the poison row read, the poison, whether the buff row
--- read, the buff. A row that did not read keeps what RogueUI knew; one that read and found nothing is gone.
+-- read, the buff. A row that did not read keeps what Ultimate Rogue UI knew; one that read and found nothing is gone.
 local function readHand(hand)
     local ok, list = pcall(C_Item.GetWeaponEnchantInfo, Enum.WeaponSlot[hand.key])
     local listed = ok and not Secret.Is(list) and type(list) == "table"
@@ -177,7 +177,7 @@ local function readHand(hand)
     return false, nil, listed, buff
 end
 
--- Everything RogueUI knows about the coat on a slot, so a new coat or weapon starts clean.
+-- Everything Ultimate Rogue UI knows about the coat on a slot, so a new coat or weapon starts clean.
 -- left is the time left when it reads secret: Lua only hands it to the bar, and hasSecretTime says whether it is there.
 -- latest is the latest a coat first seen with a secret time can last, so reads that never settle cannot keep it.
 local function forget(slot)
@@ -198,7 +198,7 @@ local function remember(slot, e)
     end
     local time, charges = e and e.timeLeft, e and e.charges
     local plain = e and not Secret.Is(time)
-    -- Zero charges say spent only of the coat RogueUI knows: under a secret ID it may be a new one.
+    -- Zero charges say spent only of the coat Ultimate Rogue UI knows: under a secret ID it may be a new one.
     local spent = named and slot.charged and not Secret.Is(charges) and charges == 0
     if not e or plain and time <= 0 or spent then
         -- The enchant and whether it read charges stay, so a spent coat still on the blade stays spent.
@@ -210,7 +210,7 @@ local function remember(slot, e)
         return
     end
     slot.lostAt, slot.enchant, slot.plain = nil, enchant, plain
-    -- The enchant ID names classic poisons and stones even after /reload or a coat put on outside RogueUI. Other
+    -- The enchant ID names classic poisons and stones even after /reload or a coat put on outside Ultimate Rogue UI. Other
     -- effects use the live enchant texture. Ignore saved names that disagree with it.
     local icon = not Secret.Is(e.enchantIconID) and e.enchantIconID
     local item = (slot.poison and poisonByEnchant or buffByEnchant)[enchant]
@@ -236,7 +236,7 @@ end
 
 -- A warning in chat and on screen in the theme's color of tone. Warnings close together share one sound.
 local function alert(text, tone)
-    print("RogueUI: " .. text)
+    print("Ultimate Rogue UI: " .. text)
     if UIErrorsFrame then UIErrorsFrame:AddMessage(text, ui.Theme.ToneColor(tone)) end
     if GetTime() - heard >= TOGETHER then
         heard = GetTime()
@@ -244,7 +244,7 @@ local function alert(text, tone)
     end
 end
 
--- name is the coat's item name, or nil when RogueUI does not know it.
+-- name is the coat's item name, or nil when Ultimate Rogue UI does not know it.
 local function say(slot, name, tone, line, ...)
     name = name or (slot.poison and "Poison" or "Weapon buff")
     alert(("%s on your %s " .. line):format(name, slot.hand.name, ...), tone)
@@ -331,7 +331,7 @@ local function update(slot, readable, e)
     button:SetCount(count)
     button.icon:SetAlpha((active or slot.poison) and 1 or (slot.item and 0.6 or 0.25))
     slot.time:SetText(seconds > 0 and (seconds > 60 and math.ceil(seconds / 60) .. "m" or seconds .. "s") or nil)
-    -- The client draws a secret time left that no countdown of RogueUI's covers.
+    -- The client draws a secret time left that no countdown of Ultimate Rogue UI's covers.
     local drawn = seconds <= 0 and slot.hasSecretTime
     if drawn then slot.bar:SetValue(slot.left) end
     slot.bar:SetShown(drawn)
@@ -466,9 +466,9 @@ local function openMenu(slot)
     local selected = db[slot.choice][hand.id]
     local menu = slot.poison and poisonMenu(selected, items, choose) or buffMenu(hand, selected, items, choose)
     if #menu == 0 then
-        print("RogueUI: no poisons in your bags.")
+        print("Ultimate Rogue UI: no poisons in your bags.")
     elseif not slot.poison and #menu == 1 and not db[slot.choice][hand.id] then
-        print("RogueUI: no matching stones or oils in your bags.")
+        print("Ultimate Rogue UI: no matching stones or oils in your bags.")
     else
         ui.Menu(slot.button, menu)
     end
@@ -487,7 +487,7 @@ end
 
 -- Recoating a poisoned weapon makes the game ask "Replace?" (GameDialogDefs.lua:2163-2168). REPLACE_ENCHANT is a
 -- synchronous event (ItemDocumentation.lua): it fires inside the click whose UseInventoryItem targets the weapon
--- (SecureTemplates.lua, OnActionButtonClick). So RogueUI says yes with the game's own call only while its own poison
+-- (SecureTemplates.lua, OnActionButtonClick). So Ultimate Rogue UI says yes with the game's own call only while its own poison
 -- click runs, once, when the incoming coat is the chosen poison's family and the coat it replaces is a poison, never
 -- a stone or an oil. The game hides its dialog once the cast starts (Blizzard_Game/Classic/EventImplementation.lua:41-45).
 local function onReplace(existing, replacement)
@@ -506,13 +506,13 @@ local function onReplace(existing, replacement)
 end
 
 local function newSlot(hand, poison)
-    local button = ui.ActionButton(frame, { name = "RogueUIWeapons" .. hand.key .. (poison and "" or "Buff") })
+    local button = ui.ActionButton(frame, { name = "UltimateRogueUIWeapons" .. hand.key .. (poison and "" or "Buff") })
     local slot = { hand = hand, button = button, poison = poison, choice = poison and "choice" or "buffChoice",
         applied = poison and "applied" or "buffApplied" }
     forget(slot)
     slot.time = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     slot.time:SetPoint("TOP", button, "BOTTOM", 0, -2)
-    -- In the time's place, shown only while the time reads secret and RogueUI has no countdown of its own.
+    -- In the time's place, shown only while the time reads secret and Ultimate Rogue UI has no countdown of its own.
     slot.bar = ui.Bar(button, { kind = "duration" })
     slot.bar:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -4)
     slot.bar:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -4)
@@ -566,7 +566,7 @@ local COAT = [[
 ]]
 
 local function buildCoat()
-    coat = ui.ActionButton(frame, { name = "RogueUIWeaponsCoat" })
+    coat = ui.ActionButton(frame, { name = "UltimateRogueUIWeaponsCoat" })
     coat:Hide()
     -- One click per key press, on its release: the snippet must step once. Nightlock registers its key the same way.
     -- useOnKeyDown is set to false, not cleared: unset, the template follows ActionButtonUseKeyDown and acts on the
@@ -582,7 +582,7 @@ local function buildCoat()
         if not running then return end
         local slot = steps[coat:GetAttribute("rui-used")]
         if slot then pending = { slot = slot, item = slot.item }
-        elseif not InCombatLockdown() then print("RogueUI: no weapon needs a coat you carry.") end
+        elseif not InCombatLockdown() then print("Ultimate Rogue UI: no weapon needs a coat you carry.") end
     end)
 end
 

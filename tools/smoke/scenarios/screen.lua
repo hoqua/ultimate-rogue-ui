@@ -212,7 +212,7 @@ scenario("screen_mover_snaps_to_grid", function()
             "at the grid point nearest the cursor: " .. pt[4] .. "," .. pt[5])
     end
     mover.scripts.OnDragStop(mover)
-    local saved = RogueUIDB.column.free.resources.point
+    local saved = UltimateRogueUIDB.column.free.resources.point
     check(saved[1] == "TOP" and saved[2] == "UIParent" and saved[4] == 104 and saved[5] == -168, "the drop is saved: "
         .. list(saved))
     wow.cursor = { 100, 100 }
@@ -228,7 +228,7 @@ scenario("screen_mover_snaps_to_grid", function()
     wow.combat = true
     wow.cursor = { 800, 300 }
     wow.advance(0.05)
-    check(frame._points[1][4] == 120 and RogueUIDB.column.free.resources.point[4] == 120, "combat: stopped and saved")
+    check(frame._points[1][4] == 120 and UltimateRogueUIDB.column.free.resources.point[4] == 120, "combat: stopped and saved")
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
     wow.advance(0.05)
@@ -284,7 +284,7 @@ scenario("screen_mover_right_click_resets", function()
         check(dragged ~= home, slot .. ": dragged")
         wow.combat = true
         mover.scripts.OnMouseUp(mover, "RightButton")
-        check(RogueUIDB.column.free[slot].point[4] == home, slot .. ": combat, saved at once")
+        check(UltimateRogueUIDB.column.free[slot].point[4] == home, slot .. ": combat, saved at once")
         check(frame._points[1][4] == (now and home or dragged), slot .. (now and ": moved at once" or ": not moved yet"))
         wow.combat = false
         wow.fire("PLAYER_REGEN_ENABLED")

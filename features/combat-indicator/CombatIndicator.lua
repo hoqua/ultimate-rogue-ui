@@ -226,7 +226,7 @@ local function state(mark, plate)
     return text .. ", visible " .. read(function() return mark:IsVisible() end)
 end
 
--- One line for /rui probe: every step from Sap learned to the marks on unit's plate, so a probe in the game shows where
+-- One line for /uri probe: every step from Sap learned to the marks on unit's plate, so a probe in the game shows where
 -- a mark is lost. Asked through EventRegistry, as dev/ reaches a feature; report.text gets the line.
 local function explain(unit)
     if not settings or not settings.enabled then return "off" end
@@ -260,7 +260,7 @@ local function explain(unit)
     return table.concat(parts, "; ")
 end
 
-EventRegistry:RegisterCallback("RogueUI.ExplainSap", function(_, unit, report) report.text = explain(unit) end)
+EventRegistry:RegisterCallback("UltimateRogueUI.ExplainSap", function(_, unit, report) report.text = explain(unit) end)
 
 local function fight(on)
     fighting = on

@@ -2,18 +2,18 @@
 -- reset of everything under them, and the chosen tab's page on the right. A page is a column of sections, one per
 -- feature on the tab, in load order, every one open: each with its icon, its title, its own "Enabled", its own reset at
 -- the head's right and the sentence of why the feature exists, then its option rows. Beside the column stands the
--- stage, one picture of every frame RogueUI draws, which Preview.lua lights for the section under the mouse, else for
+-- stage, one picture of every frame Ultimate Rogue UI draws, which Preview.lua lights for the section under the mouse, else for
 -- every feature on the tab. An option with a shown condition shows only while its feature's settings meet it, and the
--- rows close up around it. General holds what belongs to RogueUI rather than to a feature: the theme, its animation,
+-- rows close up around it. General holds what belongs to Ultimate Rogue UI rather than to a feature: the theme, its animation,
 -- moving the frames and the scale of every frame on the screen. The timer list's default sound heads the Timers tab.
--- It opens on the EventRegistry event "RogueUI.OpenSettings", which /rui, the game's AddOns page and the compartment
--- send. After every change it sends "RogueUI.SettingsPreview" with the page's picture frame and the lit features, a set
+-- It opens on the EventRegistry event "UltimateRogueUI.OpenSettings", which /uri, the game's AddOns page and the compartment
+-- send. After every change it sends "UltimateRogueUI.SettingsPreview" with the page's picture frame and the lit features, a set
 -- of feature ids, nil on General for every one.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 
-local NAME = "RogueUISettingsFrame"
-local RESET_ALL = "ROGUEUI_RESET_ALL"
+local NAME = "UltimateRogueUISettingsFrame"
+local RESET_ALL = "ULTIMATEROGUEUI_RESET_ALL"
 local GENERAL = "general"
 -- The window fits a 1366x768 screen at the default UI scale with room to spare; on a smaller screen, or at a bigger
 -- UI scale, it shrinks to fit (open).
@@ -58,10 +58,10 @@ local GENERAL_TAB = {
     id = GENERAL,
     title = "General",
     icon = { file = "Interface\\Icons\\Ability_Stealth" },
-    description = "What every RogueUI frame shares, so one change restyles all of them at once.",
+    description = "What every Ultimate Rogue UI frame shares, so one change restyles all of them at once.",
 }
--- General's sentence on a character RogueUI starts nothing for.
-local NOT_RUNNING = "RogueUI is for rogues, so it shows nothing on this character. These settings are shared."
+-- General's sentence on a character Ultimate Rogue UI starts nothing for.
+local NOT_RUNNING = "Ultimate Rogue UI is for rogues, so it shows nothing on this character. These settings are shared."
 
 -- The places on the screen, in the list's order: a feature names one as its tab. A feature that names none has a tab
 -- of its own after them.
@@ -417,7 +417,7 @@ local function paintTab(tab)
     button.icon:SetDesaturated(off)
 end
 
--- The running /rui shots tour, or nil (see tour below).
+-- The running /uri shots tour, or nil (see tour below).
 local touring
 -- Tells Preview.lua to draw the stage from what is saved now, lit for the section under the mouse, else for every
 -- feature on the tab; on General, whose section is no feature's, for every feature. A tour lights the whole tab: the
@@ -431,7 +431,7 @@ local function picture(tab)
         local hovered = not touring and page.hovered
         for _, feature in ipairs(hovered and { hovered.feature } or tab.features) do lit[feature.id] = true end
     end
-    EventRegistry:TriggerEvent("RogueUI.SettingsPreview", page.picture, lit)
+    EventRegistry:TriggerEvent("UltimateRogueUI.SettingsPreview", page.picture, lit)
 end
 
 -- Adds a row to the section's body and returns it. fill(row) draws it and returns its refresher and, if taller than
@@ -511,6 +511,7 @@ local function resetGeneral()
     ui.anchors.ResetLock()
     ui.anchors.ResetScale()
     ui.anchors.Column.Reset()
+    ui.anchors.MinimapButton.Reset()
     ui.anchors.Column.ResetVisibility()
 end
 
@@ -694,7 +695,7 @@ local function newPage(tab)
     return page
 end
 
--- General: one section for what belongs to RogueUI rather than to a feature. Its controls call the ui layer, which
+-- General: one section for what belongs to Ultimate Rogue UI rather than to a feature. Its controls call the ui layer, which
 -- tells no watcher, so each redraws the picture itself.
 local function newGeneralPage(tab)
     local page = newPage(tab)
@@ -735,7 +736,7 @@ local function newGeneralPage(tab)
             PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
             if not ui.anchors.IsLocked() then
                 ui.anchors.SetLocked(true)
-            elseif ui.anchors.SetLocked(false, function() EventRegistry:TriggerEvent("RogueUI.OpenSettings") end) then
+            elseif ui.anchors.SetLocked(false, function() EventRegistry:TriggerEvent("UltimateRogueUI.OpenSettings") end) then
                 window:Hide()
             else
                 footer:SetText("In combat: frames move only out of combat")
@@ -767,6 +768,16 @@ local function newGeneralPage(tab)
             column.SetHidesAway(self:GetChecked())
         end)
         return function() away:SetChecked(column.HidesAway()) end
+    end)
+    local minimap = ui.anchors.MinimapButton
+    addRow(section, function(row)
+        local shown = checkbox(row, "Minimap button", "GameFontHighlightSmall")
+        shown:SetPoint("LEFT", LABEL_X - 4, 0)
+        shown:SetScript("OnClick", function(self)
+            clickSound(self:GetChecked())
+            minimap.SetShown(self:GetChecked())
+        end)
+        return function() shown:SetChecked(minimap.IsShown()) end
     end)
     return page
 end
@@ -839,7 +850,7 @@ local function create()
     window:RegisterForDrag("LeftButton")
     window:SetScript("OnDragStart", function(self) self:StartMoving() end)
     window:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-    window:SetTitle("RogueUI")
+    window:SetTitle("Ultimate Rogue UI")
     window:SetPortraitToAsset("Interface\\Icons\\Ability_Stealth")
     tinsert(UISpecialFrames, NAME)
     window.Inset:ClearAllPoints()
@@ -865,11 +876,11 @@ local function create()
     everything:SetPoint("BOTTOMLEFT", LIST_X, PAGE_BOTTOM)
     everything:SetNormalFontObject("GameFontNormalSmall")
     everything:SetHighlightFontObject("GameFontHighlightSmall")
-    everything:SetText("Reset all RogueUI settings...")
+    everything:SetText("Reset all settings...")
     everything:SetScript("OnClick", function() StaticPopup_Show(RESET_ALL) end)
 
     StaticPopupDialogs[RESET_ALL] = {
-        text = "Reset every RogueUI setting to its default?\nThe theme, the frame positions and the options of every"
+        text = "Reset every Ultimate Rogue UI setting to its default?\nThe theme, the frame positions and the options of every"
             .. " module go back to how they were at install.",
         button1 = "Reset everything",
         button2 = "Cancel",
@@ -921,14 +932,14 @@ local function open()
     choose(current)
 end
 
-EventRegistry:RegisterCallback("RogueUI.OpenSettings", open)
+EventRegistry:RegisterCallback("UltimateRogueUI.OpenSettings", open)
 
--- /rui shots: every tab in turn, each on a screenshot of its own with the whole tab lit, so the whole window can be
+-- /uri shots: every tab in turn, each on a screenshot of its own with the whole tab lit, so the whole window can be
 -- looked over from the client's Screenshots folder. Each shot waits SHOT_WAIT seconds for the stage and its 3D models to
 -- draw. Screenshot() carries no restriction in ClientDocumentation.lua. Closing the window ends the tour.
 local SHOT_WAIT, SHOT_GAP = 1.5, 0.5
 -- Closing the window ends the running tour: a tour's callbacks run on only while it is the one running.
-local function say(text) print("|cffffd100RogueUI|r shots: " .. text) end
+local function say(text) print("|cffffd100Ultimate Rogue UI|r shots: " .. text) end
 local function tour()
     if touring then return end
     open()
@@ -962,7 +973,7 @@ local function tour()
     end
     step()
 end
-EventRegistry:RegisterCallback("RogueUI.Shots", tour)
+EventRegistry:RegisterCallback("UltimateRogueUI.Shots", tour)
 
 -- PLAYER_REGEN_DISABLED fires before InCombatLockdown turns true, so the event itself says which way combat went.
 platform.Events.Listen({

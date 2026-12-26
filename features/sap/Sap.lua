@@ -198,7 +198,7 @@ local function start(spellID, unit, key, share, now)
         local ok, guid = pcall(UnitGUID, unit)
         if not toldHidden and (not ok or Secret.Is(guid)) then
             toldHidden = true
-            print("|cffffd100RogueUI|r Sap: the client hides the target's GUID, so no timer started")
+            print("|cffffd100Ultimate Rogue UI|r Sap: the client hides the target's GUID, so no timer started")
         end
         return
     end

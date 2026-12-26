@@ -16,7 +16,7 @@ local SIZES = { normal = 32, big = 56 }
 local GAP = 2
 -- The container builds aura buttons ten at a time. Up to ten, every button exists before the first fight.
 local MAX = 10
-local KEY = "RogueUI"
+local KEY = "UltimateRogueUI"
 -- Between the icon and the caster's name under it.
 local CASTER_GAP = 10
 

@@ -11,7 +11,7 @@ end
 -- The AuraIcon widget whose slot admits spellID, on unit if given.
 local function iconFor(spellID, unit)
     for _, c in ipairs(containers()) do
-        local slot = c.slots.RogueUI
+        local slot = c.slots.UltimateRogueUI
         local ids = slot and slot.candidate and slot.candidate.includeSpellIDs
         if ids and ids[spellID] and (not unit or c.unit == unit) then return c.parent end
     end
@@ -243,10 +243,10 @@ scenario("trackers_target_sounds", function()
         end
     end
     check(#registered == #auraSounds() and onTarget == #auraSounds("target"), "Sound.Registered lists what the client holds")
-    SlashCmdList.ROGUEUI("probe")
+    SlashCmdList.ULTIMATEROGUEUI("probe")
     local row
-    for _, line in ipairs(RogueUIDB.probe.rest) do row = row or line:match("^aura sounds on target: (.*)$") end
-    check(row and row:find("^21 taken, 0 refused: ") and row:find(" 703 ", 1, true), "/rui probe reports them: " .. tostring(row))
+    for _, line in ipairs(UltimateRogueUIDB.probe.rest) do row = row or line:match("^aura sounds on target: (.*)$") end
+    check(row and row:find("^21 taken, 0 refused: ") and row:find(" 703 ", 1, true), "/uri probe reports them: " .. tostring(row))
     local said = false
     for _, line in ipairs(wow.printed) do said = said or line:find("aura sounds on target: 21 taken", 1, true) ~= nil end
     check(said, "and says so in chat")
@@ -306,8 +306,8 @@ scenario("trackers_migrate_the_shared_sounds", function()
     local ns = boot({ version = 3, theme = "blizzard", locked = true, features = {
         trackers = { sound = "bell", targetSound = "raidWarning", garroteSound = "flagTaken" }, sap = { sound = "bell" } } })
     local s = ns.data.spells
-    local db, sap = RogueUIDB.features.trackers, RogueUIDB.features.sap
-    check(RogueUIDB.version >= 4 and RogueUIDB.listSounds.timers == "bell", "the buffs' sound is the list's")
+    local db, sap = UltimateRogueUIDB.features.trackers, UltimateRogueUIDB.features.sap
+    check(UltimateRogueUIDB.version >= 4 and UltimateRogueUIDB.listSounds.timers == "bell", "the buffs' sound is the list's")
     check(db.sound == nil and db.targetSound == nil, "the old keys are gone")
     check(db.ruptureSound == "raidWarning" and db.garroteSound == "flagTaken" and db.exposeArmorSound == false
         and db.sliceAndDiceSound == nil, "Rupture keeps the bleeds' sound, a sound of its own stays, Expose Armor silent")
@@ -322,11 +322,11 @@ end)
 scenario("trackers_migrate_the_same_shared_sound", function()
     local ns = boot({ version = 3, theme = "blizzard", locked = true, features = {
         trackers = { sound = false, targetSound = false }, sap = { sound = "raidWarning" } } })
-    local db = RogueUIDB.features.trackers
-    check(RogueUIDB.listSounds.timers == false and db.ruptureSound == nil and db.garroteSound == nil,
+    local db = UltimateRogueUIDB.features.trackers
+    check(UltimateRogueUIDB.listSounds.timers == false and db.ruptureSound == nil and db.garroteSound == nil,
         "no sound anywhere: the list rings none, the bleeds follow it")
-    check(RogueUIDB.features.sap.sound == "raidWarning", "Sap rang its own: it keeps it")
-    check(#auraSounds() == 0 and ns.ui.TimerList("timers"):SoundOf(RogueUIDB.features.sap.sound) == "raidWarning",
+    check(UltimateRogueUIDB.features.sap.sound == "raidWarning", "Sap rang its own: it keeps it")
+    check(#auraSounds() == 0 and ns.ui.TimerList("timers"):SoundOf(UltimateRogueUIDB.features.sap.sound) == "raidWarning",
         "nothing rings but Sap")
     noErrors("migrating silence")
 end)
@@ -428,7 +428,7 @@ local function sapShown(ns)
     return table.concat(keys, ",")
 end
 -- A new target, with your Sap on it in the client's eyes or not, as the client shows it on the target's aura row.
--- As in the client, the change brings no UNIT_AURA: the containers on "target" show the new unit only after RogueUI
+-- As in the client, the change brings no UNIT_AURA: the containers on "target" show the new unit only after Ultimate Rogue UI
 -- refreshes them on PLAYER_TARGET_CHANGED.
 local function sapTarget(unit, sapped)
     wow.units.target = unit
@@ -881,7 +881,7 @@ scenario("sap_player_known_by_name_where_the_guid_is_secret", function()
     noErrors("with a secret GUID")
 end)
 
--- The client refreshes the target's container on UNIT_AURA only: a new target, or none, shows only because RogueUI
+-- The client refreshes the target's container on UNIT_AURA only: a new target, or none, shows only because Ultimate Rogue UI
 -- calls UpdateAllAuras on PLAYER_TARGET_CHANGED.
 scenario("trackers_target_rows_follow_target_changes", function()
     local ns = boot(nil)

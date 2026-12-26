@@ -74,7 +74,7 @@ scenario("resources_costs_follow_the_spellbook", function()
     noErrors("costs")
 end)
 
--- On Forever costs change with no SPELLS_CHANGED: Sinister Strike costs 30 out of combat and 40 in it (/rui probe).
+-- On Forever costs change with no SPELLS_CHANGED: Sinister Strike costs 30 out of combat and 40 in it (/uri probe).
 scenario("resources_costs_follow_combat", function()
     local ns = boot(nil)
     local bar = widgets().energy

@@ -45,7 +45,7 @@ end
 
 scenario("weapons_edge_bare_low_and_fine", function()
     local ns = world({ choice = { [16] = "deadly" } })
-    local mh, buff, oh = RogueUIWeaponsMainHand, RogueUIWeaponsMainHandBuff, RogueUIWeaponsOffHand
+    local mh, buff, oh = UltimateRogueUIWeaponsMainHand, UltimateRogueUIWeaponsMainHandBuff, UltimateRogueUIWeaponsOffHand
     check(toneOf(mh) == "bad" and pulseOf(mh):IsPlaying(), "a bare dagger: a pulsing edge in the bad tone")
     check(toneOf(oh) == "bad", "poisons in the bags and none chosen: the bare off hand asks too")
     check(toneOf(buff) == "bad" and not pulseOf(buff):IsPlaying(), "a stone carried and not on: a still edge")
@@ -77,7 +77,7 @@ end)
 
 scenario("weapons_edge_needs_poisons_to_ask", function()
     world({ bags = {} })
-    check(toneOf(RogueUIWeaponsMainHand) == nil and toneOf(RogueUIWeaponsMainHandBuff) == nil,
+    check(toneOf(UltimateRogueUIWeaponsMainHand) == nil and toneOf(UltimateRogueUIWeaponsMainHandBuff) == nil,
         "no poison and no stone yet, as before level 20: no edge")
     noErrors("no poisons")
 end)
@@ -118,7 +118,7 @@ scenario("weapons_reminder_ready_check_and_instance", function()
     local line = wow.screen[1]
     check(line.text == "Deadly Poison IV on your main hand ends in 8 min. No poison on your off hand."
         and same({ line.r, line.g, line.b }, h.ns.ui.Theme.ToneColor("bad")), "names every coat: " .. line.text)
-    check(wow.printed[#wow.printed] == "RogueUI: " .. line.text, "and in chat")
+    check(wow.printed[#wow.printed] == "Ultimate Rogue UI: " .. line.text, "and in chat")
     wow.enchants[16].rows[1].ms = 25 * 60000
     wow.enchants[17] = { source = "item", rows = { coat(625, 25 * 60000) } }
     wow.tick("weapons")
@@ -151,7 +151,7 @@ end)
 
 -- A press of the coat key: what the key's secure click would put on, and where.
 local function press(action)
-    local key = RogueUIWeaponsCoat
+    local key = UltimateRogueUIWeaponsCoat
     key.scripts.PreClick(key, "LeftButton", false)
     local kind, resolved = wow.resolve(key, "LeftButton")
     if action then action() end
@@ -161,13 +161,13 @@ end
 
 scenario("weapons_coat_key", function()
     world({ choice = { [16] = "deadly", [17] = "instant" } })
-    local key = RogueUIWeaponsCoat
+    local key = UltimateRogueUIWeaponsCoat
     check(key.protected and not key.shown and key.attributes.useOnKeyDown == false, "a hidden secure button")
-    check(_G["BINDING_NAME_CLICK RogueUIWeaponsCoat:LeftButton"] == "Coat weapons", "Key Bindings calls it Coat weapons")
+    check(_G["BINDING_NAME_CLICK UltimateRogueUIWeaponsCoat:LeftButton"] == "Coat weapons", "Key Bindings calls it Coat weapons")
     local item, slot = press()
     check(item == "item:" .. DEADLY and slot == 16, "first the main hand's poison")
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 11356)
-    check(RogueUIDB.features.weapons.applied[16] == DEADLY, "the key's coat counts as RogueUI's")
+    check(UltimateRogueUIDB.features.weapons.applied[16] == DEADLY, "the key's coat counts as Ultimate Rogue UI's")
     wow.enchants[16] = { source = "item", rows = { coat(627, 30 * 60000) } }
     wow.tick("weapons")
     item, slot = press()
@@ -181,7 +181,7 @@ scenario("weapons_coat_key", function()
     wow.tick("weapons")
     local printed = #wow.printed
     item = press()
-    check(not item and wow.printed[printed + 1] == "RogueUI: no weapon needs a coat you carry.", "all coated: nothing")
+    check(not item and wow.printed[printed + 1] == "Ultimate Rogue UI: no weapon needs a coat you carry.", "all coated: nothing")
     -- The game's "Replace?" for the coat the key puts on, over a lower rank of the same.
     local over = { ["item:" .. INSTANT] = { "Instant Poison V", "Instant Poison VI" },
         ["item:" .. DEADLY] = { "Deadly Poison III", "Deadly Poison IV" },
@@ -225,7 +225,7 @@ end)
 
 scenario("weapons_off_hand_without_weapon", function()
     world({ choice = { [17] = "deadly" }, offHand = false })
-    local oh, buff = RogueUIWeaponsOffHand, RogueUIWeaponsOffHandBuff
+    local oh, buff = UltimateRogueUIWeaponsOffHand, UltimateRogueUIWeaponsOffHandBuff
     check(not oh.shown and not buff.shown, "no off-hand weapon: its buttons hide")
     check(wow.resolve(oh, "LeftButton") == nil and wow.resolve(buff, "LeftButton") == nil, "and bind nothing")
     wow.weapons[17] = DAGGER
@@ -261,12 +261,12 @@ scenario("weapons_warnings_off_forget_a_low_coat", function()
     local ns = world({ choice = { [16] = "deadly" }, bags = { DEADLY }, offHand = false })
     wow.enchants[16] = { source = "item", rows = { coat(627, 150000) } }
     wow.tick("weapons")
-    check(toneOf(RogueUIWeaponsMainHand) == "warn", "under 3 min: the warn edge")
+    check(toneOf(UltimateRogueUIWeaponsMainHand) == "warn", "under 3 min: the warn edge")
     ns.platform.SetOption("weapons", "warnMinutes", 0)
     ns.platform.SetOption("weapons", "warnCharges", 0)
     wow.enchants[16].rows[1].ms = 30 * 60000
     wow.tick("weapons")
-    check(toneOf(RogueUIWeaponsMainHand) == nil, "renewed with the warnings off: no edge")
+    check(toneOf(UltimateRogueUIWeaponsMainHand) == nil, "renewed with the warnings off: no edge")
     check(not press(), "and the key has nothing to put on")
     noErrors("warnings off")
 end)

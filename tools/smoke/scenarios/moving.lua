@@ -1,5 +1,5 @@
 -- Scenarios for moving the frames: the settings window steps aside for the bar at the top of the screen, whose Lock,
--- Escape or /rui lock brings it back; test mode fills every part with samples while the frames move; a feature's reset
+-- Escape or /uri lock brings it back; test mode fills every part with samples while the frames move; a feature's reset
 -- puts its part back in the column.
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
@@ -19,8 +19,8 @@ local function buttonIn(root, text)
 end
 local function openWindow()
     wow.cursor = { 1, 1 }
-    SlashCmdList.ROGUEUI("")
-    return RogueUISettingsFrame
+    SlashCmdList.ULTIMATEROGUEUI("")
+    return UltimateRogueUISettingsFrame
 end
 -- The client's Escape: it hides every special frame shown (UIParent.lua, CloseSpecialWindows).
 local function escape()
@@ -54,16 +54,16 @@ local function drag(slot, dx, dy)
 end
 
 -- Move frames hides the window and shows the bar with the hint, Lock and Reset positions; Lock locks and brings the
--- window back. Escape does the same. Unlocked from /rui, a lock opens no window. Alt-Z hides the bar and locks nothing.
+-- window back. Escape does the same. Unlocked from /uri, a lock opens no window. Alt-Z hides the bar and locks nothing.
 scenario("moving_window_steps_aside_for_the_bar", function()
     local ns = boot(nil)
     local anchors = ns.ui.anchors
-    check(RogueUIUnlockedBar == nil or not RogueUIUnlockedBar.shown, "locked: no bar")
+    check(UltimateRogueUIUnlockedBar == nil or not UltimateRogueUIUnlockedBar.shown, "locked: no bar")
     local w = openWindow()
     buttonIn(w, "Move frames"):Click()
-    local bar = RogueUIUnlockedBar
+    local bar = UltimateRogueUIUnlockedBar
     check(not anchors.IsLocked() and not w.shown, "unlocked, the window out of the way")
-    check(bar and bar.shown and bar.title.text == "RogueUI", "the bar shows, titled RogueUI")
+    check(bar and bar.shown and bar.title.text == "Ultimate Rogue UI", "the bar shows, titled Ultimate Rogue UI")
     check(bar.parent == UIParent and bar._points[1][1] == "TOP" and bar._points[1][3] == "TOP", "at the screen's top")
     check(moverShown("timers") and moverShown("weapons"), "every mover shows")
     local hint
@@ -78,44 +78,44 @@ scenario("moving_window_steps_aside_for_the_bar", function()
     check(not moverShown("timers"), "the movers hide")
     -- Escape locks too.
     local listed = false
-    for _, name in ipairs(UISpecialFrames) do listed = listed or name == "RogueUIUnlockedBar" end
+    for _, name in ipairs(UISpecialFrames) do listed = listed or name == "UltimateRogueUIUnlockedBar" end
     check(listed, "the bar is a special frame, which Escape hides")
     buttonIn(w, "Move frames"):Click()
     escape()
     check(anchors.IsLocked() and w.shown, "Escape locks and brings the window back")
-    -- Unlocked from /rui, the lock opens no window.
+    -- Unlocked from /uri, the lock opens no window.
     w:Hide()
-    SlashCmdList.ROGUEUI("unlock")
-    check(bar.shown and not anchors.IsLocked(), "/rui unlock shows the bar")
+    SlashCmdList.ULTIMATEROGUEUI("unlock")
+    check(bar.shown and not anchors.IsLocked(), "/uri unlock shows the bar")
     lock:Click()
-    check(anchors.IsLocked() and not w.shown, "a lock after /rui unlock opens no window")
+    check(anchors.IsLocked() and not w.shown, "a lock after /uri unlock opens no window")
     -- The whole interface hidden is no Escape.
-    SlashCmdList.ROGUEUI("unlock")
+    SlashCmdList.ULTIMATEROGUEUI("unlock")
     UIParent.shown = false
     bar:Hide()
     check(not anchors.IsLocked(), "Alt-Z keeps the frames unlocked")
     UIParent.shown = true
     bar:Show()
     -- A reload while unlocked shows the bar at login.
-    boot(RogueUIDB)
-    check(RogueUIUnlockedBar.shown and not ns.ui.anchors.IsLocked(), "after a reload the bar is there")
+    boot(UltimateRogueUIDB)
+    check(UltimateRogueUIUnlockedBar.shown and not ns.ui.anchors.IsLocked(), "after a reload the bar is there")
     noErrors("the bar")
 end)
 
--- Combat refuses an unlock: the frames stay locked, no bar, and /rui says why. A lock in combat works.
+-- Combat refuses an unlock: the frames stay locked, no bar, and /uri says why. A lock in combat works.
 scenario("moving_unlock_refused_in_combat", function()
     local ns = boot(nil)
     enterCombat()
     wow.printed = {}
-    SlashCmdList.ROGUEUI("unlock")
-    check(ns.ui.anchors.IsLocked() and not (RogueUIUnlockedBar and RogueUIUnlockedBar.shown), "still locked, no bar")
-    check(table.concat(wow.printed, "\n"):find("in combat", 1, true), "/rui says why")
+    SlashCmdList.ULTIMATEROGUEUI("unlock")
+    check(ns.ui.anchors.IsLocked() and not (UltimateRogueUIUnlockedBar and UltimateRogueUIUnlockedBar.shown), "still locked, no bar")
+    check(table.concat(wow.printed, "\n"):find("in combat", 1, true), "/uri says why")
     leaveCombat()
-    SlashCmdList.ROGUEUI("unlock")
+    SlashCmdList.ULTIMATEROGUEUI("unlock")
     enterCombat()
-    check(RogueUIUnlockedBar.shown, "unlocked before the fight: the bar stays, to lock")
-    buttonIn(RogueUIUnlockedBar, "Lock"):Click()
-    check(ns.ui.anchors.IsLocked() and not RogueUIUnlockedBar.shown, "Lock works in combat")
+    check(UltimateRogueUIUnlockedBar.shown, "unlocked before the fight: the bar stays, to lock")
+    buttonIn(UltimateRogueUIUnlockedBar, "Lock"):Click()
+    check(ns.ui.anchors.IsLocked() and not UltimateRogueUIUnlockedBar.shown, "Lock works in combat")
     leaveCombat()
     noErrors("combat")
 end)
@@ -123,20 +123,20 @@ end)
 -- Reset positions asks first, then puts the column's parts and every other frame on the screen back.
 scenario("moving_reset_positions_asks_first", function()
     local ns = boot(nil)
-    local db = RogueUIDB.features.resources
+    local db = UltimateRogueUIDB.features.resources
     ns.platform.SetOption("resources", "combo", "separate")
-    SlashCmdList.ROGUEUI("unlock")
+    SlashCmdList.ULTIMATEROGUEUI("unlock")
     drag("weapons", 96, 64)
     db.comboLayout.point = { "CENTER", "UIParent", "CENTER", 64, 64 }
     ns.ui.anchors.Column.SetFade(40)
     ns.ui.anchors.Column.SetHidesAway(false)
-    check(type(RogueUIDB.column.free) == "table", "the parts free")
-    buttonIn(RogueUIUnlockedBar, "Reset positions"):Click()
+    check(type(UltimateRogueUIDB.column.free) == "table", "the parts free")
+    buttonIn(UltimateRogueUIUnlockedBar, "Reset positions"):Click()
     local popup = wow.popups[#wow.popups]
-    check(popup and popup.which == "ROGUEUI_RESET_POSITIONS" and popup.shown, "it asks first")
-    check(type(RogueUIDB.column.free) == "table", "nothing reset before the answer")
-    check(wow.acceptPopup("ROGUEUI_RESET_POSITIONS"), "accepted")
-    check(RogueUIDB.column.free == nil, "the column's parts back in the column")
+    check(popup and popup.which == "ULTIMATEROGUEUI_RESET_POSITIONS" and popup.shown, "it asks first")
+    check(type(UltimateRogueUIDB.column.free) == "table", "nothing reset before the answer")
+    check(wow.acceptPopup("ULTIMATEROGUEUI_RESET_POSITIONS"), "accepted")
+    check(UltimateRogueUIDB.column.free == nil, "the column's parts back in the column")
     local solo = h.defaults.soloX
     check(db.comboLayout.point[4] == solo and h.screenFrame("Combo Points")._points[1][4] == solo,
         "the combo points back at their default")
@@ -188,7 +188,7 @@ scenario("moving_test_mode_fills_every_part", function()
         end
         check(chips == 2, "Stealth shows its two chips, got " .. chips)
     end
-    SlashCmdList.ROGUEUI("unlock")
+    SlashCmdList.ULTIMATEROGUEUI("unlock")
     sampling()
     enterCombat()
     check(not ns.ui.anchors.Testing(), "combat: no test mode")
@@ -199,7 +199,7 @@ scenario("moving_test_mode_fills_every_part", function()
     noErrors("test mode ending in combat")
     leaveCombat()
     sampling()
-    SlashCmdList.ROGUEUI("lock")
+    SlashCmdList.ULTIMATEROGUEUI("lock")
     check(not ns.ui.anchors.Testing() and near(list.root.height, row), "locked: one row again")
     check(pips.pips[1].bar.value == 0 and health.text.text ~= "70%", "the player's values")
     noErrors("test mode")
@@ -209,7 +209,7 @@ end)
 -- is the column again, so a hidden part leaves no hole.
 scenario("moving_section_reset_puts_the_part_back", function()
     local ns = boot(nil)
-    SlashCmdList.ROGUEUI("unlock")
+    SlashCmdList.ULTIMATEROGUEUI("unlock")
     local home = { weapons = { wow.rect(h.box("weapons")) }, stealth = { wow.rect(h.box("stealth")) } }
     drag("weapons", 96, 64)
     drag("stealth", -200, 0)
@@ -228,12 +228,12 @@ scenario("moving_section_reset_puts_the_part_back", function()
     sectionOf("weapons").reset:Click()
     local l, b = wow.rect(h.box("weapons"))
     check(near(l, home.weapons[1]) and near(b, home.weapons[2]), "the poisons back where the column puts them")
-    check(type(RogueUIDB.column.free) == "table", "Stealth still elsewhere: Free")
+    check(type(UltimateRogueUIDB.column.free) == "table", "Stealth still elsewhere: Free")
     sectionOf("stealth-guard").reset:Click()
     l, b = wow.rect(h.box("stealth"))
     check(near(l, home.stealth[1]) and near(b, home.stealth[2]), "Stealth back too")
-    check(RogueUIDB.column.free == nil, "no part elsewhere: the column again")
-    SlashCmdList.ROGUEUI("lock")
+    check(UltimateRogueUIDB.column.free == nil, "no part elsewhere: the column again")
+    SlashCmdList.ULTIMATEROGUEUI("lock")
     ns.platform.SetEnabled("weapons", false)
     local parts = ns.ui.anchors.Column.Parts()
     check(near(top(parts.stealth), top(parts.resources)), "a hidden part leaves no hole")

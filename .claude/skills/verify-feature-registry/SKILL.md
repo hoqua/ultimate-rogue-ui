@@ -1,6 +1,6 @@
 ---
 name: verify-feature-registry
-description: "Model-check RogueUI's feature registry with TLA+: starting and stopping features across combat, failures, retries and the gate queue, and the arming of secure ActionButtons. Use when a change touches shared/platform/Feature.lua, shared/platform/Gate.lua, ActionButton arming, a feature's protected flag, or adds a feature that makes an ActionButton."
+description: "Model-check Ultimate Rogue UI's feature registry with TLA+: starting and stopping features across combat, failures, retries and the gate queue, and the arming of secure ActionButtons. Use when a change touches shared/platform/Feature.lua, shared/platform/Gate.lua, ActionButton arming, a feature's protected flag, or adds a feature that makes an ActionButton."
 ---
 
 # Verify the feature registry
@@ -18,7 +18,7 @@ Each property is an `INVARIANT` in the model. Each row says what must hold and w
 | --- | --- | --- |
 | `ProtectedNeverInCombat` | A feature with `protected = true` (weapons, lockpick) never runs `OnEnable`, `OnDisable` or `OnSettings` in combat. | It moves or re-attributes secure buttons in combat; the client blocks it with ADDON_ACTION_BLOCKED. |
 | `NoStartOverLeftovers` | `OnEnable` never runs while an earlier `OnEnable` is not cleaned up (`dirty`). | Two sets of widgets and event subscriptions, doubled sounds and frames. |
-| `NoStartAsleep` | No feature starts on a class RogueUI is not for (`EnableAll(false)`). | A rogue HUD on a mage. |
+| `NoStartAsleep` | No feature starts on a class Ultimate Rogue UI is not for (`EnableAll(false)`). | A rogue HUD on a mage. |
 | `ButtonDeadWhenStopped` | Between events, an ActionButton carries attributes only while its feature is active. | `/click` or a key binding presses the hidden button of a stopped feature and uses an item. |
 | `NeverStuck` | Between events, a feature that is not where the player wants it has a retry subscribed or its reconcile queued for after combat. | A feature stays off or half started until the next `/reload`. |
 | `OneStepPerDrain` | The drain after combat does at most one start-or-stop for a feature, however often it was toggled in combat; a failed start is retried only after the gate's next event. | A broken `OnEnable` throws once per queued toggle in one go. |
