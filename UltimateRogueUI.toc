@@ -1,7 +1,8 @@
 ## Interface: 16001
 ## Title: Ultimate Rogue UI
 ## Notes: An interface for the rogue. Settings: /uri
-## Version: 0.1.0
+## Version: @project-version@
+## X-Curse-Project-ID: 1906033
 ## SavedVariables: UltimateRogueUIDB
 
 shared\data\Spells.lua
