@@ -6,10 +6,12 @@
 -- the client hides names, and of two mobs that share a name the target wins. A name the client keeps secret or
 -- leaves empty, or a cast with no SENT heard, also leaves the target, as before. A plain name that no unit in sight
 -- carries leaves no unit: the spell counts on nobody rather than on the wrong enemy.
+-- SUCCEEDED comes a quarter of a second after the press, and a macro with /targetenemy, pressed again and again, is on
+-- another target by then (2026-12-27). So SENT reads who its unit is, and SUCCEEDED looks for that same unit.
 local _, ns = ...
 ns.platform = ns.platform or {}
 
-local Secret, Events = ns.platform.Secret, ns.platform.Events
+local Secret, Events, Diminish = ns.platform.Secret, ns.platform.Events, ns.platform.Diminish
 
 local CastTarget = {}
 ns.platform.CastTarget = CastTarget
@@ -17,6 +19,8 @@ ns.platform.CastTarget = CastTarget
 -- After the target, the tokens a macro can aim at, then every nameplate the client may give.
 local OTHERS = { "focus", "mouseover", "arena1", "arena2", "arena3", "arena4", "arena5" }
 for i = 1, 40 do OTHERS[#OTHERS + 1] = "nameplate" .. i end
+-- How many SENTs of one spell wait for a SUCCEEDED at most: presses the client refuses never get one.
+local MAX_SENT = 10
 
 -- Whether unit is called name: its name alone, or with its realm as the client writes a player of another realm.
 -- False with no such unit, nil when the client keeps its name secret.
@@ -29,12 +33,29 @@ end
 
 -- The unit token the spell sent at name went to now, or nil.
 local function unitCalled(name)
-    if Secret.Is(name) or type(name) ~= "string" or name == "" or called("target", name) ~= false then
-        return "target"
-    end
+    if Secret.Is(name) or type(name) ~= "string" or name == "" then return "target" end
+    local target = called("target", name)
+    if target then return "target" end
     for _, unit in ipairs(OTHERS) do
         if called(unit, name) then return unit end
     end
+    -- The target's own name is secret, and nobody else carries this one.
+    if target == nil then return "target" end
+end
+
+-- The unit token of who, a Diminish.Key, now, or nil.
+local function unitOf(who)
+    if Diminish.Key("target", true) == who then return "target" end
+    for _, unit in ipairs(OTHERS) do
+        if Diminish.Key(unit, true) == who then return unit end
+    end
+end
+
+-- The unit token a SENT went to now, or nil; with no SENT heard, the target.
+local function unitOfSent(cast)
+    if not cast then return "target" end
+    if cast.who then return unitOf(cast.who) end
+    return unitCalled(cast.name)
 end
 
 -- Watches the player's casts of the plain spell IDs in spells, a set { [spellID] = true }. onCast(spellID, unit) runs
@@ -42,30 +63,43 @@ end
 -- { Stop, Pending }: Pending(spellID) is the token of who the spell's last SENT, not yet succeeded, went to, or nil; for
 -- a cast the client refused.
 function CastTarget.Watch(spells, onCast)
-    -- The last SENT of each watched spell, { castGUID, name }: one cast of a spell is in flight at a time, and a SENT
-    -- whose cast failed gives way to the next SENT of the spell.
+    -- The SENTs of each watched spell with no SUCCEEDED yet, oldest first: { castGUID, name, who }, who the
+    -- Diminish.Key of its unit at the SENT, nil when the client hides it.
     local sent = {}
+    local function last(spellID)
+        local casts = sent[spellID]
+        return casts and casts[#casts]
+    end
+    -- The SENT that castGUID succeeds. A castGUID the client keeps secret cannot be compared: the last SENT stands for it.
+    local function sentAs(spellID, castGUID)
+        if Secret.Is(castGUID) then return last(spellID) end
+        local hidden
+        for _, cast in ipairs(sent[spellID] or {}) do
+            if Secret.Is(cast.castGUID) then hidden = cast elseif cast.castGUID == castGUID then return cast end
+        end
+        return hidden
+    end
     local events = Events.Listen({
         UNIT_SPELLCAST_SENT = function(_, name, castGUID, spellID)
             if Secret.Is(spellID) or not spells[spellID] then return end
-            sent[spellID] = { castGUID = castGUID, name = name }
+            local unit = unitCalled(name)
+            local casts = sent[spellID] or {}
+            sent[spellID] = casts
+            casts[#casts + 1] = { castGUID = castGUID, name = name, who = unit and Diminish.Key(unit, true) }
+            if #casts > MAX_SENT then table.remove(casts, 1) end
         end,
         UNIT_SPELLCAST_SUCCEEDED = function(_, castGUID, spellID)
             if Secret.Is(spellID) or not spells[spellID] then return end
-            local last = sent[spellID]
+            local cast = sentAs(spellID, castGUID)
             sent[spellID] = nil
-            -- A castGUID the client keeps secret cannot be compared: the spell's last SENT stands for it.
-            if last and not (Secret.Is(castGUID) or Secret.Is(last.castGUID)) and last.castGUID ~= castGUID then
-                last = nil
-            end
-            onCast(spellID, unitCalled(last and last.name))
+            onCast(spellID, unitOfSent(cast))
         end,
     }, "player")
     return {
         Stop = events.Stop,
         Pending = function(spellID)
-            local last = sent[spellID]
-            return last and unitCalled(last.name)
+            local cast = last(spellID)
+            return cast and unitOfSent(cast)
         end,
     }
 end

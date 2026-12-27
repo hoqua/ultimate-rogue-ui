@@ -119,6 +119,35 @@ scenario("cast_target_sap_mouseover_in_a_match", function()
     noErrors("with a mouseover Sap")
 end)
 
+-- A Sap macro with /targetenemy, pressed again and again, is on another target when the Sap lands: the slot and the DR
+-- are still of the enemy the Sap was sent at, and a later press the client refused does not take them over.
+scenario("cast_target_sap_lands_after_the_target_changed", function()
+    local ns = boot({ version = 2, theme = "blizzard", locked = true, features = {} })
+    wow.restrict("PvPMatch", true)
+    local rows = sapRows(ns)
+    local function hidden(n) return { guid = wow.secret("guid"), name = "Враг" .. n, player = true } end
+    plateFor("nameplate1", hidden(1))
+    local second = plateFor("nameplate2", hidden(2))
+    local standard = { guid = wow.secret("guid"), name = "Horde Battle Standard" }
+    plateFor("nameplate3", standard)
+    retarget(wow.units.nameplate1, "nameplate1")
+    castAt(wow.secret("sent"), SAP)
+    wow.advance(1)
+    retarget(wow.units.nameplate2, "nameplate2")
+    wow.fire("UNIT_SPELLCAST_SENT", "player", wow.secret("sent"), "Cast-second", SAP)
+    retarget(standard, "nameplate3")
+    wow.fire("UNIT_SPELLCAST_SENT", "player", wow.secret("sent"), "Cast-refused", SAP)
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-second", SAP)
+    check(rows[1].shown and rows[1].name.text == "Враг1", "the first Sap keeps its row")
+    check(rows[2].shown and rows[2].name.text == "Враг2", "the second Sap has a row: " .. textOf(rows[2]))
+    local row = drOn(second)
+    check(row and row.cells.incapacitate.shown, "and its DR stands under his plate")
+    for _, line in ipairs(wow.printed) do
+        check(not line:find("hides the target's GUID", 1, true), "no complaint about the Battle Standard")
+    end
+    noErrors("with a target changed before the Sap landed")
+end)
+
 -- Where the client hides both the GUID and the name, Sap says so once a zone, not on every Sap.
 scenario("cast_target_sap_hidden_guid_said_once_a_zone", function()
     boot(nil)
