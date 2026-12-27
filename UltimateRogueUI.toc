@@ -56,6 +56,7 @@ features\settings\Preview.lua
 features\settings\Entries.lua
 dev\Probe.lua
 dev\Errors.lua
+dev\Report.lua
 app\Init.lua
 app\Slash.lua
 app\Bindings.lua

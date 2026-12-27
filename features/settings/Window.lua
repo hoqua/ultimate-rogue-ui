@@ -879,6 +879,15 @@ local function create()
     everything:SetText("Reset all settings...")
     everything:SetScript("OnClick", function() StaticPopup_Show(RESET_ALL) end)
 
+    -- dev/Report.lua answers with its own window. It stands above the reset, far enough that neither is hit for the other.
+    local report = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+    report:SetSize(LIST_WIDTH, 22)
+    report:SetPoint("BOTTOMLEFT", everything, "TOPLEFT", 0, 8)
+    report:SetNormalFontObject("GameFontNormalSmall")
+    report:SetHighlightFontObject("GameFontHighlightSmall")
+    report:SetText("Report or suggest...")
+    report:SetScript("OnClick", function() EventRegistry:TriggerEvent("UltimateRogueUI.Report") end)
+
     StaticPopupDialogs[RESET_ALL] = {
         text = "Reset every Ultimate Rogue UI setting to its default?\nThe theme, the frame positions and the options of every"
             .. " module go back to how they were at install.",

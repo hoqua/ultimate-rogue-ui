@@ -7,6 +7,8 @@ local OPEN_SETTINGS = "UltimateRogueUI.OpenSettings"
 local PROBE = "UltimateRogueUI.Probe"
 -- dev/Errors.lua listens on it the same way.
 local ERRORS = "UltimateRogueUI.Errors"
+-- dev/Report.lua listens on it, and the settings window sends it too.
+local REPORT = "UltimateRogueUI.Report"
 -- The settings window listens on it: a screenshot of every tab.
 local SHOTS = "UltimateRogueUI.Shots"
 
@@ -24,6 +26,7 @@ local function help()
     print("  /uri probe on, /uri probe off: record battlegrounds by itself, or stop")
     print("  /uri probe clear: forget the saved probe results")
     print("  /uri errors: how many Ultimate Rogue UI errors are saved; /uri errors clear: clear them")
+    print("  /uri report: report a bug or suggest a change on GitHub")
     print("  /uri shots: a screenshot of every tab of the settings window")
     print("  /uri help: this list")
 end
@@ -66,6 +69,9 @@ local commands = {
     end,
     errors = function(arg)
         EventRegistry:TriggerEvent(ERRORS, arg)
+    end,
+    report = function()
+        EventRegistry:TriggerEvent(REPORT)
     end,
     shots = function()
         EventRegistry:TriggerEvent(SHOTS)

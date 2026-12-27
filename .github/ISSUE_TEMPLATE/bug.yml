@@ -1,0 +1,56 @@
+# dev/Report.lua fills the fields setup and errors by their ids: rename the two together.
+name: Something is broken
+description: A wrong timer, a missing mark, an error, a frame in the wrong place
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **How to write a report that gets fixed fast**
+
+        1. **One problem per report.** Two problems are two reports.
+        2. **Say exactly what happened.** "I sapped a mage, the timer showed the druid next to them" helps. "Sap is broken" does not.
+        3. **Add a screenshot or a short video.** Drag the file into a text field here. It often shows the cause at once.
+        4. **Start from the game.** Type `/uri report` there: the link it gives fills in your version and the errors for you.
+
+        Everything here is public. Remove anything you do not want to share, such as player names.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: |
+        I sapped a mage in Warsong Gulch, then a druid next to them.
+        Only the mage got a timer. I expected two timers.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      description: The steps, and whether it happens every time. If you used a macro, paste it.
+      placeholder: |
+        1. Stealth, target an enemy, press my Sap macro
+        2. Press it again on another enemy within two seconds
+        Happens about every second time.
+        Macro: /targetenemy, /cast Sap
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot or video
+      description: Drag it here. Leave empty if you have none.
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your setup
+      description: "`/uri report` fills this in. By hand: the addon version, the game version, the theme, your nameplate addon."
+    validations:
+      required: true
+  - type: textarea
+    id: errors
+    attributes:
+      label: Errors
+      description: "`/uri report` fills this in."
+      render: text

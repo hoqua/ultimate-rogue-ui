@@ -197,6 +197,7 @@ local Object = {}
 local KINDS = {
     Frame = { Frame = true, Region = true },
     Button = { Button = true, Frame = true, Region = true },
+    EditBox = { EditBox = true, Frame = true, Region = true },
     StatusBar = { StatusBar = true, Frame = true, Region = true },
     Cooldown = { Cooldown = true, Frame = true, Region = true },
     AuraContainer = { AuraContainer = true, Frame = true, Region = true },
@@ -2141,6 +2142,11 @@ function Templates.ButtonFrameTemplate(f)
     function f:SetTitle(t) self.TitleText.text = t end
     function f:SetPortraitToAsset(t) self.portrait = t end
 end
+function Templates.BasicFrameTemplateWithInset(f)
+    f.TitleText = new("FontString", f)
+    f.CloseButton = new("Button", f)
+    f.CloseButton.scripts.OnClick = function() f:Hide() end
+end
 function Templates.UICheckButtonTemplate(f)
     f.Text = new("FontString", f)
     f.checked = false
@@ -2309,10 +2315,16 @@ CreateFrame = function(kind, name, parent, template)
     return frame
 end
 
-C_AddOns = { LoadAddOn = function(name)
-    assert(type(name) == "string", "LoadAddOn(name)")
-    return false, "MISSING"
-end }
+GetBuildInfo = function() return "1.60.1", "65001", "Dec 1 2026", 16001 end
+GetLocale = function() return wow.locale or "enUS" end
+C_AddOns = {
+    LoadAddOn = function(name)
+        assert(type(name) == "string", "LoadAddOn(name)")
+        return false, "MISSING"
+    end,
+    IsAddOnLoaded = function(name) return wow.addons ~= nil and wow.addons[name] == true end,
+    GetAddOnMetadata = function(_, field) return field == "Version" and (wow.version or "@project-version@") or nil end,
+}
 
 -- Driving the stub ------------------------------------------------------------------------------------------
 function wow.fire(event, ...)

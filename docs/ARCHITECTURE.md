@@ -109,6 +109,7 @@ features/
 dev/
 	Probe.lua            /uri probe, слушает UltimateRogueUI.Probe в EventRegistry; после `/uri probe on` на поле боя сам пишет плашки вражеских игроков
 	Errors.lua           ошибки Ultimate Rogue UI в UltimateRogueUIDB.errors, /uri errors, слушает UltimateRogueUI.Errors
+	Report.lua           окно «Report or suggest» со ссылкой на заполненную форму GitHub, /uri report и кнопка в настройках, слушает UltimateRogueUI.Report; поля форм лежат в .github/ISSUE_TEMPLATE
 ```
 
 Death Mark входит в `trackers` обычной записью: строка ауры в списке таймеров, со своими цветом и звуком, как у Rupture. Раньше это была запись `big = true`, одна крупная иконка `AuraIcon` в слоте `deathMark` колонки слева от списка. Владелец попросил обычный таймер, и запись `big`, иконка и слот удалены. Отдельной фичей Death Mark станет, только если получит своё поведение.

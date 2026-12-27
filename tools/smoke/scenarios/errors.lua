@@ -148,3 +148,59 @@ scenario("probe_records_ghostly_strike_buffs", function()
         tostring(UltimateRogueUIDB.probe.ghostly))
     noErrors("probing Ghostly Strike")
 end)
+
+-- The settings button and /uri report open a window with a link to the GitHub form: the version, the client and the
+-- latest errors stand in it, in plain characters and short enough for GitHub; a typed key puts the link back.
+scenario("report_link", function()
+    wow.echoErrors = false
+    boot(nil)
+    wow.version, wow.addons = "0.2.0", { Plater = true }
+    local function decode(link, field)
+        local value = link:match("[?&]" .. field .. "=([^&]*)")
+        return value and value:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+    end
+    local function parts()
+        local frame, box, buttons = UltimateRogueUIReportFrame, nil, {}
+        for _, child in ipairs(frame.children) do
+            if child.objType == "EditBox" then box = child end
+            if child.objType == "Button" and child.text then buttons[child.text] = child end
+        end
+        return frame, box, buttons
+    end
+    SlashCmdList.ULTIMATEROGUEUI("report")
+    local frame, box, buttons = parts()
+    check(frame.shown and box.text:find("https://github.com/hoqua/ultimate-rogue-ui/issues/new?template=bug.yml&", 1, true) == 1,
+        "it opens on the bug form: " .. tostring(box.text))
+    local setup = decode(box.text, "setup")
+    for _, part in ipairs({ "Ultimate Rogue UI: 0.2.0", "Game: 1.60.1 (65001), enUS", "Theme: ", "open world",
+        "Nameplate addons: Plater" }) do
+        check(setup:find(part, 1, true), part .. " in the setup: " .. setup)
+    end
+    check(decode(box.text, "errors") == "No saved errors.", "no errors yet")
+    buttons["I have an idea"]:Click()
+    check(box.text == "https://github.com/hoqua/ultimate-rogue-ui/issues/new?template=idea.yml&version=0.2.0", box.text)
+    frame:Hide()
+
+    for i = 1, 5 do
+        wow.advance(1)
+        geterrorhandler()("Interface/AddOns/UltimateRogueUI/x.lua:" .. i .. ": bad & 100% \208\150 " .. ("long "):rep(400))
+    end
+    SlashCmdList.ULTIMATEROGUEUI("")
+    local opened = 0
+    for _, child in ipairs(UltimateRogueUISettingsFrame.children) do
+        if child.text == "Report or suggest..." then opened = opened + 1; child:Click() end
+    end
+    check(opened == 1, "one button in the settings window: " .. opened)
+    local link = box.text
+    check(frame.shown and #link < 7000, "short enough for GitHub: " .. #link)
+    check(not link:find("[^%w%-_.~:/?&=%%]"), "only characters an address may hold")
+    local errors = decode(link, "errors")
+    check(errors:find("1x Interface/AddOns/UltimateRogueUI/x.lua:5: bad & 100% ?? long", 1, true) == 1,
+        "the newest error first: " .. errors:sub(1, 90))
+    box.text = "x"
+    box.scripts.OnTextChanged(box, true)
+    check(box.text == link, "a typed key puts the link back")
+    box.scripts.OnEscapePressed(box)
+    check(not frame.shown, "Escape closes it")
+    wow.errors = {}
+end)
