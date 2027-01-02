@@ -39,14 +39,21 @@ function Diminish.Key(unit, npcs)
     return "name:" .. name .. "-" .. (realm or "")
 end
 
+-- How many enemies the player can keep sapped now: 2 with Quick Getaway at either rank, 1 without it. 2 when the client
+-- does not tell the talent: a timer too many is better than a running Sap with none.
+function Diminish.SapLimit()
+    return ns.platform.TalentRank(data.quickGetaway) == 0 and 1 or 2
+end
+
 local Tracker = {}
 Tracker.__index = Tracker
 
 -- A tracker with no control counted yet. Its states: key -> category -> { count, spellID, appliedAt, endsAt, before },
 -- how many controls of the category landed in the open window, the last one, when it landed and when it ends, in
--- GetTime() seconds, and the state before it landed, nil for the first: Revert goes back to it.
+-- GetTime() seconds, and the state before it landed, nil for the first: Revert goes back to it. Its saps: the player's
+-- Saps that may still run, oldest first, { id, endsAt, state }, for Sapped.
 function Diminish.Tracker()
-    return setmetatable({ states = {} }, Tracker)
+    return setmetatable({ states = {}, saps = {} }, Tracker)
 end
 
 -- The state of key's category while its window is open at now. A window closed by now is dropped.
@@ -94,6 +101,28 @@ function Tracker:Apply(key, spellID, now)
     return share, seconds
 end
 
+-- The Sap spellID landed on id, a Diminish.Key with mobs counted, at now; key is its DR key, nil for a mob, and Apply has
+-- counted it. Past the limit it wakes the enemy sapped longest ago, whose DR window then closes ns.data.drReset after
+-- now. Returns a function that undoes this, for a Sap that missed.
+function Tracker:Sapped(id, key, spellID, now)
+    local before, woken, wokenEnd = self.saps, nil, nil
+    local saps = {}
+    for _, sap in ipairs(before) do
+        if sap.id ~= id and now < (sap.state and sap.state.endsAt or sap.endsAt) then saps[#saps + 1] = sap end
+    end
+    if #saps >= Diminish.SapLimit() then
+        woken = table.remove(saps, 1).state
+        if woken then wokenEnd, woken.endsAt = woken.endsAt, now end
+    end
+    saps[#saps + 1] = { id = id, endsAt = now + data.controlDurations[spellID],
+        state = key and self.states[key][categoryOf[spellID]] }
+    self.saps = saps
+    return function()
+        self.saps = before
+        if woken then woken.endsAt = wokenEnd end
+    end
+end
+
 -- The control of category that landed on key at appliedAt did not land after all: a word of the target's said it missed.
 -- The window goes back to what it was before it. A later control keeps its own.
 function Tracker:Revert(key, category, appliedAt)
@@ -123,6 +152,9 @@ end
 -- Key took damage at now: every control on it that damage breaks (ns.data.brokenByDamage) and that still runs ends
 -- then, as Ended says. A control that lands later keeps its own end.
 function Tracker:Wounded(key, now)
+    for i = #self.saps, 1, -1 do
+        if self.saps[i].id == key then table.remove(self.saps, i) end
+    end
     for _, state in pairs(self.states[key] or {}) do
         if data.brokenByDamage[state.spellID] and state.appliedAt <= now and now < state.endsAt then
             state.endsAt = now

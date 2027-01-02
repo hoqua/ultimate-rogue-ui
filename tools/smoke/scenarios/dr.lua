@@ -200,6 +200,36 @@ scenario("dr_immune_answer", function()
 end)
 
 -- DR counts wherever an enemy player is: in the open world and in duels as in a battleground.
+-- Without Quick Getaway a second Sap wakes the first enemy, so his window closes 18 seconds after it, on a mob too; a
+-- Sap that missed wakes nobody.
+scenario("dr_second_sap_wakes_the_first", function()
+    wow.talents = { { 1310728, 0 } }
+    local _, row = bootOnScreen()
+    retarget(enemy(1))
+    cast(11297)
+    wow.advance(5)
+    retarget(MOB)
+    cast(11297)
+    says("RESIST")
+    retarget(enemy(1))
+    local function seconds() return tonumber(row.cells.incapacitate.time.text.text) end
+    local whole = seconds()
+    check(whole and whole > 50, "missed: the first Sap runs on: " .. tostring(whole))
+    retarget(MOB)
+    cast(11297)
+    retarget(enemy(1))
+    check(seconds() == 18, "landed on a mob: the first woke now: " .. tostring(seconds()))
+    wow.advance(19)
+    check(not row.cells.incapacitate.shown, "his window closed")
+    wow.talents = { { 1310728, 2 } }
+    cast(11297)
+    retarget(enemy(2))
+    cast(11297)
+    retarget(enemy(1))
+    check(seconds() == 63, "with the talent both run: " .. tostring(seconds()))
+    noErrors("one Sap at a time")
+end)
+
 scenario("dr_open_world_and_duels", function()
     local _, row = bootOnScreen()
     check(row.shown, "open world: the row on the screen")

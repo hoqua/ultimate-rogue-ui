@@ -183,16 +183,22 @@ local function tick()
     end
 end
 
--- A control on unit counts on its enemy. Only the target's words can say it missed.
+-- A control on unit counts on its enemy, and a Sap, on a mob too, wakes the enemy it takes the place of. Only the
+-- target's words can say it missed.
 local function onCast(spellID, unit)
-    local key = unit and Diminish.Key(unit)
-    if not key then return end
+    if not unit then return end
+    local key, id = Diminish.Key(unit), Diminish.Key(unit, true)
     local now, category = GetTime(), Diminish.Category(spellID)
-    tracker:Apply(key, spellID, now)
+    local share = key and tracker:Apply(key, spellID, now)
+    local undoSap = data.sapDurations[spellID] and id and share ~= 0 and tracker:Sapped(id, key, spellID, now)
+    if not key and not undoSap then return end
     if unit == "target" then
         strikes.Cast(function(word)
-            tracker:Revert(key, category, now)
-            if word == "IMMUNE" then tracker:Immune(key, category, now) end
+            if undoSap then undoSap() end
+            if key then
+                tracker:Revert(key, category, now)
+                if word == "IMMUNE" then tracker:Immune(key, category, now) end
+            end
             refresh()
         end)
     end

@@ -70,6 +70,8 @@ local RECHECKS = { 0.2, 0.8, 1.6 }
 -- GUIDs of the boxes picked already whose tooltip may still read Locked: one the button's cast succeeded on, or one
 -- the client called an invalid target. Picking such a box again only raises "Invalid target" (2027-01-02).
 local picked = {}
+-- The same boxes, for the whole session: the deletion queue never takes one, whatever its tooltip reads.
+local everPicked = {}
 -- The button's last press on a box to pick, { guid, at }, and the box of each of its casts by castGUID.
 local PRESS_WINDOW = 1
 local pressed
@@ -237,7 +239,8 @@ local function instance(item)
 end
 
 -- isLocked means busy, not unpicked. Only the localized tooltip proves the latter. Skill is irrelevant here.
-local function disposable(item)
+local function disposable(item, guid)
+    if everPicked[guid] then return false end
     local info = C_Container.GetContainerItemInfo(item.bag, item.slot)
     if not info or Secret.Is(info.itemID) or info.itemID ~= item.itemID or Secret.Is(info.stackCount)
         or info.stackCount ~= 1 or Secret.Is(info.hasLoot) or info.hasLoot ~= false
@@ -277,7 +280,7 @@ local function scanBoxes(items)
             end
             current[guid] = true
             if selected(item.itemID) and seen and (not seen[guid] or pending[guid]) and not submitted[guid]
-                and disposable(item) then
+                and disposable(item, guid) then
                 ready[guid] = item.itemID
                 count = count + 1
             end
@@ -314,7 +317,7 @@ local function deleteBoxes()
     for _, item in ipairs(platform.Bags.Items()) do
         if selected(item.itemID) then
             local guid = instance(item)
-            if guid and pending[guid] == item.itemID and disposable(item) and C_Item.IsItemGUIDInInventory(guid) then
+            if guid and pending[guid] == item.itemID and disposable(item, guid) and C_Item.IsItemGUIDInInventory(guid) then
                 submit(guid, item)
             end
         end
@@ -389,8 +392,15 @@ end
 -- after all goes back to being picked.
 local function press()
     pressed = nil
-    if not target or not target.guid then return end
-    if target.opens then picked[target.guid] = nil else pressed = { guid = target.guid, at = GetTime() } end
+    -- In combat the secure wrapper stops the press, so nothing opens or is picked.
+    if not target or not target.guid or not platform.Gate.Allows("protected") then return end
+    if not target.opens then
+        pressed = { guid = target.guid, at = GetTime() }
+    elseif picked[target.guid] then
+        picked[target.guid] = nil
+        -- No bag event follows a box that refuses to open.
+        C_Timer.After(RECHECKS[#RECHECKS], refreshBags)
+    end
 end
 
 -- The box the button was pressed on a moment ago, or nil: a Pick Lock cast by hand goes to a box of the player's choice.
@@ -399,7 +409,7 @@ local function pressedBox()
 end
 
 local function markPicked(guid)
-    picked[guid] = true
+    picked[guid], everPicked[guid] = true, true
     refreshBags()
 end
 
@@ -471,6 +481,11 @@ function Lockpick:OnEnable(saved)
             if not guid then return end
             sent = {}
             markPicked(guid)
+        end,
+        -- A pick cut short: another spell's "Invalid target" right after says nothing of the box.
+        UNIT_SPELLCAST_INTERRUPTED = function(unit, castGUID)
+            if unit ~= "player" or Secret.Is(castGUID) or not sent[castGUID] then return end
+            sent, pressed = {}, nil
         end,
         UI_ERROR_MESSAGE = function(_, message)
             if Secret.Is(message) or message ~= INVALID_TARGET then return end

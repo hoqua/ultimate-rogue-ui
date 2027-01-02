@@ -968,6 +968,28 @@ scenario("lockpick_delete_safety", function()
     button:Click()
     check(#c.requests == 0 and #wow.sounds == 0, "lock must still be present at click")
     wow.lines[BOX] = { { leftText = "Locked", leftColor = WHITE } }
+    -- Picked while it waits in the queue, its tooltip still Locked: what is inside is the player's now.
+    for slot = 3, 7 do c.put(slot, false) end
+    wow.fire("BAG_UPDATE_DELAYED")
+    c.put(3, BOX, "lagging")
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(button.shown and button.text == "Delete 1 box", "a new box waits: " .. tostring(button.text))
+    local pick = UltimateRogueUILockpick
+    while pick.attributes["target-slot"] ~= 3 do
+        local slot = pick.attributes["target-slot"]
+        check(slot, "the button reaches the new box")
+        c.put(slot, false)
+        wow.fire("BAG_UPDATE_DELAYED")
+    end
+    pick.scripts.PreClick(pick, "LeftButton", true)
+    wow.fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-p", 1804)
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-p", 1804)
+    check(not button.shown, "picked: out of the queue")
+    button:Click()
+    pick.scripts.PreClick(pick, "LeftButton", true)
+    wow.advance(2)
+    button:Click()
+    check(#c.requests == 0, "a picked box is never deleted, tried to open or not")
     c.put(8, BOX, "disabled")
     wow.fire("BAG_UPDATE_DELAYED")
     p.SetEnabled("lockpick", false)

@@ -16,9 +16,9 @@ local ERROR_ROOM = 4500
 local NEIGHBOURS = { "Plater", "Platynator", "ElvUI", "Kui_Nameplates", "TidyPlates_ThreatPlates", "NameplateSCT" }
 
 local BUG = "1. Press Ctrl+C (Cmd+C on a Mac).\n2. Paste the link in your browser.\n3. Say what you did, what you saw"
-    .. " and what you expected.\n\nYour version and the latest errors are filled in. You see it all before you send it."
+    .. " and what you expected.\n\nThe link holds your version and the latest errors. Nothing is public until you submit the form."
 local IDEA = "1. Press Ctrl+C (Cmd+C on a Mac).\n2. Paste the link in your browser.\n3. Say when in a fight you need it"
-    .. " and what it should show.\n\nOne idea per form, please. You see it all before you send it."
+    .. " and what it should show.\n\nOne idea per form, please. Nothing is public until you submit the form."
 
 -- text as a part of a web address, cut where it would grow past room. What is not plain ASCII, as a name in another
 -- alphabet, becomes a question mark: a character cut in half would break the address.
@@ -56,6 +56,17 @@ local function setup()
     }, "\n")
 end
 
+-- text without the names of the characters an error is likely to hold: the player, the target and the focus.
+local function nameless(text)
+    for _, unit in ipairs({ "player", "target", "focus" }) do
+        local name = UnitName(unit)
+        if not platform.Secret.Is(name) and type(name) == "string" and name ~= "" then
+            text = text:gsub(name:gsub("%p", "%%%0"), "<" .. unit .. ">")
+        end
+    end
+    return text
+end
+
 -- The errors seen last, newest first, or that there are none.
 local function errors()
     local saved = {}
@@ -71,7 +82,7 @@ local function errors()
         end
         out[i] = ("%dx %s\n%s\n%s"):format(entry.count, message, entry.state, table.concat(lines, "\n"))
     end
-    return #out > 0 and table.concat(out, "\n\n") or "No saved errors."
+    return #out > 0 and nameless(table.concat(out, "\n\n")) or "No saved errors."
 end
 
 local function bugLink()

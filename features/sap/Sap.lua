@@ -69,12 +69,6 @@ local function idOf(unit)
     return Diminish.Key(unit, true)
 end
 
--- How many enemies the player can keep sapped now: 2 with Quick Getaway at either rank, 1 without it. 2 when the client
--- does not tell the talent: a row too many is better than a running Sap with no row.
-local function limit()
-    return platform.TalentRank(data.quickGetaway) == 0 and 1 or MAX_SLOTS
-end
-
 -- A new Sap on a sapped target refreshes its slot; on one target more than the limit it takes the oldest slot, whose
 -- Sap ends now. Returns the slot it took the place of, or nil.
 local function place(slot)
@@ -82,7 +76,7 @@ local function place(slot)
     for i, other in ipairs(slots) do
         if other.id == slot.id then at = i end
     end
-    if at > limit() then
+    if at > Diminish.SapLimit() then
         at = 1
         for i, other in ipairs(slots) do
             if other.startedAt < slots[at].startedAt then at = i end

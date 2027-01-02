@@ -181,9 +181,10 @@ scenario("report_link", function()
     check(box.text == "https://github.com/hoqua/ultimate-rogue-ui/issues/new?template=idea.yml&version=0.2.0", box.text)
     frame:Hide()
 
+    wow.units.player = { name = "Alice" }
     for i = 1, 5 do
         wow.advance(1)
-        geterrorhandler()("Interface/AddOns/UltimateRogueUI/x.lua:" .. i .. ": bad & 100% \208\150 " .. ("long "):rep(400))
+        geterrorhandler()("Interface/AddOns/UltimateRogueUI/x.lua:" .. i .. ": bad & 100% \208\150 " .. UnitName("player") .. " " .. ("long "):rep(400))
     end
     SlashCmdList.ULTIMATEROGUEUI("")
     local opened = 0
@@ -195,7 +196,7 @@ scenario("report_link", function()
     check(frame.shown and #link < 7000, "short enough for GitHub: " .. #link)
     check(not link:find("[^%w%-_.~:/?&=%%]"), "only characters an address may hold")
     local errors = decode(link, "errors")
-    check(errors:find("1x Interface/AddOns/UltimateRogueUI/x.lua:5: bad & 100% ?? long", 1, true) == 1,
+    check(errors:find("1x Interface/AddOns/UltimateRogueUI/x.lua:5: bad & 100% ?? <player> long", 1, true) == 1,
         "the newest error first: " .. errors:sub(1, 90))
     box.text = "x"
     box.scripts.OnTextChanged(box, true)
