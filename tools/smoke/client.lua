@@ -1567,6 +1567,19 @@ C_Spell = {
     GetSpellTexture = function(id) return wow.spellTextures[id] or 100000 + id end,
 }
 C_SpellBook = { IsSpellKnown = function(id) return wow.known[id] == true end }
+-- wow.talents: { { spellID, rank }, ... }, the nodes of the one talent tree; nil while the client has no talents to tell.
+C_ClassTalents = { GetActiveConfigID = function() return wow.talents and 1 end }
+C_Traits = {
+    GetConfigInfo = function(config) return config and { treeIDs = { 7 } } end,
+    GetTreeNodes = function()
+        local nodes = {}
+        for i in ipairs(wow.talents) do nodes[i] = i end
+        return nodes
+    end,
+    GetNodeInfo = function(_, node) return { entryIDs = { node }, activeRank = wow.talents[node][2] } end,
+    GetEntryInfo = function(_, entry) return { definitionID = entry } end,
+    GetDefinitionInfo = function(definition) return { spellID = wow.talents[definition][1] } end,
+}
 -- wow.costs[spellID]: the energy the spell costs, a number, or "secret" for a cost the client hides; no entry, no cost.
 wow.costs = {}
 C_Spell.GetSpellPowerCost = function(id)

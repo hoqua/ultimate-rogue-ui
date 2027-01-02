@@ -89,6 +89,33 @@ scenario("strikes_sap_that_missed_leaves_the_old_slots", function()
     noErrors("restoring slots")
 end)
 
+-- On the owner's screen two Saps counted down without the talent that allows two (2027-01-02).
+scenario("sap_one_row_without_quick_getaway", function()
+    local ns = bootSlots()
+    local rows = sapRows(ns)
+    wow.talents = { { 14165, 3 }, { 1310728, 0 } }
+    retarget(enemy(1))
+    cast(11297)
+    wow.advance(5)
+    retarget(enemy(2))
+    cast(11297)
+    check(textOf(rows[1]) == "Враг2 45" and not rows[2].shown, "the second Sap wakes the first: " .. textOf(rows[1]))
+    says("RESIST")
+    check(textOf(rows[1]) == "Враг1 40" and not rows[2].shown, "it missed: the first runs on: " .. textOf(rows[1]))
+    wow.advance(1)
+    cast(11297)
+    wow.advance(19)
+    retarget(enemy(1))
+    cast(11297)
+    check(textOf(rows[1]) == "Враг1 45", "DR of the first counts from the Sap that woke him: " .. textOf(rows[1]))
+    wow.talents = { { 1310728, 1 } }
+    retarget(enemy(3))
+    cast(11297)
+    check(textOf(rows[1]) == "Враг1 45" and textOf(rows[2]) == "Враг3 45", "one point in the talent: two rows")
+    check(#wow.sounds == 0, "nothing rang")
+    noErrors("with the talent and without")
+end)
+
 -- Words that cannot be pinned on the cast change nothing: a secret word, a word of another unit, a word of the next
 -- target, and words that are no miss.
 scenario("strikes_words_that_say_nothing", function()

@@ -68,7 +68,7 @@ shared/
 		Sound.lua        звук сейчас или клиентом при спадании ауры: пресет или звук другого аддона из LibSharedMedia-3.0
 		Diminish.lua     модель диминишинга: категория заклинания, ключ цели, счётчик по своим кастам, время сброса, иммунитет по ответу IMMUNE
 		Strikes.lua      слова UNIT_COMBAT цели: промах отменяет свой каст, WOUND говорит об уроне
-		KnownRank.lua    высший выученный ранг заклинания
+		KnownRank.lua    высший выученный ранг заклинания; TalentRank: сколько очков в таланте
 		Range.lua        сколько ярдов до юнита, шагами по пять: по дальности предметов
 		CastTarget.lua   на кого ушёл свой каст: имя из UNIT_SPELLCAST_SENT ищется среди цели, фокуса, mouseover, arena1-5 и плашек
 	ui/
@@ -95,7 +95,7 @@ shared/
 features/
 	resources/           здоровье, энергия с метками и светом, комбо-точки, иконки Riposte и Kick и свинг
 	trackers/            SnD, Garrote, Rupture, Expose Armor, Death Mark, Adrenaline Rush, Blade Flurry, Ghostly Strike в списке таймеров
-	sap/                 Sap на двух целях: таймер от каста с диминишингом, слоты по GUID или имени игрока, конец по флагу боя и по урону цели, промах без слота
+	sap/                 Sap на одной цели, с талантом Quick Getaway на двух: таймер от каста с диминишингом, слоты по GUID или имени игрока, конец по флагу боя и по урону цели, промах без слота
 	combat-indicator/    Sap Helper: Sap с зелёной рамкой у гуманоида вне боя, перечёркнутый на его месте в бою и на существе, которое Sap не берёт; при секретном типе перечёркнутый Sap показывает клиент
 	pick-pocket/         перечёркнутый Pick Pocket сбоку от плашки моба, которого ты уже обокрал
 	cc-portrait/         контроль на теле врагов под их плашками, таймер и имя применившего
@@ -127,7 +127,7 @@ local Sap = platform.Feature("sap", {
 	title = "Sap",
 	tab = "timers", -- на вкладке Timers, своим разделом после Timers
 	icon = { spell = data.spells.sap[1] },
-	description = "Two Saps count down off target too, so you Sap again before the enemy wakes.",
+	description = "Your Sap counts down off target too, so you Sap again before the enemy wakes.",
 	-- sound и color по умолчанию nil: звук списка таймеров и цвет темы
 	defaults = {
 		enabled = true,
@@ -191,6 +191,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 
 - `spells.<имя>`: список ID по рангам, первый ранг первым. Имена: `sliceAndDice`, `rupture`, `garrote`, `sap`, `kidneyShot`, `cheapShot`, `gouge`, `blind`, `deathMark`, `adrenalineRush`, `bladeFlurry`, `ghostlyStrike`, `ghostlyStrikePermit` (бафф Ghostly Strike, который тратят Ambush и Garrote), `exposeArmor`, `faerieFire`, `pickLock`, `poisons` (профессия Poisons), `pickPocket`, `distract`, `ambush`, `vanish`, `stealth`, `huntersMark`, `shank`, `poised`, `evasion`, `sprint`, `kick`, `sinisterStrike`, `backstab`, `eviscerate`, `riposte`, `feint`, `hemorrhage`, `mutilate`.
 - `sapDurations[spellID]`: длительность Sap этого ранга в секундах.
+- `quickGetaway`: ID заклинания таланта Quick Getaway. С ним Sap держится на двух целях, без него второй Sap будит первую.
 - `sapCreatureType`: ID типа существ, на котором действует Sap, как его отдаёт вторым `UnitCreatureType`: Humanoid, 7.
 - `drCategories.<категория>`: списки ID по категориям DR: `stun`, `kidneyShot`, `incapacitate`, `disorient`.
 - `drShares`: доли полной длительности для первого, второго и третьего контроля одной категории на одной цели, `{ 1, 0.5, 0.25 }`. Четвёртый попадает в иммунитет.
@@ -454,7 +455,7 @@ function Sap:OnSettings(db) end -- настройка поменялась, по
 |---|---|---|
 | resources | `Bar`, `Pips`, `Icon`, якоря `Column` (`Dock`, `Widths`, `Cue`), `Screen` и `Nameplates` (`Below`, `Attach`, `Watch`) | `Events`, `Secret`, `Sound`, `KnownRank` |
 | trackers | `TimerList` (строки ауры, `SetColor`, `SoundOf`, `OnSoundChange`), `Column.Widths` | `Sound` |
-| sap | `TimerList`: строки Lua и строки ауры на цели и фокусе, `SetColor`, `SoundOf`; `Nameplates.Watch` | `Events`, `Sound`, `Secret`, `Gate`, `Diminish`, `Strikes`, `CastTarget` |
+| sap | `TimerList`: строки Lua и строки ауры на цели и фокусе, `SetColor`, `SoundOf`; `Nameplates.Watch` | `Events`, `Sound`, `Secret`, `Gate`, `Diminish`, `Strikes`, `CastTarget`, `TalentRank` |
 | combat-indicator | `Indicator`, `IconEdge`, `NumberMark`, якорь `Nameplates` (`Beside`, `Watch`) | `Events`, `Secret`, `Gate`, `KnownRank` |
 | pick-pocket | `Indicator`, якорь `Nameplates` (`Beside`, `Watch`) | `Events`, `Secret`, `CastTarget` |
 | cc-portrait | `AuraIcon`, якорь `Nameplates` (`Attach` с `CENTER`, `Watch`) | `Events`, `Secret` |

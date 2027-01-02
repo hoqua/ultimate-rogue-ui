@@ -1,4 +1,5 @@
--- Sap on up to two targets, as rows at the top of the shared timer list. The client hides aura timers in combat, so
+-- Sap on one target, or on two with the talent Quick Getaway, as rows at the top of the shared timer list. A Sap past
+-- that limit wakes the oldest one, so it takes its slot. The client hides aura timers in combat, so
 -- each Sap gets a slot keyed by who its target is and a timer from your own cast, as long as diminishing returns leave
 -- it: a Sap or Gouge on the same player within the DR window shortens the next Sap to a half, then a quarter, and then
 -- the player is immune (platform.Diminish; mobs have no DR). Whenever auras are readable, the target, the focus or a
@@ -17,6 +18,7 @@ local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
 local Secret, Diminish = platform.Secret, platform.Diminish
 
+-- The most Saps the client keeps at once, with Quick Getaway; without it the limit is 1.
 local MAX_SLOTS = 2
 -- The aura lands a moment after the cast succeeds, so a younger slot is not checked against it yet.
 local SETTLE = 1
@@ -36,7 +38,7 @@ local Sap = platform.Feature("sap", {
     title = "Sap",
     tab = "timers",
     icon = { spell = data.spells.sap[1] },
-    description = "Two Saps count down off target too, so you Sap again before the enemy wakes.",
+    description = "Your Sap counts down off target too, so you Sap again before the enemy wakes.",
     -- sound and color default to nil: the timer list's sound and the theme's color of Sap.
     defaults = {
         enabled = true,
@@ -67,14 +69,20 @@ local function idOf(unit)
     return Diminish.Key(unit, true)
 end
 
--- A new Sap on a sapped target refreshes its slot; on a third target it takes the oldest slot. Returns the slot it
--- took the place of, or nil.
+-- How many enemies the player can keep sapped now: 2 with Quick Getaway at either rank, 1 without it. 2 when the client
+-- does not tell the talent: a row too many is better than a running Sap with no row.
+local function limit()
+    return platform.TalentRank(data.quickGetaway) == 0 and 1 or MAX_SLOTS
+end
+
+-- A new Sap on a sapped target refreshes its slot; on one target more than the limit it takes the oldest slot, whose
+-- Sap ends now. Returns the slot it took the place of, or nil.
 local function place(slot)
     local at = #slots + 1
     for i, other in ipairs(slots) do
         if other.id == slot.id then at = i end
     end
-    if at > MAX_SLOTS then
+    if at > limit() then
         at = 1
         for i, other in ipairs(slots) do
             if other.startedAt < slots[at].startedAt then at = i end
@@ -82,11 +90,17 @@ local function place(slot)
     end
     local replaced = slots[at]
     slots[at] = slot
+    if replaced and replaced.key and replaced.id ~= slot.id then
+        tracker:Ended(replaced.key, CATEGORY, replaced.startedAt, slot.startedAt)
+    end
     return replaced
 end
 
--- A Sap that did not land: its slot goes, and the slot it took the place of, replaced, comes back.
+-- A Sap that did not land: its slot goes, and the slot it took the place of, replaced, comes back with its end.
 local function unplace(slot, replaced)
+    if replaced and replaced.key then
+        tracker:Ended(replaced.key, CATEGORY, replaced.startedAt, replaced.expires)
+    end
     for i, other in ipairs(slots) do
         if other == slot then
             if replaced then slots[i] = replaced else table.remove(slots, i) end

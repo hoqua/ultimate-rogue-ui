@@ -71,6 +71,10 @@ data.charge = { min = 8, max = 25 }
 -- Seconds by rank. The client hides the aura timer in combat, so the Sap timer runs from the cast.
 data.sapDurations = { [6770] = 25, [2070] = 35, [11297] = 45 }
 
+-- The talent Quick Getaway, one spell ID for both ranks: one more enemy stays sapped, two in all, at either rank
+-- (ForeverRogueBiS/Data.lua, s=1310728, values 1 and 1). Without it a second Sap wakes the first enemy.
+data.quickGetaway = 1310728
+
 -- The creature type Sap works on, by the ID UnitCreatureType returns second. On Forever Sap's text says "Only works
 -- on Humanoids that are not in combat" (the client's hotfix cache, Cache/ADB/enUS/DBCache.bin, build 1.60.1); Humanoid
 -- is 7 (ForeverDungeonJournal/Systems/RunLog.lua, CREATURE_TYPE_IDS).
