@@ -5,6 +5,8 @@
 - New: "Report or suggest..." in the settings, or `/uri report`, makes a link to a GitHub form with your version and errors filled in.
 - Fixed: a Sap from a macro that changes the target at once got its timer and its diminishing returns on the wrong enemy, or none.
 - Fixed: two Sap timers showed without the Quick Getaway talent, which is what lets you keep two enemies sapped.
+- Changed: the lockpicking button picks every box first, then opens them.
+- Fixed: the lockpicking button no longer says "Invalid target" on a box it just picked.
 
 ## 0.1.0
 

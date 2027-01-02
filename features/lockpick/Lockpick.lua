@@ -1,4 +1,4 @@
--- Lockpick: a button over the backpack that picks the first locked box in the bags and then opens the box it picked,
+-- Lockpick: a button over the backpack that picks every locked box in the bags, one a press, and then opens them,
 -- and one beside the trade window that picks the box the other player put in the slot for items that are not traded.
 local _, ns = ...
 local ui, platform, data = ns.ui, ns.platform, ns.data
@@ -54,10 +54,12 @@ local TRADE_SLOT = 7
 -- (LazyLockBoxes/LazyLockBoxes.lua:188-194); "Locked" and "<Right Click to Open>" on an English client.
 local LOCKED_TEXT = LOCKED or "Locked"
 local OPEN_TEXT = ITEM_OPENABLE or "<Right Click to Open>"
+-- What the client says when Pick Lock goes to a box picked already.
+local INVALID_TARGET = SPELL_FAILED_BAD_TARGETS or "Invalid target"
 
 local db, bagButton, tradeButton, bags, events
 local running, queued, tradeBox = false, false, false
--- What the bag button does now: { bag, slot, itemID, verb, opens } of its box, or nil while it does nothing.
+-- What the bag button does now: { bag, slot, itemID, guid, verb, opens } of its box, or nil while it does nothing.
 local target
 -- GUIDs of the boxes in the bags seen locked this session. Such a box that has lost its lock was picked: open it next.
 -- A box from data.lockboxes opens without one, so a box picked before a reload or a login opens too.
@@ -65,6 +67,13 @@ local wasLocked = {}
 -- The client releases a picked box's slot before the box's tooltip loses "Locked", and no bag event follows the
 -- unlock. LazyLockBoxes/LazyLockBoxes.lua:1010-1026 scans again 0.2, 0.8 and 1.6 seconds later; so does the button.
 local RECHECKS = { 0.2, 0.8, 1.6 }
+-- GUIDs of the boxes picked already whose tooltip may still read Locked: one the button's cast succeeded on, or one
+-- the client called an invalid target. Picking such a box again only raises "Invalid target" (2027-01-02).
+local picked = {}
+-- The button's last press on a box to pick, { guid, at }, and the box of each of its casts by castGUID.
+local PRESS_WINDOW = 1
+local pressed
+local sent = {}
 -- itemIDs of the boxes in the bags the player cannot pick yet, the lowest requirement first.
 local unmet = {}
 -- itemIDs whose tooltip read as no box at all. An item never becomes a box, so the bag scan reads each such item once
@@ -313,8 +322,8 @@ local function deleteBoxes()
     scanBoxes(platform.Bags.Items())
 end
 
--- The button opens a box from data.lockboxes or one it saw locked that reads open, else picks the first box the
--- player can pick.
+-- The button picks the first box the player can pick; with none left it opens a box from data.lockboxes or one it saw
+-- locked that reads open. A box it picked counts as open even while its tooltip lags.
 -- With neither it carries no action: a key binding presses a hidden button too. Boxes the skill does not reach yet
 -- keep it in sight without an action, grey, so its tooltip can list them.
 local function updateBags()
@@ -331,9 +340,11 @@ local function updateBags()
             local state = readBox(C_TooltipInfo.GetBagItem(item.bag, item.slot))
             if state == false and id and not skillOf[id] then notBox[id] = true end
             local guid = state and instance(item)
+            if state == "pick" and guid and picked[guid] then state = "open" end
             if guid and (state ~= "open" or wasLocked[guid]) then locked[guid] = true end
             if state == "pick" or state == "open" and (skillOf[id] or guid and wasLocked[guid]) then
                 count = count + 1
+                item.guid = guid
                 if state == "open" then open = open or item else pick = pick or item end
             elseif state == "locked" and id and not listed[id] then
                 listed[id] = true
@@ -343,8 +354,8 @@ local function updateBags()
     end
     table.sort(unmet, function(a, b) return (skillOf[a] or math.huge) < (skillOf[b] or math.huge) end)
     wasLocked = locked
-    local box = open or pick
-    if open then
+    local box = pick or open
+    if box and box == open then
         bagButton:SetAttributes({ type = "item", item = open.bag .. " " .. open.slot, spell = false,
             ["target-bag"] = false, ["target-slot"] = false })
         bagButton:SetIcon(C_Item.GetItemIconByID(open.itemID))
@@ -358,8 +369,8 @@ local function updateBags()
         if unmet[1] then bagButton:SetIcon(C_Item.GetItemIconByID(unmet[1])) end
     end
     bagButton.icon:SetDesaturated(box == nil)
-    target = box and { bag = box.bag, slot = box.slot, itemID = box.itemID,
-        verb = open and "Open" or C_Spell.GetSpellName(spell) or "Pick Lock", opens = open ~= nil }
+    target = box and { bag = box.bag, slot = box.slot, itemID = box.itemID, guid = box.guid,
+        verb = box == open and "Open" or C_Spell.GetSpellName(spell) or "Pick Lock", opens = box == open }
     bagButton:SetCount(box and count or nil)
     bagButton:SetShown(box ~= nil or unmet[1] ~= nil)
     if GameTooltip:IsOwned(bagButton) then
@@ -374,6 +385,24 @@ local function refreshBags()
     platform.Gate.When("protected", updateBags)
 end
 
+-- Runs before each press of the bag button acts. A press that opens a box trusts its mark once: a box still locked
+-- after all goes back to being picked.
+local function press()
+    pressed = nil
+    if not target or not target.guid then return end
+    if target.opens then picked[target.guid] = nil else pressed = { guid = target.guid, at = GetTime() } end
+end
+
+-- The box the button was pressed on a moment ago, or nil: a Pick Lock cast by hand goes to a box of the player's choice.
+local function pressedBox()
+    return pressed and GetTime() - pressed.at <= PRESS_WINDOW and pressed.guid or nil
+end
+
+local function markPicked(guid)
+    picked[guid] = true
+    refreshBags()
+end
+
 local function updateTrade(closed)
     local box = not closed and knownSpell() ~= nil and readBox(C_TooltipInfo.GetTradeTargetItem(TRADE_SLOT)) == "pick"
     tradeBox = box
@@ -384,6 +413,7 @@ local function build()
     local spell = data.spells.pickLock[1]
     bagButton = ui.ActionButton(UIParent, { name = "UltimateRogueUILockpick" })
     bagButton:SetIcon(C_Spell.GetSpellTexture(spell))
+    bagButton:SetScript("PreClick", press)
     bagButton:SetScript("OnEnter", tip)
     bagButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ui.anchors.Bags(bagButton)
@@ -431,6 +461,22 @@ function Lockpick:OnEnable(saved)
                 end
             end
         end,
+        UNIT_SPELLCAST_SENT = function(unit, _, castGUID, spellID)
+            if unit ~= "player" or Secret.Is(castGUID) or Secret.Is(spellID) or spellID ~= knownSpell() then return end
+            sent[castGUID] = pressedBox()
+        end,
+        UNIT_SPELLCAST_SUCCEEDED = function(unit, castGUID)
+            if unit ~= "player" or Secret.Is(castGUID) then return end
+            local guid = sent[castGUID]
+            if not guid then return end
+            sent = {}
+            markPicked(guid)
+        end,
+        UI_ERROR_MESSAGE = function(_, message)
+            if Secret.Is(message) or message ~= INVALID_TARGET then return end
+            local guid = pressedBox()
+            if guid then markPicked(guid) end
+        end,
         TRADE_SHOW = function() updateTrade(false) end,
         TRADE_TARGET_ITEM_CHANGED = function() updateTrade(false) end,
         TRADE_CLOSED = function() updateTrade(true) end,
@@ -447,6 +493,7 @@ function Lockpick:OnDisable()
     running = false
     seen, pending, submitted = nil, {}, {}
     target, wasLocked, unmet = nil, {}, {}
+    picked, sent, pressed = {}, {}, nil
     if deleteButton then deleteButton:Hide() end
     if bags then bags.Stop() end
     if events then events.Stop() end

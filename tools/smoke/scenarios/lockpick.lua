@@ -1,4 +1,4 @@
--- Scenarios for features/lockpick's bag button: pick a box, then open the box it picked; its key binding; its tooltip
+-- Scenarios for features/lockpick's bag button: pick every box, then open them; its key binding; its tooltip
 -- with the Lockpicking skill. The trade button and the deletion queue are in weapons.lua.
 local h = ...
 local wow, scenario, check, noErrors, boot = h.wow, h.scenario, h.check, h.noErrors, h.boot
@@ -25,6 +25,14 @@ local function world(boxLines)
     return boot()
 end
 
+-- The same world with the first box alone: once picked, it opens.
+local function oneBox()
+    local ns = world()
+    wow.bags[0][4] = false
+    wow.fire("BAG_UPDATE_DELAYED")
+    return ns
+end
+
 -- The tooltip's lines as the button's OnEnter leaves them: its title, then every AddLine.
 local function hover(button)
     GameTooltip.calls, GameTooltip.text = {}, nil
@@ -36,7 +44,7 @@ local function hover(button)
     return lines
 end
 
-scenario("lockpick_pick_then_open", function()
+scenario("lockpick_pick_all_then_open", function()
     world()
     local b = UltimateRogueUILockpick
     local kind, a = wow.resolve(b, "LeftButton")
@@ -46,17 +54,20 @@ scenario("lockpick_pick_then_open", function()
     wow.lines[BOX] = OPENS
     wow.fire("ITEM_LOCK_CHANGED", 0, 2)
     kind, a = wow.resolve(b, "LeftButton")
+    check(kind == "spell" and a.item == nil and a.targetBag == 0 and a.targetSlot == 4 and b.count.text == 2
+        and b.icon.texture == 136058, "the next locked box before any opens: " .. tostring(kind))
+    wow.lines[OTHER_BOX] = OPENS
+    wow.fire("ITEM_LOCK_CHANGED", 0, 4)
+    kind, a = wow.resolve(b, "LeftButton")
     check(kind == "item" and a.item == "0 2" and a.spell == nil and a.targetBag == nil and a.targetSlot == nil,
-        "the same button opens the picked box: " .. tostring(kind) .. " " .. tostring(a.item))
+        "all picked: the same button opens the first: " .. tostring(kind) .. " " .. tostring(a.item))
     check(b.shown and b.icon.texture == C_Item.GetItemIconByID(BOX) and b.count.text == 2, "the box's own icon")
-    -- Looted: the box leaves the bags, the button picks the next one.
     wow.bags[0][2] = false
     wow.fire("BAG_UPDATE_DELAYED")
     kind, a = wow.resolve(b, "LeftButton")
-    check(kind == "spell" and a.item == nil and a.targetBag == 0 and a.targetSlot == 4 and b.icon.texture == 136058,
-        "next box: Pick Lock again")
+    check(kind == "item" and a.item == "0 4", "then the next: " .. tostring(a.item))
     -- The clam opens but was never locked: not the button's business.
-    wow.lines[OTHER_BOX] = {}
+    wow.bags[0][4] = false
     wow.fire("BAG_UPDATE_DELAYED")
     kind = wow.resolve(b, "LeftButton")
     check(not b.shown and kind == nil and next(b.attributes) ~= nil and b.attributes.type == false,
@@ -64,10 +75,44 @@ scenario("lockpick_pick_then_open", function()
     noErrors("pick then open")
 end)
 
+-- On the owner's screen the button stayed on a box it had picked, whose tooltip still read Locked, and each press said
+-- "Invalid target" (2027-01-02). Its own cast, or that very error, moves it on at once.
+scenario("lockpick_moves_on_from_a_box_that_still_reads_locked", function()
+    world()
+    local b = UltimateRogueUILockpick
+    local function at()
+        local kind, a = wow.resolve(b, "LeftButton")
+        return tostring(kind) .. " " .. tostring(a and (a.item or a.targetSlot))
+    end
+    local function pick(guid, pressed)
+        if pressed then b.scripts.PreClick(b, "LeftButton", true) end
+        wow.fire("UNIT_SPELLCAST_SENT", "player", "", guid, 1804)
+        wow.advance(5)
+        wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", guid, 1804)
+    end
+    pick("Cast-hand", false)
+    check(at() == "spell 2", "a Pick Lock cast by hand went to a box the button does not know: " .. at())
+    pick("Cast-1", true)
+    check(at() == "spell 4", "the cast landed, the tooltip still reads Locked: the next box, not " .. at())
+    b.scripts.PreClick(b, "LeftButton", true)
+    wow.fire("UI_ERROR_MESSAGE", 1, "Out of range")
+    check(at() == "spell 4", "another error changes nothing: " .. at())
+    wow.fire("UI_ERROR_MESSAGE", 1, "Invalid target")
+    check(at() == "item 0 2", "Invalid target: that box is picked too, so the first opens: " .. at())
+    -- The first box was locked after all: once the press to open it is spent, it is picked again.
+    b.scripts.PreClick(b, "LeftButton", true)
+    wow.fire("BAG_UPDATE_DELAYED")
+    check(at() == "spell 2", "still there and Locked after the press: picked again, not " .. at())
+    wow.advance(2)
+    wow.fire("UI_ERROR_MESSAGE", 1, "Invalid target")
+    check(at() == "spell 2", "the error of some other spell later changes nothing: " .. at())
+    noErrors("stale tooltips")
+end)
+
 -- In game the box's slot is released before its tooltip loses "Locked", and no bag event follows the unlock. The
 -- button must not stay on Pick Lock for a box picked already: a press would only raise the game's error.
 scenario("lockpick_open_after_the_tooltip_lags", function()
-    world()
+    oneBox()
     local b = UltimateRogueUILockpick
     wow.fire("ITEM_LOCK_CHANGED", 0, 2)
     check(wow.resolve(b, "LeftButton") == "spell", "released, still Locked: Pick Lock")
@@ -86,18 +131,18 @@ scenario("lockpick_opens_a_box_picked_before_reload", function()
     world(OPENS)
     local b = UltimateRogueUILockpick
     local kind, a = wow.resolve(b, "LeftButton")
-    check(kind == "item" and a.item == "0 2", "the picked box opens first: " .. tostring(kind) .. " "
-        .. tostring(a and (a.item or a.targetSlot)))
-    check(hover(b)[1] == "Open: Ornate Bronze Lockbox", "named Open")
-    wow.bags[0][2] = false
+    check(kind == "spell" and a.targetSlot == 4, "the locked box first")
+    wow.bags[0][4] = false
     wow.fire("BAG_UPDATE_DELAYED")
     kind, a = wow.resolve(b, "LeftButton")
-    check(kind == "spell" and a.targetSlot == 4, "emptied and gone: the next locked box")
+    check(kind == "item" and a.item == "0 2", "then the picked box opens: " .. tostring(kind) .. " "
+        .. tostring(a and (a.item or a.targetSlot)))
+    check(hover(b)[1] == "Open: Ornate Bronze Lockbox", "named Open")
     noErrors("reload")
 end)
 
 scenario("lockpick_open_survives_a_move", function()
-    world()
+    oneBox()
     local b = UltimateRogueUILockpick
     local guids = { ["0:2"] = "box" }
     C_Item.GetItemGUID = function(loc) return guids[loc.bag .. ":" .. loc.slot] or ("other:" .. loc.bag .. loc.slot) end
@@ -116,7 +161,7 @@ end)
 -- The button cannot change its attributes in combat, so the slot it opens may hold something else by then. The
 -- review's case: the picked box is moved in combat and Thistle Tea takes its slot; the key binding must use nothing.
 scenario("lockpick_does_nothing_in_combat", function()
-    local ns = world()
+    local ns = oneBox()
     local b = UltimateRogueUILockpick
     local guids = { ["0:2"] = "box" }
     C_Item.GetItemGUID = function(loc) return guids[loc.bag .. ":" .. loc.slot] or ("other:" .. loc.bag .. loc.slot) end
@@ -146,7 +191,7 @@ scenario("lockpick_does_nothing_in_combat", function()
 end)
 
 scenario("lockpick_refresh_on_release", function()
-    world()
+    oneBox()
     local b = UltimateRogueUILockpick
     local reads = wow.reads
     wow.fire("ITEM_LOCK_CHANGED", 0, 3)
@@ -166,7 +211,7 @@ scenario("lockpick_refresh_on_release", function()
 end)
 
 scenario("lockpick_tooltip_skill", function()
-    world()
+    oneBox()
     local b = UltimateRogueUILockpick
     wow.skills[633], wow.level = { 240, 300 }, 60
     local lines = hover(b)
